@@ -174,6 +174,10 @@ describe('quests', () => {
     expect(checkQuest(s, 0)?.id).toBe('aesir.volund');
     expect(p.quest.completed).toContain('aesir.volund');
     expect(p.victoryPoints).toBe(10);
+    expect(p.quest.justCompleted).toEqual(['aesir.volund']);
+    // Next year's check no longer announces it.
+    checkQuest(s, 0);
+    expect(p.quest.justCompleted).toEqual([]);
     // The starting hero is in the capital, so the sword is picked up at once.
     const hero = s.armies.find((a) => a.owner === 0)!.units.find((u) => u.type === 'hero')!;
     expect(unitStats(s, hero).melee).toBe(7);

@@ -177,6 +177,8 @@ function grant(s: GameState, player: number, r: Reward): void {
 /** End-of-turn check of the active quest. */
 export function checkQuest(s: GameState, player: number): QuestDef | null {
   const p = s.players[player];
+  // Only quests finished this turn are news: last year's must not be announced again.
+  p.quest.justCompleted = [];
   const q = activeQuest(p);
   if (!q) return null;
   const { value, target } = progress(s, player, q.objective);
