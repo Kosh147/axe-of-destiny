@@ -128,3 +128,14 @@ table.units td { text-align: right; padding: 1px 2px; border-top: 1px solid rgba
 .bar { height: 6px; background: #1a130d; border: 1px solid var(--edge); border-radius: 3px; margin: 4px 0 2px; overflow: hidden; }
 .bar > div { height: 100%; background: var(--gold); }
 #modal:has(.tree) { max-width: 760px; }
+
+/* Battle screen */
+#battle { position: fixed; inset: 0; z-index: 8; background: radial-gradient(ellipse at center, #1c2530 0%, #070a0e 80%); }
+#battle-top { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); display: flex; gap: 28px; padding: 6px 18px; align-items: center; }
+#battle-field { position: absolute; top: 52px; bottom: 132px; left: 0; right: 0; }
+#battle-field canvas { display: block; }
+#battle-hud { position: absolute; bottom: 8px; left: 8px; right: 8px; height: 116px; display: grid;
+  grid-template-columns: 280px 1fr 340px; gap: 14px; padding: 8px 12px; font-size: 13px; }
+#b-log { color: var(--muted); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+#b-log div:last-child { color: var(--text); }
+#b-buttons { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; justify-content: flex-end; }

@@ -1,7 +1,9 @@
 // All state changes go through the functions in this file.
 // They mutate the GameState passed in and return a description of what happened.
 
+import { createBattle, type Battle, type Side } from './battle';
 import { resolveBattle, type BattleResult } from './combat';
+import { idx } from './grid';
 import { dropItemsOfDead, pickUpItems } from './items';
 import { checkQuest } from './quests';
 import type { PathStep } from './path';
@@ -90,11 +92,35 @@ export interface AttackOutcome {
   targetName: string;
 }
 
+export function targetNameAt(s: GameState, attacker: number, x: number, y: number): string {
+  const d = defendersAt(s, attacker, x, y);
+  return d.settlement?.name ?? (d.armies[0] ? `${s.players[d.armies[0].owner].name}'s army` : 'the enemy');
+}
+
+/** Set up a tactical battle for `armyId` attacking (x, y). */
+export function prepareBattle(s: GameState, armyId: number, x: number, y: number, humanSide: Side | null): Battle {
+  const a = armyById(s, armyId)!;
+  const d = defendersAt(s, a.owner, x, y);
+  return createBattle(s, a.units, d.units, {
+    terrain: s.terrain[idx(s, x, y)],
+    wall: d.settlement ? wallFactor(d.settlement) : 0,
+    humanSide,
+  });
+}
+
+/** Attack with the battle auto-resolved. */
 export function attack(s: GameState, armyId: number, x: number, y: number): AttackOutcome {
   const a = armyById(s, armyId)!;
   const d = defendersAt(s, a.owner, x, y);
-  const targetName = d.settlement?.name ?? (d.armies[0] ? `${s.players[d.armies[0].owner].name}'s army` : 'the enemy');
-  const battle = resolveBattle(s, a.units, d.units, d.settlement ? wallFactor(d.settlement) : 0);
+  const battle = resolveBattle(s, a.units, d.units, d.settlement ? wallFactor(d.settlement) : 0, s.terrain[idx(s, x, y)]);
+  return finishAttack(s, armyId, x, y, battle);
+}
+
+/** Apply a finished battle's outcome to the world. */
+export function finishAttack(s: GameState, armyId: number, x: number, y: number, battle: BattleResult): AttackOutcome {
+  const a = armyById(s, armyId)!;
+  const d = defendersAt(s, a.owner, x, y);
+  const targetName = targetNameAt(s, a.owner, x, y);
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
   const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
   dropItemsOfDead(s, dead, x, y);

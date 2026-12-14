@@ -3,8 +3,9 @@
 
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
-  recruit, recruitableFor, VICTORY_INFO, type VictoryChoice,
+  finishAttack, prepareBattle, recruit, recruitableFor, targetNameAt, VICTORY_INFO, type VictoryChoice,
 } from '../core/actions';
+import { BattleScreen } from './battleScreen';
 import { QUEST_BY_ID, type QuestDef } from '../content/quests';
 import { artefactCount, describeItem, itemsOf, itemsOnTile } from '../core/items';
 import {
@@ -67,6 +68,7 @@ export class Controller {
   private hover: Point | null = null;
   private modalOpen = false;
   private toastTimer = 0;
+  private battleScreen = new BattleScreen();
 
   constructor(private view: MapView) {
     view.onTile = (x, y, b, shift) => this.onTile(x, y, b, shift);
@@ -669,13 +671,37 @@ export class Controller {
       ${d.settlement?.owner != null ? `<p class="muted small">This settlement belongs to ${esc(s.players[d.settlement.owner].name)}.</p>` : ''}`,
     [
       { label: 'Cancel', onClick: () => { a.dest = undefined; this.render(); } },
-      { label: 'Attack!', cls: 'primary', onClick: () => { this.resolveAttack(armyId, x, y); return false; } },
+      { label: 'Auto-resolve', onClick: () => { this.resolveAttack(armyId, x, y); return false; } },
+      { label: 'Fight!', cls: 'primary', onClick: () => { void this.fight(armyId, x, y); return false; } },
     ]);
   }
 
-  private resolveAttack(armyId: number, x: number, y: number): void {
+  /** Fight the battle on the tactical screen. */
+  private async fight(armyId: number, x: number, y: number): Promise<void> {
     const s = this.game;
-    const out = attack(s, armyId, x, y);
+    const a = armyById(s, armyId);
+    if (!a) return;
+    const d = defendersAt(s, a.owner, x, y);
+    const defOwner = d.armies[0]?.owner ?? d.settlement?.owner ?? null;
+    const b = prepareBattle(s, armyId, x, y, 0);
+    this.closeModal();
+    this.modalOpen = true; // block map input while the battle screen is up
+    const result = await this.battleScreen.run(s, b, {
+      attackerName: this.me.name,
+      attackerColor: this.me.color,
+      defenderName: targetNameAt(s, a.owner, x, y),
+      defenderColor: defOwner != null ? s.players[defOwner].color : 0xd8d2c4,
+    });
+    this.modalOpen = false;
+    this.showBattleOutcome(armyId, finishAttack(s, armyId, x, y, result));
+  }
+
+  private resolveAttack(armyId: number, x: number, y: number): void {
+    this.showBattleOutcome(armyId, attack(this.game, armyId, x, y));
+  }
+
+  private showBattleOutcome(armyId: number, out: ReturnType<typeof attack>): void {
+    const s = this.game;
     this.render();
     const b = out.battle;
     const html = `

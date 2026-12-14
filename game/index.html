@@ -29,6 +29,16 @@
       <button data-action="end" class="primary" title="End your turn (Enter)">End turn</button>
     </footer>
 
+    <div id="battle" class="hidden">
+      <div id="battle-top" class="frame"></div>
+      <div id="battle-field"></div>
+      <div id="battle-hud" class="frame">
+        <div id="b-unit"></div>
+        <div id="b-log"></div>
+        <div id="b-buttons"></div>
+      </div>
+    </div>
+
     <div id="modal-backdrop" class="hidden"><div id="modal" class="frame"></div></div>
     <div id="toast"></div>
     <input id="import-file" type="file" accept=".json,application/json" hidden />

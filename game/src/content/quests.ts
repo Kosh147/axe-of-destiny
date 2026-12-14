@@ -7,7 +7,7 @@
 //   requireAll: true        → … once ALL of them are complete
 // Tier = height in the tree; also sets victory points (tier × 10, final quest 100).
 
-import type { Blessing, Item, PathId, StatKey, UnitType } from '../core/types';
+import type { Blessing, Item, PathId, SpellKind, StatKey, UnitType } from '../core/types';
 
 export type Objective =
   /** Measured from the moment the quest is accepted. */
@@ -47,6 +47,9 @@ export interface QuestDef {
   final?: boolean;
 }
 
+/** A battle charm with limited charges (not an artefact). */
+const charm = (name: string, spell: SpellKind, charges: number): Reward => ({ type: 'item', item: { name, slot: 'charm', spell, charges } });
+
 const art = (item: Omit<ItemTemplate, 'artefact'>): Reward => ({ type: 'item', item: { ...item, artefact: true } });
 
 // ─── Aesir · Path of Men ───────────────────────────────────────────────────
@@ -79,7 +82,7 @@ const AESIR: QuestDef[] = [
     title: 'Silver for the Spae-wife',
     text: 'Gróa sang charms over Thor’s wounded head. Her songs are not free. Lay silver on her stone, and a champion who has heard her prophecy will seek your hall.',
     objective: { type: 'stat', stat: 'offerings', count: 120 },
-    rewards: [{ type: 'units', unit: 'hero', count: 1 }],
+    rewards: [{ type: 'units', unit: 'hero', count: 1 }, charm('Gróa\u2019s Healing Charm', 'heal', 3)],
   },
   {
     id: 'aesir.nanna', path: 'aesir', god: 'Nanna', epithet: 'the Faithful', tier: 2, requires: ['aesir.volund', 'aesir.tjalfi'],
@@ -121,7 +124,7 @@ const AESIR: QuestDef[] = [
     title: 'A Host Worth Singing Of',
     text: 'Bragi has runes carved on his tongue. No song is made of small bands. Gather sixteen warriors under your banner.',
     objective: { type: 'warriors', count: 16 },
-    rewards: [{ type: 'units', unit: 'hero', count: 1 }, { type: 'gold', amount: 150 }],
+    rewards: [{ type: 'units', unit: 'hero', count: 1 }, charm('Horn of Dread', 'fear', 3)],
   },
   {
     id: 'aesir.forseti', path: 'aesir', god: 'Forseti', epithet: 'the Lawgiver', tier: 3, requires: ['aesir.vidar', 'aesir.heimdall'],
@@ -170,7 +173,7 @@ const AESIR: QuestDef[] = [
     title: 'Thunder Over Midgard',
     text: 'Thor guards the world of men against the giants. Raise an army fit to stand beside him: thirty warriors.',
     objective: { type: 'warriors', count: 30 },
-    rewards: [art({ name: 'Girdle of Might', slot: 'armour', melee: 2, hp: 2 }), { type: 'units', unit: 'berserker', count: 3 }],
+    rewards: [art({ name: 'Girdle of Might', slot: 'armour', melee: 2, hp: 2 }), charm('Thunder-stone', 'fireball', 4)],
   },
   {
     id: 'aesir.frigg', path: 'aesir', god: 'Frigg', epithet: 'Queen of Asgard', tier: 5, requires: ['aesir.aegir', 'aesir.loki'],
@@ -205,7 +208,7 @@ const VANIR: QuestDef[] = [
     title: 'New Fields',
     text: 'Fjölnir was a king of good harvests. Found a colony on empty land.',
     objective: { type: 'stat', stat: 'colonies', count: 1 },
-    rewards: [{ type: 'units', unit: 'hero', count: 1 }],
+    rewards: [{ type: 'units', unit: 'hero', count: 1 }, charm('Apple of Idunn', 'heal', 3)],
   },
   {
     id: 'vanir.freya', path: 'vanir', god: 'Freya', epithet: 'Lady of the Vanir', tier: 2, requires: ['vanir.gersemi', 'vanir.fjolnir'],
@@ -246,7 +249,7 @@ const JOTNAR: QuestDef[] = [
     title: 'A Brood of Monsters',
     text: 'Angrboda bore the wolf, the serpent and the queen of the dead. She asks for a horde: twelve warriors.',
     objective: { type: 'warriors', count: 12 },
-    rewards: [art({ name: 'Iron-wood Club', slot: 'weapon', melee: 2 })],
+    rewards: [art({ name: 'Iron-wood Club', slot: 'weapon', melee: 2 }), charm('Witch-bone of Dread', 'fear', 2)],
   },
   {
     id: 'jotnar.skrymir', path: 'jotnar', god: 'Skrýmir', epithet: 'the Vast', tier: 3, requires: ['jotnar.angrboda'],
@@ -280,7 +283,7 @@ const DVERGAR: QuestDef[] = [
     title: 'Masterwork',
     text: 'Sindri forged the hammer Mjölnir and the boar Gullinbursti. Pay him 200 gold for the bellows.',
     objective: { type: 'stat', stat: 'offerings', count: 200 },
-    rewards: [art({ name: 'Sindri’s Hauberk', slot: 'armour', hp: 2 }), { type: 'blessing', blessing: { terrain: 'mountains', yield: 'goods', name: 'Miner’s Blessing' } }],
+    rewards: [art({ name: 'Sindri’s Hauberk', slot: 'armour', hp: 2 }), charm('Forge-spark', 'fireball', 3), { type: 'blessing', blessing: { terrain: 'mountains', yield: 'goods', name: 'Miner’s Blessing' } }],
   },
   {
     id: 'dvergar.dvalin', path: 'dvergar', god: 'Dvalin', epithet: 'the Sleeper', tier: 3, requires: ['dvergar.sindri'],

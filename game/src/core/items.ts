@@ -1,5 +1,6 @@
 import type { Army, GameState, Item, Unit } from './types';
 import { settlementAt } from './world';
+import { SPELLS } from '../data/spells';
 import { UNITS } from '../data/units';
 
 export interface UnitStats {
@@ -28,8 +29,9 @@ export const itemsOf = (s: GameState, u: Unit) => s.items.filter((it) => it.hold
 export const itemsOnTile = (s: GameState, x: number, y: number) =>
   s.items.filter((it) => it.holder === null && it.x === x && it.y === y);
 
-export function describeItem(it: Pick<Item, 'melee' | 'missile' | 'hp' | 'strikes'>): string {
+export function describeItem(it: Pick<Item, 'melee' | 'missile' | 'hp' | 'strikes' | 'spell' | 'charges'>): string {
   const parts: string[] = [];
+  if (it.spell) parts.push(`${SPELLS[it.spell].name}, ${it.charges} charge${it.charges === 1 ? '' : 's'}`);
   if (it.melee) parts.push(`+${it.melee} melee`);
   if (it.missile) parts.push(`+${it.missile} missile`);
   if (it.hp) parts.push(`+${it.hp} hp`);

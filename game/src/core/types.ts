@@ -47,7 +47,8 @@ export interface Settlement {
   sacked: number;
 }
 
-export type ItemSlot = 'weapon' | 'bow' | 'armour';
+export type ItemSlot = 'weapon' | 'bow' | 'armour' | 'charm';
+export type SpellKind = 'fireball' | 'heal' | 'fear';
 
 /** A magic item. Carried by a hero (holder) or lying on a tile (x, y). */
 export interface Item {
@@ -61,6 +62,9 @@ export interface Item {
   strikes?: number;
   /** Counts toward artefact quests (e.g. Odin's). */
   artefact?: boolean;
+  /** Charms hold a battle spell with limited charges; the charm crumbles when they run out. */
+  spell?: SpellKind;
+  charges?: number;
   holder: number | null;
   x: number;
   y: number;

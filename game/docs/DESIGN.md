@@ -125,17 +125,17 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 - You pay gold to hire them. New troops appear at the capital, or next to it if it is occupied.
 
 ## 7. Battles
+Battles are fought on a tactical screen (`src/core/battle.ts` for the rules, `src/ui/battleScreen.ts` for the screen). The attack dialog also offers **Auto-resolve**, which runs the same engine with the AI commanding both sides.
 
-**v0.1:** auto-resolved with a seeded RNG and shown as a short battle report.
-
-**Target design:** a separate tactical screen.
-- A grid battlefield whose backdrop matches the terrain. Attackers start on the left, defenders on the right.
-- **Defenders act first.** Each round, every unit either moves one tile or attacks.
-- **Ranged:** range = missile skill and needs line of sight; a unit standing in between blocks the shot. **Wooden walls** reduce the chance to hit by 15% and **stone walls** by 30%.
-- **Melee:** a short exchange in which the attacker strikes first. Magic weapons add strikes.
-- **Flee:** attackers can retreat units off their own edge. Defenders cannot flee.
-- **Spells** come from items with charges, such as fear, freeze, fireball, heal and summon dragon.
-- An **Auto** button resolves the rest of the battle.
+- **Battlefield:** a 12×8 grid whose backdrop matches the terrain. Forests have trees and hills and mountains have rocks; both block movement.
+- **Deployment:** attackers start on the left, with melee units in the front line and shooters behind. Defenders start on the right and are drawn up the same way.
+- **Turn order:** defenders act first. Each round, every unit does one thing: moves one square (8 ways), strikes an adjacent enemy, shoots, uses a charm, waits, or flees.
+- **Melee:** the attacker strikes 3 times and the defender twice, alternating until one falls. Magic weapons can add strikes.
+- **Ranged:** range comes from the unit type. A shot needs line of sight, and any unit standing in between blocks it. **Wooden walls** reduce the chance to hit defenders by 15% and **stone walls** by 30%.
+- **Flee:** attacking units standing on the left edge can flee and survive. Defenders cannot flee.
+- **Charms:** items with charges. *Thunderbolt* does 2 damage, *Healing* restores an ally, and *Dread* makes an enemy flee. A charm crumbles when its charges run out.
+- **AI:** defenders behind walls hold position until the enemy comes close. Shooters keep their distance, and charms are used on the most dangerous enemies.
+- **End:** a side loses when no units remain on the field. After 60 rounds the attackers withdraw.
 
 ## 8. Building
 Each tile can be upgraded one step per turn: **Road → Small castle → Medium castle → Large castle**.
@@ -244,7 +244,7 @@ src/
 |---|---|
 | **0.1 Foundation** ✅ | Generated map, fog of war, settlements with growth, storehouses and militia, armies with ships, pathfinding, auto-battle, raid/sack/burn/settle, recruiting, hot-seat turns, save/load/export |
 | **0.2 Gods** ✅ | Quest engine (`src/core/quests.ts`) and quest data (`src/content/quests.ts`). The full Aesir tree (19 quests, Odin's final quest wins a Saga game); first branches (4 quests each) for the Vanir, Jotnar and Dvergar. Rewards: artefacts carried by heroes, blessings, troops, special recruits, gold, map knowledge. Sons and daughters, victory points, Short-game victory (10 quests) |
-| 0.3 Battles | Tactical battle screen, walls, fleeing, spells from items |
+| **0.3 Battles** ✅ | Tactical battle screen with animations, terrain obstacles, walls, line of sight, fleeing, charms (spells with charges), battle AI. Auto-resolve uses the same engine |
 | 0.4 Diplomacy | Relations, trade, honour, hostages, daughters, a simple AI that raids and settles |
 | 0.5 Paths | Vanir, Jotnar and Dvergar trees, special units, monsters, Odin's final quest |
 | 0.6 World | Rivers, roads and castles, storms and sea serpents, historical map |
