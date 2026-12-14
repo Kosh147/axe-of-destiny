@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';

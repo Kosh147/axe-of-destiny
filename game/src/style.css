@@ -405,3 +405,19 @@ svg.scene { border: none; box-shadow: 0 3px 10px #0006; margin: 0 0 12px; }
 .saying::after { content: '  ᛟ'; color: #8a2216; font-style: normal; }
 svg.shield.xl { width: 72px; height: 72px; }
 #modal:has(.rcards) { min-width: 540px; }
+
+.versus { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; margin: 6px 0; }
+.versus .side { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.versus .vs { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #8a2216; }
+.versus svg.ico.big { width: 34px; height: 34px; margin: 0; }
+#modal .fcount { background: #fff6dc; border-color: #8a6a3e; }
+#modal .fcount b { color: #fff; }
+.choices:has(.card) { grid-template-columns: 1fr 1fr; }
+.choice.card { padding: 4px; display: flex; flex-direction: column; gap: 4px; }
+.choice.card svg.scene { height: 78px; margin: 0; }
+.choice.card .clabel { display: flex; align-items: center; gap: 6px; padding: 0 4px; }
+.choice.card .clabel .gold { margin-left: auto; }
+#modal:has(.choices .card) { max-width: 640px; }
+#modal .chip { background: #fff3d6; border-color: #a8885a; color: #2b1d10; }
+#modal .chip svg.mi { color: #8a2216; }
+#modal .fcount b { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000; font-size: 12px; }

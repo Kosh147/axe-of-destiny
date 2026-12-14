@@ -214,6 +214,7 @@ export function titleScene(): string {
 // ─── Interface icons ───────────────────────────────────────────────────────
 
 const ICONS: Record<string, string> = {
+  flame: '<path d="M12 2 Q18 9 16 13 Q19 11 18 8 Q22 14 18 19 Q15 22 12 22 Q6 22 5 17 Q4 12 8 9 Q8 13 10 14 Q7 7 12 2Z"/>',
   boot: '<path d="M8 3 H14 V13 L20 15 Q21 16 21 19 H5 V15 Q8 14 8 11Z"/><path d="M5 19 V21 H21 V19"/>',
   heart: '<path d="M12 20 Q3 13 3 8 Q3 4 7 4 Q10 4 12 7 Q14 4 17 4 Q21 4 21 8 Q21 13 12 20Z"/>',
   bow: '<path d="M6 3 Q20 12 6 21"/><path d="M6 3 V21" stroke-width="1"/><path d="M3 12 H20 M17 9 L20 12 L17 15"/>',

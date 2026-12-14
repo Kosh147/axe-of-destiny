@@ -52,7 +52,7 @@ const SPECS: Record<string, Spec> = {
   'Váli': { young: true, hair: 'brown', beard: 'short', robe: '#3a3a5a', hold: 'bow' },
   'Vidar': { hair: 'brown', style: 'long', beard: 'long', head: 'helm', robe: '#4a4a3a', cloak: '#2a2a22', hold: 'sword' },
   'Ullr': { hair: 'brown', style: 'long', beard: 'short', head: 'hood', cloak: '#e8e0d0', robe: '#3a5a4a', hold: 'bow' },
-  'Heimdall': { skin: 'fair', hair: 'blond', style: 'long', beard: 'short', head: 'wing', robe: '#e8e4dc', cloak: '#9a7a2a', hold: 'horn' },
+  'Heimdall': { skin: 'fair', hair: 'blond', style: 'long', beard: 'short', head: 'helm', robe: '#e8e4dc', cloak: '#9a7a2a', hold: 'horn' },
   'Bragi': { old: true, hair: 'white', style: 'long', beard: 'long', head: 'garland', robe: '#6a2a6a', hold: 'harp' },
   'Forseti': { hair: 'brown', beard: 'short', head: 'diadem', robe: '#e0d8c0', cloak: '#3a5a8a', hold: 'scales' },
   'Jörd': { f: true, hair: 'brown', style: 'long', head: 'garland', robe: '#5a7a3a', hold: 'earth' },
@@ -116,12 +116,6 @@ const SPECS: Record<string, Spec> = {
   'Mótsognir': { ...DWARF, old: true, hair: 'white', beard: 'braid', head: 'crown', robe: '#2a4a5a', extra: undefined, hold: 'hammer' },
 };
 
-const GROUND: Record<PathId, [string, string]> = {
-  aesir: ['#22336a', '#3b55a0'],
-  vanir: ['#24502c', '#3f7a44'],
-  jotnar: ['#5a1814', '#8a2a20'],
-  dvergar: ['#4a3014', '#7a5224'],
-};
 
 // ─── Parts ─────────────────────────────────────────────────────────────────
 
@@ -136,9 +130,19 @@ function body(p: Spec): string {
   if (p.cloak) {
     out += `<path d="M10 152 C12 124 28 108 46 104 L40 152Z" fill="${p.cloak}" ${ln()}/>`;
     out += `<path d="M110 152 C108 124 92 108 74 104 L80 152Z" fill="${p.cloak}" ${ln()}/>`;
-    out += `<circle cx="44" cy="112" r="4.5" fill="${GOLD}" ${ln(1)}/><circle cx="44" cy="112" r="1.6" fill="#b03a2a"/>`;
+    out += `<path d="M44 108 A5 5 0 1 1 40 113" fill="none" stroke="${INK}" stroke-width="3"/><path d="M44 108 A5 5 0 1 1 40 113" fill="none" stroke="${GOLD}" stroke-width="1.8"/>
+      <path d="M36 104 L48 118" stroke="${GOLD}" stroke-width="1.4"/>`;
   }
-  out += `<path d="M47 105 Q60 118 73 105" fill="none" stroke="${GOLD}" stroke-width="3"/>`;
+  // Tablet-woven trim along the neck opening.
+  out += `<path d="M46 105 Q60 113 74 105" fill="none" stroke="#c8a040" stroke-width="4.5"/>
+    <path d="M47 105 L50 108 L53 106 L56 109 L59 107 L62 109 L65 106 L68 108 L71 105" fill="none" stroke="#7a2a1a" stroke-width="1"/>`;
+  if (p.f) {
+    // Apron dress held by two oval brooches, with a string of beads between them.
+    out += `<path d="M44 114 L40 152 M76 114 L80 152" stroke="${INK}" stroke-width="0.8" opacity="0.6"/>
+      <path d="M45 117 Q60 130 75 117" fill="none" stroke="#3a6ab0" stroke-width="2" stroke-dasharray="0.1 3.2" stroke-linecap="round"/>
+      <path d="M45 117 Q60 124 75 117" fill="none" stroke="#e8c060" stroke-width="2" stroke-dasharray="0.1 3" stroke-linecap="round"/>
+      ${[45, 75].map((x) => `<ellipse cx="${x}" cy="116" rx="5" ry="3.6" fill="${GOLD}" ${ln(0.9)}/><ellipse cx="${x}" cy="116" rx="2.4" ry="1.6" fill="none" stroke="${INK}" stroke-width="0.6"/>`).join('')}`;
+  }
   return out;
 }
 
@@ -162,17 +166,17 @@ function face(p: Spec, skin: string): string {
     out += `<path d="M42 64 Q60 60 78 64 L78 73 Q60 70 42 73Z" fill="#e8e0d0" ${ln(1)}/>`;
   } else {
     for (const x of [53, 67]) {
-      out += `<path d="M${x - 4.5} 70 Q${x} 66.5 ${x + 4.5} 70 Q${x} 73 ${x - 4.5} 70Z" fill="#fbf6ea" ${ln(0.8)}/>`;
-      out += `<circle cx="${x}" cy="70" r="1.6" fill="${pupil}"/>`;
+      out += `<ellipse cx="${x}" cy="70" rx="4" ry="3.3" fill="#fbf6ea" ${ln(1)}/>`;
+      out += `<circle cx="${x}" cy="70" r="2" fill="${p.eye === 'glow' ? pupil : '#4a6a8a'}"/><circle cx="${x}" cy="70" r="1" fill="${pupil}"/>`;
       if (p.eye === 'glow') out += `<circle cx="${x}" cy="70" r="3.5" fill="#ffb030" opacity="0.35"/>`;
     }
     if (p.eye === 'patch')
       out += `<ellipse cx="53" cy="70" rx="5.5" ry="4.5" fill="${INK}"/><path d="M42 62 L78 66" stroke="${INK}" stroke-width="1.4"/>`;
   }
   const brow = p.old ? HAIR.white : INK;
-  out += `<path d="M48 65.5 Q53 63 57.5 65 M62.5 65 Q67 63 72 65.5" fill="none" stroke="${brow}" stroke-width="${p.old ? 1.8 : 1.1}" stroke-linecap="round"/>`;
+  out += `<path d="M47.5 65 Q53 61.5 58 64.5 M62 64.5 Q67 61.5 72.5 65" fill="none" stroke="${brow}" stroke-width="${p.old ? 2.4 : 1.9}" stroke-linecap="round"/>`;
   out += `<path d="M60 70 Q58.4 77 60.4 78.6 Q62 79 63 78" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round"/>`;
-  out += `<circle cx="50" cy="79" r="3.2" fill="#d86a5a" opacity="${p.skin === 'ember' ? 0 : 0.3}"/><circle cx="70" cy="79" r="3.2" fill="#d86a5a" opacity="${p.skin === 'ember' ? 0 : 0.3}"/>`;
+  out += `<path d="M47 79 Q50 81 53 80 M67 80 Q70 81 73 79" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.35"/>`;
   out += `<path d="M56 84.5 Q60 ${p.f ? 87 : 86} 64 84.5" fill="none" stroke="${p.f ? '#b03a3a' : '#7a3a2a'}" stroke-width="${p.f ? 1.6 : 1.1}" stroke-linecap="round"/>`;
   if (p.old) out += `<path d="M52 57 Q60 55 68 57 M53 60.5 Q60 59 67 60.5 M47 75 Q49 77 51 76 M69 76 Q71 77 73 75" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.5"/>`;
   if (p.skin === 'ember') out += `<path d="M48 60 L54 66 L50 74 M72 58 L66 66 L71 76 M58 88 L61 82 L64 88" fill="none" stroke="#ff7a2a" stroke-width="1" opacity="0.9"/>`;
@@ -191,7 +195,7 @@ function frontHair(p: Spec, hair: string): string {
 function beard(p: Spec, hair: string): string {
   const b = p.beard ?? (p.f || p.young ? 'none' : 'short');
   if (b === 'none' || p.f) return '';
-  const mo = `<path d="M51 82.5 Q60 78 69 82.5 Q64 85.5 60 83 Q56 85.5 51 82.5Z" fill="${hair}" ${ln(0.8)}/>`;
+  const mo = `<path d="M46 87 Q50 80 60 81 Q70 80 74 87 Q68 84 60 84.5 Q52 84 46 87Z" fill="${hair}" ${ln(0.8)}/>`;
   const shapes: Record<string, string> = {
     short: 'M44 76 Q46 95 60 97 Q74 95 76 76 Q72 87 60 88 Q48 87 44 76Z',
     long: 'M43 74 Q43 102 60 120 Q77 102 77 74 Q72 88 60 89 Q48 88 43 74Z',
@@ -209,18 +213,19 @@ function headgear(p: Spec): string {
   const cloak = p.cloak ?? '#4a3a2a';
   switch (p.head) {
     case 'helm':
-    case 'wing': {
-      let out = `<path d="M41 64 Q42 42 60 35 Q78 42 79 64Z" fill="#9aa2ac" ${ln()}/>
-        <path d="M60 35 Q66 46 66 62" fill="none" stroke="#e8ecf0" stroke-width="2" opacity="0.6"/>
-        <rect x="41" y="58" width="38" height="6" fill="${GOLD}" ${ln(1)}/><rect x="58.3" y="58" width="3.4" height="17" fill="#9aa2ac" ${ln(0.9)}/>`;
-      if (p.head === 'wing')
-        out += [1, -1].map((d) => `<path d="M${60 - d * 19} 52 Q${60 - d * 34} 44 ${60 - d * 38} 26 Q${60 - d * 30} 32 ${60 - d * 26} 36 Q${60 - d * 28} 40 ${60 - d * 20} 46Z" fill="#f4efe2" ${ln(1)}/>
-          <path d="M${60 - d * 22} 48 L${60 - d * 32} 36 M${60 - d * 24} 50 L${60 - d * 34} 42" stroke="${INK}" stroke-width="0.6"/>`).join('');
-      return out;
-    }
+    case 'wing':
+      // A rounded iron cap with a spectacle guard around the eyes.
+      return `<path d="M41 64 Q41 40 60 38 Q79 40 79 64Z" fill="#8a929c" ${ln()}/>
+        <path d="M60 38 V64 M42 52 H78" stroke="${INK}" stroke-width="1" opacity="0.7"/>
+        <path d="M60 39 Q68 42 72 52" fill="none" stroke="#e8ecf0" stroke-width="1.6" opacity="0.5"/>
+        <rect x="41" y="60" width="38" height="5" fill="#6a727c" ${ln(1)}/>
+        <path d="M47 65 Q47 74 53 75 Q58 75 59 70 L60 78 L61 70 Q62 75 67 75 Q73 74 73 65" fill="none" stroke="${INK}" stroke-width="3.4"/>
+        <path d="M47 65 Q47 74 53 75 Q58 75 59 70 L60 78 L61 70 Q62 75 67 75 Q73 74 73 65" fill="none" stroke="#9aa2ac" stroke-width="2"/>`;
     case 'crown':
-      return `<path d="M42 60 L42 46 L48 53 L54 41 L60 52 L66 41 L72 53 L78 46 L78 60Z" fill="${GOLD}" ${ln(1.1)}/>
-        <circle cx="60" cy="56" r="2.2" fill="#b03a2a"/><circle cx="49" cy="57" r="1.6" fill="#3a6ab0"/><circle cx="71" cy="57" r="1.6" fill="#3a6ab0"/>`;
+      // A plain gold circlet with knobs, as on carved kings' heads.
+      return `<path d="M42 60 Q60 52 78 60 L78 54 Q60 46 42 54Z" fill="${GOLD}" ${ln(1)}/>
+        ${[46, 53, 60, 67, 74].map((x) => `<circle cx="${x}" cy="${51 - (x === 60 ? 1.5 : 0)}" r="1.8" fill="${GOLD}" ${ln(0.6)}/>`).join('')}
+        <path d="M44 57 L76 57" stroke="#7a2a1a" stroke-width="0.8" stroke-dasharray="2 2"/>`;
     case 'frost':
       return `<path d="M42 60 L44 40 L49 54 L53 34 L58 52 L62 30 L66 52 L70 36 L73 54 L77 42 L78 60Z" fill="#dff2fa" ${ln(1)}/>`;
     case 'diadem':
@@ -235,8 +240,10 @@ function headgear(p: Spec): string {
     case 'hood':
       return `<path d="M34 104 Q32 62 42 46 Q60 30 78 46 Q88 62 86 104 Q78 78 76 62 Q60 50 44 62 Q42 78 34 104Z" fill="${cloak}" ${ln()}/>`;
     case 'veil':
-      return `<path d="M39 66 Q39 43 60 41 Q81 43 81 66 Q85 100 90 122 L72 106 Q77 80 75 62 Q60 53 45 62 Q43 80 48 106 L30 122 Q35 100 39 66Z" fill="${cloak}" ${ln()}/>
-        <path d="M44 56 Q60 50 76 56" fill="none" stroke="${GOLD}" stroke-width="2.6"/><circle cx="60" cy="52.5" r="2.2" fill="#b03a2a"/>`;
+      // A married woman's kerchief, tied at the nape; hair shows at the brow.
+      return `<path d="M42 62 Q40 42 60 40 Q80 42 78 62 Q72 54 60 53 Q48 54 42 62Z" fill="${cloak}" ${ln()}/>
+        <path d="M43 59 Q60 50 77 59" fill="none" stroke="#a8432a" stroke-width="2" stroke-dasharray="3 2"/>
+        <path d="M78 58 Q86 64 84 74 Q82 66 77 64" fill="${cloak}" ${ln(0.9)}/>`;
     case 'cap':
       return `<path d="M41 62 Q44 34 66 18 Q62 36 79 62Z" fill="#a03a2a" ${ln()}/><path d="M41 62 Q60 56 79 62 L79 66 Q60 60 41 66Z" fill="#c8b890" ${ln(1)}/>`;
     case 'hat':
@@ -354,33 +361,66 @@ function beast(kind: Beast): string {
 
 // ─── Assembly ──────────────────────────────────────────────────────────────
 
-/** A god's portrait as an SVG string, 120×156 under an arch. */
+const RUNES: Record<string, string> = {
+  a: 'ᚨ', b: 'ᛒ', c: 'ᚲ', d: 'ᛞ', e: 'ᛖ', f: 'ᚠ', g: 'ᚷ', h: 'ᚺ', i: 'ᛁ', j: 'ᛃ', k: 'ᚲ', l: 'ᛚ', m: 'ᛗ', n: 'ᚾ',
+  o: 'ᛟ', p: 'ᛈ', q: 'ᚲ', r: 'ᚱ', s: 'ᛊ', t: 'ᛏ', u: 'ᚢ', v: 'ᚹ', w: 'ᚹ', x: 'ᚲᛊ', y: 'ᛁ', z: 'ᛉ', þ: 'ᚦ', ð: 'ᚦ', æ: 'ᚨ', ø: 'ᛟ',
+};
+
+/** A name written in the elder runes (a loose transliteration, as a carver might). */
+export function toRunes(name: string): string {
+  const plain = name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/th/g, 'þ');
+  return [...plain].map((c) => (c === ' ' || c === '-' ? '᛫' : RUNES[c] ?? '')).join('');
+}
+
+/** Painted grounds of the picture stones, one per Path: dark paint with a coloured wash. */
+const PANEL: Record<PathId, [string, string]> = {
+  aesir: ['#1e2634', '#2c3a52'],
+  vanir: ['#1e2a1e', '#2e4430'],
+  jotnar: ['#2a1614', '#4a2220'],
+  dvergar: ['#2a2014', '#4a3820'],
+};
+
+/** A god's portrait, carved and painted on a picture stone with a rune band around the edge. */
 export function portrait(god: string, path: PathId, cls = 'portrait'): string {
   const p = SPECS[god] ?? { hair: 'brown', beard: 'short', robe: '#5a4a3a' };
-  const [g0, g1] = GROUND[path];
-  const id = `pt-${path}`;
-  const arch = 'M8 156 V52 A52 52 0 0 1 112 52 V156Z';
-  const skin = SKIN[p.skin ?? (p.f ? 'fair' : 'warm')];
-  const hair = HAIR[p.hair ?? 'brown'];
+  const [p0, p1] = PANEL[path];
+  const id = `ps-${path}`;
+  // The stone: a rounded head, a slight waist, widening to the foot.
+  const stone = 'M12 160 L18 70 Q8 56 11 38 Q20 4 60 3 Q100 4 109 38 Q112 56 102 70 L108 160Z';
+  const panel = 'M27 154 L31 72 Q22 58 25 42 Q32 18 60 17 Q88 18 95 42 Q98 58 89 72 L93 154Z';
+  const band = 'M20 156 L24 71 Q15 57 18 40 Q26 11 60 10 Q94 11 102 40 Q105 57 96 71 L100 156';
   const figure = p.beast
     ? beast(p.beast)
     : [extras(p.extra === 'cats' || p.extra === 'wolves' || p.extra === 'hoard' ? { ...p, extra: undefined } : p),
-      backHair(p, hair), body(p), face(p, skin), beard(p, hair), frontHair(p, hair), headgear(p), held(p, skin),
-      p.extra === 'cats' || p.extra === 'wolves' || p.extra === 'hoard' ? extras(p) : ''].join('');
-  const halo = path === 'jotnar'
-    ? `<circle cx="60" cy="70" r="33" fill="none" stroke="#ff7a3a" stroke-width="3" opacity="0.7"/><circle cx="60" cy="70" r="29" fill="#2a0c08" opacity="0.4"/>`
-    : `<circle cx="60" cy="70" r="33" fill="${GOLD}" ${ln(1.2)}/><circle cx="60" cy="70" r="29.5" fill="none" stroke="#a88a2a" stroke-width="1" stroke-dasharray="2 2.5"/>`;
-  return `<svg class="${cls}" viewBox="0 0 120 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      backHair(p, hair(p)), body(p), face(p, SKIN[p.skin ?? (p.f ? 'fair' : 'warm')]), beard(p, hair(p)), frontHair(p, hair(p)), headgear(p),
+      held(p, SKIN[p.skin ?? (p.f ? 'fair' : 'warm')]), p.extra === 'cats' || p.extra === 'wolves' || p.extra === 'hoard' ? extras(p) : ''].join('');
+  const runes = `${toRunes(god)} ᛫ ${toRunes(god)}`;
+  return `<svg class="${cls}" viewBox="0 0 120 164" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
-      <pattern id="${id}" width="12" height="12" patternUnits="userSpaceOnUse">
-        <rect width="12" height="12" fill="${g0}"/><path d="M6 0 L12 6 L6 12 L0 6Z" fill="${g1}"/><circle cx="6" cy="6" r="1.1" fill="${GOLD}"/>
-      </pattern>
-      <clipPath id="${id}-c"><path d="${arch}"/></clipPath>
+      <radialGradient id="${id}-g" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="${p1}"/><stop offset="1" stop-color="${p0}"/></radialGradient>
+      <filter id="ps-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="5" result="n"/>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter>
+      <filter id="ps-grain"><feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2" seed="2"/><feColorMatrix values="0 0 0 0 0.2  0 0 0 0 0.18  0 0 0 0 0.15  0 0 0 0.5 0"/></filter>
+      <clipPath id="${id}-c"><path d="${panel}"/></clipPath>
+      <clipPath id="${id}-s"><path d="${stone}"/></clipPath>
+      <path id="${id}-b" d="${band}"/>
     </defs>
-    <path d="${arch}" fill="url(#${id})"/>
-    <g clip-path="url(#${id}-c)">${p.beast ? '' : halo}${figure}</g>
-    <path d="${arch}" fill="none" stroke="${INK}" stroke-width="5"/>
-    <path d="${arch}" fill="none" stroke="${GOLD}" stroke-width="2.6"/>
-    <path d="M12 156 V53 A48 48 0 0 1 108 53 V156" fill="none" stroke="#f4e4a0" stroke-width="0.6" opacity="0.6"/>
+    <g filter="url(#ps-rough)">
+      <path d="${stone}" fill="#c4baa6" stroke="#5a5448" stroke-width="1.5"/>
+      <path d="${band}" fill="none" stroke="#a8432a" stroke-width="10" stroke-linejoin="round"/>
+      <path d="${band}" fill="none" stroke="#f0e6d0" stroke-width="10" stroke-dasharray="0.8 5.5" opacity="0.25"/>
+      <path d="${panel}" fill="url(#${id}-g)" stroke="#f0e6d0" stroke-width="1.6"/>
+      <g clip-path="url(#${id}-c)">${figure}</g>
+      <path d="${panel}" fill="none" stroke="#1a1410" stroke-width="1"/>
+      <!-- Serpent heads at the ends of the rune band, in the Urnes manner -->
+      ${[[20, 156, 1], [100, 156, -1]].map(([x, y, d]) => `<g transform="translate(${x} ${y}) scale(${d} 1)">
+        <path d="M-6 -4 Q-2 -10 6 -6 L12 -2 L5 0 L10 3 L-2 3 Q-7 2 -6 -4Z" fill="#a8432a" stroke="#1a1410" stroke-width="0.8"/>
+        <circle cx="1" cy="-4" r="1.1" fill="#f0e6d0"/></g>`).join('')}
+    </g>
+    <text font-size="7.5" fill="#f4ead6" font-family="'Segoe UI Historic','Noto Sans Runic',serif" letter-spacing="1.2" dy="2.6">
+      <textPath href="#${id}-b" startOffset="50%" text-anchor="middle">${runes}</textPath></text>
+    <rect width="120" height="164" filter="url(#ps-grain)" clip-path="url(#${id}-s)" opacity="0.55"/>
   </svg>`;
 }
+
+const hair = (p: Spec) => HAIR[p.hair ?? 'brown'];

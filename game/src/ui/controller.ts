@@ -69,6 +69,15 @@ const PATH_BLURB: Record<string, string> = {
   dvergar: 'Dwarf-smiths under the mountains. Gold, craft and walls',
 };
 
+/** Icons for the common dialog buttons. */
+const CHOICE_ICON: Record<VictoryChoice, string> = { raid: 'gold', sack: 'chest', burn: 'flame', settle: 'flag' };
+
+const BUTTON_ICONS: Record<string, string> = {
+  'Cancel': 'cross', 'Close': 'cross', 'Auto-resolve': 'auto', 'Fight!': 'sword', 'Enter the settlement': 'hut',
+  'Accept': 'flag', 'Refuse': 'cross', 'Begin the saga': 'ship', 'Raise the sail': 'ship', 'Take my turn': 'next',
+  'Main menu': 'menu', 'Import file…': 'load',
+};
+
 /** A small icon-and-value chip with a hover tip. */
 function chip(name: string, value: string, tipText: string, cls = ''): string {
   return `<span class="chip ${cls}" ${tip(tipText)}>${icon(name, 'mi')}<b>${esc(value)}</b></span>`;
@@ -652,7 +661,8 @@ export class Controller {
     const bar = box.querySelector('.buttons')!;
     for (const b of buttons) {
       const btn = document.createElement('button');
-      btn.textContent = b.label;
+      const ic = BUTTON_ICONS[b.label];
+      btn.innerHTML = `${ic ? icon(ic) : ''}${esc(b.label)}`;
       if (b.cls) btn.className = b.cls;
       if (b.disabled) btn.disabled = true;
       if (b.label === 'Cancel' || b.label === 'Close') btn.dataset.cancel = '1';
@@ -855,13 +865,18 @@ export class Controller {
     const d = defendersAt(s, a.owner, x, y);
     const target = targetNameAt(s, a.owner, x, y);
     const wall = d.wall;
+    const defOwner = d.armies[0]?.owner ?? d.settlement?.owner ?? null;
+    const defenderColor = defOwner != null ? s.players[defOwner].color : 0xd8d2c4;
+    const defenderHex = hex(defenderColor);
+    const defenderPath = defOwner != null ? s.players[defOwner].path : '';
     sound.play('horn');
     this.modal(`
       <h2>Attack ${esc(target)}?</h2>
-      <div class="kv">
-        <span>Your warriors</span><span>${summarize(a.units)}</span>
-        <span>Defenders</span><span>${summarize(d.units)}</span>
-        ${wall ? `<span>Walls</span><span>${wall >= 0.3 ? 'Stone' : 'Wooden'}: your arrows hit ${wall * 100}% less often</span>` : ''}
+      ${dividerSvg()}
+      <div class="versus">
+        <div class="side">${shieldSvg(hex(this.me.color), this.me.path)}${this.figureRow(a.units, this.me.color)}</div>
+        <div class="vs">${icon('sword', 'ico big')}${wall ? `<span class="chip" ${tip(`${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Your arrows hit ${wall * 100}% less often|Pass the wall only through ${wall >= 0.3 ? 'its two gates' : 'its gate'}`)}>${icon('wall', 'mi')}<b>−${wall * 100}%</b></span>` : ''}</div>
+        <div class="side">${d.lair ? '' : shieldSvg(defenderHex, defenderPath)}${this.figureRow(d.units, d.lair ? 0x7a2a22 : defenderColor)}</div>
       </div>
       ${d.settlement?.owner != null ? `<p class="muted small">This settlement belongs to ${esc(s.players[d.settlement.owner].name)}.</p>` : ''}
       ${[...new Set([d.settlement?.owner ?? null, ...d.armies.map((o) => o.owner)])]
@@ -935,9 +950,9 @@ export class Controller {
         ${(Object.keys(VICTORY_INFO) as VictoryChoice[]).map((c) => {
           const info = VICTORY_INFO[c];
           const disabled = c === 'settle' && !canColonize(a);
-          return `<button class="choice" data-choice="${c}" ${disabled ? 'disabled' : ''}>
-            <b>${info.label}</b> · ~${Math.floor(st.treasury * info.loot)} gold<br>
-            <span class="small">${info.text}${disabled ? ' (Needs a swordsman or archer.)' : ''}</span></button>`;
+          return `<button class="choice card" data-choice="${c}" ${disabled ? 'disabled' : ''} ${tip(`${info.label}|${info.text}${disabled ? '|Needs a swordsman or archer' : ''}`)}>
+            ${eventScene(c, hex(this.me.color))}
+            <span class="clabel">${icon(CHOICE_ICON[c])}<b>${info.label}</b><span class="gold">${icon('gold', 'mi')}~${Math.floor(st.treasury * info.loot)}</span></span></button>`;
         }).join('')}
       </div>`, []);
     box.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((btn) =>

@@ -137,12 +137,26 @@ export function drawTerrainArt(g: Graphics, s: GameState): Float32Array {
   // 3. Coastline: marching squares on a noisy land field, 4 samples per tile.
   drawCoasts(g, s, depth);
 
-  // 4. Decorations.
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) decorate(g, s, s.terrain[idx(s, x, y)], x, y, depth);
+  // 4. Rivers, cut off where they meet the drawn shore.
+  const riverPts = drawRivers(g, s, landField(s));
+  // Points of river per tile, so trees and peaks keep out of the water.
+  const near = new Map<number, [number, number][]>();
+  for (const [px, py] of riverPts) {
+    const k = Math.floor(py / TILE) * W + Math.floor(px / TILE);
+    (near.get(k) ?? near.set(k, []).get(k)!).push([px, py]);
+  }
+  const wet = (px: number, py: number, r: number) => {
+    const tx = Math.floor(px / TILE), ty = Math.floor(py / TILE);
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++)
+        for (const [rx, ry] of near.get((ty + dy) * W + tx + dx) ?? [])
+          if ((rx - px) ** 2 + (ry - py) ** 2 < r * r) return true;
+    return false;
+  };
 
-  // 5. Rivers.
-  drawRivers(g, s);
+  // 5. Decorations, on top of the rivers but never in them.
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) decorate(g, s, s.terrain[idx(s, x, y)], x, y, depth, wet);
 
   // 6. A faint board grid, so the squares can still be counted.
   g.beginPath();
@@ -157,11 +171,10 @@ export function drawTerrainArt(g: Graphics, s: GameState): Float32Array {
 
 const SUB = 4; // samples per tile edge
 
-function drawCoasts(g: Graphics, s: GameState, depth: Float32Array): void {
-  const W = s.width, H = s.height;
+/** The noisy land field the coastline is traced on: > 0 is land. (u, v) are in tile units. */
+function landField(s: GameState): (u: number, v: number) => number {
   const land = (x: number, y: number) => (inBounds(s, x, y) ? (s.terrain[idx(s, x, y)] === 'ocean' ? 0 : 1) : 0);
-  // Land field at sample point (u, v) in tile units: bilinear between tile centres, plus noise.
-  const field = (u: number, v: number) => {
+  return (u: number, v: number) => {
     const fx = u - 0.5, fy = v - 0.5;
     const x0 = Math.floor(fx), y0 = Math.floor(fy);
     const tx = fx - x0, ty = fy - y0;
@@ -171,6 +184,12 @@ function drawCoasts(g: Graphics, s: GameState, depth: Float32Array): void {
     const n = (smoothNoise(u, v, 0.9, 301) - 0.5) * 0.55 + (smoothNoise(u, v, 0.35, 307) - 0.5) * 0.25;
     return base + n - 0.5; // > 0 is land
   };
+}
+
+function drawCoasts(g: Graphics, s: GameState, depth: Float32Array): void {
+  const W = s.width, H = s.height;
+  const land = (x: number, y: number) => (inBounds(s, x, y) ? (s.terrain[idx(s, x, y)] === 'ocean' ? 0 : 1) : 0);
+  const field = landField(s);
   // Nearest land tile colour for painting land that spills into ocean tiles (and vice versa).
   const landColorNear = (x: number, y: number) => {
     let best = -1, bd = 9;
@@ -244,7 +263,7 @@ function drawCoasts(g: Graphics, s: GameState, depth: Float32Array): void {
 
 // ─── Rivers ────────────────────────────────────────────────────────────────
 
-function drawRivers(g: Graphics, s: GameState): void {
+function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => number): [number, number][] {
   const W = s.width;
   const r = s.rivers ?? [];
   const down = (i: number) => {
@@ -287,7 +306,11 @@ function drawRivers(g: Graphics, s: GameState): void {
       const side = (k % 2 ? 1 : -1) * (0.12 + tileHash(Math.round(ax), Math.round(ay), 503) * 0.18) * L;
       bent.push([(ax + bx) / 2 - (dy / L) * side, (ay + by) / 2 + (dx / L) * side], [bx, by]);
     }
-    paths.push({ pts: chaikin(chaikin(bent)), w0: 2, w1: Math.min(7, 3 + len * 0.25) });
+    // Stop at the shore: the first point where the drawn coast says sea.
+    const smooth = chaikin(chaikin(bent));
+    const cut = smooth.findIndex(([px, py]) => field(px / TILE, py / TILE) <= 0.02);
+    const kept = cut < 0 ? smooth : smooth.slice(0, Math.max(2, cut + 1));
+    paths.push({ pts: kept, w0: 2, w1: Math.min(7, 3 + len * 0.25) });
   });
   // Banks then water, widening downstream (drawn in a few width bands).
   for (const [extra, color] of [[3, 0x2b5878], [0, 0x5aa3cc]] as const)
@@ -304,6 +327,7 @@ function drawRivers(g: Graphics, s: GameState): void {
       }
     }
   g.beginPath();
+  return paths.flatMap((p) => p.pts);
 }
 
 function chaikin(pts: [number, number][]): [number, number][] {
@@ -332,7 +356,8 @@ function leafy(g: Graphics, cx: number, cy: number, size: number, color: number)
   g.circle(cx + size * 0.25, cy - size * 0.2, size * 0.3).fill(shade(color, 0.12));
 }
 
-function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number, depth: Float32Array): void {
+function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number, depth: Float32Array,
+  wet: (px: number, py: number, r: number) => boolean): void {
   const px = x * TILE, py = y * TILE;
   const h = (k: number) => tileHash(x, y, k);
   switch (t) {
@@ -342,6 +367,7 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
       const pts = Array.from({ length: n }, (_, k) => [px + 7 + h(k) * 26, py + 9 + h(k + 9) * 22] as const).sort((a, b) => a[1] - b[1]);
       pts.forEach(([cx, cy], k) => {
         const size = 7 + h(k + 30) * 4;
+        if (wet(cx, cy + size * 0.3, size * 0.75 + 4)) return;
         const color = shade(0x2d5a2b, (h(k + 3) - 0.5) * 0.35);
         if (cold || h(k + 50) < 0.6) pine(g, cx, cy, size, color); else leafy(g, cx, cy, size, shade(0x3f7a35, (h(k + 3) - 0.5) * 0.3));
       });
@@ -350,6 +376,7 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
     case 'hills':
       for (let k = 0; k < 2; k++) {
         const cx = px + 10 + k * 14 + h(k) * 6, cy = py + 16 + k * 9 + h(k + 4) * 4;
+        if (wet(cx, cy, 12)) continue;
         g.ellipse(cx, cy, 10 + h(k + 6) * 3, 6).fill(shade(0x9d9b63, 0.18));
         g.ellipse(cx + 2, cy + 2.5, 8, 3).fill(shade(0x9d9b63, -0.18));
       }
@@ -361,6 +388,7 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
         const cx = px + 20 + (k - (peaks - 1) / 2) * 14 + (h(k + 1) - 0.5) * 6;
         const top = py + 4 + h(k + 3) * 8, base = py + 34;
         const w = 12 + h(k + 5) * 5;
+        if (wet(cx, base - 8, w * 0.75 + 3) || wet(cx, top + 8, 6)) continue;
         g.poly([cx - w, base, cx, top, cx + w, base]).fill(shade(0x7d7873, (h(k + 7) - 0.5) * 0.2));
         g.poly([cx, top, cx + w, base, cx + w * 0.2, base]).fill({ color: 0x000000, alpha: 0.15 });
         g.poly([cx, top, cx - w * 0.35, top + (base - top) * 0.3, cx - w * 0.05, top + (base - top) * 0.25, cx + w * 0.3, top + (base - top) * 0.32]).fill(0xf2f2f2);
@@ -375,13 +403,17 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
       g.beginPath();
       for (let k = 0; k < 3; k++) {
         const cx = px + 6 + h(k) * 28, cy = py + 8 + h(k + 4) * 26;
+        if (wet(cx, cy - 3, 6)) continue;
         g.moveTo(cx, cy).lineTo(cx - 2, cy - 5).moveTo(cx, cy).lineTo(cx + 2, cy - 5).moveTo(cx, cy).lineTo(cx, cy - 6);
       }
       g.stroke({ width: 1, color: 0x56793a, alpha: 0.75 });
       g.beginPath();
       if (h(18) < 0.35) {
         const flower = [0xf2e46b, 0xffffff, 0xd9779b][Math.floor(h(19) * 3)];
-        for (let k = 0; k < 3; k++) g.circle(px + 8 + h(k + 21) * 24, py + 8 + h(k + 24) * 24, 1.3).fill(flower);
+        for (let k = 0; k < 3; k++) {
+          const fx = px + 8 + h(k + 21) * 24, fy = py + 8 + h(k + 24) * 24;
+          if (!wet(fx, fy, 5)) g.circle(fx, fy, 1.3).fill(flower);
+        }
       }
       break;
     }

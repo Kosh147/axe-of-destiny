@@ -56,6 +56,24 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
   }),
   // v6 (milestone 0.8): rulesets. Older games used everything.
   5: (s) => ({ ...s, saveVersion: 6, settings: { rules: 'extended', ...s.settings } }),
+  // v7 (milestone 0.10): the great gods are shared between Paths; some quests were renamed.
+  6: (s) => {
+    const ren = (id: string) => QUEST_RENAMES[id] ?? id;
+    return {
+      ...s,
+      saveVersion: 7,
+      players: s.players.map((p: any) => ({
+        ...p,
+        quest: { ...p.quest, active: p.quest.active ? ren(p.quest.active) : p.quest.active,
+          completed: p.quest.completed.map(ren), justCompleted: (p.quest.justCompleted ?? []).map(ren) },
+      })),
+    };
+  },
+};
+
+const QUEST_RENAMES: Record<string, string> = {
+  'vanir.gna': 'vanir.ullr', 'vanir.gefjon': 'vanir.tyr', 'vanir.hnoss': 'vanir.thor', 'dvergar.lit': 'dvergar.idunn',
+  'jotnar.utgard': 'jotnar.loki', 'jotnar.gymir': 'jotnar.hermod', 'dvergar.andvari': 'dvergar.tyr', 'dvergar.hreidmar': 'dvergar.thor',
 };
 
 export function migrate(raw: unknown): GameState {
