@@ -202,3 +202,206 @@ svg.scene { display: block; width: 100%; height: 140px; border-radius: 6px; marg
 .god-seal.active { box-shadow: 0 0 22px #ffd34d88; }
 .god-seal.locked { filter: grayscale(0.7) brightness(0.7); }
 .god-seal svg.emblem.big { width: 46px; height: 46px; }
+
+/* ═══ 0.9 Illumination ═══════════════════════════════════════════════════ */
+
+/* Carved frames in the style of the current Path. */
+.frame {
+  border: 12px solid transparent;
+  border-image: var(--frame-img) 20 round;
+  border-radius: 0;
+  background: linear-gradient(180deg, #33261a, #1f170f);
+  background-clip: padding-box;
+}
+#topbar { top: 4px; left: 4px; right: 4px; padding: 2px 6px; }
+#bottombar { bottom: 4px; left: 4px; right: 4px; padding: 2px 6px; }
+#panel { top: 62px; right: 4px; width: 300px; padding: 6px 8px; }
+#topbar .lbl { display: none; }
+#topbar button[data-action] { padding: 5px 8px; }
+#topbar button[data-action] svg.ico { width: 20px; height: 20px; margin: 0; }
+#topbar .brand { font-variant: small-caps; letter-spacing: 2px; }
+
+/* Tooltip */
+#tip {
+  position: fixed; z-index: 100; pointer-events: none; max-width: 260px;
+  background: #1c140c; color: #efe6d2; border: 1px solid #c9a457; border-radius: 3px;
+  box-shadow: 0 4px 14px #000a; padding: 5px 9px; font-size: 12.5px; line-height: 1.35;
+  opacity: 0; transition: opacity 0.12s;
+}
+#tip.show { opacity: 1; }
+#tip b { color: var(--gold); display: block; font-size: 13px; }
+#tip div { color: #d4c8ac; }
+
+/* Icons, chips and sections */
+svg.mi { width: 13px; height: 13px; vertical-align: -2px; flex: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px 2px 5px; font-size: 12.5px;
+  background: #00000040; border: 1px solid #5a4528; border-radius: 10px; cursor: default; white-space: nowrap;
+}
+.chip b { font-weight: normal; }
+.chip.gold { color: var(--gold); border-color: #8a6a2a; }
+.chip.bad { color: var(--bad); border-color: #7a3a2a; }
+.chip svg.mi { color: var(--path-accent, var(--gold)); }
+.sect { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px; color: var(--muted); font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
+.sect svg.ico { width: 14px; height: 14px; margin: 0; color: var(--path-accent, var(--gold)); }
+.sect svg.shield { width: 16px; height: 16px; }
+svg.divider { display: block; width: 100%; height: 12px; margin: 4px 0 2px; }
+#panel svg.divider path, #panel svg.divider circle { stroke: var(--path-accent, #c9a457); }
+#panel svg.divider circle { fill: var(--path-accent, #c9a457); }
+
+.ph { display: flex; align-items: center; gap: 8px; position: relative; }
+.ph-t { flex: 1; min-width: 0; }
+.ph h3 { margin: 0 0 2px; font-variant: small-caps; letter-spacing: 1px; }
+svg.shield { width: 40px; height: 40px; flex: none; filter: drop-shadow(0 2px 2px #0008); }
+svg.shield.xs { width: 16px; height: 16px; }
+svg.shield.tb { width: 26px; height: 26px; vertical-align: middle; margin-right: 4px; }
+.help { position: absolute; right: 0; top: 0; color: var(--muted); cursor: help; }
+.help svg.ico { width: 16px; height: 16px; margin: 0; }
+h2 .help { position: static; margin-left: 6px; }
+
+/* Warriors as cards */
+.ucards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 6px; }
+.ucard {
+  position: relative; display: flex; flex-direction: column; align-items: center; padding: 3px 2px 2px;
+  background: radial-gradient(circle at 50% 35%, #4a3a26, #1f170f 75%); border: 1px solid #5a4528; border-radius: 6px;
+}
+.ucard.magic { border-color: var(--gold); box-shadow: 0 0 6px #e8c46a55; }
+.ucard img.fig { width: 48px; height: 48px; }
+.ucard .star { position: absolute; top: 1px; right: 4px; color: var(--gold); font-size: 11px; }
+.ustats { display: flex; gap: 3px; font-size: 11px; }
+.ustats span { display: inline-flex; align-items: center; gap: 1px; }
+.ustats span.up { color: var(--gold); }
+.ustats svg.mi { width: 10px; height: 10px; }
+.cnt { text-align: right; margin-top: 2px; }
+.frow { display: flex; flex-wrap: wrap; gap: 4px; }
+.fcount { position: relative; display: inline-block; background: #00000035; border: 1px solid #4a3a26; border-radius: 6px; }
+.fcount img.fig.sm { width: 36px; height: 36px; display: block; }
+.fcount b { position: absolute; right: 2px; bottom: 0; font-size: 11px; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+
+.iconbar { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.ibtn { padding: 5px 8px; }
+.ibtn svg.ico { width: 20px; height: 20px; margin: 0; }
+.btiles { display: flex; flex-wrap: wrap; gap: 5px; }
+.btile { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; padding: 4px 6px; min-width: 52px; font-size: 11px; }
+.btile svg.ico { width: 22px; height: 22px; margin: 0; }
+span.btile { border: 1px solid var(--gold); border-radius: 4px; color: var(--gold); background: #3a2a14; }
+.road-row { display: flex; gap: 5px; align-items: center; margin-top: 6px; }
+.road-row select { flex: 1; min-width: 0; font-size: 12px; }
+.road-row > svg.ico { margin: 0; color: var(--muted); }
+.qsum { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.qsum > div { flex: 1; }
+svg.portrait.small { width: 46px; height: 61px; flex: none; }
+svg.portrait.mini { width: 22px; height: 29px; vertical-align: middle; }
+
+/* Top bar */
+#turn-info { gap: 8px; }
+.tb-who { display: inline-flex; align-items: center; }
+.quest-chip { display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px 1px 3px; }
+.quest-chip svg.ico { margin-right: 4px; }
+.qbar { display: inline-block; width: 60px; height: 6px; background: #00000066; border: 1px solid #6a5030; border-radius: 3px; overflow: hidden; }
+.qbar span { display: block; height: 100%; background: linear-gradient(90deg, #a07a2a, var(--gold)); }
+
+/* ─── Pages of the saga: dialogs are vellum leaves ─────────────────────── */
+#modal {
+  border: 16px solid transparent;
+  border-image: var(--page-frame-img) 20 round;
+  border-radius: 0;
+  color: #2b1d10;
+  background:
+    radial-gradient(ellipse at 30% 20%, #f6ecd2 0%, transparent 60%),
+    radial-gradient(ellipse at 80% 90%, #d9c08a66 0%, transparent 50%),
+    linear-gradient(180deg, #efe2c2, #e2cf9f);
+  background-clip: padding-box;
+  box-shadow: 0 10px 40px #000c;
+}
+#modal h2 { color: #8a2216; font-variant: small-caps; letter-spacing: 1.5px; }
+#modal h2::first-letter {
+  font-size: 1.6em; line-height: 1; margin-right: 3px; padding: 0 5px;
+  color: #f4d77a; background: linear-gradient(135deg, #7a1a12, #4a0e0a); border: 2px solid #c9a457; border-radius: 2px;
+  font-variant: normal; text-shadow: 0 1px 0 #000;
+}
+#modal h3 { color: #6a1a10; }
+#modal .muted { color: #6b5536; }
+#modal .gold, #modal span.gold { color: #8a5a0a; }
+#modal .good { color: #2a6a2a; }
+#modal .bad { color: #a02a1a; }
+#modal .warn { color: #8a3a0a; }
+#modal .kv span:nth-child(odd) { color: #6b5536; }
+#modal input, #modal select { background: #f8f0dc; color: #2b1d10; border-color: #8a6a3e; }
+#modal table td, #modal .recruit-row { border-color: #2b1d1022; }
+#modal svg.divider { margin: 6px 0 10px; }
+#modal .choice { color: #efe6d2; }
+#modal .choice b { color: var(--gold); }
+#modal ul li::marker { color: #8a2216; content: '❧ '; }
+svg.scene { border: none; box-shadow: 0 3px 10px #0006; margin: 0 0 12px; }
+.title-screen h1, .title-screen h2 { color: #8a2216; }
+.title-screen h1::first-letter, .title-screen h2::first-letter { all: unset; }
+#modal .title-screen h2::first-letter { float: none; font-size: inherit; background: none; border: none; padding: 0; margin: 0; color: inherit; text-shadow: none; }
+.title-screen .rune { color: #8a2216; }
+.title-screen .disclaimer { color: #6b5536; }
+#modal-backdrop .title-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+#modal-backdrop.opaque { background: #070b18; }
+#modal-backdrop.opaque .title-scene { display: block; }
+#modal-backdrop #modal { position: relative; }
+
+/* Gods: portraits on the world tree */
+.tree { gap: 8px; }
+.god { min-width: 62px; padding: 3px 3px 2px; border-radius: 6px; }
+.god svg.portrait.node { width: 46px; height: 61px; display: block; }
+.god.locked svg.portrait { filter: grayscale(0.85) brightness(0.6); }
+.god.completed svg.portrait { filter: sepia(0.6) brightness(0.85); }
+.god.available svg.portrait { filter: drop-shadow(0 0 5px #e8c46acc); }
+.god.active svg.portrait { filter: drop-shadow(0 0 9px #ffd34d); }
+.god .gname { font-size: 11px; }
+.god.final svg.portrait.node { width: 60px; height: 80px; }
+.quest-detail { padding-left: 132px; min-height: 172px; }
+.god-portrait { position: absolute; left: 0; top: 0; width: 120px; }
+.god-portrait svg.portrait.big { width: 120px; height: 160px; display: block; filter: drop-shadow(0 4px 8px #0008); }
+.god-portrait.locked svg.portrait { filter: grayscale(0.7) brightness(0.8); }
+.god-portrait .emblem-badge { position: absolute; right: -8px; bottom: -6px; width: 38px; height: 38px; border-radius: 50%;
+  background: radial-gradient(circle, #3a2e18, #1a140c); border: 2px solid #c9a457; display: grid; place-items: center; color: #e8c46a; }
+.god-portrait .emblem-badge svg.emblem { width: 26px; height: 26px; }
+.quest-detail .god-seal { display: none; }
+
+#modal:has(.gods-layout) { max-width: 1020px; width: 96vw; }
+.gods-layout { display: grid; grid-template-columns: 1fr 300px; gap: 14px; align-items: start; }
+.gods-layout .tree { margin: 0; }
+.gods-layout .quest-detail { padding-left: 0; min-height: 0; }
+.gods-layout .god-portrait { position: relative; width: 140px; margin: 0 auto 8px; }
+.gods-layout .god-portrait svg.portrait.big { width: 140px; height: 187px; }
+.gods-layout .quest-detail h3 { text-align: center; }
+.gods-layout .quest-detail p { font-style: italic; }
+.gods-layout .quest-detail p::first-letter { font-size: 2.2em; float: left; line-height: 0.85; margin: 3px 4px 0 0; color: #8a2216; font-style: normal; }
+
+.rcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.rcard { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px;
+  background: radial-gradient(circle at 50% 30%, #fff8e4, #e0cc9a 80%); border: 1px solid #8a6a3e; border-radius: 6px; box-shadow: inset 0 0 8px #8a6a3e44; }
+.rcard.none { opacity: 0.55; }
+.rcard img.fig.lg { width: 64px; height: 64px; }
+.rcard svg.ico.big { width: 56px; height: 56px; margin: 4px 0; color: #5a3a1a; }
+.rcard b { font-size: 13px; }
+.rcard .ustats { color: #4a3520; }
+.rcard .waiting { position: absolute; top: 4px; left: 6px; font-size: 12px; background: #4a3520; color: #f4e4b4; border-radius: 8px; padding: 0 6px; }
+.rcard button { padding: 3px 8px; font-size: 13px; }
+
+.bunit { display: flex; gap: 8px; align-items: center; }
+.bunit img.fig.lg { width: 64px; height: 64px; background: radial-gradient(circle, #4a3a26, transparent 70%); }
+.hpbar { width: 140px; height: 5px; background: #00000066; border-radius: 3px; overflow: hidden; }
+.hpbar span { display: block; height: 100%; background: linear-gradient(90deg, #a02a1a, #e06a4a); }
+#b-buttons { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+#b-buttons .help { position: static; }
+
+.path-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.path-card { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; text-align: center;
+  background: radial-gradient(circle at 50% 30%, #fff8e4, #e0cc9a 80%); border: 1px solid #8a6a3e; border-radius: 6px; }
+.path-card svg.shield.lg { width: 58px; height: 58px; }
+.path-card b { color: #8a2216; font-variant: small-caps; letter-spacing: 1px; }
+.path-card input { width: 100%; text-align: center; margin-top: 4px; }
+#modal:has(.path-cards) { max-width: 680px; }
+
+.saying { font-style: italic; text-align: center; color: #5a4028; margin: 4px 20px; }
+.saying::before { content: 'ᛟ  '; color: #8a2216; font-style: normal; }
+.saying::after { content: '  ᛟ'; color: #8a2216; font-style: normal; }
+svg.shield.xl { width: 72px; height: 72px; }
+#modal:has(.rcards) { min-width: 540px; }

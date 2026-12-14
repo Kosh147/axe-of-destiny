@@ -3,10 +3,16 @@ import { MapView } from './render/MapView';
 import { Controller } from './ui/controller';
 import { sound } from './audio/sound';
 import { icon } from './ui/art';
+import { setFigureRenderer } from './ui/figureIcons';
+import { installTooltips } from './ui/tooltip';
+import { applyTheme } from './ui/ornaments';
 
 async function boot() {
   const view = new MapView();
   await view.init(document.getElementById('map')!);
+  setFigureRenderer(view.app.renderer);
+  installTooltips();
+  applyTheme('neutral');
   // Icons on the bar buttons.
   const ICON_FOR: Record<string, string> = { gods: 'gods', diplomacy: 'diplomacy', recruit: 'recruit', save: 'save', load: 'load', menu: 'menu', next: 'next', end: 'end' };
   document.querySelectorAll<HTMLButtonElement>('button[data-action]').forEach((b) => {

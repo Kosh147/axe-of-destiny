@@ -46,7 +46,6 @@ export class MapView {
   private siteLabels = new Container();
   private armyG = new Graphics();
   private armyLabels = new Container();
-  private fogG = new Graphics();
   private overlayG = new Graphics();
   private selectG = new Graphics();
   private labelById = new Map<number, Text>();
@@ -64,7 +63,7 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fogG, this.overlayG, this.selectG);
+    this.world.addChild(this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     this.app.ticker.add(() => {
@@ -367,7 +366,7 @@ export class MapView {
   }
 
   private drawFog(s: GameState, explored: number[], vis: Uint8Array): void {
-    this.fog.draw(this.fogG, s, this.viewer, explored, vis);
+    this.fog.draw(s, this.viewer, explored, vis);
   }
 
   private drawOverlay(s: GameState, v: ViewState): void {

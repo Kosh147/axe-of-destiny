@@ -7,7 +7,8 @@ const svg = (w: number, h: number, body: string, cls = '') =>
 // ─── God emblems ───────────────────────────────────────────────────────────
 
 /** Emblem shapes on a 48×48 canvas, stroked in currentColor. */
-const EMBLEMS: Record<string, string> = {
+export const EMBLEMS: Record<string, string> = {
+  staff: '<path d="M24 10 V46"/><circle cx="24" cy="8" r="5"/><path d="M19 8 H29 M24 3 V13" stroke-width="1.2"/>',
   eye: '<path d="M6 24 Q24 8 42 24 Q24 40 6 24Z"/><circle cx="24" cy="24" r="6" fill="currentColor"/>',
   hammer: '<rect x="12" y="8" width="24" height="12" rx="2" fill="currentColor"/><path d="M24 20 V42"/><path d="M20 42 H28"/>',
   sword: '<path d="M24 4 L28 10 V32 H20 V10Z" fill="currentColor"/><path d="M14 32 H34 M24 32 V42"/><circle cx="24" cy="44" r="2" fill="currentColor"/>',
@@ -177,12 +178,62 @@ export function eventScene(kind: SceneKind, color = '#3d7fe0'): string {
         + '<g fill="#ffd34d"><circle cx="152" cy="86" r="2.5"/><circle cx="168" cy="86" r="2.5"/></g>' + FIGURE(250, 104, color);
       break;
   }
-  return svg(320, 120, body, 'scene');
+  // Printed like a woodcut: roughened edges, paper grain and a little sepia.
+  const print = `<defs><filter id="woodcut" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="3" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" result="d"/>
+      <feColorMatrix in="d" type="matrix" values="0.85 0.15 0.05 0 0.02  0.08 0.82 0.08 0 0.02  0.05 0.1 0.7 0 0.01  0 0 0 1 0"/></filter>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="9"/><feColorMatrix values="0 0 0 0 0.3  0 0 0 0 0.2  0 0 0 0 0.1  0 0 0 0.35 0"/></filter></defs>`;
+  return svg(320, 120, `${print}<g filter="url(#woodcut)">${body}</g><rect width="320" height="120" filter="url(#grain)" opacity="0.5"/>
+    <rect x="2" y="2" width="316" height="116" fill="none" stroke="#2b1a0c" stroke-width="3"/><rect x="6" y="6" width="308" height="108" fill="none" stroke="#2b1a0c" stroke-width="0.8" opacity="0.7"/>`, 'scene');
+}
+
+/** The title screen's backdrop: longships under the northern lights, beneath a carved arch. */
+export function titleScene(): string {
+  const stars = Array.from({ length: 70 }, (_, i) => `<circle cx="${(i * 137) % 800}" cy="${(i * 71) % 260}" r="${i % 5 ? 0.9 : 1.6}" fill="#fff" opacity="${0.4 + (i % 3) * 0.2}"/>`).join('');
+  const ships = [[160, 360, 1.5, '#d04a3a'], [420, 330, 1.1, '#3d7fe0'], [610, 372, 1.7, '#e0a92a']]
+    .map(([x, y, k, c]) => `<g transform="translate(${x} ${y}) scale(${k})">${SHIP(0, 0, c as string)}</g>`).join('');
+  return `<svg class="title-scene" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs><linearGradient id="ts-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070b18"/><stop offset="0.6" stop-color="#1a2440"/><stop offset="1" stop-color="#3a3a52"/></linearGradient>
+      <linearGradient id="ts-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e3448"/><stop offset="1" stop-color="#0a141e"/></linearGradient>
+      <filter id="ts-blur"><feGaussianBlur stdDeviation="8"/></filter></defs>
+    <rect width="800" height="450" fill="url(#ts-sky)"/>${stars}
+    <g filter="url(#ts-blur)" opacity="0.55">
+      <path d="M-20 170 Q150 60 330 130 T680 80 T840 120" stroke="#5affc0" stroke-width="34" fill="none"/>
+      <path d="M-20 210 Q200 120 400 170 T840 150" stroke="#8a6aff" stroke-width="22" fill="none" opacity="0.7"/>
+    </g>
+    <path d="M640 66 A24 24 0 1 0 662 104 A19 19 0 1 1 640 66Z" fill="#f4ecd0" opacity="0.92"/><circle cx="634" cy="92" r="40" fill="#f4ecd0" opacity="0.06"/>
+    <path d="M0 300 L80 250 L150 290 L230 230 L320 300 Z" fill="#141a26"/><path d="M500 300 L600 236 L680 280 L760 240 L800 260 V300Z" fill="#141a26"/>
+    <path d="M230 230 L246 244 L222 248Z M600 236 L616 250 L592 252Z" fill="#c8d4e0" opacity="0.7"/>
+    <rect y="298" width="800" height="152" fill="url(#ts-sea)"/>
+    <g stroke="#9ab8d0" opacity="0.25" fill="none">${Array.from({ length: 18 }, (_, i) => `<path d="M${(i * 97) % 800} ${310 + (i * 23) % 130} q12 -5 24 0 t24 0"/>`).join('')}</g>
+    ${ships}
+  </svg>`;
 }
 
 // ─── Interface icons ───────────────────────────────────────────────────────
 
 const ICONS: Record<string, string> = {
+  boot: '<path d="M8 3 H14 V13 L20 15 Q21 16 21 19 H5 V15 Q8 14 8 11Z"/><path d="M5 19 V21 H21 V19"/>',
+  heart: '<path d="M12 20 Q3 13 3 8 Q3 4 7 4 Q10 4 12 7 Q14 4 17 4 Q21 4 21 8 Q21 13 12 20Z"/>',
+  bow: '<path d="M6 3 Q20 12 6 21"/><path d="M6 3 V21" stroke-width="1"/><path d="M3 12 H20 M17 9 L20 12 L17 15"/>',
+  goods: '<path d="M4 8 L12 4 L20 8 V17 L12 21 L4 17Z M4 8 L12 12 L20 8 M12 12 V21"/>',
+  chest: '<path d="M3 10 H21 V20 H3Z M3 10 Q3 5 12 5 Q21 5 21 10"/><path d="M11 12 H13 V15 H11Z"/>',
+  hut: '<path d="M3 12 L12 4 L21 12 M5 10 V20 H19 V10"/><path d="M10 20 V15 H14 V20"/>',
+  flag: '<path d="M5 21 V3 M5 4 H18 L15 8 L18 12 H5"/>',
+  cross: '<path d="M6 6 L18 18 M18 6 L6 18"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11 V17 M12 7.5 V8"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5 Q9.5 6.5 12 6.5 Q14.5 6.5 14.5 9 Q14.5 11 12 12 V14 M12 17 V17.5"/>',
+  honour: '<path d="M12 3 V21 M6 21 H18 M4 7 H20"/><path d="M4 7 L2 13 H6Z M20 7 L18 13 H22Z"/>',
+  gem: '<path d="M6 4 H18 L22 9 L12 21 L2 9Z M2 9 H22 M9 4 L7 9 L12 21 L17 9 L15 4"/>',
+  son: '<circle cx="12" cy="7" r="3.5"/><path d="M5 21 Q5 12 12 12 Q19 12 19 21"/>',
+  daughter: '<circle cx="12" cy="7" r="3.5"/><path d="M4 21 L9 12 H15 L20 21Z"/>',
+  quest: '<path d="M12 2 L14.5 9.5 L22 12 L14.5 14.5 L12 22 L9.5 14.5 L2 12 L9.5 9.5Z"/>',
+  army: '<path d="M4 20 L14 10 M14 10 L17 7 L20 4 M6 14 L10 18 M20 20 L10 10 M10 10 L4 4 M14 18 L18 14"/>',
+  hourglass: '<path d="M6 3 H18 M6 21 H18 M7 3 Q7 10 12 12 Q17 10 17 3 M7 21 Q7 14 12 12 Q17 14 17 21"/>',
+  blessing: '<path d="M12 3 V8 M12 16 V21 M3 12 H8 M16 12 H21 M6 6 L9 9 M15 15 L18 18 M18 6 L15 9 M9 15 L6 18"/><circle cx="12" cy="12" r="2.5"/>',
+  terrain: '<path d="M2 19 L8 9 L12 15 L15 11 L22 19Z"/>',
+  river: '<path d="M4 4 Q10 8 8 12 Q6 16 12 20 M10 4 Q16 8 14 12 Q12 16 18 20"/>',
   gods: '<path d="M12 2 L14 8 H20 L15 12 L17 18 L12 14 L7 18 L9 12 L4 8 H10Z"/>',
   diplomacy: '<path d="M3 12 L8 7 L12 10 L16 7 L21 12 L16 17 L12 14 L8 17Z"/>',
   recruit: '<path d="M12 3 V21 M8 7 H16"/><path d="M5 21 H19"/><circle cx="12" cy="3" r="1.5"/>',
@@ -214,4 +265,17 @@ export function icon(name: string, cls = 'ico'): string {
   const body = ICONS[name];
   if (!body) return '';
   return svg(24, 24, `<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</g>`, cls);
+}
+
+// ─── Heraldry ──────────────────────────────────────────────────────────────
+
+const PATH_RUNE: Record<string, string> = { aesir: 'ᚨ', vanir: 'ᚹ', jotnar: 'ᚦ', dvergar: 'ᛞ' };
+
+/** A round Viking shield in a colour, with the Path's rune on the boss. */
+export function shieldSvg(color: string, path = '', cls = 'shield'): string {
+  const planks = [-12, -4, 4, 12].map((x) => `<path d="M${24 + x} 6 V42" stroke="#00000033" stroke-width="1"/>`).join('');
+  return svg(48, 48, `<circle cx="24" cy="24" r="21" fill="${color}" stroke="#2b1a0c" stroke-width="2"/>${planks}
+    <circle cx="24" cy="24" r="21" fill="none" stroke="#c9a457" stroke-width="2.5" stroke-dasharray="3 3.5"/>
+    <circle cx="24" cy="24" r="8" fill="#b8b2a8" stroke="#2b1a0c" stroke-width="1.5"/>
+    <text x="24" y="28.5" text-anchor="middle" font-size="12" font-family="serif" fill="#2b1a0c">${PATH_RUNE[path] ?? ''}</text>`, cls);
 }

@@ -1,7 +1,12 @@
 // Connects player input, the core rules and the view.
 // UI is plain HTML/CSS: panels and dialogs are rebuilt from the state when it changes.
 
-import { eventScene, godEmblem, icon, worldTreeSvg } from './art';
+import { eventScene, godEmblem, icon, shieldSvg, titleScene, worldTreeSvg } from './art';
+import { figureImg } from './figureIcons';
+import { applyTheme, dividerSvg } from './ornaments';
+import { portrait } from './portraits';
+import { tip } from './tooltip';
+import { sayingFor } from '../content/sayings';
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
   finishAttack, prepareBattle, recruit, recruitableFor, targetNameAt, VICTORY_INFO, type VictoryChoice,
@@ -56,6 +61,23 @@ const esc = (v: unknown) =>
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 const capFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+const PATH_BLURB: Record<string, string> = {
+  aesir: 'Odin, Thor and the gods of Asgard. Warriors, heroes and artefacts',
+  vanir: 'Njörd, Freyr and Freya. Seafarers, farmers and traders',
+  jotnar: 'Giants of frost and fire. Raiders who burn what they cannot hold',
+  dvergar: 'Dwarf-smiths under the mountains. Gold, craft and walls',
+};
+
+/** A small icon-and-value chip with a hover tip. */
+function chip(name: string, value: string, tipText: string, cls = ''): string {
+  return `<span class="chip ${cls}" ${tip(tipText)}>${icon(name, 'mi')}<b>${esc(value)}</b></span>`;
+}
+
+/** An icon button for the side panel. */
+function ibtn(action: string, name: string, tipText: string, disabled = false): string {
+  return `<button class="ibtn" data-panel="${action}" ${disabled ? 'disabled' : ''} ${tip(tipText)}>${icon(name)}</button>`;
+}
 
 function summarize(units: { type: UnitType }[] | Partial<Record<UnitType, number>>): string {
   const counts: Partial<Record<UnitType, number>> = {};
@@ -321,6 +343,7 @@ export class Controller {
 
   private render(): void {
     if (!this.s) return;
+    applyTheme(this.me.path);
     this.renderTopbar();
     this.renderPanel();
     this.updateHint();
@@ -344,11 +367,10 @@ export class Controller {
     const s = this.game, p = this.me;
     const path = PATHS.find((x) => x.id === p.path)!;
     $('turn-info').innerHTML = `
-      <span><span class="banner" style="background:${hex(p.color)}"></span><b>${esc(p.name)}</b>
-        <span class="muted small">· ${path.name}</span></span>
-      <span>Year <b>${s.year}</b></span>
-      <span class="gold">⛁ ${p.gold}</span>
-      <span class="muted small" title="Victory points">✦ ${p.victoryPoints}</span>
+      <span class="tb-who" ${tip(`${p.name}|${path.name} · ${path.title}`)}>${shieldSvg(hex(p.color), p.path, 'shield tb')}<b>${esc(p.name)}</b></span>
+      ${chip('hourglass', String(s.year), 'Year|Each turn is one year')}
+      ${chip('gold', String(p.gold), 'Gold|Paid as tax by your settlements each year', 'gold')}
+      ${chip('glory', String(p.victoryPoints), 'Glory|Earned by completing quests')}
       ${this.questChip()}`;
     $('turn-info').querySelector('[data-quest]')?.addEventListener('click', () => this.showGods());
   }
@@ -358,11 +380,13 @@ export class Controller {
     const q = activeQuest(p);
     if (!q) {
       return availableQuests(p, this.game).length
-        ? '<button data-quest class="primary" title="Choose a quest (G)">Choose a quest</button>'
+        ? `<button data-quest class="primary quest-chip" ${tip('Choose a quest|The gods are waiting (G)')}>${icon('quest')}Choose a quest</button>`
         : '';
     }
     const pr = progress(s, p.id, q.objective);
-    return `<button data-quest title="${esc(describeObjective(q.objective))} (G)">${esc(q.god)}: ${Math.min(pr.value, pr.target)}/${pr.target}</button>`;
+    const pct = Math.min(100, Math.round((pr.value / Math.max(1, pr.target)) * 100));
+    return `<button data-quest class="quest-chip" ${tip(`${q.god}: ${q.title}|${describeObjective(q.objective)}|${Math.min(pr.value, pr.target)} of ${pr.target} (G)`)}>
+      ${portrait(q.god, q.path, 'portrait mini')}<span class="qbar"><span style="width:${pct}%"></span></span></button>`;
   }
 
   private renderPanel(): void {
@@ -377,25 +401,37 @@ export class Controller {
       b.addEventListener('click', () => this.onPanelAction(b.dataset.panel!)));
   }
 
-  private unitTable(units: Unit[]): string {
+  /** Warriors as little figure cards; details on hover. */
+  private unitCards(units: Unit[], color: number): string {
     const s = this.game;
-    const rows = units.map((u) => {
+    return `<div class="ucards">${units.map((u) => {
       const d = UNITS[u.type];
       const st = unitStats(s, u);
       const items = itemsOf(s, u);
-      const boosted = (base: number, v: number) => (v > base ? `<span class="gold">${v}</span>` : String(v || '–'));
-      return `<tr><td>${items.length ? '<span class="gold" title="Carries magic">★</span> ' : ''}${d.name}</td>
-        <td>${boosted(d.melee, st.melee)}</td><td>${boosted(d.missile, st.missile)}</td><td>${boosted(d.hp, st.hp)}</td><td>${d.move || '–'}</td></tr>
-        ${items.map((it) => `<tr><td colspan="5" class="small muted">&nbsp;&nbsp;↳ ${esc(it.name)} (${describeItem(it)})</td></tr>`).join('')}`;
-    }).join('');
-    return `<table class="units"><tr><th>Unit</th><th>Melee</th><th>Missile</th><th>HP</th><th>Move</th></tr>${rows}</table>`;
+      const up = (base: number, v: number) => (v > base ? ' up' : '');
+      const tipText = `${d.name}|Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
+      return `<div class="ucard${items.length ? ' magic' : ''}" ${tip(tipText)}>${figureImg(u.type, color)}
+        <div class="ustats"><span class="${up(d.melee, st.melee)}">${icon('sword', 'mi')}${st.melee}</span>${st.missile ? `<span class="${up(d.missile, st.missile)}">${icon('bow', 'mi')}${st.missile}</span>` : ''}<span class="${up(d.hp, st.hp)}">${icon('heart', 'mi')}${st.hp}</span></div>
+        ${items.length ? '<span class="star">★</span>' : ''}</div>`;
+    }).join('')}</div>`;
+  }
+
+  /** A row of figures with counts, for militia, volunteers and foreign armies. */
+  private figureRow(units: { type: UnitType }[] | Partial<Record<UnitType, number>>, color: number): string {
+    const counts: Partial<Record<UnitType, number>> = {};
+    if (Array.isArray(units)) for (const u of units) counts[u.type] = (counts[u.type] ?? 0) + 1;
+    else Object.assign(counts, units);
+    const entries = Object.entries(counts).filter(([, n]) => n) as [UnitType, number][];
+    if (!entries.length) return '<span class="muted small">none</span>';
+    return `<div class="frow">${entries.map(([t, n]) =>
+      `<span class="fcount" ${tip(`${n} ${n === 1 ? UNITS[t].name : UNITS[t].plural}`)}>${figureImg(t, color, 'fig sm')}<b>${n}</b></span>`).join('')}</div>`;
   }
 
   private groundItems(x: number, y: number): string {
     const items = itemsOnTile(this.game, x, y);
     if (!items.length) return '';
-    return `<h4>Magic items here</h4>${items.map((it) => `<div><span class="gold">★</span> ${esc(it.name)} <span class="muted small">(${describeItem(it)})</span></div>`).join('')}
-      <div class="muted small">A hero with a free hand (weapon, bow or armour) picks these up on arrival or at the start of your turn.</div>`;
+    return `<div class="sect">${icon('gem')}<span>Treasure here</span></div><div class="chips">${items.map((it) =>
+      `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}|A hero with a free hand picks it up`)}>★ ${esc(it.name)}</span>`).join('')}</div>`;
   }
 
   private armyPanel(a: Army): string {
@@ -403,36 +439,34 @@ export class Controller {
     const t = s.terrain[idx(s, a.x, a.y)];
     const st = settlementAt(s, a.x, a.y);
     const isCap = st && st.id === this.me.capitalId;
+    const castleWhy = cannotBuildCastle(s, a);
+    const castleBtn = castleWhy && /settlement|ocean|land|castle already|Core/i.test(castleWhy) ? ''
+      : ibtn('castle', 'castle', castleWhy ? `Build castle (${CASTLE_COST})|${castleWhy}` : `Build castle (${CASTLE_COST} gold)|A stone keep: −30% to hit for armies inside. Takes the rest of the year.`, !!castleWhy);
     return `
-      <h3><span class="banner" style="background:${hex(this.me.color)}"></span>Army of ${esc(this.me.name)}</h3>
-      <div class="kv">
-        <span>Movement</span><span>${a.moves} / ${maxMoves(a)}</span>
-        <span>Longship</span><span>${a.ship ? (t === 'ocean' ? 'Sailing' : 'Carried overland (+1 per tile)') : 'None'}</span>
-        <span>Location</span><span>${TERRAIN[t].name}${st ? ` · ${esc(st.name)}` : ''}</span>
-        ${a.dest ? `<span>Orders</span><span>March to ${a.dest.x},${a.dest.y}</span>` : ''}
-      </div>
-      <h4>Warriors (${a.units.length}/8)</h4>
-      ${this.unitTable(a.units)}
+      <div class="ph">${shieldSvg(hex(this.me.color), this.me.path)}<div class="ph-t"><h3>Army of ${esc(this.me.name)}</h3>
+        <div class="chips">
+          ${chip('boot', `${a.moves}/${maxMoves(a)}`, 'Movement|Left this year')}
+          ${a.ship ? chip('ship', t === 'ocean' ? 'at sea' : 'carried', t === 'ocean' ? 'Longship|Sailing' : 'Longship|Carried overland: +1 per step') : ''}
+          ${chip('terrain', TERRAIN[t].name, `Here|${TERRAIN[t].name}${st ? ` · ${st.name}` : ''}`)}
+        </div></div>
+        <span class="help" ${tip('Orders|Click a tile to plan a route, click again to march|Arrows or numpad: one step|Right-click your armies to select')}>${icon('help')}</span></div>
+      ${dividerSvg()}
+      ${this.unitCards(a.units, this.me.color)}
+      <div class="small muted cnt">${a.units.length} / 8 warriors</div>
       ${this.groundItems(a.x, a.y)}
-      <div class="actions">
-        ${canColonizeHere(s, a) ? `<button data-panel="colonize" title="Turn a swordsman or archer into 3 families">Colonise</button>` : ''}
-        ${a.dest ? `<button data-panel="clear">Cancel orders</button>` : ''}
-        ${isCap ? `<button data-panel="recruit">Recruit</button>` : ''}
-        ${st ? `<button data-panel="site">About ${esc(st.name)}</button>` : ''}
-        ${(() => {
-          const why = cannotBuildCastle(s, a);
-          if (why && /settlement|ocean|land|castle already|Core/i.test(why)) return '';
-          return `<button data-panel="castle" ${why ? `disabled title="${esc(why)}"` : `title="Raise a stone keep here. The army spends the rest of the year building it."`}>${icon('castle')}Build castle (${CASTLE_COST})</button>`;
-        })()}
-      </div>
-      <p class="muted small">Left-click a tile to plan a route, then click it again to march.
-        Arrow keys or the numpad move one step. Right-click your armies to select them.</p>`;
+      <div class="iconbar">
+        ${canColonizeHere(s, a) ? ibtn('colonize', 'flag', 'Colonise|Turn a swordsman or archer into 3 families') : ''}
+        ${a.dest ? ibtn('clear', 'cross', 'Cancel orders') : ''}
+        ${isCap ? ibtn('recruit', 'recruit', 'Recruit (R)') : ''}
+        ${st ? ibtn('site', 'info', `About ${st.name}`) : ''}
+        ${castleBtn}
+      </div>`;
   }
 
   private tilePanel(p: Point): string {
     const s = this.game;
     const i = idx(s, p.x, p.y);
-    if (!this.me.explored[i]) return `<h3>Unknown lands</h3><p class="muted">No one in your hall has been there.</p>`;
+    if (!this.me.explored[i]) return `<div class="ph"><div class="ph-t"><h3>Terra incognita</h3><div class="muted small">Here the chart is only rumour.</div></div></div>`;
     const t = TERRAIN[s.terrain[i]];
     const st = settlementAt(s, p.x, p.y);
     const visible = visibleSet(s, s.current)[i];
@@ -440,69 +474,72 @@ export class Controller {
     let html = '';
     if (st) {
       const e = economy(s, st);
-      const owner = st.owner == null ? 'Independent' : s.players[st.owner].name;
+      const owner = st.owner == null ? null : s.players[st.owner];
       const mine = st.owner === s.current;
       const wall = wallFactor(st);
+      const huts = Array.from({ length: Math.max(1, e.size) }, () => icon('hut', 'mi')).join('');
       html += `
-        <h3>${esc(st.name)}</h3>
-        <div class="kv">
-          <span>Size</span><span>${SIZE_NAMES[e.size]}</span>
-          <span>Ruler</span><span>${st.owner != null ? `<span class="banner" style="background:${hex(s.players[st.owner].color)}"></span>` : ''}${esc(owner)}</span>
-          <span>Families</span><span>${st.pop} <span class="muted small">(room for ${e.popCap})</span></span>
-          <span>Land</span><span><span class="gold">${e.food} food</span> · <span style="color:#e09a7a">${e.goods} goods</span></span>
-          <span>Storehouse</span><span>${st.treasury} / ${e.storeCap}</span>
-          ${mine ? `<span>Taxes</span><span class="gold">+${e.income} / year</span>` : ''}
-          <span>Walls</span><span>${wall ? `${wall >= 0.3 ? 'Stone' : 'Wooden'} (−${wall * 100}% to hit)` : 'None'}</span>
+        <div class="ph">${owner ? shieldSvg(hex(owner.color), owner.path) : shieldSvg('#9a9286')}<div class="ph-t"><h3>${esc(st.name)}</h3>
+          <div class="chips"><span class="chip" ${tip(`${SIZE_NAMES[e.size]}|${owner ? `Ruled by ${owner.name}` : 'Independent'}`)}>${e.size ? huts : icon('flag', 'mi')} ${SIZE_NAMES[e.size]}</span></div></div></div>
+        ${dividerSvg()}
+        <div class="chips">
+          ${chip('family', `${st.pop}/${e.popCap}`, 'Families|People living here, and room for more')}
+          ${chip('food', String(e.food), 'Food|From the land around; feeds growth')}
+          ${chip('goods', String(e.goods), 'Goods|Crafts and trade; become taxes')}
+          ${chip('chest', `${st.treasury}/${e.storeCap}`, 'Storehouse|What raiders can carry off', 'gold')}
+          ${mine ? chip('gold', `+${e.income}`, 'Taxes|Paid to you each year', 'gold') : ''}
+          ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : 'No walls')}
         </div>
-        <h4>Militia</h4>
-        <div>${visible || mine ? summarize(st.militia) : '<span class="muted">Not in sight</span>'}
-          ${st.sacked ? `<div class="muted small">Scattered after a sack (${st.sacked} more years)</div>` : ''}</div>`;
-      if (e.size === 0) html += `<p class="muted small">An empty rune-stone site. Bring a swordsman or archer here to colonise it.</p>`;
-      if (st.built.length) html += `<h4>Buildings</h4><div>${st.built.map((b) => BUILDINGS[b].name).join(', ')}</div>`;
-      if (mine && e.size > 0 && extendedRules(s)) html += this.buildPanel(st);
+        <div class="sect">${icon('shield')}<span>Militia</span>${st.sacked ? `<span class="chip bad" ${tip(`Scattered|After a sack, for ${st.sacked} more years`)}>${icon('hourglass', 'mi')}${st.sacked}</span>` : ''}</div>
+        ${visible || mine ? this.figureRow(st.militia, owner ? owner.color : 0xd8d2c4) : '<span class="muted small">Not in sight</span>'}`;
+      if (e.size === 0) html += `<div class="chips"><span class="chip" ${tip('Empty site|Bring a swordsman or archer here to colonise it')}>${icon('flag', 'mi')} Rune-stone site</span></div>`;
+      if (st.built.length || (mine && e.size > 0 && extendedRules(s))) html += this.buildPanel(st, mine && e.size > 0 && extendedRules(s));
     } else {
       const c = castleAt(s, p.x, p.y);
       const lair = lairAt(s, p.x, p.y);
-      if (c) html += `<h3><span class="banner" style="background:${hex(s.players[c.owner].color)}"></span>Castle of ${esc(s.players[c.owner].name)}</h3>
-        <p class="small">Armies inside fight behind stone walls (−30% to hit). Its tower sees far. Walk into an empty castle to take it.</p>`;
-      else if (lair) html += `<h3>${esc(LAIRS[lair.kind].name)}</h3>
-        <div class="kv"><span>Guards</span><span>${visible ? summarize(lair.units) : '<span class="muted">Not in sight</span>'}</span>
-        <span>Hoard</span><span>Gold${lair.treasure ? ' and something that glitters' : ''}</span></div>
-        <p class="muted small">Monsters never leave their lairs. Defeat them to take the hoard.</p>`;
-      else html += `<h3>${t.name}</h3>`;
+      if (c) html += `<div class="ph">${shieldSvg(hex(s.players[c.owner].color), s.players[c.owner].path)}<div class="ph-t"><h3>Castle</h3>
+        <div class="chips">${chip('castle', s.players[c.owner].name, 'Castle|Armies inside fight behind stone walls (−30% to hit)|Its tower sees far|Walk into an empty castle to take it')}</div></div></div>`;
+      else if (lair) html += `<div class="ph"><div class="ph-t"><h3>${esc(LAIRS[lair.kind].name)}</h3>
+        <div class="chips">${chip('chest', lair.treasure ? 'gold & more' : 'gold', 'Hoard|Defeat the monsters to take it|Monsters never leave their lairs', 'gold')}</div></div></div>
+        ${visible ? this.figureRow(lair.units, 0x7a2a22) : '<span class="muted small">Not in sight</span>'}`;
+      else html += `<div class="ph"><div class="ph-t"><h3>${t.name}</h3></div></div>`;
     }
     const river = !!s.rivers[i], road = !!s.roads[i];
-    const moveText = s.terrain[i] === 'ocean' ? '1 by longship'
-      : road ? '1 (road)' : river ? `${t.cost} + 1 to ford, or 1 by longship` : String(t.cost);
-    html += `<h4>Terrain</h4><div class="kv"><span>Type</span><span>${t.name}${river ? ' · river' : ''}${road ? ' · road' : ''}</span>
-      <span>Yields</span><span>${t.food + (river ? 1 : 0)} food · ${t.goods} goods</span><span>Move cost</span><span>${moveText}</span></div>`;
+    const moveText = s.terrain[i] === 'ocean' ? '1 by ship' : road ? '1' : river ? `${t.cost}+1` : String(t.cost);
+    html += `<div class="sect">${icon('terrain')}<span>${t.name}</span></div><div class="chips">
+      ${chip('food', String(t.food + (river ? 1 : 0)), 'Food|What a settlement gets from this land')}
+      ${chip('goods', String(t.goods), 'Goods|Crafts from this land')}
+      ${chip('boot', moveText, `Move cost|${s.terrain[i] === 'ocean' ? 'Only by longship' : road ? 'Road: 1 on any land' : river ? 'Ford the river: +1, or sail it by longship' : 'Movement points to enter'}`)}
+      ${river ? chip('river', 'river', 'River|+1 food · longships can sail it') : ''}
+      ${road ? chip('road', 'road', 'Road|Moving along it costs 1') : ''}</div>`;
     html += this.groundItems(p.x, p.y);
     for (const a of foreign) {
-      html += `<h4><span class="banner" style="background:${hex(s.players[a.owner].color)}"></span>${esc(s.players[a.owner].name)}'s army</h4>
-        <div>${summarize(a.units)}${a.ship ? ' + longship' : ''}</div>`;
+      const o = s.players[a.owner];
+      html += `<div class="sect">${shieldSvg(hex(o.color), o.path, 'shield xs')}<span>${esc(o.name)}'s army${a.ship ? ' · longship' : ''}</span></div>${this.figureRow(a.units, o.color)}`;
     }
     return html;
   }
 
-  /** Buildings and roads for one of your settlements. */
-  private buildPanel(st: Settlement): string {
+  /** Buildings of a settlement as tiles; yours can be built from here. */
+  private buildPanel(st: Settlement, canBuild: boolean): string {
     const s = this.game, me = this.me;
-    const rows = BUILDING_ORDER.filter((id) => !st.built.includes(id)).map((id) => {
+    const BICON: Record<BuildingId, string> = { palisade: 'wall', stoneWalls: 'castle', market: 'goods', meadHall: 'hut' };
+    const tiles = BUILDING_ORDER.map((id) => {
       const def = BUILDINGS[id];
+      if (st.built.includes(id)) return `<span class="btile built" ${tip(`${def.name}|${def.text}`)}>${icon(BICON[id])}<span>${def.name}</span></span>`;
+      if (!canBuild) return '';
       const why = cannotBuild(s, me.id, st, id);
-      return `<div class="build-row"><button data-panel="build:${id}:${st.id}" ${why ? `disabled title="${esc(why)}"` : ''}>${def.name} · ${def.cost}</button>
-        <span class="small muted">${esc(def.text)}</span></div>`;
+      return `<button class="btile" data-panel="build:${id}:${st.id}" ${why ? 'disabled' : ''} ${tip(`${def.name} · ${def.cost} gold|${def.text}${why ? `|${why}` : ''}`)}>${icon(BICON[id])}<span>${def.cost}</span></button>`;
     }).join('');
-    const others = s.settlements.filter((t) => t.owner === me.id && t.id !== st.id);
+    const others = canBuild ? s.settlements.filter((t) => t.owner === me.id && t.id !== st.id) : [];
     const roads = others.map((t) => {
       const path = planRoad(s, me.id, st.id, t.id);
       if (!path) return '';
       const cost = roadCost(s, path);
-      return cost ? `<option value="${t.id}">${esc(t.name)}: ${path.length - 1} leagues, ${cost} gold</option>` : '';
+      return cost ? `<option value="${t.id}">${esc(t.name)} · ${path.length - 1} · ${cost}⛁</option>` : '';
     }).join('');
-    return `<h4>Build</h4>${rows || '<div class="muted small">Everything has been built.</div>'}
-      ${roads ? `<h4>Roads</h4><div class="build-row"><select id="road-to">${roads}</select><button data-panel="road:${st.id}">Build road</button></div>
-        <div class="small muted">Roads cost 1 to move along on any land, and bridge rivers.</div>` : ''}`;
+    return `<div class="sect">${icon('build')}<span>Buildings</span></div><div class="btiles">${tiles}</div>
+      ${roads ? `<div class="road-row" ${tip('Road|Moving along it costs 1 on any land, and it bridges rivers')}>${icon('road')}<select id="road-to">${roads}</select>${ibtn(`road:${st.id}`, 'build', 'Build this road')}</div>` : ''}`;
   }
 
   private overviewPanel(): string {
@@ -512,37 +549,37 @@ export class Controller {
     const income = owned.reduce((sum, t) => sum + economy(s, t).income, 0);
     const armies = s.armies.filter((a) => a.owner === p.id);
     return `
-      <h3><span class="banner" style="background:${hex(p.color)}"></span>${esc(p.name)}</h3>
-      <div class="muted">${path.name} · ${path.title}</div>
-      <div class="kv" style="margin-top:8px">
-        <span>Gold</span><span class="gold">${p.gold} <span class="small">(+${income}/year)</span></span>
-        <span>Settlements</span><span>${owned.length}</span>
-        <span>Armies</span><span>${armies.length} (${armies.reduce((n, a) => n + a.units.length, 0)} warriors)</span>
-        <span>Volunteers</span><span>${summarize(p.volunteers)}</span>
-        <span>Family</span><span>${p.sons} son${p.sons === 1 ? '' : 's'}, ${p.daughters} daughter${p.daughters === 1 ? '' : 's'}</span>
-        <span>Honour</span><span>${p.honour} / 100</span>
-        <span>Artefacts</span><span>${artefactCount(s, p.id)}</span>
-        <span>Quests done</span><span>${p.quest.completed.length}${s.settings.goal === 'short' ? ` / ${s.settings.shortGoal}` : ''} · ✦ ${p.victoryPoints}</span>
+      <div class="ph">${shieldSvg(hex(p.color), p.path)}<div class="ph-t"><h3>${esc(p.name)}</h3><div class="muted small">${path.name} · ${path.title}</div></div>
+        <span class="help" ${tip('Controls|Drag to pan, scroll to zoom|N next army · C centre · R recruit|G gods · D diplomacy · M mute|Enter end turn')}>${icon('help')}</span></div>
+      ${dividerSvg()}
+      <div class="chips">
+        ${chip('gold', `${p.gold}`, `Gold|+${income} a year in taxes`, 'gold')}
+        ${chip('hut', String(owned.length), 'Settlements')}
+        ${chip('army', `${armies.length}·${armies.reduce((n, a) => n + a.units.length, 0)}`, 'Armies · warriors')}
+        ${chip('honour', String(p.honour), 'Honour|Kept oaths bring volunteers and trust|Breaking peace costs honour')}
+        ${chip('gem', String(artefactCount(s, p.id)), 'Artefacts|God-given treasures your heroes carry')}
+        ${chip('quest', `${p.quest.completed.length}${s.settings.goal === 'short' ? `/${s.settings.shortGoal}` : ''}`, 'Quests completed')}
+        ${chip('son', String(p.sons), 'Sons|Can be sent as hostages')}
+        ${chip('daughter', String(p.daughters), 'Daughters|Can be married to gods or allies')}
       </div>
+      <div class="sect">${icon('recruit')}<span>Volunteers in your capital</span></div>
+      ${this.figureRow(p.volunteers, p.color)}
       ${this.questSummary()}
-      ${p.blessings.length ? `<h4>Blessings</h4>${p.blessings.map((b) => `<div class="small">${esc(b.name)}: +1 ${b.yield} on ${b.terrain === 'grass' ? 'grassland' : b.terrain}</div>`).join('')}` : ''}
-      <h4>How to play</h4>
-      <p class="small">Raid coastal villages from your longship and get away before they recover.
-        Burning or sacking may draw volunteers to your capital. Settle empty sites with swordsmen or archers to grow your realm.</p>
-      <p class="small muted">Drag to pan, scroll to zoom. <b>N</b> next army · <b>C</b> centre · <b>R</b> recruit · <b>G</b> gods · <b>D</b> diplomacy · <b>Enter</b> end turn.</p>`;
+      ${p.blessings.length ? `<div class="sect">${icon('blessing')}<span>Blessings</span></div><div class="chips">${p.blessings.map((b) =>
+        `<span class="chip" ${tip(`${b.name}|+1 ${b.yield} on ${b.terrain === 'grass' ? 'grassland' : b.terrain}`)}>${icon('blessing', 'mi')}${esc(b.name)}</span>`).join('')}</div>` : ''}`;
   }
 
   private questSummary(): string {
     const s = this.game, p = this.me;
     const q = activeQuest(p);
-    if (!q) return `<h4>Quest</h4><div class="muted">None. ${availableQuests(p, this.game).length ? 'Open the gods\u2019 tree (G) to choose one.' : ''}</div>`;
+    if (!q) return availableQuests(p, this.game).length
+      ? `<div class="sect">${icon('quest')}<span>No quest</span></div><button class="primary" data-panel="gods" ${tip('Open the gods (G)')}>${icon('gods')}Choose a quest</button>` : '';
     const pr = progress(s, p.id, q.objective);
     const pct = Math.min(100, Math.round((pr.value / Math.max(1, pr.target)) * 100));
-    return `<h4>Quest · ${esc(q.god)} ${esc(q.epithet)}</h4>
-      <div><b>${esc(q.title)}</b></div>
-      <div class="small">${esc(describeObjective(q.objective))}</div>
-      <div class="bar"><div style="width:${pct}%"></div></div>
-      <div class="small muted">${Math.min(pr.value, pr.target)} / ${pr.target}</div>`;
+    return `<div class="sect">${icon('quest')}<span>Quest</span></div>
+      <div class="qsum" data-panel="gods" ${tip(`${q.god} ${q.epithet}|${q.title}|${describeObjective(q.objective)}`)}>${portrait(q.god, q.path, 'portrait small')}
+        <div><b>${esc(q.god)}</b><div class="small">${esc(describeObjective(q.objective))}</div>
+        <div class="bar"><div style="width:${pct}%"></div></div><div class="small muted">${Math.min(pr.value, pr.target)} / ${pr.target}</div></div></div>`;
   }
 
   private onPanelAction(action: string): void {
@@ -556,6 +593,7 @@ export class Controller {
         if (!armyById(s, a.id)) this.selectedArmyId = null;
         break;
       }
+      case 'gods': return this.showGods();
       case 'clear':
         if (a) a.dest = undefined;
         this.pending = null;
@@ -608,7 +646,8 @@ export class Controller {
     const backdrop = $('modal-backdrop');
     const box = $('modal');
     backdrop.classList.remove('hidden');
-    backdrop.style.background = opts.opaque ? '#0a0f15' : '';
+    if (!backdrop.querySelector('.title-scene')) backdrop.insertAdjacentHTML('afterbegin', titleScene());
+    backdrop.classList.toggle('opaque', !!opts.opaque);
     box.innerHTML = `${html}<div class="buttons"></div>`;
     const bar = box.querySelector('.buttons')!;
     for (const b of buttons) {
@@ -674,7 +713,7 @@ export class Controller {
     on('load', () => void this.showSaves('load'));
     on('import', () => $<HTMLInputElement>('import-file').click());
     on('sound', () => this.showSoundSettings());
-    if (!inGame) sound.setMood('title');
+    if (!inGame) { sound.setMood('title'); applyTheme('neutral'); }
   }
 
   private showSoundSettings(): void {
@@ -723,6 +762,13 @@ export class Controller {
   private showNewGame(): void {
     const box = this.modal(`
       <h2>New game</h2>
+      ${dividerSvg()}
+      <div class="path-cards">${PATHS.map((p, i) => `
+        <div class="path-card" ${tip(`${p.name} · ${p.title}|${PATH_BLURB[p.id]}`)}>
+          ${shieldSvg(hex(p.color), p.id, 'shield lg')}
+          <b>${p.name}</b><span class="small muted">${p.title}</span>
+          <input id="ng-name-${i}" maxlength="16" value="${DEFAULT_NAMES[i]}" /></div>`).join('')}
+      </div>
       <div class="form">
         <label>World</label>
         <select id="ng-size">${(Object.keys(MAP_SIZES) as MapSize[]).map((k) =>
@@ -730,9 +776,7 @@ export class Controller {
         </select>
         <label>Human players</label>
         <select id="ng-humans">${[1, 2, 3, 4].map((n) => `<option value="${n}">${n}${n > 1 ? ' (hot-seat)' : ''}</option>`).join('')}</select>
-        ${PATHS.map((p, i) => `
-          <label><span class="banner" style="background:${hex(p.color)}"></span>${p.name}</label>
-          <input id="ng-name-${i}" maxlength="16" value="${DEFAULT_NAMES[i]}" />`).join('')}
+
         <label>Victory</label>
         <select id="ng-goal">
           <option value="saga">Saga: complete your Path\u2019s final quest</option>
@@ -750,7 +794,7 @@ export class Controller {
         <label>Seed</label>
         <input id="ng-seed" value="${randomSeed()}" title="The same seed always creates the same world" />
       </div>
-      <p class="muted small">Players beyond the human count are computer chieftains.</p>`,
+      <p class="muted small">${icon('info', 'mi')} Chieftains beyond the human players are led by the computer.</p>`,
     [
       { label: 'Cancel', onClick: () => this.showTitle() },
       {
@@ -770,16 +814,17 @@ export class Controller {
           }));
         },
       },
-    ]);
+    ], { opaque: !this.s || this.s.over });
   }
 
   private showHandoff(): void {
     const s = this.game, p = this.me;
     this.modal(`
       <div class="title-screen">
-        <div class="rune" style="color:${hex(p.color)}">ᚱ</div>
+        ${shieldSvg(hex(p.color), p.path, 'shield xl')}
         <h2>${esc(p.name)}, the year ${s.year} begins</h2>
         <p class="muted">Pass the keyboard to ${esc(p.name)}.</p>
+        ${dividerSvg()}<p class="saying">${esc(sayingFor(s.year + p.id))}</p>
       </div>`,
     [{ label: 'Take my turn', cls: 'primary', onClick: () => { this.showReports(); return false; } }],
     { opaque: true });
@@ -799,7 +844,7 @@ export class Controller {
     };
     if (!msgs.length) { if (next()) this.closeModal(); return; }
     const questDone = this.me.quest.justCompleted.length > 0;
-    this.modal(`${questDone ? eventScene('quest', hex(this.me.color)) : ''}<h2>News from the year ${s.year}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`,
+    this.modal(`${questDone ? eventScene('quest', hex(this.me.color)) : ''}<h2>News from the year ${s.year}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
       [{ label: 'Close', cls: 'primary', onClick: next }]);
   }
 
@@ -913,23 +958,21 @@ export class Controller {
     const rows = recruitableFor(s, p.id).map((t) => {
       const d = UNITS[t];
       const avail = p.volunteers[t] ?? 0;
-      return `<div class="recruit-row">
-        <div><b>${d.name}</b> <span class="muted small">melee ${d.melee} · missile ${d.missile || '–'} · hp ${d.hp} · move ${d.move}</span><br>
-          <span class="small">${avail} waiting</span></div>
-        <span class="gold">${d.cost} ⛁</span>
-        <button data-recruit="${t}" ${avail <= 0 || p.gold < d.cost ? 'disabled' : ''}>Hire</button></div>`;
+      return `<div class="rcard${avail <= 0 ? ' none' : ''}" ${tip(`${d.name}|Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}|${avail} waiting in ${cap.name}`)}>
+        <span class="waiting">${avail}</span>${figureImg(t, p.color, 'fig lg')}<b>${d.name}</b>
+        <div class="ustats">${icon('sword', 'mi')}${d.melee}${d.missile ? ` ${icon('bow', 'mi')}${d.missile}` : ''} ${icon('heart', 'mi')}${d.hp}</div>
+        <button data-recruit="${t}" ${avail <= 0 || p.gold < d.cost ? 'disabled' : ''}>${icon('gold')}${d.cost}</button></div>`;
     }).join('');
     const crewWithoutShip = armiesAt(s, cap.x, cap.y).some((a) => a.owner === p.id && !a.ship);
     const box = this.modal(`
-      <h2>Recruit in ${esc(cap.name)}</h2>
-      <p class="muted small">Volunteers gather in your capital each year; raids and glory draw more.
-        New warriors make the army they join wait until next year.</p>
-      ${rows}
-      <div class="recruit-row">
-        <div><b>Longship</b><br><span class="small muted">${crewWithoutShip ? 'For an army without a ship in the capital' : 'Needs an army without a ship in the capital'}</span></div>
-        <span class="gold">${SHIP_COST} ⛁</span>
-        <button data-recruit="ship" ${!crewWithoutShip || p.gold < SHIP_COST ? 'disabled' : ''}>Build</button></div>
-      <p>Treasury: <span class="gold">${p.gold} ⛁</span></p>`,
+      <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each year; raids and glory draw more|New warriors make their army wait until next year')}>${icon('help')}</span></h2>
+      ${dividerSvg()}
+      <div class="rcards">${rows}
+      <div class="rcard ship" ${tip(`Longship|${crewWithoutShip ? 'For an army without a ship in the capital' : 'Needs an army without a ship in the capital'}`)}>
+        ${icon('ship', 'ico big')}<b>Longship</b>
+        <button data-recruit="ship" ${!crewWithoutShip || p.gold < SHIP_COST ? 'disabled' : ''}>${icon('gold')}${SHIP_COST}</button></div>
+      </div>
+      <div class="chips">${chip('gold', String(p.gold), 'Your treasury', 'gold')}</div>`,
     [{ label: 'Close', cls: 'primary' }]);
     box.querySelectorAll<HTMLButtonElement>('[data-recruit]').forEach((btn) =>
       btn.addEventListener('click', () => {
@@ -1023,7 +1066,7 @@ export class Controller {
     const node = (q: QuestDef) => {
       const st = questStatus(p, q);
       return `<button class="god ${st} ${q.id === sel.id ? 'sel' : ''} ${q.final ? 'final' : ''}" data-god="${q.id}" title="${esc(q.god)} ${esc(q.epithet)}">
-        ${godEmblem(q.god)}<span class="gname">${esc(q.god)}</span><span class="gmark">${st === 'completed' ? '✓' : st === 'active' ? '◆' : ''}</span></button>`;
+        ${portrait(q.god, q.path, 'portrait node')}<span class="gname">${esc(q.god)}</span><span class="gmark">${st === 'completed' ? '✓' : st === 'active' ? '◆' : ''}</span></button>`;
     };
     const status = questStatus(p, sel);
     const pr = progress(s, p.id, sel.objective);
@@ -1037,10 +1080,11 @@ export class Controller {
       action = `<button data-q="offer" class="primary" ${p.gold && pr.value < pr.target ? '' : 'disabled'}>Offer ${Math.min(p.gold, Math.max(0, pr.target - pr.value))} gold</button>`;
 
     const box = this.modal(`
-      <h2 class="gods-title">The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span></h2>
-      <div class="tree" style="--path:${hex(pathInfo.color)}">${worldTreeSvg()}${tiers.map((t) => `<div class="tier">${quests.filter((q) => q.tier === t).map(node).join('')}</div>`).join('')}</div>
+      <h2 class="gods-title">The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span>
+        <span class="help" ${tip('Quests|Click a god to hear their task|Quests are judged at the end of your turn|One quest at a time')}>${icon('help')}</span></h2>
+      <div class="gods-layout"><div class="tree" style="--path:${hex(pathInfo.color)}">${worldTreeSvg()}${tiers.map((t) => `<div class="tier">${quests.filter((q) => q.tier === t).map(node).join('')}</div>`).join('')}</div>
       <div class="quest-detail">
-        <div class="god-seal ${status}">${godEmblem(sel.god, 'emblem big')}</div>
+        <div class="god-portrait ${status}">${portrait(sel.god, sel.path, 'portrait big')}<div class="emblem-badge">${godEmblem(sel.god)}</div></div>
         <h3>${esc(sel.god)} <span class="muted">${esc(sel.epithet)}</span> · <i>${esc(sel.title)}</i></h3>
         <p>${esc(sel.text)}</p>
         <div class="kv">
@@ -1052,9 +1096,9 @@ export class Controller {
           ${status === 'completed' ? '<span>Status</span><span class="good">Completed</span>' : ''}
         </div>
         ${status === 'available' && active ? `<p class="muted small">Finish your quest for ${esc(active.god)} first.</p>` : ''}
-        <p class="muted small">Quests are judged at the end of your turn. Only one quest may be undertaken at a time.</p>
+
         <div class="buttons" style="justify-content:flex-start">${action}</div>
-      </div>`,
+      </div></div>`,
     [{ label: 'Close', cls: active ? 'primary' : '' }]);
     box.querySelectorAll<HTMLButtonElement>('[data-god]').forEach((b) =>
       b.addEventListener('click', () => this.showGods(b.dataset.god)));

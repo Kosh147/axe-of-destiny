@@ -10,6 +10,9 @@ import { SPELLS } from '../data/spells';
 import { TERRAIN } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { BattleView } from '../render/BattleView';
+import { icon } from './art';
+import { figureImg } from './figureIcons';
+import { tip } from './tooltip';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (v: unknown) =>
@@ -179,10 +182,18 @@ export class BattleScreen {
   private unitInfo(u: BUnit): string {
     const d = UNITS[u.type];
     const items = itemsOf(this.s, { id: u.id, type: u.type, hp: u.hp });
-    return `<div><span class="banner" style="background:${hex(u.side === 0 ? this.info.attackerColor : this.info.defenderColor)}"></span>
-      <b>${d.name}</b> <span class="muted small">${u.side === 0 ? esc(this.info.attackerName) : esc(this.info.defenderName)}</span></div>
-      <div class="small">Melee ${u.st.melee} · Missile ${u.st.missile || '–'}${u.st.missile ? ` (range ${u.range})` : ''} · HP ${u.hp}/${u.st.hp}${u.st.strikes ? ` · +${u.st.strikes} strike` : ''}</div>
-      ${items.map((it) => `<div class="small"><span class="gold">★</span> ${esc(it.name)} <span class="muted">(${describeItem(it)})</span></div>`).join('')}`;
+    const color = u.side === 0 ? this.info.attackerColor : this.info.defenderColor;
+    const hpPct = Math.round((u.hp / u.st.hp) * 100);
+    return `<div class="bunit">${figureImg(u.type, color, 'fig lg')}<div>
+      <div><b>${d.name}</b> <span class="muted small">${u.side === 0 ? esc(this.info.attackerName) : esc(this.info.defenderName)}</span></div>
+      <div class="chips">
+        <span class="chip" ${tip('Melee|Strength in close combat')}>${icon('sword', 'mi')}<b>${u.st.melee}</b></span>
+        ${u.st.missile ? `<span class="chip" ${tip(`Missile|Shoots up to ${u.range} squares`)}>${icon('bow', 'mi')}<b>${u.st.missile} · ${u.range}</b></span>` : ''}
+        <span class="chip" ${tip('Health')}>${icon('heart', 'mi')}<b>${u.hp}/${u.st.hp}</b></span>
+        ${u.st.strikes ? `<span class="chip gold" ${tip('Extra strikes in melee')}>+${u.st.strikes}</span>` : ''}
+        ${items.map((it) => `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}`)}>★</span>`).join('')}
+      </div>
+      <div class="hpbar"><span style="width:${hpPct}%"></span></div></div></div>`;
   }
 
   private refresh(): void {
@@ -223,11 +234,12 @@ export class BattleScreen {
     } else {
       const charms = charmsOf(this.s, u);
       btns.innerHTML = `
-        <div class="muted small" style="width:100%">${this.spellItem !== null ? 'Choose a target for the spell (Esc to cancel).' : 'Click a green square to move, a red ring to strike, a gold ring to shoot. Click another of your warriors to command it instead.'}</div>
-        <button data-b="wait" title="Space">Wait</button>
-        ${canFlee(u) ? '<button data-b="flee" title="F">Flee</button>' : ''}
-        ${charms.map((c) => `<button data-b="spell" data-item="${c.id}" class="${this.spellItem === c.id ? 'primary' : ''}" title="${esc(SPELLS[c.spell!].text)}">${esc(SPELLS[c.spell!].name)} (${c.charges})</button>`).join('')}
-        <button data-b="auto" title="Let the battle resolve itself">Auto</button>`;
+        ${this.spellItem !== null ? '<span class="chip gold">Choose a target · Esc to cancel</span>' : ''}
+        <span class="help" ${tip('Orders|Green square: move|Red ring: strike|Gold ring: shoot|Click another warrior to command it')}>${icon('help')}</span>
+        <button class="ibtn" data-b="wait" ${tip('Wait (Space)')}>${icon('wait')}</button>
+        ${canFlee(u) ? `<button class="ibtn" data-b="flee" ${tip('Flee (F)|Leave the field and survive')}>${icon('boot')}</button>` : ''}
+        ${charms.map((c) => `<button data-b="spell" data-item="${c.id}" class="${this.spellItem === c.id ? 'primary' : ''}" ${tip(`${SPELLS[c.spell!].name}|${SPELLS[c.spell!].text}|${c.charges} charges left`)}>${icon('blessing')}${c.charges}</button>`).join('')}
+        <button class="ibtn" data-b="auto" ${tip('Auto|Let the battle resolve itself')}>${icon('auto')}</button>`;
     }
     btns.querySelectorAll<HTMLButtonElement>('[data-b]').forEach((el) => el.addEventListener('click', () => {
       switch (el.dataset.b) {
