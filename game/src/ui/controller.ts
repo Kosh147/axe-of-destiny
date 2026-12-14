@@ -7,6 +7,7 @@ import { applyTheme, dividerSvg } from './ornaments';
 import { portrait } from './portraits';
 import { tip } from './tooltip';
 import { sayingFor } from '../content/sayings';
+import { playSagaFilm } from './sagaFilm';
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
   finishAttack, prepareBattle, recruit, recruitableFor, targetNameAt, VICTORY_INFO, type VictoryChoice,
@@ -814,11 +815,17 @@ export class Controller {
         <div class="rune-row">ᛟ ᚨ ᚦ ᛒ ᛟ ᚢ ᚾ ᛞ</div>
         <h1>The Saga Begins</h1>
         ${lines.map((l, i) => `<p style="animation-delay:${0.4 + i * 1.1}s">${esc(l)}</p>`).join('')}
+        <canvas class="saga-film" aria-label="The longships of the four chieftains sail out under the northern lights, through Thor's storm, towards the Axe of Destiny"></canvas>
       </div>`,
     [{ label: 'Raise the sail', cls: 'primary', onClick: () => { this.startGame(s); return false; } }],
     { opaque: true });
     sound.setMood('title');
     sound.play('horn');
+    const film = $('modal').querySelector<HTMLCanvasElement>('canvas.saga-film');
+    if (film) {
+      const order = [...humans, ...s.players.filter((p) => p.kind !== 'human')];
+      playSagaFilm(film, { colors: order.map((p) => p.color), onThunder: () => sound.play('thunder') });
+    }
   }
 
   private showNewGame(): void {

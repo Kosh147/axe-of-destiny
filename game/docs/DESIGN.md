@@ -293,6 +293,8 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **v0.1** draws everything procedurally (no art files) so it is playable now. Sprites can replace the drawn shapes later without changing any rules.
 
 
+- **Opening film:** under the saga text a 21-second film plays, drawn live on a canvas (`src/ui/sagaFilm.ts`, no video files). Night with the northern lights; dawn and Odin's ravens; the chieftains' longships row out under their own sail colours; Thor's storm, lightning and thunder; the clouds part and the Axe of Destiny burns in the sky above the title. It then holds on that scene, still moving.
+
 ### Sound (milestone 0.7)
 Everything is synthesised live with the Web Audio API, so there are no audio files to license or download.
 - **Effects:** sword clash, arrow, hit, death, spells, coins, building, march, sail, and horn calls for attacks, victory and defeat.

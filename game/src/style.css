@@ -442,3 +442,11 @@ button[data-action="end"].ready {
   0%, 100% { box-shadow: 0 0 0 0 rgba(255, 211, 77, 0.0), 0 0 6px rgba(255, 211, 77, 0.35); }
   50% { box-shadow: 0 0 0 3px rgba(255, 211, 77, 0.35), 0 0 16px rgba(255, 211, 77, 0.8); }
 }
+
+/* The opening film under the saga text. */
+.saga-intro canvas.saga-film {
+  display: block; width: 100%; aspect-ratio: 640 / 300; margin: 16px 0 2px;
+  border-radius: 4px; background: #000;
+  border: 1px solid #00000088; box-shadow: 0 4px 18px #000a, inset 0 0 0 1px #c9a04a55;
+  opacity: 0; animation: saga-line 2s ease 0.2s forwards;
+}

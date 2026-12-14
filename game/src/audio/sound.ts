@@ -4,7 +4,7 @@
 
 export type Sfx =
   | 'click' | 'march' | 'sail' | 'clash' | 'arrow' | 'hit' | 'death' | 'spell' | 'heal'
-  | 'coins' | 'build' | 'horn' | 'victory' | 'defeat' | 'quest' | 'turn';
+  | 'coins' | 'build' | 'horn' | 'victory' | 'defeat' | 'quest' | 'turn' | 'thunder';
 
 export type Mood = 'none' | 'map' | 'battle' | 'title';
 
@@ -126,6 +126,7 @@ class SoundEngine {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuf;
+    src.loop = true;
     const f = ctx.createBiquadFilter();
     f.type = type;
     f.frequency.setValueAtTime(freq, t);
@@ -200,6 +201,12 @@ class SoundEngine {
         break;
       case 'defeat':
         this.horn(t, [50, 49, 45], [0.5, 0.5, 1.6]);
+        break;
+      case 'thunder':
+        // The crack, then the long roll across the fjord.
+        this.noise(t, 0.003, 0.5, 0.35, 'highpass', 1500);
+        this.noise(t + 0.06, 0.25, 0.9, 3.2, 'lowpass', 500, 0.8, 50);
+        this.tone('sine', 52, t + 0.05, 0.15, 0.4, 2.6, this.sfxBus, 32);
         break;
       case 'quest':
         for (let k = 0; k < 4; k++) this.lyre(midi([62, 69, 74, 77][k]), t + k * 0.12, 0.25, this.sfxBus);
