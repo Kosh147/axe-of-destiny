@@ -300,7 +300,9 @@ export class Controller {
     const s = this.game;
     const a = this.selected;
     if (!a) return;
+    const start = { x: a.x, y: a.y }, id = a.id;
     const r = moveArmy(s, a.id, path);
+    if (r.steps > 0 && r.armyId === id) this.view.hintMove(id, [start, ...path.slice(0, r.steps)]);
     this.selectedArmyId = r.armyId;
     this.pending = null;
     if (r.steps > 0) {

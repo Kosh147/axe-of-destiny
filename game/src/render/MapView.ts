@@ -28,6 +28,19 @@ function shade(color: number, amt: number): number {
   return (f((color >> 16) & 255) << 16) | (f((color >> 8) & 255) << 8) | f(color & 255);
 }
 
+interface ArmySprite {
+  root: Container;
+  body: Container;
+  fig: Graphics;
+  banner: Graphics;
+  count: Text;
+  /** Where it was last drawn to rest. */
+  x: number;
+  y: number;
+  atSea: boolean;
+  anim: { pts: [number, number][]; t0: number; dur: number; pop: boolean } | null;
+}
+
 export class MapView {
   readonly app = new Application();
   private world = new Container();
@@ -46,6 +59,9 @@ export class MapView {
   private siteLabels = new Container();
   private armyG = new Graphics();
   private armyLabels = new Container();
+  private armyLayer = new Container();
+  private sprites = new Map<number, ArmySprite>();
+  private moveHints = new Map<number, Point[]>();
   private overlayG = new Graphics();
   private selectG = new Graphics();
   private labelById = new Map<number, Text>();
@@ -63,11 +79,12 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
+    this.world.addChild(this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     this.app.ticker.add(() => {
       this.animateSea();
+      this.animateArmies(performance.now());
       this.selectG.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 220);
     });
   }
@@ -160,6 +177,9 @@ export class MapView {
   /** Call when a new game is started or loaded. */
   setState(s: GameState): void {
     this.state = s;
+    for (const sp of this.sprites.values()) sp.root.destroy({ children: true });
+    this.sprites.clear();
+    this.moveHints.clear();
     this.drawTerrain(s);
     this.waveTiles = [];
     s.terrain.forEach((t, i) => { if (t === 'ocean' && tileHash(i % s.width, Math.floor(i / s.width)) > 0.45) this.waveTiles.push(i); });
@@ -328,8 +348,11 @@ export class MapView {
       g.poly([gx, gy - 5, gx + 4, gy, gx, gy + 5, gx - 4, gy]).fill(0xffd34d).stroke({ width: 1, color: 0x5a3a00 });
     }
     const stackIndex = new Map<string, number>();
+    const seen = new Set<number>();
+    const now = performance.now();
     for (const a of s.armies) {
       if (a.owner !== v.viewer && !vis[idx(s, a.x, a.y)]) continue;
+      seen.add(a.id);
       const key = `${a.x},${a.y}`;
       const k = stackIndex.get(key) ?? 0;
       stackIndex.set(key, k + 1);
@@ -339,29 +362,113 @@ export class MapView {
       if (onSite) { cx += 9; cy += 9; }
       const atSea = s.terrain[idx(s, a.x, a.y)] === 'ocean';
       const tired = a.owner === v.viewer && a.moves <= 0;
+
+      let sp = this.sprites.get(a.id);
+      const isNew = !sp;
+      if (!sp) {
+        const root = new Container(), body = new Container(), fig = new Graphics(), banner = new Graphics();
+        const count = new Text({ text: '', style: { fontFamily: 'Georgia, serif', fontSize: 11, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } } });
+        count.anchor.set(0.5);
+        body.addChild(fig);
+        root.addChild(body, banner, count);
+        this.armyLayer.addChild(root);
+        sp = { root, body, fig, banner, count, x: cx, y: cy, atSea, anim: null };
+        this.sprites.set(a.id, sp);
+      }
+      sp.atSea = atSea;
+      const f = sp.fig, b = sp.banner;
+      f.clear();
+      b.clear();
       if (atSea) {
-        drawLongship(g, cx, cy + 4, tired ? shade(color, -0.4) : color, 0.8, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
+        drawLongship(f, 0, 4, tired ? shade(color, -0.4) : color, 0.8, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
       } else {
         // The army's leader (a hero if it has one) on a ring in the owner's colour.
-        g.ellipse(cx, cy + 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
+        f.ellipse(0, 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
         const lead = a.units.find((u) => u.type === 'hero') ?? a.units[0];
-        if (lead) drawFigure(g, lead.type, tired ? shade(color, -0.4) : color, 11, 1, cx, cy - 2);
-        if (a.ship) g.poly([cx - 9, cy + 14, cx + 9, cy + 14, cx + 5, cy + 18, cx - 5, cy + 18]).fill(0x6b4423);
+        if (lead) drawFigure(f, lead.type, tired ? shade(color, -0.4) : color, 11, 1, 0, -2);
+        if (a.ship) f.poly([-9, 14, 9, 14, 5, 18, -5, 18]).fill(0x6b4423);
       }
       // Who is in the group: one tiny figure per kind of warrior, on a little banner.
       const kinds = [...new Set(a.units.map((u) => u.type))].slice(0, 5);
       if (kinds.length) {
-        const w = kinds.length * 8 + 4, bx = cx - w / 2, by = onSite && !atSea ? cy - 30 : cy + 15;
-        g.roundRect(bx, by, w, 11, 3).fill({ color: 0x1e150c, alpha: 0.8 }).stroke({ width: 1, color: color });
-        kinds.forEach((t, k) => drawFigure(g, t, color, 4.2, 1, bx + 6 + k * 8, by + 5.5));
+        const w = kinds.length * 8 + 4, bx = -w / 2, by = onSite && !atSea ? -30 : 15;
+        b.roundRect(bx, by, w, 11, 3).fill({ color: 0x1e150c, alpha: 0.8 }).stroke({ width: 1, color: color });
+        kinds.forEach((t, k) => drawFigure(b, t, color, 4.2, 1, bx + 6 + k * 8, by + 5.5));
       }
-      const count = new Text({
-        text: String(a.units.length),
-        style: { fontFamily: 'Georgia, serif', fontSize: 11, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
-      });
-      count.anchor.set(0.5);
-      count.position.set(cx + (atSea ? 17 : 12), atSea ? cy - 12 : cy - 12);
-      this.armyLabels.addChild(count);
+      sp.count.text = String(a.units.length);
+      sp.count.position.set(atSea ? 17 : 12, -12);
+
+      // Movement: walk along the route we were told about, or glide from where it was last drawn.
+      const hint = this.moveHints.get(a.id);
+      this.moveHints.delete(a.id);
+      if (isNew) {
+        sp.root.position.set(cx, cy);
+        sp.anim = { pts: [[cx, cy]], t0: now, dur: 260, pop: true };
+      } else if (sp.x !== cx || sp.y !== cy) {
+        const from: [number, number] = sp.anim ? [sp.root.x, sp.root.y] : [sp.x, sp.y];
+        const mid = (hint ?? []).slice(1, -1).map((p) => [p.x * TILE + TILE / 2, p.y * TILE + TILE / 2] as [number, number]);
+        const pts: [number, number][] = [from, ...mid, [cx, cy]];
+        let len = 0;
+        for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        if (len > TILE * 14) { sp.anim = null; sp.root.position.set(cx, cy); }
+        else sp.anim = { pts, t0: now, dur: Math.max(220, Math.min(1600, (len / TILE) * 190)), pop: false };
+      }
+      sp.x = cx;
+      sp.y = cy;
+      if (!sp.anim) sp.root.position.set(cx, cy);
+    }
+    for (const [id, sp] of this.sprites)
+      if (!seen.has(id)) { sp.root.destroy({ children: true }); this.sprites.delete(id); }
+  }
+
+  /** Tell the view the route an army just marched, so it can walk it rather than glide. */
+  hintMove(armyId: number, route: Point[]): void {
+    this.moveHints.set(armyId, route);
+  }
+
+  /** Per frame: walking armies step along their routes with a little bounce; ships rock on the swell. */
+  private animateArmies(now: number): void {
+    for (const [id, sp] of this.sprites) {
+      const a = sp.anim;
+      const sway = sp.atSea ? Math.sin(now / 520 + id) * 0.06 : 0;
+      if (!a) {
+        sp.body.rotation = sway;
+        sp.body.y = sp.atSea ? Math.sin(now / 430 + id * 1.7) * 1.2 : 0;
+        continue;
+      }
+      const k = Math.min(1, (now - a.t0) / a.dur);
+      if (a.pop) {
+        const e = 1 - (1 - k) ** 3;
+        sp.root.scale.set(0.4 + 0.6 * e + Math.sin(k * Math.PI) * 0.12);
+        sp.root.alpha = e;
+      } else {
+        // Ease in and out over the whole route, measured by distance.
+        const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+        const segs: number[] = [];
+        let total = 0;
+        for (let i = 1; i < a.pts.length; i++) { const d = Math.hypot(a.pts[i][0] - a.pts[i - 1][0], a.pts[i][1] - a.pts[i - 1][1]); segs.push(d); total += d; }
+        let want = e * total, i = 0;
+        while (i < segs.length - 1 && want > segs[i]) { want -= segs[i]; i++; }
+        const t = segs[i] ? want / segs[i] : 1;
+        const [x0, y0] = a.pts[i], [x1, y1] = a.pts[i + 1] ?? a.pts[i];
+        sp.root.position.set(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        const steps = Math.max(2, Math.round(total / (TILE * 0.45)));
+        if (sp.atSea) {
+          sp.body.rotation = sway + Math.sin(k * Math.PI * steps * 0.5) * 0.1;
+        } else {
+          // Marching: a bounce per stride and a slight lean into the step.
+          sp.body.y = -Math.abs(Math.sin(e * Math.PI * steps)) * 3.5;
+          sp.body.rotation = Math.sin(e * Math.PI * steps) * 0.09;
+        }
+      }
+      if (k >= 1) {
+        sp.anim = null;
+        sp.root.position.set(sp.x, sp.y);
+        sp.root.scale.set(1);
+        sp.root.alpha = 1;
+        sp.body.y = 0;
+        sp.body.rotation = sway;
+      }
     }
   }
 

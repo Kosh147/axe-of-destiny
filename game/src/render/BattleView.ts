@@ -20,6 +20,10 @@ interface Token {
   root: Container;
   body: Graphics;
   hpBar: Graphics;
+  /** Feet height: the body turns and squashes about this point. */
+  foot: number;
+  /** Set while an animation owns the body's transform. */
+  busy?: boolean;
 }
 
 function shade(color: number, amt: number): number {
@@ -150,7 +154,10 @@ export class BattleView {
     const hpBar = new Graphics();
     root.addChild(body, hpBar);
     this.tokensLayer.addChild(root);
-    const t = { root, body, hpBar };
+    const foot = this.cell * 0.36 * 0.75;
+    body.pivot.set(0, foot);
+    body.y = foot;
+    const t: Token = { root, body, hpBar, foot };
     this.tokens.set(u.id, t);
     return t;
   }
@@ -225,9 +232,52 @@ export class BattleView {
 
   private pulse(): void {
     const b = this.battle;
-    if (!b || b.activeId === null) return;
+    if (!b) return;
+    const now = performance.now();
+    // Everyone breathes a little, out of step with each other.
+    for (const [id, t] of this.tokens) {
+      if (t.busy) continue;
+      const k = Math.sin(now / 700 + id * 1.9);
+      t.body.scale.set(1 - k * 0.012, 1 + k * 0.025);
+    }
+    if (b.activeId === null) return;
     const t = this.tokens.get(b.activeId);
-    if (t) t.body.alpha = 0.8 + 0.2 * Math.sin(performance.now() / 160);
+    if (t) t.body.alpha = 0.8 + 0.2 * Math.sin(now / 160);
+  }
+
+  /** A puff of dust at a point, drifting and fading. */
+  private dust(x: number, y: number, n = 4): void {
+    for (let i = 0; i < n; i++) {
+      const p = new Graphics().circle(0, 0, 3 + Math.random() * 3).fill({ color: 0xc8b48a, alpha: 0.6 });
+      p.position.set(x + (Math.random() - 0.5) * 14, y);
+      this.fx.addChild(p);
+      const dx = (Math.random() - 0.5) * 18, dy = -4 - Math.random() * 8;
+      const x0 = p.x, y0 = p.y;
+      void this.tween(420, (k) => { p.position.set(x0 + dx * k, y0 + dy * k); p.scale.set(1 + k * 1.4); p.alpha = 0.6 * (1 - k); }).then(() => p.destroy());
+    }
+  }
+
+  /** A sweeping slash across a target. */
+  private slash(x: number, y: number, dir: number): void {
+    const g = new Graphics();
+    const r = this.cell * 0.42;
+    g.arc(0, 0, r, -2.4, -0.6).stroke({ width: 4, color: 0xffffff, alpha: 0.9, cap: 'round' });
+    g.arc(0, 0, r * 0.8, -2.2, -0.8).stroke({ width: 2, color: 0xffe0a0, alpha: 0.8, cap: 'round' });
+    g.position.set(x, y);
+    g.scale.x = dir;
+    this.fx.addChild(g);
+    void this.tween(200, (k) => { g.rotation = dir * (k * 1.2 - 0.4); g.alpha = 1 - k; }).then(() => g.destroy());
+  }
+
+  /** A burst of sparks or motes. */
+  private burst(x: number, y: number, color: number, n = 8): void {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5, v = this.cell * (0.25 + Math.random() * 0.25);
+      const p = new Graphics().circle(0, 0, 2 + Math.random() * 2).fill(color);
+      p.position.set(x, y);
+      this.fx.addChild(p);
+      void this.tween(340, (k) => { p.position.set(x + Math.cos(a) * v * k, y + Math.sin(a) * v * k + k * k * 8); p.alpha = 1 - k; }).then(() => p.destroy());
+    }
   }
 
   // ─── Animation ─────────────────────────────────────────────────────────
@@ -260,12 +310,38 @@ export class BattleView {
     }).then(() => t.destroy());
   }
 
-  private async projectile(from: BUnit, to: BUnit, color: number, size: number): Promise<void> {
+  private async projectile(from: BUnit, to: BUnit, color: number, size: number, arrow = false): Promise<void> {
     const a = this.center(from.x, from.y), z = this.center(to.x, to.y);
-    const p = new Graphics().circle(0, 0, size).fill(color);
+    const p = new Graphics();
+    if (arrow) {
+      // A shaft with a head and fletching, turned along its flight.
+      p.moveTo(-12, 0).lineTo(9, 0).stroke({ width: 1.8, color: 0x6b4423 });
+      p.poly([9, -3, 15, 0, 9, 3]).fill(0xd8dde2).stroke({ width: 0.8, color: 0x2a2a2a });
+      p.poly([-12, 0, -16, -4, -9, -1]).fill(color);
+      p.poly([-12, 0, -16, 4, -9, 1]).fill(color);
+    } else {
+      p.circle(0, 0, size * 1.9).fill({ color, alpha: 0.25 });
+      p.circle(0, 0, size).fill(color);
+      p.circle(-size * 0.3, -size * 0.3, size * 0.45).fill({ color: 0xffffff, alpha: 0.8 });
+    }
     this.fx.addChild(p);
-    await this.tween(220, (k) => p.position.set(a.x + (z.x - a.x) * k, a.y + (z.y - a.y) * k - Math.sin(k * Math.PI) * this.cell * 0.4));
+    const arc = this.cell * (arrow ? 0.6 : 0.4);
+    const at = (k: number) => ({ x: a.x + (z.x - a.x) * k, y: a.y + (z.y - a.y) * k - Math.sin(k * Math.PI) * arc });
+    let lastTrail = 0;
+    await this.tween(arrow ? 300 : 340, (k) => {
+      const q = at(k), q2 = at(Math.min(1, k + 0.02));
+      p.position.set(q.x, q.y);
+      p.rotation = Math.atan2(q2.y - q.y, q2.x - q.x);
+      if (!arrow && k - lastTrail > 0.05) {
+        lastTrail = k;
+        const m = new Graphics().circle(0, 0, size * 0.7).fill({ color, alpha: 0.6 });
+        m.position.set(q.x, q.y);
+        this.fx.addChildAt(m, 0);
+        void this.tween(300, (j) => { m.alpha = 0.6 * (1 - j); m.scale.set(1 - j * 0.7); }).then(() => m.destroy());
+      }
+    });
     p.destroy();
+    if (!arrow) this.burst(z.x, z.y, color, 10);
   }
 
   /** Animate a list of events, using positions from the battle state where needed. */
@@ -277,22 +353,47 @@ export class BattleView {
         case 'move': {
           if (!tok) break;
           const from = { x: tok.root.x, y: tok.root.y }, to = this.center(e.x, e.y);
-          await this.tween(160, (k) => tok.root.position.set(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k));
+          tok.busy = true;
+          this.dust(from.x, from.y + this.cell * 0.3, 3);
+          await this.tween(240, (k) => {
+            const m = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+            tok.root.position.set(from.x + (to.x - from.x) * m, from.y + (to.y - from.y) * m);
+            // Two strides: a hop and a lean with each.
+            tok.body.y = tok.foot - Math.abs(Math.sin(k * Math.PI * 2)) * this.cell * 0.1;
+            tok.body.rotation = Math.sin(k * Math.PI * 2) * 0.1;
+            tok.body.scale.set(1);
+          });
+          tok.body.y = tok.foot;
+          tok.body.rotation = 0;
+          tok.busy = false;
+          this.dust(to.x, to.y + this.cell * 0.3, 2);
           break;
         }
         case 'melee': {
           const tgt = unitById(b, e.target);
           if (!tok || !tgt) break;
           const home = { x: tok.root.x, y: tok.root.y }, z = this.center(tgt.x, tgt.y);
+          const dir = z.x >= home.x ? 1 : -1;
+          tok.busy = true;
+          // Wind up (lean back), lunge, strike, and step back.
+          await this.tween(120, (k) => { tok.body.rotation = -dir * 0.22 * k; tok.root.position.set(home.x - (z.x - home.x) * 0.06 * k, home.y - (z.y - home.y) * 0.06 * k); });
           sound.play('clash');
-          await this.tween(110, (k) => tok.root.position.set(home.x + (z.x - home.x) * 0.35 * k, home.y + (z.y - home.y) * 0.35 * k));
-          await this.tween(110, (k) => tok.root.position.set(home.x + (z.x - home.x) * 0.35 * (1 - k), home.y + (z.y - home.y) * 0.35 * (1 - k)));
+          await this.tween(90, (k) => { tok.body.rotation = -dir * 0.22 + dir * 0.5 * k; tok.root.position.set(home.x + (z.x - home.x) * 0.42 * k, home.y + (z.y - home.y) * 0.42 * k); });
+          this.slash(z.x, z.y, dir);
+          this.burst((home.x + z.x) / 2 + (z.x - home.x) * 0.3, (home.y + z.y) / 2, 0xffe08a, 6);
+          await this.tween(150, (k) => { tok.body.rotation = dir * 0.28 * (1 - k); tok.root.position.set(home.x + (z.x - home.x) * 0.42 * (1 - k), home.y + (z.y - home.y) * 0.42 * (1 - k)); });
           tok.root.position.set(home.x, home.y);
+          tok.body.rotation = 0;
+          tok.busy = false;
           break;
         }
         case 'shoot': {
           const tgt = unitById(b, e.target);
-          if (u && tgt) { sound.play('arrow'); await this.projectile(u, tgt, 0xf4efe2, 3); }
+          if (u && tgt) {
+            sound.play('arrow');
+            if (tok) { tok.busy = true; await this.tween(90, (k) => { tok.body.scale.set(1 - 0.08 * k, 1 + 0.04 * k); }); tok.body.scale.set(1); tok.busy = false; }
+            await this.projectile(u, tgt, this.colors[u.side], 3, true);
+          }
           break;
         }
         case 'spell': {
@@ -305,7 +406,18 @@ export class BattleView {
           if (tok) {
             sound.play('hit');
             this.float(`-${e.dmg}`, tok.root.x, tok.root.y, 0xff7a6a);
-            await this.tween(90, (k) => { tok.body.tint = k < 0.5 ? 0xff6050 : 0xffffff; });
+            this.burst(tok.root.x, tok.root.y - this.cell * 0.1, 0xc0302a, 5);
+            const hx = tok.root.x;
+            tok.busy = true;
+            // Flinch: a red flash and a shake.
+            await this.tween(200, (k) => {
+              tok.body.tint = k < 0.45 ? 0xff6050 : 0xffffff;
+              tok.root.x = hx + Math.sin(k * Math.PI * 6) * (1 - k) * this.cell * 0.07;
+              tok.body.rotation = Math.sin(k * Math.PI * 3) * (1 - k) * 0.12;
+            });
+            tok.root.x = hx;
+            tok.body.rotation = 0;
+            tok.busy = false;
             tok.body.tint = 0xffffff;
             if (u) this.drawToken(tok, u, u.id === b.activeId, false);
           }
@@ -315,17 +427,31 @@ export class BattleView {
           await this.tween(60, () => {});
           break;
         case 'heal':
-          if (tok) this.float('+', tok.root.x, tok.root.y, 0x7ee07e);
+          if (tok) { this.float('+', tok.root.x, tok.root.y, 0x7ee07e); this.burst(tok.root.x, tok.root.y, 0x9ff0a0, 10); }
           break;
         case 'die':
           sound.play('death');
-          if (tok) await this.tween(220, (k) => { tok.root.alpha = 1 - k; tok.root.scale.set(1 - 0.4 * k); });
+          if (tok) {
+            tok.busy = true;
+            const fall = u?.side === 1 ? 1 : -1;
+            const y0 = tok.root.y;
+            // Topple over backwards, then fade into the ground.
+            await this.tween(300, (k) => { const e2 = k * k; tok.body.rotation = fall * e2 * 1.45; tok.root.y = y0 + e2 * this.cell * 0.12; });
+            this.dust(tok.root.x, tok.root.y + this.cell * 0.2, 4);
+            await this.tween(260, (k) => { tok.root.alpha = 1 - k; });
+          }
           break;
         case 'flee':
           if (tok) {
             const x0 = tok.root.x;
             const dir = u?.side === 1 ? 1 : -1;
-            await this.tween(260, (k) => { tok.root.x = x0 + dir * this.cell * k; tok.root.alpha = 1 - k; });
+            tok.busy = true;
+            tok.body.scale.x = dir;
+            await this.tween(420, (k) => {
+              tok.root.x = x0 + dir * this.cell * 1.4 * k;
+              tok.body.y = tok.foot - Math.abs(Math.sin(k * Math.PI * 4)) * this.cell * 0.1;
+              tok.root.alpha = 1 - k;
+            });
           }
           break;
         case 'round':

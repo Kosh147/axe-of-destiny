@@ -1,5 +1,6 @@
-// Portraits of the gods, painted in code in the manner of an illuminated manuscript:
-// flat colours, dark ink outlines, a gold halo on a patterned ground, all under an arch.
+// Portraits of the gods, carved and painted on picture stones in the manner of Gotland:
+// flat colours and dark outlines, each god set before their own realm (storm, sea, forge, night),
+// in the finery of a god: mail, fur, torcs, arm rings and embroidered hems.
 // Each god is described by a small spec: hair, beard, headgear, what they hold, and so on.
 
 import type { PathId } from '../core/types';
@@ -36,7 +37,32 @@ interface Spec {
   eye?: 'patch' | 'blind' | 'glow';
   extra?: 'ravens' | 'cats' | 'halfdead' | 'wolves' | 'stump' | 'apron' | 'hoard';
   beast?: Beast;
+  /** The realm painted behind the god. */
+  scene?: Scene;
+  /** Wears a mail shirt. */
+  mail?: boolean;
+  /** Companions at the god's feet or shoulders. */
+  pets?: ('ravens' | 'wolves' | 'goats' | 'cats' | 'boar')[];
 }
+
+type Scene = 'storm' | 'sea' | 'night' | 'sun' | 'grove' | 'snow' | 'forge' | 'cave' | 'fire' | 'hel' | 'bifrost' | 'war' | 'ice' | 'runes' | 'meadow';
+
+/** Each god's realm; others take their Path's. */
+const SCENE_OF: Record<string, Scene> = {
+  'Thor': 'storm', 'Magni': 'storm', 'Thrym': 'storm', 'Thjalfi': 'storm',
+  'Ægir': 'sea', 'Njörd': 'sea', 'Gymir': 'sea', 'Andvari': 'sea', 'Hyrrokkin': 'sea', 'Jörmungand': 'sea',
+  'Odin': 'night', 'Frigg': 'night', 'Ratatosk': 'night', 'Alvíss': 'night', 'Nýi': 'night', 'Höd': 'night',
+  'Freyr': 'sun', 'Fjölnir': 'sun', 'Byggvir': 'sun', 'Gersemi': 'sun',
+  'Idunn': 'grove', 'Jörd': 'grove', 'Nanna': 'grove', 'Sjöfn': 'grove', 'Freya': 'grove',
+  'Ullr': 'snow', 'Skadi': 'snow', 'Thiazi': 'snow',
+  'Völund': 'forge', 'Sindri': 'forge', 'Eitri': 'forge', 'Brokkr': 'forge', 'The Sons of Ivaldi': 'forge', 'Mótsognir': 'forge',
+  'Surt': 'fire', 'Loki': 'fire', 'Gullveig': 'fire', 'Geirröd': 'fire',
+  'Hel': 'hel', 'Garm': 'hel', 'Angrboda': 'hel', 'Fenrir': 'hel',
+  'Heimdall': 'bifrost', 'Bragi': 'bifrost',
+  'Tyr': 'war', 'Vidar': 'war', 'Hermod': 'war', 'Skírnir': 'war', 'Váli': 'war',
+  'Kvasir': 'runes', 'Gróa': 'runes', 'Heid': 'runes', 'Forseti': 'runes', 'Fjalar': 'runes', 'Galar': 'runes', 'Regin': 'runes', 'Suttung': 'runes',
+};
+const PATH_SCENE: Record<PathId, Scene> = { aesir: 'war', vanir: 'meadow', jotnar: 'ice', dvergar: 'cave' };
 
 const DWARF: Spec = { skin: 'ruddy', beard: 'long', head: 'cap', extra: 'apron', robe: '#5a4a3a' };
 const GIANT: Spec = { skin: 'frost', eye: 'glow', head: 'horns' };
@@ -60,9 +86,9 @@ const SPECS: Record<string, Spec> = {
   'Ægir': { old: true, hair: 'grey', style: 'long', beard: 'long', head: 'crown', robe: '#2a5a7a', hold: 'cup' },
   'Loki': { young: true, hair: 'red', style: 'wild', beard: 'fork', robe: '#3a6a3a', cloak: '#8a6a1a', hold: 'flame' },
   'Tyr': { hair: 'brown', beard: 'short', head: 'helm', robe: '#6a3a2a', hold: 'sword', extra: 'stump' },
-  'Thor': { hair: 'red', beard: 'braid', robe: '#8a2a22', cloak: '#4a3a2a', hold: 'hammer' },
+  'Thor': { hair: 'red', beard: 'braid', robe: '#8a2a22', cloak: '#4a3a2a', hold: 'hammer', mail: true, pets: ['goats'] },
   'Frigg': { f: true, hair: 'blond', style: 'long', head: 'veil', robe: '#2a3a7a', cloak: '#e8e4dc', hold: 'key' },
-  'Odin': { old: true, hair: 'grey', style: 'long', beard: 'long', head: 'hat', robe: '#3a4a6a', cloak: '#2a2a3a', hold: 'spear', eye: 'patch', extra: 'ravens' },
+  'Odin': { old: true, hair: 'grey', style: 'long', beard: 'long', head: 'hat', robe: '#3a4a6a', cloak: '#2a2a3a', hold: 'spear', eye: 'patch', extra: 'ravens', pets: ['wolves'] },
   // Vanir
   'Gersemi': { f: true, young: true, hair: 'blond', style: 'long', head: 'diadem', robe: '#8a3a6a', hold: 'jewel' },
   'Fjölnir': { young: true, hair: 'blond', beard: 'short', head: 'crown', robe: '#4a7a3a', hold: 'wheat' },
@@ -71,7 +97,7 @@ const SPECS: Record<string, Spec> = {
   'Gná': { f: true, young: true, hair: 'brown', style: 'braids', robe: '#3a6a6a', cloak: '#c8b890', hold: 'horn' },
   'Skadi': { f: true, skin: 'fair', hair: 'black', style: 'braids', head: 'hood', cloak: '#ece8e0', robe: '#3a4a5a', hold: 'bow' },
   'Skírnir': { young: true, hair: 'blond', beard: 'none', head: 'helm', robe: '#4a6a8a', hold: 'sword' },
-  'Freyr': { young: true, hair: 'blond', style: 'long', beard: 'short', head: 'garland', robe: '#4a7a2a', cloak: '#b88a3a', hold: 'wheat' },
+  'Freyr': { young: true, hair: 'blond', style: 'long', beard: 'short', head: 'garland', robe: '#4a7a2a', cloak: '#b88a3a', hold: 'sword', pets: ['boar'] },
   'Sjöfn': { f: true, young: true, hair: 'brown', style: 'long', head: 'garland', robe: '#b85a7a', hold: 'ring' },
   'Byggvir': { young: true, hair: 'blond', beard: 'short', robe: '#9a8a3a', hold: 'wheat' },
   'Idunn': { f: true, young: true, hair: 'blond', style: 'long', head: 'garland', robe: '#3a8a4a', hold: 'apple' },
@@ -123,19 +149,45 @@ const ln = (w = 1.4) => `stroke="${INK}" stroke-width="${w}" stroke-linejoin="ro
 
 function body(p: Spec): string {
   const robe = p.robe ?? '#5a4a3a';
+  const mail = p.mail ?? (!p.f && (p.head === 'helm' || p.hold === 'sword' || p.hold === 'spear'));
   let out = `<path d="M10 152 C12 124 28 108 60 104 C92 108 108 124 110 152Z" fill="${robe}" ${ln()}/>`;
-  // Folds of the robe.
-  out += `<path d="M36 152 Q38 132 44 118 M84 152 Q82 132 76 118 M60 152 V124" fill="none" stroke="${INK}" stroke-width="0.8" opacity="0.5"/>`;
+  if (mail) {
+    // A byrnie of riveted rings, with a gilt edge.
+    out += `<path d="M18 152 C20 128 32 112 60 108 C88 112 100 128 102 152Z" fill="url(#ps-mail)" ${ln(1)}/>
+      <path d="M18 152 C20 128 32 112 60 108 C88 112 100 128 102 152" fill="none" stroke="${GOLD}" stroke-width="1.4"/>`;
+  } else {
+    // Folds of the robe, and the shine of good cloth.
+    out += `<path d="M36 152 Q38 132 44 118 M84 152 Q82 132 76 118 M60 152 V124" fill="none" stroke="${INK}" stroke-width="0.8" opacity="0.5"/>
+      <path d="M30 150 Q32 128 44 114" fill="none" stroke="#fff" stroke-width="2" opacity="0.12"/>`;
+  }
+  // Belt with a gilt buckle and strap-end.
+  out += `<path d="M30 140 Q60 146 90 140 L90 145 Q60 151 30 145Z" fill="#3a2414" ${ln(0.9)}/>
+    <rect x="55" y="140" width="10" height="8" rx="1.5" fill="${GOLD}" ${ln(0.8)}/><path d="M57.5 144 H62.5" stroke="${INK}" stroke-width="0.8"/>
+    <path d="M64 146 L66 154 L68 146" fill="${GOLD}" ${ln(0.6)}/>`;
   if (p.extra === 'apron') out += `<path d="M42 116 Q60 112 78 116 L82 152 H38Z" fill="#6a4a2a" ${ln(1)}/><path d="M46 124 H74" stroke="${INK}" stroke-width="0.7" opacity="0.6"/>`;
   if (p.cloak) {
     out += `<path d="M10 152 C12 124 28 108 46 104 L40 152Z" fill="${p.cloak}" ${ln()}/>`;
     out += `<path d="M110 152 C108 124 92 108 74 104 L80 152Z" fill="${p.cloak}" ${ln()}/>`;
+    // Embroidered edge down the cloak.
+    out += `<path d="M44 106 L38 152 M76 106 L82 152" fill="none" stroke="${GOLD}" stroke-width="2.4"/>
+      <path d="M44 106 L38 152 M76 106 L82 152" fill="none" stroke="#7a2a1a" stroke-width="0.9" stroke-dasharray="2 2"/>`;
+    // A fur collar across the shoulders.
+    out += `<path d="M24 116 Q30 104 46 102 Q60 108 74 102 Q90 104 96 116 Q86 110 76 112 Q60 116 44 112 Q34 110 24 116Z" fill="#e8e2d4" ${ln(1)}/>
+      ${[30, 38, 50, 70, 82, 90].map((x) => `<path d="M${x} ${110 + (x > 40 && x < 80 ? 1 : 0)} l1 3" stroke="#8a8478" stroke-width="0.8"/>`).join('')}
+      ${[34, 46, 74, 86].map((x) => `<path d="M${x} 108 l0.8 2.4 l-1.6 0Z" fill="${INK}"/>`).join('')}`;
     out += `<path d="M44 108 A5 5 0 1 1 40 113" fill="none" stroke="${INK}" stroke-width="3"/><path d="M44 108 A5 5 0 1 1 40 113" fill="none" stroke="${GOLD}" stroke-width="1.8"/>
       <path d="M36 104 L48 118" stroke="${GOLD}" stroke-width="1.4"/>`;
   }
   // Tablet-woven trim along the neck opening.
   out += `<path d="M46 105 Q60 113 74 105" fill="none" stroke="#c8a040" stroke-width="4.5"/>
     <path d="M47 105 L50 108 L53 106 L56 109 L59 107 L62 109 L65 106 L68 108 L71 105" fill="none" stroke="#7a2a1a" stroke-width="1"/>`;
+  // A twisted gold torc at the throat, with beast-head terminals.
+  if (!p.f) out += `<path d="M50 101 Q60 110 70 101" fill="none" stroke="${INK}" stroke-width="4"/><path d="M50 101 Q60 110 70 101" fill="none" stroke="${GOLD}" stroke-width="2.6"/>
+    <path d="M50 101 Q60 110 70 101" fill="none" stroke="#8a6a1a" stroke-width="2.6" stroke-dasharray="1 1.6"/>
+    <circle cx="50" cy="101" r="1.8" fill="${GOLD}" ${ln(0.6)}/><circle cx="70" cy="101" r="1.8" fill="${GOLD}" ${ln(0.6)}/>`;
+  // Hem of the robe, worked with a running interlace.
+  out += `<path d="M14 150 Q60 142 106 150" fill="none" stroke="${GOLD}" stroke-width="3"/>
+    <path d="M14 150 Q60 142 106 150" fill="none" stroke="#7a2a1a" stroke-width="1" stroke-dasharray="3 1.5"/>`;
   if (p.f) {
     // Apron dress held by two oval brooches, with a string of beads between them.
     out += `<path d="M44 114 L40 152 M76 114 L80 152" stroke="${INK}" stroke-width="0.8" opacity="0.6"/>
@@ -166,8 +218,10 @@ function face(p: Spec, skin: string): string {
     out += `<path d="M42 64 Q60 60 78 64 L78 73 Q60 70 42 73Z" fill="#e8e0d0" ${ln(1)}/>`;
   } else {
     for (const x of [53, 67]) {
-      out += `<ellipse cx="${x}" cy="70" rx="4" ry="3.3" fill="#fbf6ea" ${ln(1)}/>`;
-      out += `<circle cx="${x}" cy="70" r="2" fill="${p.eye === 'glow' ? pupil : '#4a6a8a'}"/><circle cx="${x}" cy="70" r="1" fill="${pupil}"/>`;
+      out += `<path d="M${x - 4.5} 70.5 Q${x} 66 ${x + 4.5} 70 Q${x} 73.5 ${x - 4.5} 70.5Z" fill="#fbf6ea" ${ln(0.9)}/>`;
+      out += `<circle cx="${x}" cy="70" r="2.1" fill="${p.eye === 'glow' ? pupil : p.f ? '#3a7a9a' : '#4a6a8a'}"/><circle cx="${x}" cy="70" r="1" fill="${pupil}"/><circle cx="${x + 0.8}" cy="69.2" r="0.55" fill="#fff"/>`;
+      // A heavy upper lid gives the stare of a carved god.
+      out += `<path d="M${x - 4.8} 70.2 Q${x} 65.4 ${x + 4.8} 69.8" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/>`;
       if (p.eye === 'glow') out += `<circle cx="${x}" cy="70" r="3.5" fill="#ffb030" opacity="0.35"/>`;
     }
     if (p.eye === 'patch')
@@ -176,7 +230,8 @@ function face(p: Spec, skin: string): string {
   const brow = p.old ? HAIR.white : INK;
   out += `<path d="M47.5 65 Q53 61.5 58 64.5 M62 64.5 Q67 61.5 72.5 65" fill="none" stroke="${brow}" stroke-width="${p.old ? 2.4 : 1.9}" stroke-linecap="round"/>`;
   out += `<path d="M60 70 Q58.4 77 60.4 78.6 Q62 79 63 78" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round"/>`;
-  out += `<path d="M47 79 Q50 81 53 80 M67 80 Q70 81 73 79" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.35"/>`;
+  // Shadow down one side of the face and under the cheekbones.
+  out += `<path d="M66 52 Q78 58 77 72 Q76 86 64 91 Q72 80 72 70 Q72 60 66 52Z" fill="${INK}" opacity="0.12"/>`;
   out += `<path d="M56 84.5 Q60 ${p.f ? 87 : 86} 64 84.5" fill="none" stroke="${p.f ? '#b03a3a' : '#7a3a2a'}" stroke-width="${p.f ? 1.6 : 1.1}" stroke-linecap="round"/>`;
   if (p.old) out += `<path d="M52 57 Q60 55 68 57 M53 60.5 Q60 59 67 60.5 M47 75 Q49 77 51 76 M69 76 Q71 77 73 75" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.5"/>`;
   if (p.skin === 'ember') out += `<path d="M48 60 L54 66 L50 74 M72 58 L66 66 L71 76 M58 88 L61 82 L64 88" fill="none" stroke="#ff7a2a" stroke-width="1" opacity="0.9"/>`;
@@ -267,9 +322,11 @@ function held(p: Spec, skin: string): string {
     : '';
   const holder = `<path d="M83 124 Q84 120 90 121 Q97 121 97.5 127 Q97 134 90 134.5 Q84 134 83 129Z" fill="${skin}" ${ln(1)}/>
     <path d="M85 125 Q89 124 92 126 M85 128.5 Q89 127.5 92 129.5 M85.5 132 Q89 131 92 132.5" fill="none" stroke="${INK}" stroke-width="0.7"/>`;
-  const item = `<g transform="translate(70 80) scale(0.85)" color="${GOLD}">
+  const item = `<circle cx="84" cy="98" r="22" fill="url(#__ID__-glow)"/><g transform="translate(60 76) scale(1.0)" color="${GOLD}">
     <g fill="none" stroke="${INK}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${shape.replace(/fill="currentColor"/g, `fill="${INK}"`)}</g>
-    <g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${shape}</g></g>`;
+    <g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${shape}</g>
+    <g fill="none" stroke="#fff8d0" stroke-width="0.8" stroke-linecap="round" opacity="0.8" transform="translate(-0.8 -0.8)">${shape.replace(/fill="currentColor"/g, 'fill="none"')}</g></g>
+    <path d="M82 120 Q90 116 98 120" fill="none" stroke="${GOLD}" stroke-width="2.4"/><path d="M82 123 Q90 119 98 123" fill="none" stroke="${GOLD}" stroke-width="1.6"/>`;
   return item + holder + hand;
 }
 
@@ -289,6 +346,131 @@ function extras(p: Spec): string {
       return `<g>${[[24, 144], [32, 140], [28, 134], [92, 144], [100, 140], [96, 134]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="6" ry="2.6" fill="${GOLD}" ${ln(0.7)}/>`).join('')}</g>`;
     default: return '';
   }
+}
+
+
+// ─── Realms ────────────────────────────────────────────────────────────────
+
+/** Sky colours (top, bottom) and the light the realm casts on the god. */
+const SKY: Record<Scene, [string, string, string]> = {
+  storm: ['#141c2a', '#3a4a66', '#bfe0ff'], sea: ['#0e2a3a', '#2a6a80', '#9fe0e8'], night: ['#0a0e1c', '#28304e', '#c8d0ff'],
+  sun: ['#7a4a14', '#e8b04a', '#fff0a0'], grove: ['#173018', '#4a7a3a', '#e8f0a0'], snow: ['#4a5a6c', '#b8c8d4', '#ffffff'],
+  forge: ['#1e0c06', '#7a2e0c', '#ffb050'], cave: ['#0e0e14', '#2a2a3c', '#a0e8ff'], fire: ['#1e0604', '#a8300a', '#ffc040'],
+  hel: ['#0c1014', '#36404a', '#a8f0c8'], bifrost: ['#14203e', '#4a6a9a', '#ffffff'], war: ['#2a1210', '#8a4a2a', '#ffd090'],
+  ice: ['#0e1a2a', '#4a6a8a', '#c8f0ff'], runes: ['#140e24', '#3a2a5a', '#d8b8ff'], meadow: ['#24361a', '#7a9a4a', '#fff8c0'],
+};
+
+function scene(sc: Scene, id: string): string {
+  const [top, bot] = SKY[sc];
+  let out = `<rect x="20" y="10" width="80" height="150" fill="url(#${id}-sky)"/>`;
+  const rnd = (k: number) => (Math.sin(k * 127.1 + sc.length * 311.7) * 43758.5453) % 1;
+  const r = (k: number) => Math.abs(rnd(k));
+  switch (sc) {
+    case 'storm':
+      out += `<path d="M18 40 Q26 26 40 32 Q46 20 62 26 Q74 16 86 28 Q100 26 102 42 Q90 50 60 46 Q30 52 18 40Z" fill="#232c3c" opacity="0.95"/>
+        <path d="M18 52 Q30 44 44 50 Q58 42 72 50 Q88 44 102 54 L102 60 Q60 56 18 62Z" fill="#2c3648" opacity="0.8"/>
+        <path d="M34 40 L28 58 L34 57 L26 80 L40 54 L34 55 L40 40Z" fill="#fff8c8" stroke="#bfe0ff" stroke-width="1"/>
+        <path d="M88 44 L92 58 L87 58 L94 74" fill="none" stroke="#e8f4ff" stroke-width="1.6"/>
+        ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `<path d="M${24 + r(k) * 72} ${60 + r(k + 20) * 50} l-2 6" stroke="#9ab4d4" stroke-width="0.8" opacity="0.6"/>`).join('')}`;
+      break;
+    case 'sea':
+      out += `<circle cx="84" cy="34" r="7" fill="#e8f4f0" opacity="0.7"/>
+        ${[0, 1, 2, 3, 4].map((k) => `<path d="M18 ${70 + k * 14} q6 -5 12 0 t12 0 t12 0 t12 0 t12 0 t12 0 t12 0" fill="none" stroke="${k % 2 ? '#7ac0d0' : '#c8ecf0'}" stroke-width="${2 - k * 0.2}" opacity="0.8"/>`).join('')}
+        <path d="M24 66 Q30 58 36 64 Q32 66 30 70Z M86 60 Q92 52 98 58 Q94 60 92 64Z" fill="#e8f8f8" opacity="0.8"/>`;
+      break;
+    case 'night':
+      out += [...Array(22)].map((_, k) => `<circle cx="${22 + r(k) * 76}" cy="${14 + r(k + 40) * 70}" r="${0.4 + r(k + 80) * 1.1}" fill="#fff" opacity="${0.5 + r(k + 9) * 0.5}"/>`).join('')
+        + `<path d="M60 160 V120 M60 128 Q40 110 26 108 M60 124 Q80 104 96 104 M40 112 Q30 96 22 94 M80 106 Q90 90 100 88 M28 108 Q22 104 20 100 M96 104 Q100 100 102 96" fill="none" stroke="#5a6a8a" stroke-width="2.5" opacity="0.55"/>
+        <path d="M30 22 A9 9 0 1 0 38 36 A7 7 0 1 1 30 22Z" fill="#f0ecd8" opacity="0.9"/>`;
+      break;
+    case 'sun':
+      out += `<g opacity="0.6">${[...Array(16)].map((_, k) => { const a = (k / 16) * Math.PI * 2; return `<path d="M30 30 L${30 + Math.cos(a) * 90} ${30 + Math.sin(a) * 90} L${30 + Math.cos(a + 0.1) * 90} ${30 + Math.sin(a + 0.1) * 90}Z" fill="#fff0a0"/>`; }).join('')}</g>
+        <circle cx="30" cy="30" r="12" fill="#fff4c0"/><circle cx="30" cy="30" r="8" fill="#ffe070"/>
+        ${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((k) => `<path d="M${24 + k * 9} 160 Q${23 + k * 9} 124 ${26 + k * 9} 112" fill="none" stroke="#c89a30" stroke-width="1.4"/><ellipse cx="${26 + k * 9}" cy="110" rx="1.8" ry="4" fill="#e8c050"/>`).join('')}`;
+      break;
+    case 'grove':
+      out += `<path d="M18 160 V40 Q30 30 32 50 V160Z M88 160 V36 Q100 28 102 46 V160Z" fill="#1e3a1a"/>
+        <ellipse cx="26" cy="34" rx="16" ry="20" fill="#2e5a28"/><ellipse cx="94" cy="30" rx="16" ry="20" fill="#2e5a28"/>
+        ${[[22, 30], [30, 42], [18, 46], [92, 26], [100, 38], [88, 40], [96, 50]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="2.6" fill="#d83a2a" stroke="#4a1a10" stroke-width="0.5"/><circle cx="${x - 0.8}" cy="${y - 0.8}" r="0.8" fill="#ffb0a0"/>`).join('')}
+        ${[...Array(10)].map((_, k) => `<circle cx="${24 + r(k) * 72}" cy="${20 + r(k + 30) * 80}" r="0.9" fill="#fff8a0" opacity="0.8"/>`).join('')}`;
+      break;
+    case 'snow':
+      out += `<path d="M18 90 L34 52 L44 70 L58 40 L74 72 L84 56 L102 92Z" fill="#e8f0f4"/><path d="M34 52 L30 64 L38 62 Z M58 40 L52 56 L62 52Z M84 56 L80 66 L88 64Z" fill="#9ab0c4"/>
+        ${[...Array(24)].map((_, k) => `<circle cx="${22 + r(k) * 76}" cy="${14 + r(k + 50) * 130}" r="${0.6 + r(k + 7) * 1}" fill="#fff" opacity="0.85"/>`).join('')}`;
+      break;
+    case 'forge':
+      out += `<ellipse cx="60" cy="150" rx="60" ry="40" fill="#ff7a20" opacity="0.35"/>
+        <path d="M20 10 H44 V60 H20Z M76 10 H100 V60 H76Z" fill="#1a0e08" opacity="0.6"/>
+        ${[...Array(18)].map((_, k) => `<circle cx="${22 + r(k) * 76}" cy="${30 + r(k + 60) * 110}" r="${0.6 + r(k + 3) * 1.2}" fill="${k % 3 ? '#ffb040' : '#fff0a0'}"/>`).join('')}
+        <path d="M26 150 L30 132 H42 L46 150Z" fill="#3a3a40" stroke="#1a1410" stroke-width="0.8"/>`;
+      break;
+    case 'cave':
+      out += `<path d="M18 10 L26 30 L32 14 L40 34 L46 10Z M74 10 L80 28 L86 12 L94 32 L102 10Z" fill="#0a0a0e"/>
+        ${[[24, 100, 6], [32, 112, 4], [92, 96, 7], [86, 110, 4], [28, 70, 3], [96, 70, 3]].map(([x, y, h]) => `<path d="M${x} ${y} l${-h * 0.5} ${h * 2} h${h} Z" fill="#6ad0f0" stroke="#cff4ff" stroke-width="0.6"/><path d="M${x} ${y} l${-h * 0.2} ${h * 2}" stroke="#fff" stroke-width="0.5"/>`).join('')}
+        ${[...Array(8)].map((_, k) => `<path d="M${24 + r(k) * 72} ${20 + r(k + 30) * 100} l1 -3 l1 3 l3 1 l-3 1 l-1 3 l-1 -3 l-3 -1Z" fill="#cff4ff" opacity="0.8"/>`).join('')}`;
+      break;
+    case 'fire':
+      out += `<path d="M18 160 Q16 120 26 100 Q28 120 34 116 Q30 90 40 74 Q42 96 48 92 Q46 70 56 56 Q58 80 64 78 Q66 60 76 50 Q76 76 82 82 Q86 70 94 64 Q92 90 100 100 Q104 130 102 160Z" fill="#e85a14" opacity="0.8"/>
+        <path d="M22 160 Q22 132 30 118 Q32 134 38 130 Q36 110 46 98 Q48 116 56 112 Q56 96 66 88 Q66 108 74 112 Q78 100 86 96 Q84 118 96 126 Q98 144 98 160Z" fill="#ffb030" opacity="0.8"/>
+        ${[...Array(12)].map((_, k) => `<circle cx="${22 + r(k) * 76}" cy="${14 + r(k + 30) * 60}" r="${0.6 + r(k + 5)}" fill="#ffd060"/>`).join('')}`;
+      break;
+    case 'hel':
+      out += `${[0, 1, 2].map((k) => `<path d="M18 ${70 + k * 24} Q40 ${62 + k * 24} 60 ${72 + k * 24} T102 ${68 + k * 24} V${84 + k * 24} H18Z" fill="#8aa0a8" opacity="${0.14 + k * 0.06}"/>`).join('')}
+        <g fill="#d8d4c8" stroke="#3a3a3a" stroke-width="0.5"><path d="M24 150 h14 M26 146 l10 8 M36 146 l-10 8"/><circle cx="92" cy="146" r="5"/><circle cx="90" cy="145" r="1.2" fill="#222"/><circle cx="94" cy="145" r="1.2" fill="#222"/></g>
+        <path d="M30 20 V60 M90 20 V60" stroke="#4a545e" stroke-width="5"/><path d="M26 20 H34 M86 20 H94" stroke="#4a545e" stroke-width="3"/>
+        ${[...Array(8)].map((_, k) => `<circle cx="${24 + r(k) * 72}" cy="${20 + r(k + 30) * 90}" r="1.2" fill="#a8f0c8" opacity="0.7"/>`).join('')}`;
+      break;
+    case 'bifrost':
+      out += ['#e83a3a', '#f0a030', '#f0e050', '#5ab050', '#4a8ae0', '#8a4ad0'].map((c, k) => `<path d="M10 150 Q60 ${-20 + k * 6} 110 150" fill="none" stroke="${c}" stroke-width="4" opacity="0.75"/>`).join('')
+        + [...Array(12)].map((_, k) => `<circle cx="${22 + r(k) * 76}" cy="${14 + r(k + 30) * 40}" r="0.8" fill="#fff"/>`).join('');
+      break;
+    case 'war':
+      out += `<circle cx="60" cy="58" r="22" fill="#ffb060" opacity="0.55"/><path d="M18 96 L36 74 L50 86 L66 66 L84 84 L102 70 V160 H18Z" fill="#3a1a12" opacity="0.8"/>
+        ${[24, 32, 40, 80, 88, 96].map((x, k) => `<path d="M${x} 160 L${x + (k < 3 ? 4 : -4)} 40" stroke="#2a1410" stroke-width="1.4"/><path d="M${x + (k < 3 ? 4 : -4)} 40 l-2 6 h4Z" fill="#c8c8d0" stroke="#2a1410" stroke-width="0.5"/>`).join('')}
+        <path d="M24 70 l12 -4 v8Z M96 66 l-12 -4 v8Z" fill="#a8302a"/>`;
+      break;
+    case 'ice':
+      out += `<path d="M18 110 L28 40 L36 80 L46 30 L54 76 L66 24 L74 72 L84 36 L92 78 L102 50 V160 H18Z" fill="#a8d4ec" opacity="0.75" stroke="#e8f8ff" stroke-width="0.8"/>
+        <path d="M28 40 L30 70 M46 30 L48 64 M66 24 L68 62 M84 36 L86 66" stroke="#fff" stroke-width="1" opacity="0.8"/>
+        ${[...Array(14)].map((_, k) => `<circle cx="${22 + r(k) * 76}" cy="${14 + r(k + 30) * 120}" r="${0.6 + r(k + 1) * 0.8}" fill="#fff" opacity="0.8"/>`).join('')}`;
+      break;
+    case 'runes': {
+      const glyphs = 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ';
+      out += `<path d="M86 22 A9 9 0 1 0 94 36 A7 7 0 1 1 86 22Z" fill="#f0e0ff" opacity="0.85"/>`
+        + [...Array(10)].map((_, k) => `<text x="${24 + r(k) * 70}" y="${24 + r(k + 30) * 110}" font-size="${7 + r(k + 3) * 5}" fill="#d8b8ff" opacity="${0.35 + r(k + 8) * 0.4}" font-family="'Segoe UI Historic','Noto Sans Runic',serif">${glyphs[Math.floor(r(k + 11) * glyphs.length)]}</text>`).join('');
+      break;
+    }
+    case 'meadow':
+      out += `<circle cx="84" cy="34" r="9" fill="#fff4c0" opacity="0.8"/><path d="M18 100 Q40 86 60 96 Q80 86 102 98 V160 H18Z" fill="#4a6a2a"/>
+        ${[...Array(16)].map((_, k) => `<circle cx="${22 + r(k) * 76}" cy="${102 + r(k + 30) * 50}" r="1.6" fill="${['#f8f0e0', '#e8c040', '#d86a8a'][k % 3]}"/>`).join('')}
+        <path d="M24 30 q4 -3 8 0 q4 -3 8 0 M70 48 q3 -2 6 0 q3 -2 6 0" fill="none" stroke="#2a2a1a" stroke-width="0.8"/>`;
+      break;
+  }
+  void top; void bot;
+  return out;
+}
+
+// ─── Companions ────────────────────────────────────────────────────────────
+
+function pets(p: Spec): string {
+  return (p.pets ?? []).map((k) => {
+    switch (k) {
+      case 'wolves':
+        return [[37, 140, 1], [83, 140, -1]].map(([x, y, d]) => `<g transform="translate(${x} ${y}) scale(${d} 1)">
+          <path d="M-12 10 L-10 -2 L-6 -10 L-4 -4 L0 -10 L2 -2 Q8 0 10 8 L14 10Z" fill="#5a5a62" ${ln(0.9)}/>
+          <path d="M-8 -2 L-5 -1" stroke="#ffcf3a" stroke-width="1.6"/><path d="M-12 4 L-15 6 L-11 7" fill="#5a5a62" ${ln(0.6)}/></g>`).join('');
+      case 'goats':
+        return [[37, 140, 1], [83, 140, -1]].map(([x, y, d]) => `<g transform="translate(${x} ${y}) scale(${d} 1)">
+          <path d="M-10 12 L-9 0 Q-8 -6 -2 -6 L4 -4 Q10 -2 12 6 L12 12Z" fill="#e8e0d0" ${ln(0.9)}/>
+          <path d="M-6 -6 Q-12 -16 -4 -18 Q-8 -12 -3 -7" fill="#b8a888" ${ln(0.7)}/><path d="M-10 0 L-12 6 L-8 4" fill="#e8e0d0" ${ln(0.6)}/>
+          <circle cx="-5" cy="-3" r="0.9" fill="${INK}"/></g>`).join('');
+      case 'boar':
+        return `<g transform="translate(82 140) scale(-1 1)"><path d="M-14 10 Q-14 -6 0 -6 Q12 -6 14 4 L16 6 L12 10Z" fill="${GOLD}" ${ln(0.9)}/>
+          <path d="M-10 -4 L-6 -10 L-2 -5 M2 -6 L6 -11 L8 -5" fill="${GOLD}" ${ln(0.6)}/><path d="M14 4 L18 0" stroke="#fff" stroke-width="1.4"/>
+          <circle cx="8" cy="0" r="1" fill="${INK}"/><path d="M-12 -2 L-14 -6 M-8 -5 L-9 -9 M-4 -6 L-4 -10" stroke="#fff4a0" stroke-width="0.8"/></g>`;
+      default: return '';
+    }
+  }).join('');
 }
 
 // ─── Beasts ────────────────────────────────────────────────────────────────
@@ -372,19 +554,13 @@ export function toRunes(name: string): string {
   return [...plain].map((c) => (c === ' ' || c === '-' ? '᛫' : RUNES[c] ?? '')).join('');
 }
 
-/** Painted grounds of the picture stones, one per Path: dark paint with a coloured wash. */
-const PANEL: Record<PathId, [string, string]> = {
-  aesir: ['#1e2634', '#2c3a52'],
-  vanir: ['#1e2a1e', '#2e4430'],
-  jotnar: ['#2a1614', '#4a2220'],
-  dvergar: ['#2a2014', '#4a3820'],
-};
 
 /** A god's portrait, carved and painted on a picture stone with a rune band around the edge. */
 export function portrait(god: string, path: PathId, cls = 'portrait'): string {
   const p = SPECS[god] ?? { hair: 'brown', beard: 'short', robe: '#5a4a3a' };
-  const [p0, p1] = PANEL[path];
-  const id = `ps-${path}`;
+  const sc = p.scene ?? SCENE_OF[god] ?? PATH_SCENE[path];
+  const [s0, s1, light] = SKY[sc];
+  const id = `ps-${path}-${god.normalize('NFD').replace(/[^A-Za-z]/g, '')}`;
   // The stone: a rounded head, a slight waist, widening to the foot.
   const stone = 'M12 160 L18 70 Q8 56 11 38 Q20 4 60 3 Q100 4 109 38 Q112 56 102 70 L108 160Z';
   const panel = 'M27 154 L31 72 Q22 58 25 42 Q32 18 60 17 Q88 18 95 42 Q98 58 89 72 L93 154Z';
@@ -397,9 +573,13 @@ export function portrait(god: string, path: PathId, cls = 'portrait'): string {
   const runes = `${toRunes(god)} ᛫ ${toRunes(god)}`;
   return `<svg class="${cls}" viewBox="0 0 120 164" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
-      <radialGradient id="${id}-g" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="${p1}"/><stop offset="1" stop-color="${p0}"/></radialGradient>
+      <linearGradient id="${id}-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s0}"/><stop offset="1" stop-color="${s1}"/></linearGradient>
+      <radialGradient id="${id}-vig" cx="50%" cy="45%" r="65%"><stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.55"/></radialGradient>
+      <linearGradient id="${id}-rim" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${light}" stop-opacity="0.22"/><stop offset="0.35" stop-color="${light}" stop-opacity="0"/><stop offset="0.7" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.3"/></linearGradient>
+      <radialGradient id="${id}-glow"><stop offset="0" stop-color="${light}" stop-opacity="0.7"/><stop offset="1" stop-color="${light}" stop-opacity="0"/></radialGradient>
+      <pattern id="ps-mail" width="3.2" height="2.6" patternUnits="userSpaceOnUse"><rect width="3.2" height="2.6" fill="#7a828c"/><path d="M0 1.3 Q1.6 -0.6 3.2 1.3 M-1.6 2.6 Q0 0.7 1.6 2.6 M1.6 2.6 Q3.2 0.7 4.8 2.6" fill="none" stroke="#2a2e34" stroke-width="0.5"/><circle cx="1.6" cy="0.9" r="0.35" fill="#c8d0d8"/></pattern>
       <filter id="ps-rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="5" result="n"/>
-        <feDisplacementMap in="SourceGraphic" in2="n" scale="1.6"/></filter>
+        <feDisplacementMap in="SourceGraphic" in2="n" scale="0.9"/></filter>
       <filter id="ps-grain"><feTurbulence type="fractalNoise" baseFrequency="1.2" numOctaves="2" seed="2"/><feColorMatrix values="0 0 0 0 0.2  0 0 0 0 0.18  0 0 0 0 0.15  0 0 0 0.5 0"/></filter>
       <clipPath id="${id}-c"><path d="${panel}"/></clipPath>
       <clipPath id="${id}-s"><path d="${stone}"/></clipPath>
@@ -409,8 +589,9 @@ export function portrait(god: string, path: PathId, cls = 'portrait'): string {
       <path d="${stone}" fill="#c4baa6" stroke="#5a5448" stroke-width="1.5"/>
       <path d="${band}" fill="none" stroke="#a8432a" stroke-width="10" stroke-linejoin="round"/>
       <path d="${band}" fill="none" stroke="#f0e6d0" stroke-width="10" stroke-dasharray="0.8 5.5" opacity="0.25"/>
-      <path d="${panel}" fill="url(#${id}-g)" stroke="#f0e6d0" stroke-width="1.6"/>
-      <g clip-path="url(#${id}-c)">${figure}</g>
+      <path d="${panel}" fill="${s0}" stroke="#f0e6d0" stroke-width="1.6"/>
+      <g clip-path="url(#${id}-c)">${scene(sc, id)}${figure.replace(/__ID__/g, id)}${p.beast ? '' : pets(p)}
+        <rect x="20" y="10" width="80" height="150" fill="url(#${id}-rim)"/><rect x="20" y="10" width="80" height="150" fill="url(#${id}-vig)"/></g>
       <path d="${panel}" fill="none" stroke="#1a1410" stroke-width="1"/>
       <!-- Serpent heads at the ends of the rune band, in the Urnes manner -->
       ${[[20, 156, 1], [100, 156, -1]].map(([x, y, d]) => `<g transform="translate(${x} ${y}) scale(${d} 1)">
