@@ -173,6 +173,8 @@ export interface GameSettings {
   mapSize: MapSize;
   seed: number;
   humans: number;
+  /** Who leads each Path, in PATHS order. When absent, the first `humans` Paths are human. */
+  kinds?: ('human' | 'ai')[];
   names: string[];
   /** 'saga': complete your Path's final quest. 'short': complete `shortGoal` quests. */
   goal: 'saga' | 'short';

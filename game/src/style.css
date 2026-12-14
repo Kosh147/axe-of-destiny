@@ -421,3 +421,8 @@ svg.shield.xl { width: 72px; height: 72px; }
 #modal .chip { background: #fff3d6; border-color: #a8885a; color: #2b1d10; }
 #modal .chip svg.mi { color: #8a2216; }
 #modal .fcount b { color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 0 4px #000; font-size: 12px; }
+
+.path-card .who { display: flex; gap: 2px; margin-top: 4px; }
+.path-card .who button { flex: 1; padding: 2px 4px; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; opacity: 0.55; }
+.path-card .who button.on { opacity: 1; background: #6a4a22; color: #fff3d6; border-color: #3a2410; }
+.path-card.cpu .shield { filter: grayscale(0.5) brightness(0.85); }

@@ -151,7 +151,9 @@ export class Controller {
     this.info = null;
     for (const id of ['topbar', 'panel', 'bottombar']) $(id).classList.remove('hidden');
     this.closeModal();
-    this.beginHumanTurn(announce);
+    // If the computer leads the first Path, let it move before the first human.
+    if (s.players[s.current].kind === 'ai') void this.finishTurn();
+    else this.beginHumanTurn(announce);
   }
 
   /** Called whenever control passes to a (human) player. */
@@ -172,8 +174,13 @@ export class Controller {
 
   private async endTurnClicked(): Promise<void> {
     if (!this.s || this.modalOpen) return;
-    const s = this.s;
-    endTurn(s);
+    endTurn(this.s);
+    await this.finishTurn();
+  }
+
+  /** Let the computer chieftains play until a human's turn comes round. */
+  private async finishTurn(): Promise<void> {
+    const s = this.game;
     let guard = 0;
     while (!s.over && s.players[s.current].kind === 'ai' && guard++ < 16) {
       playAiTurn(s);
@@ -779,15 +786,17 @@ export class Controller {
         <div class="path-card" ${tip(`${p.name} · ${p.title}|${PATH_BLURB[p.id]}`)}>
           ${shieldSvg(hex(p.color), p.id, 'shield lg')}
           <b>${p.name}</b><span class="small muted">${p.title}</span>
-          <input id="ng-name-${i}" maxlength="16" value="${DEFAULT_NAMES[i]}" /></div>`).join('')}
+          <input id="ng-name-${i}" maxlength="16" value="${DEFAULT_NAMES[i]}" />
+          <div class="who" data-i="${i}">
+            <button type="button" data-k="human" class="${i === 0 ? 'on' : ''}" ${tip('Human|Played at this computer, in turn (hot-seat)')}>${icon('son', 'mi')}Human</button>
+            <button type="button" data-k="ai" class="${i === 0 ? '' : 'on'}" ${tip('Computer|Led by the computer, with its Path\'s temperament')}>${icon('auto', 'mi')}AI</button>
+          </div></div>`).join('')}
       </div>
       <div class="form">
         <label>World</label>
         <select id="ng-size">${(Object.keys(MAP_SIZES) as MapSize[]).map((k) =>
           `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${MAP_SIZES[k].width}×${MAP_SIZES[k].height})</option>`).join('')}
         </select>
-        <label>Human players</label>
-        <select id="ng-humans">${[1, 2, 3, 4].map((n) => `<option value="${n}">${n}${n > 1 ? ' (hot-seat)' : ''}</option>`).join('')}</select>
 
         <label>Victory</label>
         <select id="ng-goal">
@@ -806,7 +815,7 @@ export class Controller {
         <label>Seed</label>
         <input id="ng-seed" value="${randomSeed()}" title="The same seed always creates the same world" />
       </div>
-      <p class="muted small">${icon('info', 'mi')} Chieftains beyond the human players are led by the computer.</p>`,
+      <p class="muted small">${icon('info', 'mi')} Choose who leads each Path. Several humans take turns at the same screen.</p>`,
     [
       { label: 'Cancel', onClick: () => this.showTitle() },
       {
@@ -814,9 +823,12 @@ export class Controller {
         onClick: () => {
           const val = (id: string) => box.querySelector<HTMLInputElement>(`#${id}`)!.value;
           const seed = Number.parseInt(val('ng-seed'), 10);
+          const kinds = PATHS.map((_, i) => (box.querySelector(`.who[data-i="${i}"] .on`) as HTMLElement | null)?.dataset.k === 'human' ? 'human' as const : 'ai' as const);
+          if (!kinds.includes('human')) { this.toast('At least one Path must be led by a human.'); return false; }
           this.showIntro(newGame({
             mapSize: val('ng-size') as MapSize,
-            humans: Number(val('ng-humans')),
+            humans: kinds.filter((k) => k === 'human').length,
+            kinds,
             seed: Number.isFinite(seed) ? seed : randomSeed(),
             names: PATHS.map((_, i) => val(`ng-name-${i}`)),
             goal: val('ng-goal') as 'saga' | 'short',
@@ -827,6 +839,13 @@ export class Controller {
         },
       },
     ], { opaque: !this.s || this.s.over });
+    box.querySelectorAll<HTMLElement>('.who').forEach((w) => w.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest('button');
+      if (!b) return;
+      w.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      w.closest('.path-card')!.classList.toggle('cpu', b.dataset.k === 'ai');
+    }));
+    box.querySelectorAll<HTMLElement>('.path-card').forEach((c, i) => c.classList.toggle('cpu', i !== 0));
   }
 
   private showHandoff(): void {

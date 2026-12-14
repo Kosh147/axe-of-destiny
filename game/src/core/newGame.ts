@@ -88,7 +88,7 @@ export function newGame(settings: GameSettings): GameState {
     name: settings.names[i]?.trim() || DEFAULT_NAMES[i],
     path: path.id,
     color: path.color,
-    kind: i < settings.humans ? 'human' : 'ai',
+    kind: settings.kinds?.[i] ?? (i < settings.humans ? 'human' : 'ai'),
     alive: true,
     gold: 300,
     capitalId: capitals[i].id,
