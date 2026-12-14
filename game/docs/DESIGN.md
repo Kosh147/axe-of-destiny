@@ -1,7 +1,7 @@
 # Oathbound — Game Design Document
 
 > Working title. A browser turn-based strategy game about Viking chieftains competing for the favour of the Norse gods.
-> **Inspiration:** *Hammer of the Gods* (New World Computing / Holistic Design, 1994), a game we loved as kids.
+> **Inspiration:** *Hammer of the Gods* (New World Computing / Holistic Design, 1994), a game we loved as kids. Oathbound is **not affiliated** with it or its makers, and uses none of its files, art or text.
 > We keep its **mechanics and feel**. All **names, art, text, maps, music and quest content are our own**.
 > Norse mythology (gods, realms, runes, sagas) is public domain and is used freely.
 > Nothing is extracted from the original game files.
@@ -138,6 +138,8 @@ Battles are fought on a tactical screen (`src/core/battle.ts` for the rules, `sr
 - **Deployment:** attackers start on the left, with melee units in the front line and shooters behind. Defenders start on the right and are drawn up the same way.
 - **Turn order:** defenders act first. Each round, every unit does one thing: moves one square (8 ways), strikes an adjacent enemy, shoots, uses a charm, waits, or flees.
 - **Melee:** the attacker strikes 3 times and the defender twice, alternating until one falls. Magic weapons can add strikes.
+- **Walls and gates:** a settlement's wall stands between columns 8 and 9. It can only be crossed straight through a **gate**: a palisade has one gate (the middle row), stone walls have two. Warriors can still strike across the wall, and shooters fire over it. The battle AI finds its way to the gates.
+- **Range display:** selecting or hovering a shooter shades the squares it can reach.
 - **Ranged:** range comes from the unit type. A shot needs line of sight, and any unit standing in between blocks it. **Wooden walls** reduce the chance to hit defenders by 15% and **stone walls** by 30%.
 - **Flee:** attacking units standing on the left edge can flee and survive. Defenders cannot flee.
 - **Charms:** items with charges. *Thunderbolt* does 2 damage, *Healing* restores an ally, and *Dread* makes an enemy flee. A charm crumbles when its charges run out.
@@ -251,6 +253,12 @@ They see only what they have explored and play by the same rules.
   - Otherwise settle empty sites, explore, or go home to refill.
 - **After a victory:** they choose by temperament and quest. The Jotnar burn, the Vanir settle, the Aesir and Dvergar plunder.
 
+## 10b. Rulesets
+- **Extended** (default): everything in this document.
+- **Core:** the lean game of exploring, raiding, settling, diplomacy and quests. There are no settlement buildings, roads, castles or monster lairs, and quests that need lairs are left out of the trees.
+
+These are our own rules. Oathbound does not try to reproduce another game's exact rules or statistics.
+
 ## 11. Hazards and difficulty
 Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 
@@ -268,6 +276,10 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **Style:** a top-down "living board game" map. It should read as clearly as a 90s strategy game, but painted: soft lighting, animated water, swaying trees, and banner-coloured shields for armies.
 - **Palette:** cold northern blues, greys and greens. Each player has a strong banner colour.
 - **UI:** carved wood and runic frames in HTML/CSS. The god screen is drawn as Yggdrasil.
+- **World map (0.8, `src/render/terrainArt.ts`):** colours blend softly between tiles, with noise patches and varied trees, peaks and flowers. Coastlines are traced with marching squares over a noisy land field, with sand, shallows and skerries. Fjords are carved into high cold coasts at map generation. Rivers meander and widen downstream. Fish leap and, rarely, a sea serpent surfaces.
+- **Unexplored lands (0.8, `src/render/fogArt.ts`):** an old hand-drawn chart: parchment, ink stains and sketched mountains, trees, waves, ships and serpents (random, so they give nothing away), a compass rose, and an inked edge where the known world ends.
+- **Armies:** longships with shields in the owner's colour and a striped sail at sea; a banner under each army shows a tiny figure for each kind of warrior in it.
+- **Screens (0.8, `src/ui/art.ts`):** an emblem for every god on a Yggdrasil backdrop, SVG scenes for raids, sacks, burnings, settling, victory, defeat, quests and lairs, and icons on the buttons.
 - **v0.1** draws everything procedurally (no art files) so it is playable now. Sprites can replace the drawn shapes later without changing any rules.
 
 
@@ -317,4 +329,5 @@ src/
 | **0.6 World** ✅ | Rivers, roads, castles, settlement buildings, monster lairs with hoards, a monster-hunting quest per Path, AI builders and hunters. Save v5 |
 | 0.6b | Historical map, castle sorties, roaming monsters |
 | **0.7 Art & sound** ✅ | Vector unit figures for every unit and monster (`src/render/figures.ts`), sea animation, synthesised sound effects and generative music by mood (`src/audio/sound.ts`, no audio files), saga intro, sound settings and mute (M) |
+| **0.8 Detail** ✅ | Walls with gates, range display, organic coasts and fjords, meandering rivers, varied tiles, parchment-chart fog, sea life, longships, army banners, god emblems on Yggdrasil, event scenes, icons. **Core** and **Extended** rulesets (Core leaves out buildings, roads, castles and lairs). Save v6 |
 | 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |

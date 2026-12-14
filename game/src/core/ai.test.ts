@@ -9,7 +9,7 @@ import type { GameState } from './types';
 import { makeUnit } from './world';
 
 const game = (humans: number, seed = 11): GameState =>
-  newGame({ mapSize: 'small', seed, humans, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal' });
+  newGame({ mapSize: 'small', seed, humans, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'extended' });
 
 function simulate(s: GameState, years: number) {
   for (let i = 0; i < years * 4 && !s.over; i++) {

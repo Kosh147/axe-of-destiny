@@ -191,7 +191,7 @@ const AESIR: QuestDef[] = [
   },
   {
     id: 'aesir.odin', path: 'aesir', god: 'Odin', epithet: 'the All-father', tier: 6, requires: ['aesir.tyr', 'aesir.thor', 'aesir.frigg'], requireAll: true,
-    title: 'The Hammer of the Gods',
+    title: 'The Last Oath',
     text: 'Odin gave an eye for wisdom and hung nine nights on the windswept tree. Now he seeks one mortal to stand for the gods at the world’s end. Hold six god-given artefacts at once, and be that one.',
     objective: { type: 'artefacts', count: 6 },
     rewards: [],

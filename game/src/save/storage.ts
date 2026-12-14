@@ -54,6 +54,8 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
     settlements: s.settlements.map((t: any) => ({ built: [], ...t })),
     players: s.players.map((p: any) => ({ ...p, stats: { lairsCleared: 0, ...p.stats } })),
   }),
+  // v6 (milestone 0.8): rulesets. Older games used everything.
+  5: (s) => ({ ...s, saveVersion: 6, settings: { rules: 'extended', ...s.settings } }),
 };
 
 export function migrate(raw: unknown): GameState {

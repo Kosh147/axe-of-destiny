@@ -3,13 +3,13 @@
 
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
-import { RIVER_DIRS } from '../core/mapgen';
 import { tileHash } from '../core/rng';
 import { sizeOf } from '../core/settlement';
 import type { GameState, Point } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
-import { drawFigure } from './figures';
-import { TERRAIN } from '../data/terrain';
+import { FogArt } from './fogArt';
+import { drawTerrainArt } from './terrainArt';
+import { drawFigure, drawLongship } from './figures';
 
 export const TILE = 40;
 
@@ -35,6 +35,12 @@ export class MapView {
   private roadG = new Graphics();
   private waveG = new Graphics();
   private waveTiles: number[] = [];
+  private depth: Float32Array = new Float32Array(0);
+  private fog = new FogArt();
+  private viewer = 0;
+  private lifeG = new Graphics();
+  private critters: { kind: 'fish' | 'serpent'; x: number; y: number; t0: number; dur: number; dir: number }[] = [];
+  private nextCritter = 0;
   private lastWave = 0;
   private siteG = new Graphics();
   private siteLabels = new Container();
@@ -58,13 +64,69 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.terrainG, this.waveG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fogG, this.overlayG, this.selectG);
+    this.world.addChild(this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fogG, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     this.app.ticker.add(() => {
       this.animateSea();
       this.selectG.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 220);
     });
+  }
+
+  /** Now and then a fish leaps, and very rarely a sea serpent's coils break the surface. */
+  private animateLife(now: number, x0: number, y0: number, x1: number, y1: number): void {
+    const s = this.state!;
+    const g = this.lifeG;
+    g.clear();
+    if (now > this.nextCritter && this.waveTiles.length) {
+      this.nextCritter = now + 2500 + Math.random() * 4000;
+      const view = this.waveTiles.filter((i) => {
+        const x = i % s.width, y = Math.floor(i / s.width);
+        return x >= x0 && x <= x1 && y >= y0 && y <= y1 && this.depth[i] >= 2 && this.viewerSees(i);
+      });
+      if (view.length) {
+        const i = view[Math.floor(Math.random() * view.length)];
+        const serpent = this.depth[i] >= 3 && Math.random() < 0.12;
+        this.critters.push({ kind: serpent ? 'serpent' : 'fish', x: (i % s.width) * TILE + 20, y: Math.floor(i / s.width) * TILE + 22,
+          t0: now, dur: serpent ? 6000 : 900, dir: Math.random() < 0.5 ? 1 : -1 });
+      }
+    }
+    this.critters = this.critters.filter((c) => now - c.t0 < c.dur);
+    for (const c of this.critters) {
+      const p = (now - c.t0) / c.dur;
+      if (c.kind === 'fish') {
+        const fx = c.x + c.dir * (p - 0.5) * 18, fy = c.y - Math.sin(p * Math.PI) * 12;
+        const ang = Math.cos(p * Math.PI) * 0.9 * -c.dir;
+        g.ellipse(fx, fy, 3.5, 1.6).fill(0xcfd8de);
+        g.poly([fx - c.dir * 3.5, fy, fx - c.dir * 6, fy - 2 + ang, fx - c.dir * 6, fy + 2 + ang]).fill(0xaab7bf);
+        for (const [at, q] of [[c.x - c.dir * 9, p], [c.x + c.dir * 9, p - 0.85]] as const) {
+          if (q < 0 || q > 0.6) continue;
+          g.ellipse(at, c.y, 3 + q * 10, 1 + q * 3).stroke({ width: 1, color: 0xffffff, alpha: 0.6 * (1 - q / 0.6) });
+        }
+      } else {
+        // Three coils and a head, rising and sinking as they glide.
+        const rise = Math.sin(Math.min(1, p * 1.2) * Math.PI);
+        const base = c.x + c.dir * (p - 0.5) * 40;
+        for (let k = 0; k < 3; k++) {
+          const hx = base - c.dir * k * 11;
+          g.moveTo(hx - 5, c.y).quadraticCurveTo(hx, c.y - 9 * rise, hx + 5, c.y);
+          g.stroke({ width: 3.5, color: 0x2f6b4f, cap: 'round' });
+          g.beginPath();
+          g.ellipse(hx, c.y + 1, 7, 1.6).stroke({ width: 1, color: 0xffffff, alpha: 0.35 * rise });
+        }
+        const hx = base + c.dir * 10;
+        g.moveTo(hx - c.dir * 3, c.y).quadraticCurveTo(hx, c.y - 14 * rise, hx + c.dir * 5, c.y - 12 * rise);
+        g.stroke({ width: 3.5, color: 0x2f6b4f, cap: 'round' });
+        g.beginPath();
+        g.circle(hx + c.dir * 4, c.y - 12 * rise, 2.6 * rise).fill(0x2f6b4f);
+        g.circle(hx + c.dir * 5, c.y - 13 * rise, 0.8 * rise).fill(0xffd34d);
+      }
+    }
+  }
+
+  private viewerSees(i: number): boolean {
+    const s = this.state!;
+    return !!s.players[this.viewer]?.explored[i];
   }
 
   /** Glints of light that drift over the sea (redrawn ~12 times a second, visible area only). */
@@ -92,6 +154,8 @@ export class MapView {
       g.moveTo(px, py).quadraticCurveTo(px + 4, py - 2.5 * a, px + 8, py);
     }
     g.stroke({ width: 1.5, color: 0xd6ecf7, alpha: 0.45 });
+    g.beginPath();
+    this.animateLife(now, x0, y0, x1, y1);
   }
 
   /** Call when a new game is started or loaded. */
@@ -117,6 +181,7 @@ export class MapView {
   /** Redraw everything that changes during play. */
   refresh(s: GameState, v: ViewState): void {
     this.state = s;
+    this.viewer = v.viewer;
     const vis = visibleSet(s, v.viewer);
     const explored = s.players[v.viewer].explored;
     this.drawRoads(s, explored);
@@ -138,118 +203,8 @@ export class MapView {
   // ─── Terrain (static) ──────────────────────────────────────────────────
 
   private drawTerrain(s: GameState): void {
-    const g = this.terrainG;
-    g.clear();
-    const depth = this.oceanDepth(s);
-    for (let y = 0; y < s.height; y++)
-      for (let x = 0; x < s.width; x++) {
-        const t = s.terrain[idx(s, x, y)];
-        const px = x * TILE, py = y * TILE;
-        const h = tileHash(x, y);
-        let color = shade(TERRAIN[t].color, (h - 0.5) * 0.1);
-        if (t === 'ocean') color = shade(TERRAIN.ocean.color, 0.28 - depth[idx(s, x, y)] * 0.12);
-        g.rect(px, py, TILE, TILE).fill(color);
-        this.decorate(g, t, x, y, px, py);
-      }
-
-    // Shorelines.
-    for (let y = 0; y < s.height; y++)
-      for (let x = 0; x < s.width; x++) {
-        if (s.terrain[idx(s, x, y)] === 'ocean') continue;
-        const px = x * TILE, py = y * TILE;
-        const sea = (dx: number, dy: number) => inBounds(s, x + dx, y + dy) && s.terrain[idx(s, x + dx, y + dy)] === 'ocean';
-        const sand = { color: 0xd9c78e, alpha: 0.9 };
-        if (sea(0, -1)) g.rect(px, py, TILE, 3).fill(sand);
-        if (sea(0, 1)) g.rect(px, py + TILE - 3, TILE, 3).fill(sand);
-        if (sea(-1, 0)) g.rect(px, py, 3, TILE).fill(sand);
-        if (sea(1, 0)) g.rect(px + TILE - 3, py, 3, TILE).fill(sand);
-      }
-
-    // Rivers: each river tile flows into one neighbour (river or sea).
-    const segs: [number, number, number, number][] = [];
-    for (let y = 0; y < s.height; y++)
-      for (let x = 0; x < s.width; x++) {
-        const r = s.rivers?.[idx(s, x, y)];
-        if (!r) continue;
-        const [dx, dy] = RIVER_DIRS[r - 1];
-        const ax = x * TILE + TILE / 2, ay = y * TILE + TILE / 2;
-        const sea = s.terrain[idx(s, x + dx, y + dy)] === 'ocean';
-        segs.push([ax, ay, ax + dx * TILE * (sea ? 0.6 : 1), ay + dy * TILE * (sea ? 0.6 : 1)]);
-      }
-    // Dark banks, then the water on top (each stroke gets its own path).
-    for (const [width, color] of [[8, 0x2b5878], [4, 0x5aa3cc]] as const) {
-      g.beginPath();
-      for (const [ax, ay, bx, by] of segs) g.moveTo(ax, ay).lineTo(bx, by);
-      g.stroke({ width, color, cap: 'round', join: 'round' });
-    }
-    g.beginPath();
-
-    // Faint board grid.
-    for (let x = 0; x <= s.width; x++) g.moveTo(x * TILE, 0).lineTo(x * TILE, s.height * TILE);
-    for (let y = 0; y <= s.height; y++) g.moveTo(0, y * TILE).lineTo(s.width * TILE, y * TILE);
-    g.stroke({ width: 1, color: 0x000000, alpha: 0.07 });
-  }
-
-  private oceanDepth(s: GameState): Float32Array {
-    const d = new Float32Array(s.width * s.height).fill(4);
-    const q: number[] = [];
-    s.terrain.forEach((t, i) => {
-      if (t !== 'ocean') { d[i] = 0; q.push(i); }
-    });
-    for (let h = 0; h < q.length; h++) {
-      const i = q[h], x = i % s.width, y = Math.floor(i / s.width);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy;
-        if (!inBounds(s, nx, ny)) continue;
-        const ni = idx(s, nx, ny);
-        if (d[ni] > d[i] + 1) { d[ni] = d[i] + 1; q.push(ni); }
-      }
-    }
-    return d;
-  }
-
-  private decorate(g: Graphics, t: string, x: number, y: number, px: number, py: number): void {
-    const h = (k: number) => tileHash(x, y, k);
-    switch (t) {
-      case 'forest':
-        for (let k = 0; k < 3; k++) {
-          const cx = px + 9 + h(k) * 22, cy = py + 10 + h(k + 9) * 18;
-          g.rect(cx - 1, cy + 4, 2, 4).fill(0x4a3520);
-          g.poly([cx, cy - 9, cx - 6, cy + 5, cx + 6, cy + 5]).fill(shade(0x2d5a2b, (h(k + 3) - 0.5) * 0.3));
-        }
-        break;
-      case 'hills':
-        for (let k = 0; k < 2; k++) {
-          const cx = px + 12 + k * 14 + h(k) * 4, cy = py + 18 + k * 8;
-          g.ellipse(cx, cy, 10, 6).fill(shade(0x9d9b63, 0.15));
-          g.ellipse(cx + 2, cy + 2, 8, 3).fill(shade(0x9d9b63, -0.15));
-        }
-        break;
-      case 'mountains': {
-        const cx = px + 20 + (h(1) - 0.5) * 6, base = py + 33;
-        g.poly([px + 6, base, px + 15, py + 16, px + 24, base]).fill(0x6f6a65);
-        g.poly([cx - 13, base, cx, py + 6, cx + 13, base]).fill(0x7d7873);
-        g.poly([cx, py + 6, cx - 5, py + 13, cx + 5, py + 13]).fill(0xf2f2f2);
-        break;
-      }
-      case 'tundra':
-        for (let k = 0; k < 3; k++) g.circle(px + 6 + h(k) * 28, py + 6 + h(k + 5) * 28, 2 + h(k + 7) * 2).fill({ color: 0xffffff, alpha: 0.7 });
-        break;
-      case 'grass':
-        for (let k = 0; k < 2; k++) {
-          const cx = px + 6 + h(k) * 28, cy = py + 8 + h(k + 4) * 26;
-          g.moveTo(cx, cy).lineTo(cx - 2, cy - 5).moveTo(cx, cy).lineTo(cx + 2, cy - 5);
-        }
-        g.stroke({ width: 1, color: 0x5a7f3e, alpha: 0.8 });
-        break;
-      case 'ocean':
-        if (h(1) < 0.45) {
-          const cx = px + 8 + h(2) * 20, cy = py + 10 + h(3) * 20;
-          g.moveTo(cx, cy).quadraticCurveTo(cx + 4, cy - 3, cx + 8, cy).quadraticCurveTo(cx + 12, cy + 3, cx + 16, cy);
-          g.stroke({ width: 1.5, color: 0xffffff, alpha: 0.18 });
-        }
-        break;
-    }
+    this.depth = drawTerrainArt(this.terrainG, s);
+    this.fog.reset();
   }
 
   // ─── Dynamic layers ────────────────────────────────────────────────────
@@ -386,12 +341,7 @@ export class MapView {
       const atSea = s.terrain[idx(s, a.x, a.y)] === 'ocean';
       const tired = a.owner === v.viewer && a.moves <= 0;
       if (atSea) {
-        // Longship: hull, sail, dragon prow.
-        g.poly([cx - 15, cy + 2, cx + 15, cy + 2, cx + 10, cy + 9, cx - 10, cy + 9]).fill(0x6b4423).stroke({ width: 1, color: 0x2b1a0c });
-        g.moveTo(cx + 13, cy + 2).quadraticCurveTo(cx + 19, cy - 2, cx + 16, cy - 7).stroke({ width: 2, color: 0x6b4423 });
-        g.rect(cx - 1, cy - 14, 2, 16).fill(0x3a2a1a);
-        g.rect(cx - 9, cy - 13, 18, 12).fill(tired ? shade(color, -0.4) : color).stroke({ width: 1, color: 0xffffff, alpha: 0.7 });
-        g.rect(cx - 9, cy - 9, 18, 3).fill({ color: 0xffffff, alpha: 0.5 });
+        drawLongship(g, cx, cy + 4, tired ? shade(color, -0.4) : color, 0.8, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
       } else {
         // The army's leader (a hero if it has one) on a ring in the owner's colour.
         g.ellipse(cx, cy + 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
@@ -399,25 +349,25 @@ export class MapView {
         if (lead) drawFigure(g, lead.type, tired ? shade(color, -0.4) : color, 11, 1, cx, cy - 2);
         if (a.ship) g.poly([cx - 9, cy + 14, cx + 9, cy + 14, cx + 5, cy + 18, cx - 5, cy + 18]).fill(0x6b4423);
       }
+      // Who is in the group: one tiny figure per kind of warrior, on a little banner.
+      const kinds = [...new Set(a.units.map((u) => u.type))].slice(0, 5);
+      if (kinds.length) {
+        const w = kinds.length * 8 + 4, bx = cx - w / 2, by = onSite && !atSea ? cy - 30 : cy + 15;
+        g.roundRect(bx, by, w, 11, 3).fill({ color: 0x1e150c, alpha: 0.8 }).stroke({ width: 1, color: color });
+        kinds.forEach((t, k) => drawFigure(g, t, color, 4.2, 1, bx + 6 + k * 8, by + 5.5));
+      }
       const count = new Text({
         text: String(a.units.length),
         style: { fontFamily: 'Georgia, serif', fontSize: 11, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
       });
       count.anchor.set(0.5);
-      count.position.set(atSea ? cx : cx + 12, atSea ? cy - 7 : cy - 12);
+      count.position.set(cx + (atSea ? 17 : 12), atSea ? cy - 12 : cy - 12);
       this.armyLabels.addChild(count);
     }
   }
 
   private drawFog(s: GameState, explored: number[], vis: Uint8Array): void {
-    const g = this.fogG;
-    g.clear();
-    for (let y = 0; y < s.height; y++)
-      for (let x = 0; x < s.width; x++) {
-        const i = idx(s, x, y);
-        if (!explored[i]) g.rect(x * TILE, y * TILE, TILE, TILE).fill(FOG);
-        else if (!vis[i]) g.rect(x * TILE, y * TILE, TILE, TILE).fill({ color: FOG, alpha: 0.38 });
-      }
+    this.fog.draw(this.fogG, s, this.viewer, explored, vis);
   }
 
   private drawOverlay(s: GameState, v: ViewState): void {

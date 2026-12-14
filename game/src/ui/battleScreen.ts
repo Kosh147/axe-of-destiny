@@ -23,6 +23,9 @@ export interface BattleInfo {
   defenderColor: number;
 }
 
+/** A shooter's reach, to shade on the field. */
+const rangeOf = (u: BUnit) => (u.st.missile > 0 ? { x: u.x, y: u.y, r: u.range, side: u.side } : null);
+
 export class BattleScreen {
   private view = new BattleView();
   private b!: Battle;
@@ -198,7 +201,10 @@ export class BattleScreen {
           melee: foes.filter((t) => canMelee(u, t)).map((t) => t.id),
           shoot: foes.filter((t) => canShoot(b, u, t)).map((t) => t.id),
           spell: [],
+          range: rangeOf(hovered ?? u),
         }, this.hover);
+    } else if (hovered) {
+      this.view.highlight({ moves: [], melee: [], shoot: [], spell: [], range: rangeOf(hovered) }, this.hover);
     }
 
     const count = (side: 0 | 1) => fighters(b, side).length;

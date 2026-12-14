@@ -119,7 +119,7 @@ export function newGame(settings: GameSettings): GameState {
     for (let k = 0; k < Math.round(militiaCap(size) * difficultyOf(s).militia); k++) st.militia.push(makeUnit(s, militiaTypeFor(k, size)));
   }
 
-  placeLairs(s, r);
+  if (s.settings.rules !== 'core') placeLairs(s, r);
 
   // Each chieftain knows the lands around their hall.
   for (const p of s.players) {

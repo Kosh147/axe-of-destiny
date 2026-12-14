@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -178,7 +178,11 @@ export interface GameSettings {
   goal: 'saga' | 'short';
   shortGoal: number;
   difficulty: Difficulty;
+  /** 'core': the lean ruleset (no buildings, roads, castles or monster lairs). 'extended': everything. */
+  rules: Rules;
 }
+
+export type Rules = 'core' | 'extended';
 
 export interface GameState {
   saveVersion: number;

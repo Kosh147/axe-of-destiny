@@ -28,7 +28,7 @@ describe('quest trees', () => {
 
 describe('difficulty and hazards', () => {
   const game = (difficulty: Difficulty) =>
-    newGame({ mapSize: 'small', seed: 5, humans: 4, names: [], goal: 'saga', shortGoal: 10, difficulty });
+    newGame({ mapSize: 'small', seed: 5, humans: 4, names: [], goal: 'saga', shortGoal: 10, difficulty, rules: 'extended' });
 
   it('scales militia with difficulty', () => {
     const militia = (d: Difficulty) => game(d).settlements.reduce((n, t) => n + t.militia.length, 0);

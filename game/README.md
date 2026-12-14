@@ -1,6 +1,8 @@
 # Oathbound
 
 A browser turn-based strategy game about Viking chieftains and the Norse gods. It is inspired by *Hammer of the Gods* (1994).
+
+> **Not affiliated with** *Hammer of the Gods*, New World Computing, Holistic Design or their successors. Oathbound is a fan project: all of its code, art, sound and text are original, and none of the original game's files are used.
 The design is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Run

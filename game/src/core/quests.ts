@@ -11,7 +11,14 @@ import { ARMY_MAX, UNITS } from '../data/units';
 
 export type QuestStatus = 'locked' | 'available' | 'active' | 'completed';
 
-export const questsForPath = (p: Player) => QUESTS.filter((q) => q.path === p.path);
+/** Is the extended ruleset in play (buildings, roads, castles, lairs)? */
+export const extendedRules = (s: GameState) => (s.settings.rules ?? 'extended') === 'extended';
+
+/** Quests that make sense under the game's rules (no lair quests without lairs). */
+export const questInPlay = (s: GameState | undefined, q: QuestDef) =>
+  !s || extendedRules(s) || !(q.objective.type === 'stat' && q.objective.stat === 'lairsCleared');
+
+export const questsForPath = (p: Player, s?: GameState) => QUESTS.filter((q) => q.path === p.path && questInPlay(s, q));
 
 export function questStatus(p: Player, q: QuestDef): QuestStatus {
   if (p.quest.completed.includes(q.id)) return 'completed';
@@ -21,12 +28,12 @@ export function questStatus(p: Player, q: QuestDef): QuestStatus {
   return open ? 'available' : 'locked';
 }
 
-export const availableQuests = (p: Player) => questsForPath(p).filter((q) => questStatus(p, q) === 'available');
+export const availableQuests = (p: Player, s?: GameState) => questsForPath(p, s).filter((q) => questStatus(p, q) === 'available');
 
 export function chooseQuest(s: GameState, player: number, id: string): string | null {
   const p = s.players[player];
   const q = QUEST_BY_ID.get(id);
-  if (!q || q.path !== p.path) return 'Unknown quest.';
+  if (!q || q.path !== p.path || !questInPlay(s, q)) return 'Unknown quest.';
   if (p.quest.active) return 'Finish your current quest first.';
   if (questStatus(p, q) !== 'available') return 'That god will not speak with you yet.';
   p.quest.active = id;
@@ -189,7 +196,7 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   if (q.final) {
     s.over = true;
     s.winner = player;
-    s.winReason = `${p.name} has completed the final quest of ${q.god} and become the Hammer of the Gods.`;
+    s.winReason = `${p.name} has completed the final quest of ${q.god} and is named the Chosen of the Gods.`;
   } else if (s.settings.goal === 'short' && p.quest.completed.length >= s.settings.shortGoal) {
     s.over = true;
     s.winner = player;

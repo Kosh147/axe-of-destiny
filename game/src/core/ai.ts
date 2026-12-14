@@ -88,7 +88,7 @@ function noNeutralTargets(s: GameState, me: number): boolean {
 function quests(s: GameState, me: number): void {
   const p = s.players[me];
   if (!activeQuest(p)) {
-    const options = availableQuests(p).filter((q) => {
+    const options = availableQuests(p, s).filter((q) => {
       const o = q.objective;
       if (o.type === 'stat' && o.stat === 'daughtersGiven') return p.daughters > 0;
       if (o.type === 'stat' && o.stat === 'offerings') return p.gold > o.count + 100;

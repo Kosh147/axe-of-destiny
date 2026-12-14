@@ -1,13 +1,14 @@
 // Connects player input, the core rules and the view.
 // UI is plain HTML/CSS: panels and dialogs are rebuilt from the state when it changes.
 
+import { eventScene, godEmblem, icon, worldTreeSvg } from './art';
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
   finishAttack, prepareBattle, recruit, recruitableFor, targetNameAt, VICTORY_INFO, type VictoryChoice,
 } from '../core/actions';
 import { BattleScreen } from './battleScreen';
 import { DIFFICULTIES } from '../data/difficulty';
-import type { Difficulty } from '../core/types';
+import type { Difficulty, Rules } from '../core/types';
 import { playAiTurn } from '../core/ai';
 import { sound } from '../audio/sound';
 import {
@@ -22,7 +23,7 @@ import { QUEST_BY_ID, type QuestDef } from '../content/quests';
 import { artefactCount, describeItem, itemsOf, itemsOnTile } from '../core/items';
 import {
   activeQuest, availableQuests, chooseQuest, describeObjective, describeReward, giveDaughter, makeOffering,
-  progress, questsForPath, questStatus, victoryPointsFor,
+  extendedRules, progress, questsForPath, questStatus, victoryPointsFor,
 } from '../core/quests';
 import { idx, inBounds } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
@@ -356,7 +357,7 @@ export class Controller {
     const s = this.game, p = this.me;
     const q = activeQuest(p);
     if (!q) {
-      return availableQuests(p).length
+      return availableQuests(p, this.game).length
         ? '<button data-quest class="primary" title="Choose a quest (G)">Choose a quest</button>'
         : '';
     }
@@ -420,8 +421,8 @@ export class Controller {
         ${st ? `<button data-panel="site">About ${esc(st.name)}</button>` : ''}
         ${(() => {
           const why = cannotBuildCastle(s, a);
-          if (why && /settlement|ocean|land|castle already/i.test(why)) return '';
-          return `<button data-panel="castle" ${why ? `disabled title="${esc(why)}"` : `title="Raise a stone keep here. The army spends the rest of the year building it."`}>Build castle (${CASTLE_COST})</button>`;
+          if (why && /settlement|ocean|land|castle already|Core/i.test(why)) return '';
+          return `<button data-panel="castle" ${why ? `disabled title="${esc(why)}"` : `title="Raise a stone keep here. The army spends the rest of the year building it."`}>${icon('castle')}Build castle (${CASTLE_COST})</button>`;
         })()}
       </div>
       <p class="muted small">Left-click a tile to plan a route, then click it again to march.
@@ -458,7 +459,7 @@ export class Controller {
           ${st.sacked ? `<div class="muted small">Scattered after a sack (${st.sacked} more years)</div>` : ''}</div>`;
       if (e.size === 0) html += `<p class="muted small">An empty rune-stone site. Bring a swordsman or archer here to colonise it.</p>`;
       if (st.built.length) html += `<h4>Buildings</h4><div>${st.built.map((b) => BUILDINGS[b].name).join(', ')}</div>`;
-      if (mine && e.size > 0) html += this.buildPanel(st);
+      if (mine && e.size > 0 && extendedRules(s)) html += this.buildPanel(st);
     } else {
       const c = castleAt(s, p.x, p.y);
       const lair = lairAt(s, p.x, p.y);
@@ -534,7 +535,7 @@ export class Controller {
   private questSummary(): string {
     const s = this.game, p = this.me;
     const q = activeQuest(p);
-    if (!q) return `<h4>Quest</h4><div class="muted">None. ${availableQuests(p).length ? 'Open the gods\u2019 tree (G) to choose one.' : ''}</div>`;
+    if (!q) return `<h4>Quest</h4><div class="muted">None. ${availableQuests(p, this.game).length ? 'Open the gods\u2019 tree (G) to choose one.' : ''}</div>`;
     const pr = progress(s, p.id, q.objective);
     const pct = Math.min(100, Math.round((pr.value / Math.max(1, pr.target)) * 100));
     return `<h4>Quest · ${esc(q.god)} ${esc(q.epithet)}</h4>
@@ -649,13 +650,14 @@ export class Controller {
         <h1>OATHBOUND</h1>
         <div class="muted">A saga of chieftains and gods</div>
         <div class="menu">
-          ${inGame ? '<button data-t="resume" class="primary">Resume</button>' : ''}
-          <button data-t="new" ${inGame ? '' : 'class="primary"'}>New game</button>
-          <button data-t="continue">Continue (autosave)</button>
-          <button data-t="load">Load game</button>
-          <button data-t="import">Import save file…</button>
-          <button data-t="sound">Sound…</button>
+          ${inGame ? `<button data-t="resume" class="primary">${icon('next')}Resume</button>` : ''}
+          <button data-t="new" ${inGame ? '' : 'class="primary"'}>${icon('ship')}New game</button>
+          <button data-t="continue">${icon('scroll')}Continue (autosave)</button>
+          <button data-t="load">${icon('load')}Load game</button>
+          <button data-t="import">${icon('save')}Import save file…</button>
+          <button data-t="sound">${icon('sound')}Sound…</button>
         </div>
+        <div class="disclaimer">Inspired by <i>Hammer of the Gods</i> (1994) · Not affiliated with it or its makers</div>
       </div>`, [], { opaque: !inGame });
     const on = (t: string, fn: () => void) => box.querySelector(`[data-t="${t}"]`)?.addEventListener('click', fn);
     on('resume', () => this.closeModal());
@@ -704,7 +706,7 @@ export class Controller {
         const path = PATHS.find((x) => x.id === p.path)!;
         return `${p.name} of the ${path.name}, ${path.title.toLowerCase()}, has sworn an oath at the high seat.`;
       }),
-      'Raid, trade, build and bargain. Win the favour of the gods, one quest at a time, and you may yet become the Hammer of the Gods.',
+      'Raid, trade, build and bargain. Win the favour of the gods, one quest at a time, and you may yet be named the Chosen of the Gods.',
     ];
     this.modal(`
       <div class="saga-intro">
@@ -740,6 +742,11 @@ export class Controller {
         <select id="ng-diff">${(Object.keys(DIFFICULTIES) as Difficulty[]).map((k) =>
           `<option value="${k}" ${k === 'normal' ? 'selected' : ''} title="${DIFFICULTIES[k].blurb}">${DIFFICULTIES[k].name}: ${DIFFICULTIES[k].blurb}</option>`).join('')}
         </select>
+        <label>Rules</label>
+        <select id="ng-rules">
+          <option value="extended" selected>Extended: settlement buildings, roads, castles, monster lairs</option>
+          <option value="core">Core: the lean game of raiding, settling and quests</option>
+        </select>
         <label>Seed</label>
         <input id="ng-seed" value="${randomSeed()}" title="The same seed always creates the same world" />
       </div>
@@ -759,6 +766,7 @@ export class Controller {
             goal: val('ng-goal') as 'saga' | 'short',
             shortGoal: 10,
             difficulty: val('ng-diff') as Difficulty,
+            rules: val('ng-rules') as Rules,
           }));
         },
       },
@@ -786,11 +794,12 @@ export class Controller {
       if (s.diplomacy.proposals.some((x) => x.to === s.current)) { this.showProposal(); return false; }
       // Phase 2 of a turn: pick a quest if none is active.
       const p = this.me;
-      if (!activeQuest(p) && availableQuests(p).length) { this.showGods(); return false; }
+      if (!activeQuest(p) && availableQuests(p, this.game).length) { this.showGods(); return false; }
       return true;
     };
     if (!msgs.length) { if (next()) this.closeModal(); return; }
-    this.modal(`<h2>News from the year ${s.year}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`,
+    const questDone = this.me.quest.justCompleted.length > 0;
+    this.modal(`${questDone ? eventScene('quest', hex(this.me.color)) : ''}<h2>News from the year ${s.year}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`,
       [{ label: 'Close', cls: 'primary', onClick: next }]);
   }
 
@@ -852,6 +861,7 @@ export class Controller {
     const b = out.battle;
     sound.play(out.won ? 'victory' : 'defeat');
     const html = `
+      ${eventScene(out.won ? (out.lairCleared ? 'lair' : 'victory') : 'defeat', hex(this.me.color))}
       <h2>${out.won ? 'Victory!' : 'Defeat'}</h2>
       <p>${out.won ? `${esc(capFirst(out.targetName))} has fallen after ${b.rounds} round${b.rounds === 1 ? '' : 's'} of slaughter.` : `Your warriors could not overcome ${esc(out.targetName)}.`}</p>
       <div class="kv">
@@ -891,7 +901,7 @@ export class Controller {
         sound.play(btn.dataset.choice === 'settle' ? 'build' : 'coins');
         if (!armyById(s, armyId)) this.selectedArmyId = null;
         this.render();
-        this.modal(`<h2>${esc(st.name)}</h2><p>${esc(msg)}</p>`, [{ label: 'Close', cls: 'primary' }]);
+        this.modal(`${eventScene(btn.dataset.choice as VictoryChoice, hex(this.me.color))}<h2>${esc(st.name)}</h2><p>${esc(msg)}</p>`, [{ label: 'Close', cls: 'primary' }]);
       }));
   }
 
@@ -1005,15 +1015,15 @@ export class Controller {
   private showGods(selectedId?: string): void {
     if (!this.s) return;
     const s = this.s, p = this.me;
-    const quests = questsForPath(p);
+    const quests = questsForPath(p, this.game);
     if (!quests.length) return this.toast('No god of your Path will speak with you yet.');
     const active = activeQuest(p);
-    const sel: QuestDef = QUEST_BY_ID.get(selectedId ?? '') ?? active ?? availableQuests(p)[0] ?? quests[0];
+    const sel: QuestDef = QUEST_BY_ID.get(selectedId ?? '') ?? active ?? availableQuests(p, this.game)[0] ?? quests[0];
     const tiers = [...new Set(quests.map((q) => q.tier))].sort((a, b) => b - a);
     const node = (q: QuestDef) => {
       const st = questStatus(p, q);
-      return `<button class="god ${st} ${q.id === sel.id ? 'sel' : ''}" data-god="${q.id}" title="${esc(q.god)} ${esc(q.epithet)}">
-        ${esc(q.god)}<span>${st === 'completed' ? '✓' : st === 'active' ? '◆' : st === 'locked' ? '·' : ''}</span></button>`;
+      return `<button class="god ${st} ${q.id === sel.id ? 'sel' : ''} ${q.final ? 'final' : ''}" data-god="${q.id}" title="${esc(q.god)} ${esc(q.epithet)}">
+        ${godEmblem(q.god)}<span class="gname">${esc(q.god)}</span><span class="gmark">${st === 'completed' ? '✓' : st === 'active' ? '◆' : ''}</span></button>`;
     };
     const status = questStatus(p, sel);
     const pr = progress(s, p.id, sel.objective);
@@ -1027,15 +1037,16 @@ export class Controller {
       action = `<button data-q="offer" class="primary" ${p.gold && pr.value < pr.target ? '' : 'disabled'}>Offer ${Math.min(p.gold, Math.max(0, pr.target - pr.value))} gold</button>`;
 
     const box = this.modal(`
-      <h2>The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span></h2>
-      <div class="tree">${tiers.map((t) => `<div class="tier">${quests.filter((q) => q.tier === t).map(node).join('')}</div>`).join('')}</div>
+      <h2 class="gods-title">The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span></h2>
+      <div class="tree" style="--path:${hex(pathInfo.color)}">${worldTreeSvg()}${tiers.map((t) => `<div class="tier">${quests.filter((q) => q.tier === t).map(node).join('')}</div>`).join('')}</div>
       <div class="quest-detail">
+        <div class="god-seal ${status}">${godEmblem(sel.god, 'emblem big')}</div>
         <h3>${esc(sel.god)} <span class="muted">${esc(sel.epithet)}</span> · <i>${esc(sel.title)}</i></h3>
         <p>${esc(sel.text)}</p>
         <div class="kv">
           <span>Task</span><span>${esc(describeObjective(sel.objective))}</span>
           ${status === 'active' ? `<span>Progress</span><span>${Math.min(pr.value, pr.target)} / ${pr.target}</span>` : ''}
-          <span>Gifts</span><span>${sel.final ? 'Victory: you become the Hammer of the Gods' : esc(sel.rewards.map(describeReward).join('; '))}</span>
+          <span>Gifts</span><span>${sel.final ? 'Victory: you are named the Chosen of the Gods' : esc(sel.rewards.map(describeReward).join('; '))}</span>
           <span>Glory</span><span>✦ ${victoryPointsFor(sel)}</span>
           ${status === 'locked' ? `<span>Requires</span><span>${esc(needs)}</span>` : ''}
           ${status === 'completed' ? '<span>Status</span><span class="good">Completed</span>' : ''}
@@ -1169,7 +1180,7 @@ export class Controller {
     const w = s.winner != null ? s.players[s.winner] : null;
     this.modal(`
       <div class="title-screen">
-        <div class="rune">ᚱ</div>
+        ${eventScene(w ? 'victory' : 'defeat', w ? hex(w.color) : '#888')}
         <h2>${w ? `${esc(w.name)} is victorious` : 'The saga ends'}</h2>
         <p>${esc(s.winReason ?? (w ? `The skalds will sing of ${w.name}.` : 'No human chieftain remains.'))}</p>
       </div>`,

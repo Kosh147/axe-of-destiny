@@ -36,6 +36,8 @@ export interface Battle {
   /** Hit-chance reduction for shots at units at or behind the wall line. */
   wall: number;
   wallX: number | null;
+  /** Rows where the wall has a gate: the only places to pass it (straight through). */
+  gates: number[];
   /** Impassable squares (trees, rocks), as y * BW + x. */
   obstacles: number[];
   units: BUnit[];
@@ -122,7 +124,10 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
   }
 
   const b: Battle = {
-    terrain: o.terrain, wall: o.wall, wallX: o.wall > 0 ? 8 : null, obstacles, units, reserves,
+    terrain: o.terrain, wall: o.wall, wallX: o.wall > 0 ? 8 : null,
+    // A palisade has one gate, stone walls two.
+    gates: o.wall >= 0.3 ? [2, BH - 3] : o.wall > 0 ? [Math.floor(BH / 2)] : [],
+    obstacles, units, reserves,
     round: 1, side: 1, activeId: null, humanSide: o.humanSide, over: false, winner: null,
   };
   checkEnd(b);
@@ -143,12 +148,47 @@ export function isFree(b: Battle, x: number, y: number): boolean {
   return inField(x, y) && !b.obstacles.includes(y * BW + x) && !unitAt(b, x, y);
 }
 
+/** The wall stands between columns wallX and wallX + 1; it can only be passed straight through a gate. */
+export function wallBlocks(b: Battle, x: number, y: number, nx: number, ny: number): boolean {
+  if (b.wallX === null) return false;
+  const crosses = (x <= b.wallX) !== (nx <= b.wallX);
+  return crosses && !(ny === y && b.gates.includes(y));
+}
+
 export function legalMoves(b: Battle, u: BUnit): { x: number; y: number }[] {
   const out = [];
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++)
-      if ((dx || dy) && isFree(b, u.x + dx, u.y + dy)) out.push({ x: u.x + dx, y: u.y + dy });
+      if ((dx || dy) && isFree(b, u.x + dx, u.y + dy) && !wallBlocks(b, u.x, u.y, u.x + dx, u.y + dy))
+        out.push({ x: u.x + dx, y: u.y + dy });
   return out;
+}
+
+/** Steps from every square to the nearest square next to a foe, around obstacles and walls. */
+function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
+  const d = new Array(BW * BH).fill(Infinity);
+  const queue: number[] = [];
+  for (const f of foes)
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const x = f.x + dx, y = f.y + dy;
+        if (!inField(x, y) || b.obstacles.includes(y * BW + x)) continue;
+        if (d[y * BW + x] !== 0) { d[y * BW + x] = 0; queue.push(y * BW + x); }
+      }
+  while (queue.length) {
+    const i = queue.shift()!;
+    const x = i % BW, y = Math.floor(i / BW);
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy, ni = ny * BW + nx;
+        if (!inField(nx, ny) || b.obstacles.includes(ni) || d[ni] <= d[i] + 1 || wallBlocks(b, x, y, nx, ny)) continue;
+        // Squares held by other units cost extra (they may move), so paths flow around them.
+        const occupied = unitAt(b, nx, ny);
+        const cost = occupied && occupied !== u && !foes.includes(occupied) ? 3 : 1;
+        if (d[i] + cost < d[ni]) { d[ni] = d[i] + cost; queue.push(ni); }
+      }
+  }
+  return d;
 }
 
 /** Another unit standing on the line between the two blocks the shot. */
@@ -344,9 +384,12 @@ export function chooseAction(b: Battle, s: GameState, u: BUnit): BattleAction {
   // Shooters advance only until something is in range.
   if (u.st.missile > 0 && dist(u, nearest) <= u.range) return { kind: 'wait' };
 
+  // March along the shortest way round rocks, trees and walls (through the gates).
+  const field = distanceField(b, u, foes);
+  const here = field[u.y * BW + u.x];
   const moves = legalMoves(b, u).sort((p, q) =>
-    dist(p, nearest) - dist(q, nearest) || Math.abs(p.y - nearest.y) - Math.abs(q.y - nearest.y));
-  if (moves.length && dist(moves[0], nearest) < dist(u, nearest)) return { kind: 'move', x: moves[0].x, y: moves[0].y };
+    field[p.y * BW + p.x] - field[q.y * BW + q.x] || dist(p, nearest) - dist(q, nearest));
+  if (moves.length && field[moves[0].y * BW + moves[0].x] < here) return { kind: 'move', x: moves[0].x, y: moves[0].y };
   return { kind: 'wait' };
 }
 

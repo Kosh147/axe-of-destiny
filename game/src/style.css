@@ -166,3 +166,39 @@ button[disabled] { opacity: 0.45; cursor: not-allowed; }
 .saga-intro p { font-size: 16px; line-height: 1.6; opacity: 0; animation: saga-line 1.4s ease forwards; }
 @keyframes saga-line { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
 input[type="range"] { width: 100%; accent-color: #e8c46a; }
+
+.title-screen .disclaimer { margin-top: 18px; font-size: 11px; color: var(--muted, #a89a7c); opacity: 0.75; letter-spacing: 0.02em; }
+
+/* ─── 0.8 art ─────────────────────────────────────────────────────────── */
+svg.ico { width: 16px; height: 16px; vertical-align: -3px; margin-right: 5px; flex: none; }
+button:has(> svg.ico) { display: inline-flex; align-items: center; }
+.title-screen .menu button { justify-content: center; }
+svg.scene { display: block; width: 100%; height: 140px; border-radius: 6px; margin: -4px 0 10px;
+  border: 1px solid #00000066; box-shadow: inset 0 0 30px #000a, 0 2px 8px #0006; }
+
+.gods-title { text-align: center; letter-spacing: 0.04em; }
+.tree { position: relative; overflow: hidden; border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 35%, #2a2414 0%, #15110b 70%); border: 1px solid #5a4520;
+  box-shadow: inset 0 0 40px #000c; }
+.tree svg.world-tree { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.tree .tier { position: relative; }
+.god { flex-direction: column; align-items: center; gap: 2px; min-width: 76px; padding: 6px 6px 4px; position: relative;
+  background: linear-gradient(180deg, #2b2216, #1a140c); border-radius: 10px; color: #d8c79c; }
+.god svg.emblem { width: 30px; height: 30px; color: #c9a457; filter: drop-shadow(0 0 3px #0008); }
+.god .gname { font-size: 12px; line-height: 1.1; }
+.god .gmark { position: absolute; top: 3px; right: 5px; font-size: 11px; color: var(--gold); }
+.god.available svg.emblem { color: #f2d98a; filter: drop-shadow(0 0 6px #e8c46a99); }
+.god.active { background: linear-gradient(180deg, #8a6a2a, #4a3412); }
+.god.active svg.emblem { color: #fff3c4; filter: drop-shadow(0 0 8px #ffd34d); }
+.god.completed svg.emblem { color: #7a6a4a; }
+.god.locked svg.emblem { color: #6a5d44; }
+.god.final { min-width: 110px; border-color: var(--gold); box-shadow: 0 0 14px #e8c46a55; }
+.god.final svg.emblem { width: 40px; height: 40px; }
+.god:hover:not(:disabled) svg.emblem { transform: scale(1.08); }
+.quest-detail { position: relative; padding-left: 86px; min-height: 80px; }
+.god-seal { position: absolute; left: 0; top: 0; width: 72px; height: 72px; border-radius: 50%;
+  display: grid; place-items: center; color: #e8c46a;
+  background: radial-gradient(circle, #3a2e18 0%, #1a140c 75%); border: 2px solid #8a6a2a; box-shadow: 0 0 16px #e8c46a33; }
+.god-seal.active { box-shadow: 0 0 22px #ffd34d88; }
+.god-seal.locked { filter: grayscale(0.7) brightness(0.7); }
+.god-seal svg.emblem.big { width: 46px; height: 46px; }

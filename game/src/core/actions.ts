@@ -102,6 +102,8 @@ export interface AttackOutcome {
   /** Set when the attacker won at a settlement and must choose raid/sack/burn/settle. */
   settlementId?: number;
   targetName: string;
+  /** The defeated defenders were the monsters of a lair. */
+  lairCleared?: boolean;
 }
 
 export function targetNameAt(s: GameState, attacker: number, x: number, y: number): string {
@@ -171,7 +173,7 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   seizeCastle(s, a);
   reveal(s, a.owner);
   pickUpItems(s, a);
-  return { battle, won: true, targetName, settlementId: d.settlement?.id };
+  return { battle, won: true, targetName, settlementId: d.settlement?.id, lairCleared: !!d.lair };
 }
 
 /** The lair is emptied: its gold goes to the victor and its treasure lies on the ground. */

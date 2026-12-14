@@ -12,6 +12,8 @@ export interface Highlights {
   melee: number[];
   shoot: number[];
   spell: number[];
+  /** Shooting range to shade: squares within reach of a shooter at (x, y). */
+  range?: { x: number; y: number; r: number; side: 0 | 1 } | null;
 }
 
 interface Token {
@@ -120,6 +122,15 @@ export class BattleView {
       const stone = b.wall >= 0.3;
       const wx = b.wallX * c + c * 0.82;
       for (let y = 0; y < BH; y++) {
+        if (b.gates.includes(y)) {
+          // An open gate: two posts and a lintel, swung-open doors.
+          const top = y * c + 2, bot = y * c + c - 2;
+          g.rect(wx - c * 0.12, top, c * 0.24, c * 0.12).fill(stone ? 0x8c8478 : 0x7a5634).stroke({ width: 1, color: 0x3d2a17 });
+          g.rect(wx - c * 0.12, bot - c * 0.12, c * 0.24, c * 0.12).fill(stone ? 0x8c8478 : 0x7a5634).stroke({ width: 1, color: 0x3d2a17 });
+          g.poly([wx - c * 0.06, top + c * 0.12, wx - c * 0.32, top + c * 0.02, wx - c * 0.32, top + c * 0.3, wx - c * 0.06, top + c * 0.32]).fill(0x5d3a20).stroke({ width: 1, color: 0x2b1a0c });
+          g.poly([wx - c * 0.06, bot - c * 0.12, wx - c * 0.32, bot - c * 0.02, wx - c * 0.32, bot - c * 0.3, wx - c * 0.06, bot - c * 0.32]).fill(0x5d3a20).stroke({ width: 1, color: 0x2b1a0c });
+          continue;
+        }
         if (stone) {
           g.rect(wx - c * 0.1, y * c + 2, c * 0.2, c - 4).fill(0x8c8478).stroke({ width: 1.5, color: 0x4f4a43 });
           g.moveTo(wx - c * 0.1, y * c + c / 2).lineTo(wx + c * 0.1, y * c + c / 2).stroke({ width: 1, color: 0x4f4a43 });
@@ -185,6 +196,20 @@ export class BattleView {
     const g = this.hl, c = this.cell, b = this.battle;
     g.clear();
     if (!h || !b) return;
+    if (h.range) {
+      const { x, y, r } = h.range;
+      const color = h.range.side === 0 ? 0xe8c46a : 0xff8a6a;
+      for (let yy = Math.max(0, y - r); yy <= Math.min(BH - 1, y + r); yy++)
+        for (let xx = Math.max(0, x - r); xx <= Math.min(BW - 1, x + r); xx++) {
+          const d = Math.max(Math.abs(xx - x), Math.abs(yy - y));
+          if (d < 2) continue;
+          g.rect(xx * c, yy * c, c, c).fill({ color, alpha: 0.16 + (d === r ? 0.08 : 0) });
+        }
+      // Outline of the reach.
+      const x0 = Math.max(0, x - r) * c, y0 = Math.max(0, y - r) * c;
+      const x1 = (Math.min(BW - 1, x + r) + 1) * c, y1 = (Math.min(BH - 1, y + r) + 1) * c;
+      g.rect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2).stroke({ width: 2.5, color, alpha: 0.9 });
+    }
     for (const m of h.moves) g.rect(m.x * c + 3, m.y * c + 3, c - 6, c - 6).fill({ color: 0x7ee07e, alpha: 0.18 }).stroke({ width: 1.5, color: 0x7ee07e, alpha: 0.6 });
     const mark = (ids: number[], color: number) => {
       for (const id of ids) {

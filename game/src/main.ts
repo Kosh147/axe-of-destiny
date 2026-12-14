@@ -2,10 +2,17 @@ import './style.css';
 import { MapView } from './render/MapView';
 import { Controller } from './ui/controller';
 import { sound } from './audio/sound';
+import { icon } from './ui/art';
 
 async function boot() {
   const view = new MapView();
   await view.init(document.getElementById('map')!);
+  // Icons on the bar buttons.
+  const ICON_FOR: Record<string, string> = { gods: 'gods', diplomacy: 'diplomacy', recruit: 'recruit', save: 'save', load: 'load', menu: 'menu', next: 'next', end: 'end' };
+  document.querySelectorAll<HTMLButtonElement>('button[data-action]').forEach((b) => {
+    const name = ICON_FOR[b.dataset.action ?? ''];
+    if (name) b.insertAdjacentHTML('afterbegin', icon(name));
+  });
   const controller = new Controller(view);
   controller.showTitle();
   // Browsers start audio only after a user gesture; every button gives a soft click.

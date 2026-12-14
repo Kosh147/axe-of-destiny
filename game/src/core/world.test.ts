@@ -8,7 +8,7 @@ import type { GameState } from './types';
 import { castleAt, makeUnit, settlementById, stepCost } from './world';
 
 const game = (seed = 7): GameState =>
-  newGame({ mapSize: 'normal', seed, humans: 4, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal' });
+  newGame({ mapSize: 'normal', seed, humans: 4, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'extended' });
 
 describe('the world', () => {
   it('has rivers that reach the sea and lairs in the wild', () => {
@@ -88,5 +88,22 @@ describe('the world', () => {
     expect(s.lairs.includes(lair)).toBe(false);
     expect(s.players[0].gold).toBe(gold + lair.gold);
     expect(s.players[0].stats.lairsCleared).toBe(1);
+  });
+});
+
+describe('core rules', () => {
+  it('a core game has no lairs, buildings, roads or castles, and no lair quests', async () => {
+    const { newGame } = await import('./newGame');
+    const { cannotBuild, planRoad, cannotBuildCastle } = await import('./building');
+    const { questsForPath } = await import('./quests');
+    const s = newGame({ mapSize: 'normal', seed: 77, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
+    expect(s.lairs).toHaveLength(0);
+    const cap = s.settlements.find((t) => t.id === s.players[0].capitalId)!;
+    expect(cannotBuild(s, 0, cap, 'palisade')).toMatch(/Core/);
+    const other = s.settlements.find((t) => t.owner === 0 && t.id !== cap.id) ?? s.settlements[1];
+    expect(planRoad(s, 0, cap.id, other.id)).toBeNull();
+    expect(cannotBuildCastle(s, s.armies.find((a) => a.owner === 0)!)).toMatch(/Core/);
+    for (const p of s.players)
+      expect(questsForPath(p, s).some((q) => q.objective.type === 'stat' && q.objective.stat === 'lairsCleared')).toBe(false);
   });
 });

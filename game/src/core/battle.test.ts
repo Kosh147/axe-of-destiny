@@ -6,7 +6,7 @@ import { newGame } from './newGame';
 import type { GameState, UnitType } from './types';
 import { makeUnit } from './world';
 
-const game = (): GameState => newGame({ mapSize: 'small', seed: 5, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal' });
+const game = (): GameState => newGame({ mapSize: 'small', seed: 5, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'extended' });
 const units = (s: GameState, types: UnitType[]) => types.map((t) => makeUnit(s, t));
 const open = (s: GameState, att: UnitType[], def: UnitType[], wall = 0): Battle =>
   createBattle(s, units(s, att), units(s, def), { terrain: 'grass', wall, humanSide: 0 });
@@ -91,5 +91,29 @@ describe('tactical battle', () => {
     const ev = act(b, s, { kind: 'spell', itemId: 9999, target: foe.id });
     expect(ev?.[0]).toMatchObject({ t: 'spell', spell: 'fireball' });
     expect(s.items.some((i) => i.id === 9999)).toBe(false);
+  });
+});
+
+describe('walls and gates', () => {
+  it('the wall can only be passed straight through a gate', () => {
+    const s = game();
+    const b = open(s, ['swordsman'], ['farmer'], 0.3);
+    expect(b.gates).toHaveLength(2);
+    const u = b.units.find((x) => x.side === 0)!;
+    u.x = 8; u.y = 0; // right before the wall, not at a gate
+    const moves = legalMoves(b, u);
+    expect(moves.some((m) => m.x === 9)).toBe(false);
+    u.y = b.gates[0];
+    expect(legalMoves(b, u).some((m) => m.x === 9 && m.y === b.gates[0])).toBe(true);
+    expect(legalMoves(b, u).some((m) => m.x === 9 && m.y !== b.gates[0])).toBe(false);
+  });
+
+  it('attackers find the gate and win against a weak garrison', () => {
+    const s = game();
+    const b = open(s, ['hero', 'swordsman', 'swordsman', 'berserker'], ['farmer', 'farmer'], 0.15);
+    // Put the farmers deep inside so the attackers must come through the gate.
+    for (const f of b.units.filter((x) => x.side === 1)) f.x = 11;
+    autoResolve(b, s);
+    expect(b.winner).toBe(0);
   });
 });

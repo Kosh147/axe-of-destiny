@@ -185,3 +185,55 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
     case 'wyrm': return wyrm(g, r * 1.15, dir);
   }
 }
+
+/**
+ * A longship seen from the side: curved clinker hull, a row of shields in the owner's
+ * colour, a striped square sail, oars, a dragon prow and a curled stern.
+ */
+export function drawLongship(g: Graphics, cx: number, cy: number, color: number, scale = 1, dir = 1): void {
+  g.save();
+  g.translateTransform(cx, cy);
+  const u = scale;
+  const X = (x: number) => x * u * dir, Y = (y: number) => y * u;
+  // Wake.
+  g.beginPath();
+  g.moveTo(X(-22), Y(7)).quadraticCurveTo(X(-30), Y(9), X(-38), Y(7));
+  g.moveTo(X(-20), Y(9)).quadraticCurveTo(X(-28), Y(12), X(-34), Y(11));
+  g.stroke({ width: 1.2 * u, color: 0xffffff, alpha: 0.45 });
+  g.beginPath();
+  // Oars.
+  for (let k = -3; k <= 3; k++) g.moveTo(X(k * 4.5), Y(3)).lineTo(X(k * 4.5 - 3), Y(10));
+  g.stroke({ width: 1 * u, color: 0x4a3520 });
+  g.beginPath();
+  // Hull: a crescent.
+  g.moveTo(X(-19), Y(-1))
+    .quadraticCurveTo(X(0), Y(13), X(19), Y(-1))
+    .lineTo(X(17), Y(3))
+    .quadraticCurveTo(X(0), Y(9), X(-17), Y(3))
+    .closePath()
+    .fill(0x7a4a24)
+    .stroke({ width: 1 * u, color: 0x2b1a0c });
+  g.moveTo(X(-18), Y(1)).quadraticCurveTo(X(0), Y(11), X(18), Y(1));
+  g.stroke({ width: 0.8 * u, color: 0xb07a45, alpha: 0.8 });
+  g.beginPath();
+  // Dragon prow and curled stern.
+  g.moveTo(X(19), Y(-1)).quadraticCurveTo(X(25), Y(-6), X(22), Y(-12)).quadraticCurveTo(X(26), Y(-13), X(27), Y(-10));
+  g.stroke({ width: 2.4 * u, color: 0x7a4a24, cap: 'round' });
+  g.circle(X(25.5), Y(-11.5), 0.9 * u).fill(0xffd34d);
+  g.moveTo(X(-19), Y(-1)).quadraticCurveTo(X(-25), Y(-6), X(-22), Y(-10)).quadraticCurveTo(X(-19), Y(-11), X(-20), Y(-7));
+  g.stroke({ width: 2.2 * u, color: 0x7a4a24, cap: 'round' });
+  g.beginPath();
+  // Shields along the rail.
+  for (let k = -3; k <= 3; k++) {
+    g.circle(X(k * 4.5), Y(2.2), 2.2 * u).fill(k % 2 ? color : 0xf4efe2).stroke({ width: 0.6 * u, color: 0x2b1a0c });
+  }
+  // Mast, yard and striped sail.
+  g.rect(X(-0.6), Y(-22), 1.2 * u * dir, 23 * u).fill(0x3a2a1a);
+  g.moveTo(X(-11), Y(-20)).lineTo(X(11), Y(-20));
+  g.stroke({ width: 1.3 * u, color: 0x3a2a1a });
+  g.beginPath();
+  g.moveTo(X(-10), Y(-20)).lineTo(X(10), Y(-20)).quadraticCurveTo(X(12), Y(-11), X(9), Y(-3)).lineTo(X(-9), Y(-3)).quadraticCurveTo(X(-8), Y(-11), X(-10), Y(-20))
+    .fill(0xf4efe2).stroke({ width: 0.8 * u, color: 0x2b1a0c });
+  for (const sx of [-6, 1]) g.poly([X(sx), Y(-20), X(sx + 4), Y(-20), X(sx + 4.3), Y(-3), X(sx + 0.3), Y(-3)]).fill(color);
+  g.restore();
+}

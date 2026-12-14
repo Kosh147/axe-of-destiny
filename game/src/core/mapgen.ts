@@ -79,8 +79,52 @@ export function generateMap(r: Rng, o: MapGenOptions): GeneratedMap {
     return 'grass';
   });
 
+  carveFjords(r, w, h, terrain, elev, o.coldNorth);
   const rivers = carveRivers(r, w, h, terrain, elev);
   return { terrain, rivers, sites: placeSites(r, w, h, terrain, rivers) };
+}
+
+/**
+ * Fjords: narrow, winding inlets of sea cut into high coasts, mostly in the cold half of the map.
+ * Each is one tile wide, so it stays a fjord and does not become a bay.
+ */
+function carveFjords(r: Rng, w: number, h: number, terrain: TerrainId[], elev: number[], coldNorth: boolean): void {
+  const at = (x: number, y: number) => terrain[y * w + x];
+  const inside = (x: number, y: number) => x > 1 && y > 1 && x < w - 2 && y < h - 2;
+  const starts: [number, number, number, number][] = [];
+  for (let y = 2; y < h - 2; y++)
+    for (let x = 2; x < w - 2; x++) {
+      if (at(x, y) !== 'ocean') continue;
+      const lat = coldNorth ? y / h : 1 - y / h;
+      if (lat > 0.55) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const t = at(x + dx, y + dy);
+        if (t === 'hills' || t === 'mountains' || t === 'forest' || t === 'tundra') starts.push([x, y, dx, dy]);
+      }
+    }
+  const wanted = Math.max(2, Math.round((w * h) / 700));
+  let made = 0;
+  for (let tries = 0; tries < wanted * 20 && made < wanted && starts.length; tries++) {
+    const [sx, sy, dx, dy] = starts[Math.floor(r() * starts.length)];
+    const len = 3 + Math.floor(r() * 5);
+    let x = sx, y = sy, ok = true;
+    const cut: number[] = [];
+    for (let k = 0; k < len; k++) {
+      // Mostly straight inland, now and then a bend to one side.
+      let nx = x + dx, ny = y + dy;
+      if (k > 0 && r() < 0.35) { nx = x + (dy ? (r() < 0.5 ? 1 : -1) : 0); ny = y + (dx ? (r() < 0.5 ? 1 : -1) : 0); }
+      if (!inside(nx, ny) || at(nx, ny) === 'ocean') { ok = k >= 2; break; }
+      // Keep land on both sides so the inlet stays narrow.
+      let landSides = 0;
+      for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (at(nx + ax, ny + ay) !== 'ocean') landSides++;
+      if (landSides < 2) { ok = k >= 2; break; }
+      cut.push(ny * w + nx);
+      x = nx; y = ny;
+    }
+    if (!ok || cut.length < 2) continue;
+    for (const i of cut) { terrain[i] = 'ocean'; elev[i] = Math.min(elev[i], 0); }
+    made++;
+  }
 }
 
 /** Orthogonal steps a river may take; `rivers[i] - 1` indexes this list. */
