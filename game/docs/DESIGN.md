@@ -1,7 +1,7 @@
-# Oathbound — Game Design Document
+# Axe of Destiny — Game Design Document
 
 > Working title. A browser turn-based strategy game about Viking chieftains competing for the favour of the Norse gods.
-> **Inspiration:** *Hammer of the Gods* (New World Computing / Holistic Design, 1994), a game we loved as kids. Oathbound is **not affiliated** with it or its makers, and uses none of its files, art or text.
+> **Inspiration:** *Hammer of the Gods* (New World Computing / Holistic Design, 1994), a game we loved as kids. Axe of Destiny is **not affiliated** with it or its makers, and uses none of its files, art or text.
 > We keep its **mechanics and feel**. All **names, art, text, maps, music and quest content are our own**.
 > Norse mythology (gods, realms, runes, sagas) is public domain and is used freely.
 > Nothing is extracted from the original game files.
@@ -257,7 +257,7 @@ They see only what they have explored and play by the same rules.
 - **Extended** (default): everything in this document.
 - **Core:** the lean game of exploring, raiding, settling, diplomacy and quests. There are no settlement buildings, roads, castles or monster lairs, and quests that need lairs are left out of the trees.
 
-These are our own rules. Oathbound does not try to reproduce another game's exact rules or statistics.
+These are our own rules. Axe of Destiny does not try to reproduce another game's exact rules or statistics.
 
 ## 11. Hazards and difficulty
 Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).

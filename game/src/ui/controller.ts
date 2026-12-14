@@ -705,7 +705,7 @@ export class Controller {
     const box = this.modal(`
       <div class="title-screen">
         <div class="rune">ᚱ</div>
-        <h1>OATHBOUND</h1>
+        <h1>AXE OF DESTINY</h1>
         <div class="muted">A saga of chieftains and gods</div>
         <div class="menu">
           ${inGame ? `<button data-t="resume" class="primary">${icon('next')}Resume</button>` : ''}

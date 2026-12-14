@@ -5,6 +5,7 @@ import { newDiplomacy } from '../core/diplomacy';
 import { newPlayerExtras } from '../core/newGame';
 import { SAVE_VERSION, type GameState } from '../core/types';
 
+// The game's working title was Oathbound; the storage names stay so that old saves keep loading.
 const DB_NAME = 'oathbound';
 const STORE = 'saves';
 export const AUTOSAVE = 'Autosave';
@@ -79,7 +80,7 @@ const QUEST_RENAMES: Record<string, string> = {
 export function migrate(raw: unknown): GameState {
   let s = raw as any;
   if (!s || typeof s !== 'object' || typeof s.saveVersion !== 'number' || !Array.isArray(s.terrain))
-    throw new Error('This file is not an Oathbound save.');
+    throw new Error('This file is not an Axe of Destiny save.');
   if (s.saveVersion > SAVE_VERSION) throw new Error('This save comes from a newer version of the game.');
   while (s.saveVersion < SAVE_VERSION) {
     const step = MIGRATIONS[s.saveVersion];
@@ -143,7 +144,7 @@ export function exportToFile(name: string, state: GameState): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `oathbound-${name.replace(/[^\w-]+/g, '_')}.json`;
+  link.download = `axe-of-destiny-${name.replace(/[^\w-]+/g, '_')}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
