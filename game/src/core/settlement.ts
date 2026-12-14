@@ -1,3 +1,4 @@
+import { difficultyOf } from '../data/difficulty';
 import { area, idx } from './grid';
 import type { GameState, Settlement, UnitType } from './types';
 import { TERRAIN } from '../data/terrain';
@@ -54,7 +55,7 @@ export function economy(s: GameState, st: Settlement): Economy {
     storeCap,
     income: Math.round((production / 2) * fullness),
     popCap: Math.max(6, y.food * 5),
-    militiaCap: militiaCap(size),
+    militiaCap: Math.round(militiaCap(size) * difficultyOf(s).militia),
   };
 }
 

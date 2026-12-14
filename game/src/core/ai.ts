@@ -14,6 +14,7 @@ import { rand } from './rng';
 import { sizeOf, wallFactor } from './settlement';
 import type { Army, GameState, PathId, Settlement, Unit } from './types';
 import { armyById, isHostileSettlement, settlementById } from './world';
+import { difficultyOf } from '../data/difficulty';
 import { ARMY_MAX, SHIP_COST, UNITS } from '../data/units';
 
 const power = (s: GameState, units: Unit[]) =>
@@ -22,8 +23,6 @@ const power = (s: GameState, units: Unit[]) =>
     return n + (st.melee + st.missile * 0.8 + 1) * st.hp;
   }, 0);
 
-/** How many times stronger an army must be before it attacks. */
-const CAUTION = 1.6;
 
 const VICTORY_TASTE: Record<PathId, VictoryChoice> = { aesir: 'sack', vanir: 'settle', jotnar: 'burn', dvergar: 'sack' };
 
@@ -65,9 +64,17 @@ function diplomacy(s: GameState, me: number): void {
       const knowsThem = s.settlements.some((t) => t.owner === o.id && s.players[me].explored[idx(s, t.x, t.y)]);
       const greed = s.turn >= 20 && !atWar && knowsThem && noNeutralTargets(s, me)
         && mine > strength(s, o.id) * 1.5 && att < 0 && rand(s) < 0.1;
-      if (r === 'neutral' && (grudge || greed)) declareWar(s, me, o.id);
+      // The gods demand blood, and there is no one else left to raid.
+      const needy = s.turn >= 16 && !atWar && knowsThem && noNeutralTargets(s, me) && questNeedsFighting(s, me)
+        && mine > strength(s, o.id) * 0.8 && att < 25 && rand(s) < 0.15;
+      if (r === 'neutral' && (grudge || greed || needy)) declareWar(s, me, o.id);
     }
   }
+}
+
+function questNeedsFighting(s: GameState, me: number): boolean {
+  const o = activeQuest(s.players[me])?.objective;
+  return o?.type === 'stat' && ['raids', 'sacks', 'burns', 'battlesWon', 'capitalsTaken'].includes(o.stat);
 }
 
 function noNeutralTargets(s: GameState, me: number): boolean {
@@ -176,7 +183,9 @@ function choosePlan(s: GameState, me: number, a: Army): Plan | null {
       if (st.owner !== null && relation(s, me, st.owner) !== 'war') continue;
       const d = defendersAt(s, me, st.x, st.y);
       const defPower = power(s, d.units) * (1 + wallFactor(st));
-      if (myPower < defPower * CAUTION) continue;
+      // A full war band that has nothing better to do takes more risks.
+      const caution = a.units.length >= ARMY_MAX ? Math.min(1.15, difficultyOf(s).aiCaution) : difficultyOf(s).aiCaution;
+      if (myPower < defPower * caution) continue;
       const value = st.treasury + st.pop * 3 + (st.owner !== null ? 40 : 0) + (p.capitalId != null && s.players[st.owner ?? me]?.capitalId === st.id ? 60 : 0);
       candidates.push({ st, score: value / (4 + dist(st)), goal: 'attack' });
     } else if (st.owner === null && st.pop === 0 && st.militia.length === 0 && canColonize(a) && a.units.length >= 4) {

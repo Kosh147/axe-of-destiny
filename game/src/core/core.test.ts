@@ -12,7 +12,7 @@ import { artefactCount, unitStats } from './items';
 import { availableQuests, checkQuest, chooseQuest, giveDaughter, makeOffering, progress } from './quests';
 
 const game = (seed = 42, goal: 'saga' | 'short' = 'saga'): GameState =>
-  newGame({ mapSize: 'small', seed, humans: 1, names: [], goal, shortGoal: 2 });
+  newGame({ mapSize: 'small', seed, humans: 1, names: [], goal, shortGoal: 2, difficulty: 'normal' });
 
 describe('new game', () => {
   it('is deterministic for a seed', () => {
@@ -229,7 +229,8 @@ describe('quests', () => {
     delete v1.settings.goal;
     for (const p of v1.players) { delete p.quest; delete p.stats; delete p.blessings; delete p.sons; }
     const m = migrate(v1);
-    expect(m.saveVersion).toBe(3);
+    expect(m.saveVersion).toBe(4);
+    expect(m.settings.difficulty).toBe('normal');
     expect(m.diplomacy.relations[0][1]).toBe('neutral');
     expect(m.players[0].honour).toBe(50);
     expect(m.items).toEqual([]);

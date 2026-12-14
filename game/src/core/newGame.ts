@@ -1,3 +1,4 @@
+import { difficultyOf } from '../data/difficulty';
 import { startTurn } from './actions';
 import { newDiplomacy } from './diplomacy';
 import { generateMap, makeNames } from './mapgen';
@@ -110,7 +111,7 @@ export function newGame(settings: GameSettings): GameState {
     const e = economy(s, st);
     st.treasury = Math.floor(e.storeCap / 2);
     const size = sizeOf(st.pop);
-    for (let k = 0; k < militiaCap(size); k++) st.militia.push(makeUnit(s, militiaTypeFor(k, size)));
+    for (let k = 0; k < Math.round(militiaCap(size) * difficultyOf(s).militia); k++) st.militia.push(makeUnit(s, militiaTypeFor(k, size)));
   }
 
   // Each chieftain knows the lands around their hall.

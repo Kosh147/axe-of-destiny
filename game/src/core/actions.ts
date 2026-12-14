@@ -6,6 +6,7 @@ import { resolveBattle, type BattleResult } from './combat';
 import { idx } from './grid';
 import { onAttack, tradeIncome, yearlyDiplomacy } from './diplomacy';
 import { dropItemsOfDead, pickUpItems } from './items';
+import { difficultyOf } from '../data/difficulty';
 import { checkQuest } from './quests';
 import type { PathStep } from './path';
 import { rand } from './rng';
@@ -324,8 +325,11 @@ function gainVolunteers(s: GameState, playerId: number): void {
   const p = s.players[playerId];
   // Warriors flock to an honourable chieftain.
   const fame = 0.6 + p.honour / 125;
+  // A wider realm draws a few more warriors: +10% for every settlement beyond the first, up to double.
+  const realm = s.settlements.filter((t) => t.owner === playerId).length;
+  const reach = Math.min(2, 1 + 0.1 * Math.max(0, realm - 1));
   const add = (t: UnitType, chance: number, cap: number) => {
-    if (rand(s) < chance * fame) p.volunteers[t] = Math.min(cap, (p.volunteers[t] ?? 0) + 1);
+    if (rand(s) < Math.min(0.95, chance * fame * reach)) p.volunteers[t] = Math.min(cap, (p.volunteers[t] ?? 0) + 1);
   };
   add('swordsman', 0.7, 6);
   add('archer', 0.4, 4);
@@ -338,6 +342,7 @@ export function startTurn(s: GameState, player: number): void {
   const p = s.players[player];
   let income = 0;
   for (const st of s.settlements) if (st.owner === player) income += growSettlement(s, st);
+  if (p.kind === 'ai') income = Math.round(income * (1 + difficultyOf(s).aiIncome));
   p.gold += income;
   if (income) report(s, player, `Taxes from your settlements: +${income} gold.`);
   const trade = tradeIncome(s, player);
@@ -356,7 +361,35 @@ export function startTurn(s: GameState, player: number): void {
     a.moves = maxMoves(a);
     pickUpItems(s, a);
   }
+  seaHazards(s, player);
   reveal(s, player);
+}
+
+/** True if no land lies within `r` tiles: open sea, where storms and serpents roam. */
+export function isOpenSea(s: GameState, x: number, y: number, r = 2): boolean {
+  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+    const nx = x + dx, ny = y + dy;
+    if (nx < 0 || ny < 0 || nx >= s.width || ny >= s.height) continue;
+    if (s.terrain[idx(s, nx, ny)] !== 'ocean') return false;
+  }
+  return true;
+}
+
+/** Storms and sea serpents strike armies that ended the year far from land. */
+function seaHazards(s: GameState, player: number): void {
+  const chance = difficultyOf(s).storm;
+  if (!chance) return;
+  for (const a of s.armies.filter((x) => x.owner === player)) {
+    if (!isOpenSea(s, a.x, a.y) || rand(s) >= chance) continue;
+    const serpent = s.settings.difficulty === 'mythic' && rand(s) < 0.4;
+    const lost = Math.min(a.units.length, serpent ? 2 : 1);
+    const victims = a.units.splice(Math.floor(rand(s) * (a.units.length - lost + 1)), lost);
+    dropItemsOfDead(s, new Set(victims.map((u) => u.id)), a.x, a.y);
+    report(s, player, serpent
+      ? `A sea serpent rose beside your longship and dragged ${lost === 1 ? 'a warrior' : `${lost} warriors`} into the deep.`
+      : `A storm in the open sea washed ${victims.map((u) => UNITS[u.type].name.toLowerCase()).join(' and ')} overboard. Keep close to the coast.`);
+    if (!a.units.length) s.armies = s.armies.filter((x) => x !== a);
+  }
 }
 
 function checkEliminations(s: GameState): void {

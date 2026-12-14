@@ -27,7 +27,7 @@ Start of turn ─► reports/messages ─► pick a quest (if none active)
 
 - Turns are **years**, starting in **793 AD** (our choice: the Lindisfarne raid).
 - Up to **4 players**, one per Path. Each seat is hot-seat human or AI.
-- The game ends when someone completes the **final quest from Odin** (Saga mode), when someone completes **N quests** (Short mode, default 20), or when only one player is left.
+- The game ends when someone completes **their Path's final quest** (Saga mode), when someone completes **N quests** (Short mode, default 20), or when only one player is left.
 - **Elimination:** a player who owns no settlement at the end of their turn is out. If the capital is lost, the largest remaining settlement becomes the new capital.
 
 ## 3. The four Paths
@@ -146,7 +146,14 @@ Each tile can be upgraded one step per turn: **Road → Small castle → Medium 
 ## 9. Gods and quests (the heart of the game)
 
 ### The quest tree
-- Each Path has its own **tree of gods**, shaped like Yggdrasil. Minor gods form the roots, greater gods the trunk, and **Odin** sits at the crown.
+- Each Path has its own **tree of gods**, shaped like Yggdrasil. Minor gods form the roots, greater gods the trunk, and the Path's high god sits at the crown. The crown quest wins a Saga game:
+
+| Path | Crown god | Final quest |
+|---|---|---|
+| Aesir | Odin | Keep 6 artefacts |
+| Vanir | Njörd | Rule 10 settlements |
+| Jotnar | Surt | Burn 10 settlements (Ragnarök) |
+| Dvergar | Mótsognir | Hold 3,000 gold |
 - Completing a quest unlocks the gods above it. Each quest is worth **victory points** according to its tier.
 - You have **one active quest at a time**. You pick it at the start of a turn, and it is checked at the end of the turn.
 - Some gods appear in several Paths (e.g. Tyr, Thor, Frigg, Hermod) but give Path-specific rewards.
@@ -222,10 +229,18 @@ They see only what they have explored and play by the same rules.
   - Otherwise settle empty sites, explore, or go home to refill.
 - **After a victory:** they choose by temperament and quest. The Jotnar burn, the Vanir settle, the Aesir and Dvergar plunder.
 
-## 11. Hazards (difficulty settings)
-- Storms and sea serpents in open ocean. A ship's routing mode (hug the coast ↔ open sea) trades speed for safety.
-- Abandoned ships are lost at the end of a turn if no friendly unit, settlement or castle is within one turn's reach of them.
-- Difficulty (Easy, Normal, Hard, Mythic) controls hazards and settlement and castle defences.
+## 11. Hazards and difficulty
+Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
+
+| | Easy | Normal | Hard | Mythic |
+|---|---|---|---|---|
+| Militia | ×0.7 | ×1 | ×1.3 | ×1.6 |
+| Computer chieftains' income | — | — | +20% | +40% |
+| Computer chieftains attack when this much stronger | 2× | 1.6× | 1.35× | 1.2× |
+| Chance each year of a storm in open sea | 0 | 4% | 7% | 10% (and sea serpents) |
+
+- **Open sea** means no land within 2 tiles. A storm washes one warrior overboard. On Mythic, a serpent can take two warriors at once.
+- **Later:** abandoned ships, and a routing mode that hugs the coast for safety.
 
 ## 12. Look and feel
 - **Style:** a top-down "living board game" map. It should read as clearly as a 90s strategy game, but painted: soft lighting, animated water, swaying trees, and banner-coloured shields for armies.
@@ -267,7 +282,7 @@ src/
 | **0.2 Gods** ✅ | Quest engine (`src/core/quests.ts`) and quest data (`src/content/quests.ts`). The full Aesir tree (19 quests, Odin's final quest wins a Saga game); first branches (4 quests each) for the Vanir, Jotnar and Dvergar. Rewards: artefacts carried by heroes, blessings, troops, special recruits, gold, map knowledge. Sons and daughters, victory points, Short-game victory (10 quests) |
 | **0.3 Battles** ✅ | Tactical battle screen with animations, terrain obstacles, walls, line of sight, fleeing, charms (spells with charges), battle AI. Auto-resolve uses the same engine |
 | **0.4 Diplomacy** ✅ | Relations, trade, honour, hostages, daughters, gifts, messengers between humans; computer chieftains that raid, settle, quest and negotiate |
-| 0.5 Paths | Vanir, Jotnar and Dvergar trees, special units, monsters, Odin's final quest |
-| 0.6 World | Rivers, roads and castles, storms and sea serpents, historical map |
+| **0.5 Sagas** ✅ | Full trees for the Vanir, Jotnar and Dvergar (15 quests each, each with its own crown quest), difficulty levels, storms and sea serpents, balance (honour, volunteers, quest-driven wars for the AI) |
+| 0.6 World | Rivers, roads and castles, monsters on the map, historical map |
 | 0.7 Art & sound | Sprite art, animations, music, saga intro |
 | 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |

@@ -6,7 +6,7 @@ import { newGame } from './newGame';
 import type { GameState, UnitType } from './types';
 import { makeUnit } from './world';
 
-const game = (): GameState => newGame({ mapSize: 'small', seed: 5, humans: 1, names: [], goal: 'saga', shortGoal: 10 });
+const game = (): GameState => newGame({ mapSize: 'small', seed: 5, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal' });
 const units = (s: GameState, types: UnitType[]) => types.map((t) => makeUnit(s, t));
 const open = (s: GameState, att: UnitType[], def: UnitType[], wall = 0): Battle =>
   createBattle(s, units(s, att), units(s, def), { terrain: 'grass', wall, humanSide: 0 });

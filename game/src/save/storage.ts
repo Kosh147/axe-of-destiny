@@ -41,6 +41,8 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
     players: s.players.map((p: any) => ({ honour: 50, ...p })),
     diplomacy: newDiplomacy(s.players.length),
   }),
+  // v4 (milestone 0.5): difficulty.
+  3: (s) => ({ ...s, saveVersion: 4, settings: { difficulty: 'normal', ...s.settings } }),
 };
 
 export function migrate(raw: unknown): GameState {

@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -140,14 +140,17 @@ export interface Player {
   honour: number;
 }
 
+export type Difficulty = 'easy' | 'normal' | 'hard' | 'mythic';
+
 export interface GameSettings {
   mapSize: MapSize;
   seed: number;
   humans: number;
   names: string[];
-  /** 'saga': complete the final quest of Odin. 'short': complete `shortGoal` quests. */
+  /** 'saga': complete your Path's final quest. 'short': complete `shortGoal` quests. */
   goal: 'saga' | 'short';
   shortGoal: number;
+  difficulty: Difficulty;
 }
 
 export interface GameState {

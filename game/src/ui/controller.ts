@@ -6,6 +6,8 @@ import {
   finishAttack, prepareBattle, recruit, recruitableFor, targetNameAt, VICTORY_INFO, type VictoryChoice,
 } from '../core/actions';
 import { BattleScreen } from './battleScreen';
+import { DIFFICULTIES } from '../data/difficulty';
+import type { Difficulty } from '../core/types';
 import { playAiTurn } from '../core/ai';
 import {
   answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
@@ -610,13 +612,17 @@ export class Controller {
           <input id="ng-name-${i}" maxlength="16" value="${DEFAULT_NAMES[i]}" />`).join('')}
         <label>Victory</label>
         <select id="ng-goal">
-          <option value="saga">Saga: complete Odin\u2019s final quest</option>
+          <option value="saga">Saga: complete your Path\u2019s final quest</option>
           <option value="short">Short: complete any 10 quests</option>
+        </select>
+        <label>Difficulty</label>
+        <select id="ng-diff">${(Object.keys(DIFFICULTIES) as Difficulty[]).map((k) =>
+          `<option value="${k}" ${k === 'normal' ? 'selected' : ''} title="${DIFFICULTIES[k].blurb}">${DIFFICULTIES[k].name}: ${DIFFICULTIES[k].blurb}</option>`).join('')}
         </select>
         <label>Seed</label>
         <input id="ng-seed" value="${randomSeed()}" title="The same seed always creates the same world" />
       </div>
-      <p class="muted small">Players beyond the human count are computer chieftains (in v0.1 they only hold their lands).</p>`,
+      <p class="muted small">Players beyond the human count are computer chieftains.</p>`,
     [
       { label: 'Cancel', onClick: () => this.showTitle() },
       {
@@ -631,6 +637,7 @@ export class Controller {
             names: PATHS.map((_, i) => val(`ng-name-${i}`)),
             goal: val('ng-goal') as 'saga' | 'short',
             shortGoal: 10,
+            difficulty: val('ng-diff') as Difficulty,
           }));
         },
       },

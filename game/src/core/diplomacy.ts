@@ -260,15 +260,17 @@ export function tradeIncome(s: GameState, p: number): number {
   return total;
 }
 
-/** Honour grows with every treaty kept (up to +3 a year); grudges fade slowly. */
+/**
+ * Honour grows by 1 a year while you keep at least one peace treaty, up to 60 plus 10 for
+ * each peace you keep. Trade alone does not make a chieftain honourable. Grudges fade slowly.
+ */
 export function yearlyDiplomacy(s: GameState, p: number): void {
-  let treaties = 0;
+  let peaces = 0;
   for (const o of s.players) {
     if (o.id === p || !o.alive) continue;
-    if (relation(s, p, o.id) === 'peace') treaties++;
-    if (tradeLevel(s, p, o.id) > 0) treaties++;
+    if (relation(s, p, o.id) === 'peace') peaces++;
     const att = s.diplomacy.attitude[p][o.id];
     if (att !== 0) s.diplomacy.attitude[p][o.id] = att - Math.sign(att);
   }
-  if (treaties) changeHonour(s, p, Math.min(3, treaties));
+  if (peaces && s.players[p].honour < 60 + 10 * peaces) changeHonour(s, p, 1);
 }
