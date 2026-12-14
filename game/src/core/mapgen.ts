@@ -1,0 +1,125 @@
+import { type Rng, pick } from './rng';
+import type { Point, TerrainId } from './types';
+import { TERRAIN } from '../data/terrain';
+
+export interface MapGenOptions {
+  width: number;
+  height: number;
+  /** Fraction of the map that is ocean. */
+  ocean: number;
+  /** Cold pole at the top (north) of the map. */
+  coldNorth: boolean;
+}
+
+export interface GeneratedMap {
+  terrain: TerrainId[];
+  sites: Point[];
+}
+
+/** Smooth value noise on a lattice of `cell` tiles. */
+function valueNoise(r: Rng, w: number, h: number, cell: number): (x: number, y: number) => number {
+  const gw = Math.ceil(w / cell) + 2;
+  const gh = Math.ceil(h / cell) + 2;
+  const grid = Array.from({ length: gw * gh }, () => r());
+  const smooth = (t: number) => t * t * (3 - 2 * t);
+  return (x, y) => {
+    const fx = x / cell, fy = y / cell;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy);
+    const tx = smooth(fx - x0), ty = smooth(fy - y0);
+    const g = (gx: number, gy: number) => grid[gy * gw + gx];
+    const a = g(x0, y0) + (g(x0 + 1, y0) - g(x0, y0)) * tx;
+    const b = g(x0, y0 + 1) + (g(x0 + 1, y0 + 1) - g(x0, y0 + 1)) * tx;
+    return a + (b - a) * ty;
+  };
+}
+
+function fbm(r: Rng, w: number, h: number, octaves: [cell: number, weight: number][]) {
+  const layers = octaves.map(([cell, weight]) => [valueNoise(r, w, h, cell), weight] as const);
+  return (x: number, y: number) => layers.reduce((sum, [n, wgt]) => sum + n(x, y) * wgt, 0);
+}
+
+/** Value at the given fraction of a sorted copy (e.g. 0.5 = median). */
+function quantile(values: number[], q: number): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(q * sorted.length)))];
+}
+
+export function generateMap(r: Rng, o: MapGenOptions): GeneratedMap {
+  const { width: w, height: h } = o;
+  const heightN = fbm(r, w, h, [[14, 0.6], [6, 0.3], [3, 0.1]]);
+  const moistN = fbm(r, w, h, [[10, 0.7], [4, 0.3]]);
+  const tempN = fbm(r, w, h, [[8, 1]]);
+
+  // Elevation with a falloff so the map edges are mostly sea.
+  const elev: number[] = [];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const ex = Math.min(x, w - 1 - x) / (w * 0.12);
+      const ey = Math.min(y, h - 1 - y) / (h * 0.12);
+      const edge = Math.min(1, Math.min(ex, ey));
+      elev.push(heightN(x, y) * (0.55 + 0.45 * edge));
+    }
+
+  const seaLevel = quantile(elev, o.ocean);
+  const landElev = elev.filter((e) => e > seaLevel);
+  const hillLevel = quantile(landElev, 0.78);
+  const mountainLevel = quantile(landElev, 0.92);
+
+  const terrain: TerrainId[] = elev.map((e, i) => {
+    if (e <= seaLevel) return 'ocean';
+    const x = i % w, y = Math.floor(i / w);
+    if (e >= mountainLevel) return 'mountains';
+    if (e >= hillLevel) return 'hills';
+    const lat = o.coldNorth ? y / h : 1 - y / h;
+    const cold = lat + (tempN(x, y) - 0.5) * 0.3;
+    if (cold < 0.2) return 'tundra';
+    if (moistN(x, y) > 0.55) return 'forest';
+    return 'grass';
+  });
+
+  return { terrain, sites: placeSites(r, w, h, terrain) };
+}
+
+/** Pick settlement sites: favour coasts and good farmland, keep them spread out. */
+function placeSites(r: Rng, w: number, h: number, terrain: TerrainId[]): Point[] {
+  const at = (x: number, y: number) => terrain[y * w + x];
+  const candidates: { p: Point; score: number }[] = [];
+  let land = 0;
+  for (let y = 1; y < h - 1; y++)
+    for (let x = 1; x < w - 1; x++) {
+      const t = at(x, y);
+      if (t === 'ocean') continue;
+      land++;
+      if (t === 'mountains') continue;
+      let food = 0, coast = 0;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          const n = at(x + dx, y + dy);
+          food += TERRAIN[n].food;
+          if (n === 'ocean' && Math.abs(dx) + Math.abs(dy) === 1) coast = 1;
+        }
+      candidates.push({ p: { x, y }, score: food / 27 + coast * 0.6 + r() * 0.5 });
+    }
+
+  candidates.sort((a, b) => b.score - a.score);
+  const target = Math.max(12, Math.round(land / 50));
+  const sites: Point[] = [];
+  const minDist = 4;
+  for (const c of candidates) {
+    if (sites.length >= target) break;
+    if (sites.every((s) => Math.hypot(s.x - c.p.x, s.y - c.p.y) >= minDist)) sites.push(c.p);
+  }
+  return sites;
+}
+
+const PREFIX = ['Ha', 'Sko', 'Ul', 'Thor', 'Bjor', 'Kal', 'Vin', 'Hro', 'Ey', 'Grim', 'Sig', 'Ask', 'Frey', 'Dag', 'Ragn', 'Ost', 'Nor', 'Hel', 'Ar', 'Tun', 'Ves', 'Ro', 'Lei', 'Mjo', 'Svar', 'Hvit', 'Jar', 'Kví', 'Brei', 'Sol'];
+const SUFFIX = ['by', 'vik', 'heim', 'stad', 'fjord', 'holm', 'nes', 'dal', 'borg', 'sund', 'lund', 'ey', 'gard', 'havn', 'vin'];
+
+export function makeNames(r: Rng, count: number): string[] {
+  const names = new Set<string>();
+  let guard = 0;
+  while (names.size < count && guard++ < count * 50) names.add(pick(r, PREFIX) + pick(r, SUFFIX));
+  let n = 2;
+  while (names.size < count) names.add(`New ${pick(r, PREFIX)}${pick(r, SUFFIX)} ${n++}`);
+  return [...names];
+}

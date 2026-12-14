@@ -1,0 +1,74 @@
+import { area, idx } from './grid';
+import type { GameState, Settlement, UnitType } from './types';
+import { TERRAIN } from '../data/terrain';
+
+export const SIZE_NAMES = ['Empty site', 'Hamlet', 'Village', 'Fort', 'Stronghold', 'Town'] as const;
+
+export function sizeOf(pop: number): number {
+  if (pop <= 0) return 0;
+  if (pop < 10) return 1;
+  if (pop < 25) return 2;
+  if (pop < 50) return 3;
+  if (pop < 100) return 4;
+  return 5;
+}
+
+/** Raw food/goods from the 3×3 area around the settlement (before size). */
+export function yields(s: GameState, st: Settlement) {
+  let food = 0, goods = 0;
+  for (const p of area(s, st.x, st.y, 1)) {
+    const t = TERRAIN[s.terrain[idx(s, p.x, p.y)]];
+    food += t.food;
+    goods += t.goods;
+  }
+  return { food, goods };
+}
+
+export interface Economy {
+  size: number;
+  food: number;
+  goods: number;
+  /** Goods added to the storehouse each turn. */
+  production: number;
+  storeCap: number;
+  /** Tax the owner collects this turn. */
+  income: number;
+  popCap: number;
+  militiaCap: number;
+}
+
+export function economy(s: GameState, st: Settlement): Economy {
+  const size = sizeOf(st.pop);
+  const y = yields(s, st);
+  const production = y.goods * size;
+  const storeCap = Math.max(1, production * 6);
+  const fullness = Math.min(1, st.treasury / storeCap);
+  return {
+    size,
+    food: y.food,
+    goods: y.goods,
+    production,
+    storeCap,
+    income: Math.round((production / 2) * fullness),
+    popCap: Math.max(6, y.food * 5),
+    militiaCap: militiaCap(size),
+  };
+}
+
+export function militiaCap(size: number): number {
+  return [0, 3, 5, 7, 9, 12][size] ?? 12;
+}
+
+/** Composition of the militia: mostly farmers, some slingers, housecarls in bigger places. */
+export function militiaTypeFor(index: number, size: number): UnitType {
+  if (size >= 3 && index % 4 === 3) return 'housecarl';
+  if (index % 3 === 2) return 'slinger';
+  return 'farmer';
+}
+
+export function wallFactor(st: Settlement): number {
+  const size = sizeOf(st.pop);
+  if (size >= 3) return 0.3; // stone walls
+  if (size === 2) return 0.15; // wooden palisade
+  return 0;
+}

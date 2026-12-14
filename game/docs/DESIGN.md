@@ -1,0 +1,251 @@
+# Oathbound — Game Design Document
+
+> Working title. A browser turn-based strategy game about Viking chieftains competing for the favour of the Norse gods.
+> **Inspiration:** *Hammer of the Gods* (New World Computing / Holistic Design, 1994), a game we loved as kids.
+> We keep its **mechanics and feel**. All **names, art, text, maps, music and quest content are our own**.
+> Norse mythology (gods, realms, runes, sagas) is public domain and is used freely.
+> Nothing is extracted from the original game files.
+
+---
+
+## 1. Pillars
+
+1. **The gods are the win condition, not the empire.** You win by completing quests for the gods. Conquest is only one tool.
+2. **Raid, don't hold.** Early on you hit coastal villages from a longship and leave before the militia recovers. Holding land comes later.
+3. **Four paths to glory.** Each player follows a *Path* (family of gods) with its own quests, rewards, special troops and final goal.
+4. **Honour matters.** Treaties, hostages, daughters given in marriage and oaths broken all shape diplomacy and quest difficulty.
+5. **Easy to start, rich over time.** Version 0.1 is small. All content is data-driven so that lore, quests and features can be added without touching the core rules.
+
+## 2. Core loop
+
+```
+Start of turn ─► reports/messages ─► pick a quest (if none active)
+      ▲                                     │
+      │                                     ▼
+  next player ◄── quest check ◄── move armies · fight · raid · build · recruit · diplomacy
+```
+
+- Turns are **years**, starting in **793 AD** (our choice: the Lindisfarne raid).
+- Up to **4 players**, one per Path. Each seat is hot-seat human or AI.
+- The game ends when someone completes the **final quest from Odin** (Saga mode), when someone completes **N quests** (Short mode, default 20), or when only one player is left.
+- **Elimination:** a player who owns no settlement at the end of their turn is out. If the capital is lost, the largest remaining settlement becomes the new capital.
+
+## 3. The four Paths
+
+Everyone starts with the same human Viking troops. The Path only decides which quests, rewards and final goal you get.
+
+| Path | Theme | Quest focus | Special recruit (unlocked by quest) | Final goal |
+|---|---|---|---|---|
+| **Aesir** (Path of Men) | Glory & war-gear | Mix of all; collecting magic weapons | Berserkers | Own the great artefacts |
+| **Vanir** (Path of Elves) | Fertility & growth | Founding colonies, population | Elf archers (fast in forest) | Control X% of world population |
+| **Jotnar** (Path of Trolls) | Ruin & might | Destruction, war, surviving the tundra | Trolls (regenerate in battle) | Command a huge army |
+| **Dvergar** (Path of Dwarves) | Wealth & craft | Gold, rich settlements, mountains | Dwarf axemen (fast in hills/mountains) | Hoard a mountain of gold |
+
+## 4. The world map
+
+- **Grid:** square tiles with **8-way movement**, as in the original. This keeps the "board game" look and works for both the world map and the battle map.
+- **Sizes:** small 48×32, normal 64×40, large 96×64.
+- **Generation:** seeded random terrain (height, moisture and latitude noise) with controls for ocean %, terrain mix, scatter, and whether north or south is cold. The same seed always produces the same map, which matters for multiplayer.
+- **Historical map (later):** a hand-made map of Northern Europe.
+- **Fog of war:** each player has their own set of explored tiles. Later, unexplored areas could be drawn in sepia, as on an old map.
+
+### Terrain
+
+| Terrain | Food | Goods | Move cost | Notes |
+|---|---|---|---|---|
+| Grassland | 3 | 1 | 2 | |
+| Tundra | 2 | 1 | 3 | |
+| Forest | 1 | 2 | 4 | Elves move as if on grassland |
+| Hills | 1 | 2 | 4 | Dwarves move faster |
+| Mountains | 0 | 3 | 6 | Dwarves move faster |
+| Ocean | 2 | 1 | 1 (ship) | Storms and sea serpents in open water |
+| River (feature, later) | +1/+2 | +1 | ships can sail upriver | Big rivers give more |
+
+- Moving through unexplored tiles is assumed to cost 5 when planning a path.
+- An army may **carry its longship overland** (portage), which costs +1 per tile. Mooring the ship and leaving it behind comes later.
+
+## 5. Settlements
+
+| Size | Name | Families |
+|---|---|---|
+| 1 | Hamlet | 1–9 |
+| 2 | Village | 10–24 |
+| 3 | Fort | 25–49 |
+| 4 | Stronghold | 50–99 |
+| 5 | Town | 100+ |
+
+- **Production** = sum of the 3×3 terrain yields around the settlement × size.
+- **Growth:** population grows with food, up to a cap.
+- **Storehouse (treasury):** goods fill it each turn up to a cap. The owner's tax income is proportional to **how full the storehouse is**, so raiding a city hurts its owner's income for several turns.
+- **Militia:** defenders grow by **1 unit per turn** up to a cap that depends on size. Farmers in hamlets, slingers from villages up, and housecarls in forts and larger.
+- An **empty settlement** (population 0) is a rune-stone site that anyone can colonise.
+
+### Victory at a settlement
+After winning a battle at a settlement, the attacker chooses:
+
+| Option | Loot | Damage | Movement used |
+|---|---|---|---|
+| **Raid** | small | light | 10% of max |
+| **Sack** | medium | medium; militia wiped and slow to return | 50% of remaining |
+| **Burn** | everything | settlement emptied | all |
+| **Settle** | — | old population removed, your colonists move in | all |
+
+Burning and sacking sometimes impresses local warriors, who then travel to your capital as **volunteers**.
+
+### Colonising
+Only Viking **swordsmen** and **archers** can become colonists. Each one becomes a family. Colonists can:
+- settle an empty settlement,
+- add population to a settlement you own,
+- take over a neutral settlement peacefully if your colonists outnumber its families.
+
+## 6. Units and armies
+
+- An **army** holds 1–8 warriors and optionally one **longship**. Several armies can share a tile.
+- The army's movement points = the lowest of its members'.
+- Hit points are restored after every battle.
+
+### Base roster (our stats, tuned in `src/data/units.ts`)
+
+| Unit | Melee | Missile (range) | HP | Move | Cost | Notes |
+|---|---|---|---|---|---|---|
+| Hero | 6 | – | 6 | 12 | 100 | Carries magic items. Rare in the recruit pool |
+| Swordsman | 4 | – | 3 | 10 | 40 | Can colonise |
+| Archer | 2 | 4 (4) | 2 | 10 | 50 | Can colonise |
+| Longship | – | – | – | 18 at sea | 300 | Transport |
+| *Berserker* | 7 | – | 4 | 10 | 60 | Aesir special |
+| *Elf archer* | 2 | 5 (5) | 2 | 12 | 60 | Vanir special, forest-walk |
+| *Troll* | 6 | – | 5 | 9 | 60 | Jotnar special, regenerates 1 HP per round |
+| *Dwarf axeman* | 5 | – | 4 | 10 | 60 | Dvergar special, fast in hills and mountains |
+| Farmer / Slinger / Housecarl | 2 / 1 / 4 | – / 2 (2) / – | 1 / 1 / 3 | – | – | Militia |
+
+**Quest-reward creatures (later):** dragons, drakes (fly on the world map), skeletons (walk underwater), ogres, fire and frost giants, water, fire and air mages, necromancers. Sea serpents roam open ocean as neutral monsters.
+
+### Recruiting
+- Volunteers gather in your **capital**. The pool grows each turn with your honour and fame, and from raids.
+- You pay gold to hire them. New troops appear at the capital, or next to it if it is occupied.
+
+## 7. Battles
+
+**v0.1:** auto-resolved with a seeded RNG and shown as a short battle report.
+
+**Target design:** a separate tactical screen.
+- A grid battlefield whose backdrop matches the terrain. Attackers start on the left, defenders on the right.
+- **Defenders act first.** Each round, every unit either moves one tile or attacks.
+- **Ranged:** range = missile skill and needs line of sight; a unit standing in between blocks the shot. **Wooden walls** reduce the chance to hit by 15% and **stone walls** by 30%.
+- **Melee:** a short exchange in which the attacker strikes first. Magic weapons add strikes.
+- **Flee:** attackers can retreat units off their own edge. Defenders cannot flee.
+- **Spells** come from items with charges, such as fear, freeze, fireball, heal and summon dragon.
+- An **Auto** button resolves the rest of the battle.
+
+## 8. Building
+Each tile can be upgraded one step per turn: **Road → Small castle → Medium castle → Large castle**.
+- Roads lower movement cost.
+- Castles hold a garrison that sallies out to attack non-allied armies within a radius of 2, 4 or 6 tiles. Single-unit armies are ignored so they can't be used as bait. At war, castles also attack enemy settlements in range.
+- Garrisons regain 1 unit per turn.
+
+## 9. Gods and quests (the heart of the game)
+
+### The quest tree
+- Each Path has its own **tree of gods**, shaped like Yggdrasil. Minor gods form the roots, greater gods the trunk, and **Odin** sits at the crown.
+- Completing a quest unlocks the gods above it. Each quest is worth **victory points** according to its tier.
+- You have **one active quest at a time**. You pick it at the start of a turn, and it is checked at the end of the turn.
+- Some gods appear in several Paths (e.g. Tyr, Thor, Frigg, Hermod) but give Path-specific rewards.
+
+### Quest data model
+Quests are **data, not code**: YAML or JSON files in `src/content/quests/`. A small rule engine evaluates them.
+
+```yaml
+id: aesir.volund.bride
+path: aesir
+god: volund
+tier: 1
+requires: []                     # quest ids that must be complete
+title: "The Smith's Bride"
+text: >
+  Völund the smith grows lonely in his forge. Send him a daughter of your house…
+objective:
+  type: giveDaughter             # objective types: raidCount, burnSettlement, ownSettlements,
+  target: god                    #   populationShare, goldHoard, killMonster, reachTile,
+                                 #   holdItem, armySize, foundColony, payTribute …
+reward:
+  - item: { kind: weapon, melee: +1 }
+  - fame: 5
+```
+
+### Reward types
+- **Items:** weapons (+melee, +missile, +strikes), armour (+HP), tactical spells (charges), strategic spells (adjacent to target: storm, assassinate, steal, curse, tunnel), global items (income, fertility, trade).
+- **Blessings:** permanent +1 food or +1 goods on one terrain type, e.g. *Hunter's blessing* gives +1 food in forests.
+- **Troops:** heroes, special units, monsters.
+- **Magic ships:** river ship (no river penalty), storm ship (immune to storms), land ship (sails over land).
+- **Knowledge:** reveals part of the world map.
+- **A settlement** of your Path's race, which unlocks the special recruit.
+
+### Events and triggers (for lore and side quests)
+One event system drives quests, story beats and random events:
+```
+on: turnStart | battleWon | settlementBurned | tileEntered | itemFound | yearReached …
+if: <conditions over game state>
+do: showSaga(text) | grant(reward) | spawn(units, at) | setFlag | startQuest
+```
+Future lore campaigns (sagas) are bundles of events plus dialogue. **They are content packs that need no engine changes.**
+
+## 10. Diplomacy and honour (milestone 4)
+- **Relations:** War / Neutral (the starting state) / Peace.
+  - Attacking another player's settlement starts a war.
+  - You may attack the armies of a neutral player without breaking neutrality.
+  - Peace keeps the other player's castles from attacking you.
+- **Trade levels:** None / Limited / Partial / Full (Full needs peace). Trade adds income to both sides. Cutting trade costs income for a year.
+- **Honour (0–100):** rises each turn for every treaty you keep, and falls when you break a treaty, attack without declaring war, or kill a hostage. It affects AI trust, volunteers and quest difficulty.
+- **Sons:** used as **hostages** to back a treaty, and needed to rule special-race settlements.
+- **Daughters:** given in marriage, which brings a dowry of 10% of the father's wealth, or demanded by gods.
+- **Actions:** gift (gold, map, item, daughter), barter, threats, ultimatum, messages.
+
+## 11. Hazards (difficulty settings)
+- Storms and sea serpents in open ocean. A ship's routing mode (hug the coast ↔ open sea) trades speed for safety.
+- Abandoned ships are lost at the end of a turn if no friendly unit, settlement or castle is within one turn's reach of them.
+- Difficulty (Easy, Normal, Hard, Mythic) controls hazards and settlement and castle defences.
+
+## 12. Look and feel
+- **Style:** a top-down "living board game" map. It should read as clearly as a 90s strategy game, but painted: soft lighting, animated water, swaying trees, and banner-coloured shields for armies.
+- **Palette:** cold northern blues, greys and greens. Each player has a strong banner colour.
+- **UI:** carved wood and runic frames in HTML/CSS. The god screen is drawn as Yggdrasil.
+- **v0.1** draws everything procedurally (no art files) so it is playable now. Sprites can replace the drawn shapes later without changing any rules.
+
+## 13. Technical architecture
+
+| Layer | Tech | Notes |
+|---|---|---|
+| Language / build | TypeScript + Vite | Builds to static files that can be hosted anywhere |
+| Rendering | PixiJS v8 (WebGL) | World map, later the battle map |
+| UI | HTML/CSS overlays | Panels, dialogs, menus |
+| Saves | IndexedDB (slots + autosave) and export/import as `.json` | No accounts. Saves are versioned and migrated |
+| Tests | Vitest | The core rules have no browser dependency |
+
+```
+src/
+  core/      pure game logic: state, rules, pathfinding, combat, turn processing, RNG. No DOM, no Pixi
+  data/      static tables: terrain, units (later: items, gods)
+  content/   quests, sagas, events (data packs; later)
+  render/    PixiJS view of the state (reads state, never mutates it)
+  ui/        HTML panels, dialogs, input → calls core actions
+  save/      IndexedDB, export/import, migrations
+```
+
+**Rules:**
+1. The whole game is a single serialisable `GameState` object.
+2. Every change goes through an action function in `core/`.
+3. All randomness comes from the seeded RNG stored in the state, which makes replays and online multiplayer possible later.
+4. Saves carry `saveVersion`. Every format change adds a migration.
+
+## 14. Roadmap
+
+| Milestone | Scope |
+|---|---|
+| **0.1 Foundation** ✅ (scaffold) | Generated map, fog of war, settlements with growth, storehouses and militia, armies with ships, pathfinding, auto-battle, raid/sack/burn/settle, recruiting, hot-seat turns, save/load/export |
+| 0.2 Gods | Quest engine, the Aesir tree (~20 quests), rewards: items, blessings, troops. Victory points, Short-game victory |
+| 0.3 Battles | Tactical battle screen, walls, fleeing, spells from items |
+| 0.4 Diplomacy | Relations, trade, honour, hostages, daughters, a simple AI that raids and settles |
+| 0.5 Paths | Vanir, Jotnar and Dvergar trees, special units, monsters, Odin's final quest |
+| 0.6 World | Rivers, roads and castles, storms and sea serpents, historical map |
+| 0.7 Art & sound | Sprite art, animations, music, saga intro |
+| 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |

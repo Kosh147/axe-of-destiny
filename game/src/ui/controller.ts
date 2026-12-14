@@ -1,0 +1,771 @@
+// Connects player input, the core rules and the view.
+// UI is plain HTML/CSS: panels and dialogs are rebuilt from the state when it changes.
+
+import {
+  applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
+  recruit, VICTORY_INFO, type VictoryChoice,
+} from '../core/actions';
+import { idx, inBounds } from '../core/grid';
+import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
+import { findPath, type PathStep } from '../core/path';
+import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
+import type { Army, GameState, MapSize, Point, Unit, UnitType } from '../core/types';
+import {
+  armiesAt, armyById, hostileAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
+} from '../core/world';
+import { TERRAIN } from '../data/terrain';
+import { RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
+import type { MapView } from '../render/MapView';
+import {
+  AUTOSAVE, deleteSave, exportToFile, importFromFile, listSaves, loadGame, saveGame,
+} from '../save/storage';
+
+interface ModalButton {
+  label: string;
+  cls?: string;
+  disabled?: boolean;
+  /** Return false to keep the dialog open. */
+  onClick?: () => void | boolean | Promise<void | boolean>;
+}
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const esc = (v: unknown) =>
+  String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+
+function summarize(units: { type: UnitType }[] | Partial<Record<UnitType, number>>): string {
+  const counts: Partial<Record<UnitType, number>> = {};
+  if (Array.isArray(units)) for (const u of units) counts[u.type] = (counts[u.type] ?? 0) + 1;
+  else Object.assign(counts, units);
+  const parts = Object.entries(counts)
+    .filter(([, n]) => n)
+    .map(([t, n]) => `${n} ${n === 1 ? UNITS[t as UnitType].name : UNITS[t as UnitType].plural}`);
+  return parts.length ? parts.join(', ') : 'none';
+}
+
+const KEY_DIRS: Record<string, Point> = {
+  ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 }, ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 },
+  Home: { x: -1, y: -1 }, PageUp: { x: 1, y: -1 }, End: { x: -1, y: 1 }, PageDown: { x: 1, y: 1 },
+  '8': { x: 0, y: -1 }, '2': { x: 0, y: 1 }, '4': { x: -1, y: 0 }, '6': { x: 1, y: 0 },
+  '7': { x: -1, y: -1 }, '9': { x: 1, y: -1 }, '1': { x: -1, y: 1 }, '3': { x: 1, y: 1 },
+};
+
+export class Controller {
+  private s: GameState | null = null;
+  private selectedArmyId: number | null = null;
+  private pending: { target: Point; path: PathStep[] } | null = null;
+  private info: Point | null = null;
+  private hover: Point | null = null;
+  private modalOpen = false;
+  private toastTimer = 0;
+
+  constructor(private view: MapView) {
+    view.onTile = (x, y, b) => this.onTile(x, y, b);
+    view.onHover = (p) => {
+      this.hover = p;
+      this.updateHint();
+      if (this.s) this.refreshView();
+    };
+    document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) =>
+      btn.addEventListener('click', () => this.onAction(btn.dataset.action!)));
+    window.addEventListener('keydown', (e) => this.onKey(e));
+    $('import-file').addEventListener('change', (e) => this.onImport(e));
+  }
+
+  // ─── Accessors ─────────────────────────────────────────────────────────
+
+  private get game(): GameState {
+    if (!this.s) throw new Error('No game in progress');
+    return this.s;
+  }
+  private get me() { return this.game.players[this.game.current]; }
+  private get selected(): Army | undefined {
+    const a = armyById(this.game, this.selectedArmyId);
+    return a && a.owner === this.game.current ? a : undefined;
+  }
+
+  // ─── Game lifecycle ────────────────────────────────────────────────────
+
+  private startGame(s: GameState, announce = true): void {
+    this.s = s;
+    this.view.setState(s);
+    this.selectedArmyId = null;
+    this.pending = null;
+    this.info = null;
+    for (const id of ['topbar', 'panel', 'bottombar']) $(id).classList.remove('hidden');
+    this.closeModal();
+    this.beginHumanTurn(announce);
+  }
+
+  /** Called whenever control passes to a (human) player. */
+  private beginHumanTurn(announce: boolean): void {
+    const s = this.game;
+    this.selectedArmyId = null;
+    this.pending = null;
+    this.info = null;
+    this.selectNextArmy(false);
+    const focus = this.selected ?? settlementById(s, this.me.capitalId) ?? s.armies.find((a) => a.owner === s.current);
+    if (focus) this.view.centerOn(focus.x, focus.y);
+    this.render();
+    const humansAlive = s.players.filter((p) => p.kind === 'human' && p.alive).length;
+    if (announce && humansAlive > 1) this.showHandoff();
+    else this.showReports();
+  }
+
+  private async endTurnClicked(): Promise<void> {
+    if (!this.s || this.modalOpen) return;
+    const s = this.s;
+    endTurn(s);
+    // v0.1 computer chieftains only keep their lands and wait.
+    let guard = 0;
+    while (!s.over && s.players[s.current].kind === 'ai' && guard++ < 16) endTurn(s);
+    if (!s.players.some((p) => p.kind === 'human' && p.alive)) s.over = true;
+    if (s.over) {
+      this.render();
+      this.showGameOver();
+      return;
+    }
+    try {
+      await saveGame(AUTOSAVE, s);
+    } catch (err) {
+      console.warn('Autosave failed', err);
+    }
+    this.beginHumanTurn(true);
+  }
+
+  // ─── Input ─────────────────────────────────────────────────────────────
+
+  private onAction(action: string): void {
+    if (action !== 'menu' && this.modalOpen) return;
+    switch (action) {
+      case 'recruit': return this.showRecruit();
+      case 'save': return void this.showSaves('save');
+      case 'load': return void this.showSaves('load');
+      case 'menu': return this.showTitle();
+      case 'next': this.selectNextArmy(true); return this.render();
+      case 'end': return void this.endTurnClicked();
+    }
+  }
+
+  private onTile(x: number, y: number, button: number, shift = false): void {
+    if (!this.s || this.modalOpen) return;
+    const s = this.s;
+    const mine = armiesAt(s, x, y).filter((a) => a.owner === s.current);
+    const sel = this.selected;
+
+    // Right-click: make an own army active, otherwise show information.
+    if (button === 2) {
+      if (mine.length) this.selectAt(mine);
+      else { this.info = { x, y }; this.pending = null; }
+      return this.render();
+    }
+
+    if (sel && sel.x === x && sel.y === y) {
+      if (mine.length > 1) this.selectAt(mine);
+      this.pending = null;
+      return this.render();
+    }
+
+    if (sel && sel.moves > 0 && (!mine.length || shift)) {
+      if (this.pending && this.pending.target.x === x && this.pending.target.y === y) return this.execute(this.pending.path);
+      const path = findPath(s, sel, x, y);
+      if (!path) {
+        this.toast(s.players[s.current].explored[idx(s, x, y)] ? 'Your army cannot get there.' : 'Unknown lands: no route found.');
+        this.info = { x, y };
+        return this.render();
+      }
+      // A single step within reach happens immediately, like the original.
+      if (path.length === 1 && path[0].cost <= sel.moves) return this.execute(path);
+      this.pending = { target: { x, y }, path };
+      this.info = null;
+      return this.render();
+    }
+
+    if (mine.length) this.selectAt(mine);
+    else { this.info = { x, y }; this.pending = null; }
+    this.render();
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (!this.s) return;
+    if (this.modalOpen) {
+      if (e.key === 'Escape') {
+        const cancel = document.querySelector<HTMLButtonElement>('#modal [data-cancel]');
+        cancel?.click();
+      }
+      return;
+    }
+    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    const dir = KEY_DIRS[e.key];
+    if (dir) {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) return this.view.pan(-dir.x * 120, -dir.y * 120);
+      return this.stepSelected(dir);
+    }
+    switch (e.key.toLowerCase()) {
+      case 'enter': return void this.endTurnClicked();
+      case 'n': this.selectNextArmy(true); return this.render();
+      case 'c': {
+        const a = this.selected;
+        if (a) this.view.centerOn(a.x, a.y);
+        return;
+      }
+      case 'r': return this.showRecruit();
+      case 'escape': this.selectedArmyId = null; this.pending = null; this.info = null; return this.render();
+    }
+  }
+
+  private stepSelected(d: Point): void {
+    const s = this.game;
+    const a = this.selected;
+    if (!a) return this.toast('Select an army first (right-click it).');
+    const x = a.x + d.x, y = a.y + d.y;
+    if (!inBounds(s, x, y)) return;
+    if (a.moves <= 0) return this.toast('This army has no movement left.');
+    if (hostileAt(s, a.owner, x, y)) return this.confirmAttack(a.id, x, y);
+    const cost = stepCost(s, a, x, y);
+    if (!isFinite(cost)) return this.toast(s.terrain[idx(s, x, y)] === 'ocean' ? 'You need a longship to cross the sea.' : 'Impassable.');
+    if (cost > a.moves) return this.toast(`Not enough movement (${TERRAIN[s.terrain[idx(s, x, y)]].name} costs ${cost}).`);
+    this.execute([{ x, y, cost }]);
+  }
+
+  private execute(path: PathStep[]): void {
+    const s = this.game;
+    const a = this.selected;
+    if (!a) return;
+    const r = moveArmy(s, a.id, path);
+    this.selectedArmyId = r.armyId;
+    this.pending = null;
+    if (r.kind === 'attack') {
+      this.render();
+      return this.confirmAttack(r.armyId, r.x, r.y);
+    }
+    if (r.steps === 0) this.toast('Not enough movement left this turn.');
+    this.previewDest();
+    this.render();
+  }
+
+  private selectAt(mine: Army[]): void {
+    const i = mine.findIndex((a) => a.id === this.selectedArmyId);
+    this.selectedArmyId = mine[(i + 1) % mine.length].id;
+    this.info = null;
+    this.previewDest();
+  }
+
+  /** Show the remaining route of a multi-turn order; clicking its end continues the march. */
+  private previewDest(): void {
+    const a = this.selected;
+    this.pending = null;
+    if (!a?.dest) return;
+    const path = findPath(this.game, a, a.dest.x, a.dest.y);
+    if (path) this.pending = { target: a.dest, path };
+    else a.dest = undefined;
+  }
+
+  private selectNextArmy(wrap: boolean): void {
+    const s = this.game;
+    const mine = s.armies.filter((a) => a.owner === s.current && a.moves > 0);
+    if (!mine.length) {
+      if (wrap) this.toast('All armies have moved. End the turn when ready.');
+      return;
+    }
+    const i = mine.findIndex((a) => a.id === this.selectedArmyId);
+    const next = mine[(i + 1) % mine.length];
+    this.selectedArmyId = next.id;
+    this.info = null;
+    this.previewDest();
+    if (wrap) this.view.centerOn(next.x, next.y);
+  }
+
+  // ─── Rendering ─────────────────────────────────────────────────────────
+
+  private render(): void {
+    if (!this.s) return;
+    this.renderTopbar();
+    this.renderPanel();
+    this.updateHint();
+    this.refreshView();
+  }
+
+  private refreshView(): void {
+    const s = this.game;
+    const a = this.selected;
+    let budget = a?.moves ?? 0;
+    const path = this.pending?.path.map((p, i, arr) => {
+      const stepCostHere = p.cost - (i ? arr[i - 1].cost : 0);
+      const reach = budget >= stepCostHere && budget > 0;
+      if (reach) budget -= stepCostHere; else budget = -1;
+      return { x: p.x, y: p.y, reach };
+    }) ?? null;
+    this.view.refresh(s, { viewer: s.current, selectedArmyId: a?.id ?? null, path, hover: this.hover });
+  }
+
+  private renderTopbar(): void {
+    const s = this.game, p = this.me;
+    const path = PATHS.find((x) => x.id === p.path)!;
+    $('turn-info').innerHTML = `
+      <span><span class="banner" style="background:${hex(p.color)}"></span><b>${esc(p.name)}</b>
+        <span class="muted small">· ${path.name}</span></span>
+      <span>Year <b>${s.year}</b></span>
+      <span class="gold">⛁ ${p.gold}</span>`;
+  }
+
+  private renderPanel(): void {
+    const el = $('panel');
+    const a = this.selected;
+    let html = '';
+    if (a) html = this.armyPanel(a);
+    else if (this.info) html = this.tilePanel(this.info);
+    else html = this.overviewPanel();
+    el.innerHTML = html;
+    el.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach((b) =>
+      b.addEventListener('click', () => this.onPanelAction(b.dataset.panel!)));
+  }
+
+  private unitTable(units: Unit[]): string {
+    return `<table class="units"><tr><th>Unit</th><th>Melee</th><th>Missile</th><th>HP</th><th>Move</th></tr>
+      ${units.map((u) => {
+        const d = UNITS[u.type];
+        return `<tr><td>${d.name}</td><td>${d.melee}</td><td>${d.missile || '–'}</td><td>${d.hp}</td><td>${d.move || '–'}</td></tr>`;
+      }).join('')}</table>`;
+  }
+
+  private armyPanel(a: Army): string {
+    const s = this.game;
+    const t = s.terrain[idx(s, a.x, a.y)];
+    const st = settlementAt(s, a.x, a.y);
+    const isCap = st && st.id === this.me.capitalId;
+    return `
+      <h3><span class="banner" style="background:${hex(this.me.color)}"></span>Army of ${esc(this.me.name)}</h3>
+      <div class="kv">
+        <span>Movement</span><span>${a.moves} / ${maxMoves(a)}</span>
+        <span>Longship</span><span>${a.ship ? (t === 'ocean' ? 'Sailing' : 'Carried overland (+1 per tile)') : 'None'}</span>
+        <span>Location</span><span>${TERRAIN[t].name}${st ? ` · ${esc(st.name)}` : ''}</span>
+        ${a.dest ? `<span>Orders</span><span>March to ${a.dest.x},${a.dest.y}</span>` : ''}
+      </div>
+      <h4>Warriors (${a.units.length}/8)</h4>
+      ${this.unitTable(a.units)}
+      <div class="actions">
+        ${canColonizeHere(s, a) ? `<button data-panel="colonize" title="Turn a swordsman or archer into 3 families">Colonise</button>` : ''}
+        ${a.dest ? `<button data-panel="clear">Cancel orders</button>` : ''}
+        ${isCap ? `<button data-panel="recruit">Recruit</button>` : ''}
+        ${st ? `<button data-panel="site">About ${esc(st.name)}</button>` : ''}
+      </div>
+      <p class="muted small">Left-click a tile to plan a route, then click it again to march.
+        Arrow keys or the numpad move one step. Right-click your armies to select them.</p>`;
+  }
+
+  private tilePanel(p: Point): string {
+    const s = this.game;
+    const i = idx(s, p.x, p.y);
+    if (!this.me.explored[i]) return `<h3>Unknown lands</h3><p class="muted">No one in your hall has been there.</p>`;
+    const t = TERRAIN[s.terrain[i]];
+    const st = settlementAt(s, p.x, p.y);
+    const visible = visibleSet(s, s.current)[i];
+    const foreign = visible ? armiesAt(s, p.x, p.y).filter((a) => a.owner !== s.current) : [];
+    let html = '';
+    if (st) {
+      const e = economy(s, st);
+      const owner = st.owner == null ? 'Independent' : s.players[st.owner].name;
+      const mine = st.owner === s.current;
+      const wall = wallFactor(st);
+      html += `
+        <h3>${esc(st.name)}</h3>
+        <div class="kv">
+          <span>Size</span><span>${SIZE_NAMES[e.size]}</span>
+          <span>Ruler</span><span>${st.owner != null ? `<span class="banner" style="background:${hex(s.players[st.owner].color)}"></span>` : ''}${esc(owner)}</span>
+          <span>Families</span><span>${st.pop} <span class="muted small">(room for ${e.popCap})</span></span>
+          <span>Land</span><span><span class="gold">${e.food} food</span> · <span style="color:#e09a7a">${e.goods} goods</span></span>
+          <span>Storehouse</span><span>${st.treasury} / ${e.storeCap}</span>
+          ${mine ? `<span>Taxes</span><span class="gold">+${e.income} / year</span>` : ''}
+          <span>Walls</span><span>${wall ? `${wall >= 0.3 ? 'Stone' : 'Wooden'} (−${wall * 100}% to hit)` : 'None'}</span>
+        </div>
+        <h4>Militia</h4>
+        <div>${visible || mine ? summarize(st.militia) : '<span class="muted">Not in sight</span>'}
+          ${st.sacked ? `<div class="muted small">Scattered after a sack (${st.sacked} more years)</div>` : ''}</div>`;
+      if (e.size === 0) html += `<p class="muted small">An empty rune-stone site. Bring a swordsman or archer here to colonise it.</p>`;
+    } else {
+      html += `<h3>${t.name}</h3>`;
+    }
+    html += `<h4>Terrain</h4><div class="kv"><span>Type</span><span>${t.name}</span><span>Yields</span><span>${t.food} food · ${t.goods} goods</span><span>Move cost</span><span>${s.terrain[i] === 'ocean' ? '1 by longship' : t.cost}</span></div>`;
+    for (const a of foreign) {
+      html += `<h4><span class="banner" style="background:${hex(s.players[a.owner].color)}"></span>${esc(s.players[a.owner].name)}'s army</h4>
+        <div>${summarize(a.units)}${a.ship ? ' + longship' : ''}</div>`;
+    }
+    return html;
+  }
+
+  private overviewPanel(): string {
+    const s = this.game, p = this.me;
+    const path = PATHS.find((x) => x.id === p.path)!;
+    const owned = s.settlements.filter((t) => t.owner === p.id);
+    const income = owned.reduce((sum, t) => sum + economy(s, t).income, 0);
+    const armies = s.armies.filter((a) => a.owner === p.id);
+    return `
+      <h3><span class="banner" style="background:${hex(p.color)}"></span>${esc(p.name)}</h3>
+      <div class="muted">${path.name} · ${path.title}</div>
+      <div class="kv" style="margin-top:8px">
+        <span>Gold</span><span class="gold">${p.gold} <span class="small">(+${income}/year)</span></span>
+        <span>Settlements</span><span>${owned.length}</span>
+        <span>Armies</span><span>${armies.length} (${armies.reduce((n, a) => n + a.units.length, 0)} warriors)</span>
+        <span>Volunteers</span><span>${summarize(p.volunteers)}</span>
+      </div>
+      <h4>How to play</h4>
+      <p class="small">Raid coastal villages from your longship and get away before they recover.
+        Burning or sacking may draw volunteers to your capital. Settle empty sites with swordsmen or archers to grow your realm.</p>
+      <p class="small muted">Drag to pan, scroll to zoom. <b>N</b> next army · <b>C</b> centre · <b>R</b> recruit · <b>Enter</b> end turn.
+        The gods' quests arrive in milestone 0.2.</p>`;
+  }
+
+  private onPanelAction(action: string): void {
+    const s = this.game;
+    const a = this.selected;
+    switch (action) {
+      case 'colonize': {
+        if (!a) return;
+        const msg = colonize(s, a.id);
+        if (msg) this.toast(msg);
+        if (!armyById(s, a.id)) this.selectedArmyId = null;
+        break;
+      }
+      case 'clear':
+        if (a) a.dest = undefined;
+        this.pending = null;
+        break;
+      case 'recruit':
+        return this.showRecruit();
+      case 'site':
+        if (a) { this.info = { x: a.x, y: a.y }; this.selectedArmyId = null; this.pending = null; }
+        break;
+    }
+    this.render();
+  }
+
+  private updateHint(): void {
+    const el = $('hint');
+    if (!this.s || !this.hover) { el.textContent = ''; return; }
+    const s = this.s, { x, y } = this.hover;
+    const i = idx(s, x, y);
+    if (!this.me.explored[i]) { el.textContent = `(${x}, ${y}) Unexplored`; return; }
+    const t = s.terrain[i];
+    const st = settlementAt(s, x, y);
+    const a = this.selected;
+    const cost = a ? stepCost(s, a, x, y) : TERRAIN[t].cost;
+    el.textContent = `(${x}, ${y}) ${TERRAIN[t].name}${st ? ` · ${st.name}` : ''}${a && isFinite(cost) ? ` · move cost ${cost}` : ''}`;
+  }
+
+  // ─── Dialogs ───────────────────────────────────────────────────────────
+
+  private modal(html: string, buttons: ModalButton[], opts: { opaque?: boolean } = {}): HTMLElement {
+    const backdrop = $('modal-backdrop');
+    const box = $('modal');
+    backdrop.classList.remove('hidden');
+    backdrop.style.background = opts.opaque ? '#0a0f15' : '';
+    box.innerHTML = `${html}<div class="buttons"></div>`;
+    const bar = box.querySelector('.buttons')!;
+    for (const b of buttons) {
+      const btn = document.createElement('button');
+      btn.textContent = b.label;
+      if (b.cls) btn.className = b.cls;
+      if (b.disabled) btn.disabled = true;
+      if (b.label === 'Cancel' || b.label === 'Close') btn.dataset.cancel = '1';
+      btn.addEventListener('click', async () => {
+        const keep = (await b.onClick?.()) === false;
+        if (!keep && box.contains(btn)) this.closeModal();
+      });
+      bar.appendChild(btn);
+    }
+    this.modalOpen = true;
+    return box;
+  }
+
+  private closeModal(): void {
+    $('modal-backdrop').classList.add('hidden');
+    $('modal').innerHTML = '';
+    this.modalOpen = false;
+  }
+
+  private toast(msg: string): void {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => el.classList.remove('show'), 3200);
+  }
+
+  showTitle(): void {
+    const inGame = !!this.s && !this.s.over;
+    if (!this.s) for (const id of ['topbar', 'panel', 'bottombar']) $(id).classList.add('hidden');
+    const box = this.modal(`
+      <div class="title-screen">
+        <div class="rune">ᚱ</div>
+        <h1>OATHBOUND</h1>
+        <div class="muted">A saga of chieftains and gods</div>
+        <div class="menu">
+          ${inGame ? '<button data-t="resume" class="primary">Resume</button>' : ''}
+          <button data-t="new" ${inGame ? '' : 'class="primary"'}>New game</button>
+          <button data-t="continue">Continue (autosave)</button>
+          <button data-t="load">Load game</button>
+          <button data-t="import">Import save file…</button>
+        </div>
+      </div>`, [], { opaque: !inGame });
+    const on = (t: string, fn: () => void) => box.querySelector(`[data-t="${t}"]`)?.addEventListener('click', fn);
+    on('resume', () => this.closeModal());
+    on('new', () => this.showNewGame());
+    on('continue', async () => {
+      try {
+        const s = await loadGame(AUTOSAVE);
+        if (s) this.startGame(s, false);
+        else this.toast('No autosave yet.');
+      } catch (err) {
+        this.toast(String((err as Error).message ?? err));
+      }
+    });
+    on('load', () => void this.showSaves('load'));
+    on('import', () => $<HTMLInputElement>('import-file').click());
+  }
+
+  private showNewGame(): void {
+    const box = this.modal(`
+      <h2>New game</h2>
+      <div class="form">
+        <label>World</label>
+        <select id="ng-size">${(Object.keys(MAP_SIZES) as MapSize[]).map((k) =>
+          `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${MAP_SIZES[k].width}×${MAP_SIZES[k].height})</option>`).join('')}
+        </select>
+        <label>Human players</label>
+        <select id="ng-humans">${[1, 2, 3, 4].map((n) => `<option value="${n}">${n}${n > 1 ? ' (hot-seat)' : ''}</option>`).join('')}</select>
+        ${PATHS.map((p, i) => `
+          <label><span class="banner" style="background:${hex(p.color)}"></span>${p.name}</label>
+          <input id="ng-name-${i}" maxlength="16" value="${DEFAULT_NAMES[i]}" />`).join('')}
+        <label>Seed</label>
+        <input id="ng-seed" value="${randomSeed()}" title="The same seed always creates the same world" />
+      </div>
+      <p class="muted small">Players beyond the human count are computer chieftains (in v0.1 they only hold their lands).</p>`,
+    [
+      { label: 'Cancel', onClick: () => this.showTitle() },
+      {
+        label: 'Begin the saga', cls: 'primary',
+        onClick: () => {
+          const val = (id: string) => box.querySelector<HTMLInputElement>(`#${id}`)!.value;
+          const seed = Number.parseInt(val('ng-seed'), 10);
+          this.startGame(newGame({
+            mapSize: val('ng-size') as MapSize,
+            humans: Number(val('ng-humans')),
+            seed: Number.isFinite(seed) ? seed : randomSeed(),
+            names: PATHS.map((_, i) => val(`ng-name-${i}`)),
+          }));
+        },
+      },
+    ]);
+  }
+
+  private showHandoff(): void {
+    const s = this.game, p = this.me;
+    this.modal(`
+      <div class="title-screen">
+        <div class="rune" style="color:${hex(p.color)}">ᚱ</div>
+        <h2>${esc(p.name)}, the year ${s.year} begins</h2>
+        <p class="muted">Pass the keyboard to ${esc(p.name)}.</p>
+      </div>`,
+    [{ label: 'Take my turn', cls: 'primary', onClick: () => { this.showReports(); return false; } }],
+    { opaque: true });
+  }
+
+  private showReports(): void {
+    const s = this.game;
+    const msgs = s.reports[s.current] ?? [];
+    s.reports[s.current] = [];
+    if (!msgs.length) return this.closeModal();
+    this.modal(`<h2>News from the year ${s.year}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`,
+      [{ label: 'Close', cls: 'primary' }]);
+  }
+
+  private confirmAttack(armyId: number, x: number, y: number): void {
+    const s = this.game;
+    const a = armyById(s, armyId);
+    if (!a) return;
+    const d = defendersAt(s, a.owner, x, y);
+    const target = d.settlement?.name ?? (d.armies[0] ? `${s.players[d.armies[0].owner].name}'s army` : 'them');
+    const wall = d.settlement ? wallFactor(d.settlement) : 0;
+    this.modal(`
+      <h2>Attack ${esc(target)}?</h2>
+      <div class="kv">
+        <span>Your warriors</span><span>${summarize(a.units)}</span>
+        <span>Defenders</span><span>${summarize(d.units)}</span>
+        ${wall ? `<span>Walls</span><span>${wall >= 0.3 ? 'Stone' : 'Wooden'}: your arrows hit ${wall * 100}% less often</span>` : ''}
+      </div>
+      ${d.settlement?.owner != null ? `<p class="muted small">This settlement belongs to ${esc(s.players[d.settlement.owner].name)}.</p>` : ''}`,
+    [
+      { label: 'Cancel', onClick: () => { a.dest = undefined; this.render(); } },
+      { label: 'Attack!', cls: 'primary', onClick: () => { this.resolveAttack(armyId, x, y); return false; } },
+    ]);
+  }
+
+  private resolveAttack(armyId: number, x: number, y: number): void {
+    const s = this.game;
+    const out = attack(s, armyId, x, y);
+    this.render();
+    const b = out.battle;
+    const html = `
+      <h2>${out.won ? 'Victory!' : 'Defeat'}</h2>
+      <p>${out.won ? `${esc(out.targetName)} has fallen after ${b.rounds} round${b.rounds === 1 ? '' : 's'} of slaughter.` : `Your warriors could not overcome ${esc(out.targetName)}.`}</p>
+      <div class="kv">
+        <span>You lost</span><span>${summarize(b.attackerLosses)}</span>
+        <span>They lost</span><span>${summarize(b.defenderLosses)}</span>
+      </div>
+      ${!out.won && armyById(s, armyId) ? '<p class="muted small">The survivors fall back to where they attacked from.</p>' : ''}
+      ${!armyById(s, armyId) ? '<p class="muted small">None of your warriors survived. May the Valkyries find them.</p>' : ''}`;
+    if (out.won && out.settlementId != null) {
+      const sid = out.settlementId;
+      this.modal(html, [{ label: 'Enter the settlement', cls: 'primary', onClick: () => { this.showVictoryChoice(armyId, sid); return false; } }]);
+    } else {
+      if (!armyById(s, armyId)) this.selectedArmyId = null;
+      this.modal(html, [{ label: 'Close', cls: 'primary', onClick: () => this.render() }]);
+    }
+  }
+
+  private showVictoryChoice(armyId: number, settlementId: number): void {
+    const s = this.game;
+    const a = armyById(s, armyId)!;
+    const st = settlementById(s, settlementId)!;
+    const box = this.modal(`
+      <h2>${esc(st.name)} is at your mercy</h2>
+      <p class="muted">${st.pop} families · storehouse holds ${st.treasury} gold</p>
+      <div class="choices">
+        ${(Object.keys(VICTORY_INFO) as VictoryChoice[]).map((c) => {
+          const info = VICTORY_INFO[c];
+          const disabled = c === 'settle' && !canColonize(a);
+          return `<button class="choice" data-choice="${c}" ${disabled ? 'disabled' : ''}>
+            <b>${info.label}</b> · ~${Math.floor(st.treasury * info.loot)} gold<br>
+            <span class="small">${info.text}${disabled ? ' (Needs a swordsman or archer.)' : ''}</span></button>`;
+        }).join('')}
+      </div>`, []);
+    box.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const msg = applyVictory(s, armyId, settlementId, btn.dataset.choice as VictoryChoice);
+        if (!armyById(s, armyId)) this.selectedArmyId = null;
+        this.render();
+        this.modal(`<h2>${esc(st.name)}</h2><p>${esc(msg)}</p>`, [{ label: 'Close', cls: 'primary' }]);
+      }));
+  }
+
+  private showRecruit(): void {
+    if (!this.s || (this.modalOpen && !$('modal').querySelector('[data-recruit]'))) return;
+    const s = this.s, p = this.me;
+    const cap = settlementById(s, p.capitalId);
+    if (!cap) return this.toast('You have no capital to recruit in.');
+    const rows = RECRUITABLE.map((t) => {
+      const d = UNITS[t];
+      const avail = p.volunteers[t] ?? 0;
+      return `<div class="recruit-row">
+        <div><b>${d.name}</b> <span class="muted small">melee ${d.melee} · missile ${d.missile || '–'} · hp ${d.hp} · move ${d.move}</span><br>
+          <span class="small">${avail} waiting</span></div>
+        <span class="gold">${d.cost} ⛁</span>
+        <button data-recruit="${t}" ${avail <= 0 || p.gold < d.cost ? 'disabled' : ''}>Hire</button></div>`;
+    }).join('');
+    const crewWithoutShip = armiesAt(s, cap.x, cap.y).some((a) => a.owner === p.id && !a.ship);
+    const box = this.modal(`
+      <h2>Recruit in ${esc(cap.name)}</h2>
+      <p class="muted small">Volunteers gather in your capital each year; raids and glory draw more.
+        New warriors make the army they join wait until next year.</p>
+      ${rows}
+      <div class="recruit-row">
+        <div><b>Longship</b><br><span class="small muted">${crewWithoutShip ? 'For an army without a ship in the capital' : 'Needs an army without a ship in the capital'}</span></div>
+        <span class="gold">${SHIP_COST} ⛁</span>
+        <button data-recruit="ship" ${!crewWithoutShip || p.gold < SHIP_COST ? 'disabled' : ''}>Build</button></div>
+      <p>Treasury: <span class="gold">${p.gold} ⛁</span></p>`,
+    [{ label: 'Close', cls: 'primary' }]);
+    box.querySelectorAll<HTMLButtonElement>('[data-recruit]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.recruit!;
+        const err = t === 'ship' ? buyShip(s, p.id) : recruit(s, p.id, t as UnitType);
+        if (err) this.toast(err);
+        this.render();
+        this.closeModal();
+        this.showRecruit();
+      }));
+  }
+
+  private async showSaves(mode: 'save' | 'load'): Promise<void> {
+    let saves: Awaited<ReturnType<typeof listSaves>> = [];
+    try {
+      saves = await listSaves();
+    } catch (err) {
+      this.toast('Saves are unavailable in this browser (private mode?).');
+    }
+    const canSave = mode === 'save' && !!this.s;
+    const defName = this.s ? `${this.me.name} ${this.s.year}` : '';
+    const box = this.modal(`
+      <h2>${mode === 'save' ? 'Save game' : 'Load game'}</h2>
+      ${canSave ? `<div style="display:flex;gap:8px"><input id="save-name" style="flex:1" maxlength="40" value="${esc(defName)}" />
+        <button id="save-go" class="primary">Save</button></div>` : ''}
+      <table class="saves">
+        ${saves.length ? saves.map((m) => `<tr>
+          <td><b>${esc(m.name)}</b><br><span class="muted small">${esc(m.player)} · year ${m.year} · ${new Date(m.savedAt).toLocaleString()}</span></td>
+          <td><button data-load="${esc(m.name)}">Load</button>
+            <button data-export="${esc(m.name)}" title="Download as a file">Export</button>
+            <button data-del="${esc(m.name)}" class="danger">Delete</button></td></tr>`).join('')
+        : '<tr><td class="muted">No saved games yet.</td></tr>'}
+      </table>`,
+    [
+      { label: 'Import file…', onClick: () => { $<HTMLInputElement>('import-file').click(); } },
+      { label: 'Close', cls: 'primary', onClick: () => { if (!this.s) this.showTitle(); } },
+    ]);
+    box.querySelector('#save-go')?.addEventListener('click', async () => {
+      const name = box.querySelector<HTMLInputElement>('#save-name')!.value.trim() || defName;
+      try {
+        await saveGame(name, this.game);
+        this.toast(`Saved “${name}”.`);
+        this.closeModal();
+      } catch (err) {
+        this.toast(`Save failed: ${(err as Error).message}`);
+      }
+    });
+    box.querySelectorAll<HTMLButtonElement>('[data-load]').forEach((b) => b.addEventListener('click', async () => {
+      try {
+        const s = await loadGame(b.dataset.load!);
+        if (s) this.startGame(s, false);
+      } catch (err) {
+        this.toast((err as Error).message);
+      }
+    }));
+    box.querySelectorAll<HTMLButtonElement>('[data-export]').forEach((b) => b.addEventListener('click', async () => {
+      const s = await loadGame(b.dataset.export!);
+      if (s) exportToFile(b.dataset.export!, s);
+    }));
+    box.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      if (b.textContent !== 'Sure?') { b.textContent = 'Sure?'; return; }
+      await deleteSave(b.dataset.del!);
+      this.closeModal();
+      void this.showSaves(mode);
+    }));
+  }
+
+  private async onImport(e: Event): Promise<void> {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    try {
+      this.startGame(await importFromFile(file), false);
+      this.toast(`Imported ${file.name}.`);
+    } catch (err) {
+      this.toast(`Import failed: ${(err as Error).message}`);
+    }
+  }
+
+  private showGameOver(): void {
+    const s = this.game;
+    const w = s.winner != null ? s.players[s.winner] : null;
+    this.modal(`
+      <div class="title-screen">
+        <div class="rune">ᚱ</div>
+        <h2>${w ? `${esc(w.name)} stands alone` : 'The saga ends'}</h2>
+        <p>${w ? `In the year ${s.year}, every rival has fallen. The skalds will sing of ${esc(w.name)}.` : 'No human chieftain remains.'}</p>
+      </div>`,
+    [{ label: 'Main menu', cls: 'primary', onClick: () => { this.s = null; this.showTitle(); } }], { opaque: true });
+  }
+}

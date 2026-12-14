@@ -1,0 +1,37 @@
+# Oathbound
+
+A browser turn-based strategy game about Viking chieftains and the Norse gods. It is inspired by *Hammer of the Gods* (1994).
+The design is in [docs/DESIGN.md](docs/DESIGN.md).
+
+## Run
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm test         # core rule tests
+npm run build    # static site in dist/
+```
+
+## Share with friends
+
+`npm run build` writes a static site to `dist/`. Upload that folder to any static host, such as GitHub Pages, Netlify or Cloudflare Pages.
+There is no server and no accounts. Saves stay in each player's browser and can be exported to or imported from `.json` files.
+
+## Controls
+
+| Action | Input |
+|---|---|
+| Select your army | Right-click it (or left-click when nothing is selected) |
+| Plan a route / march | Left-click a tile, then click it again |
+| Step | Arrow keys, or numpad 1–9 / Home, PgUp, End, PgDn for diagonals |
+| Merge into a friendly army | Shift + click its tile |
+| Pan / zoom | Drag / mouse wheel (Ctrl + arrows also pan) |
+| Next army · centre · recruit · end turn | N · C · R · Enter |
+
+## Code layout
+
+- `src/core/`: pure game rules (no DOM). All state changes go through `actions.ts`.
+- `src/data/`: tables for terrain and units. Tune the balance here.
+- `src/render/`: PixiJS map view.
+- `src/ui/`: HTML panels and dialogs.
+- `src/save/`: IndexedDB saves, export/import and save-version migrations.

@@ -1,0 +1,103 @@
+// Saves live in the browser (IndexedDB). They can also be exported to and imported
+// from a .json file, which is the way to move a game between devices.
+
+import { SAVE_VERSION, type GameState } from '../core/types';
+
+const DB_NAME = 'oathbound';
+const STORE = 'saves';
+export const AUTOSAVE = 'Autosave';
+
+export interface SaveMeta {
+  name: string;
+  savedAt: number;
+  year: number;
+  player: string;
+}
+
+interface SaveRecord extends SaveMeta {
+  state: GameState;
+}
+
+/**
+ * Upgrades older save formats step by step.
+ * When GameState changes: bump SAVE_VERSION and add `MIGRATIONS[oldVersion] = (s) => …`.
+ */
+const MIGRATIONS: Record<number, (s: any) => any> = {
+  // 1: (s) => ({ ...s, newField: defaultValue, saveVersion: 2 }),
+};
+
+export function migrate(raw: unknown): GameState {
+  let s = raw as any;
+  if (!s || typeof s !== 'object' || typeof s.saveVersion !== 'number' || !Array.isArray(s.terrain))
+    throw new Error('This file is not an Oathbound save.');
+  if (s.saveVersion > SAVE_VERSION) throw new Error('This save comes from a newer version of the game.');
+  while (s.saveVersion < SAVE_VERSION) {
+    const step = MIGRATIONS[s.saveVersion];
+    if (!step) throw new Error(`No migration from save version ${s.saveVersion}.`);
+    s = step(s);
+  }
+  return s as GameState;
+}
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'name' });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await openDb();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const req = fn(db.transaction(STORE, mode).objectStore(STORE));
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function saveGame(name: string, state: GameState): Promise<void> {
+  const record: SaveRecord = {
+    name,
+    savedAt: Date.now(),
+    year: state.year,
+    player: state.players[state.current]?.name ?? '',
+    state: structuredClone(state),
+  };
+  await tx('readwrite', (st) => st.put(record));
+}
+
+export async function loadGame(name: string): Promise<GameState | null> {
+  const rec = await tx<SaveRecord | undefined>('readonly', (st) => st.get(name));
+  return rec ? migrate(rec.state) : null;
+}
+
+export async function listSaves(): Promise<SaveMeta[]> {
+  const all = await tx<SaveRecord[]>('readonly', (st) => st.getAll());
+  return all
+    .map(({ name, savedAt, year, player }) => ({ name, savedAt, year, player }))
+    .sort((a, b) => b.savedAt - a.savedAt);
+}
+
+export async function deleteSave(name: string): Promise<void> {
+  await tx('readwrite', (st) => st.delete(name));
+}
+
+export function exportToFile(name: string, state: GameState): void {
+  const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `oathbound-${name.replace(/[^\w-]+/g, '_')}.json`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function importFromFile(file: File): Promise<GameState> {
+  return migrate(JSON.parse(await file.text()));
+}

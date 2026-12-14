@@ -1,0 +1,8 @@
+# Original Hammer of the Gods files (CD image, executables, manuals): reference only, never committed
+Hammer_Of_The_Gods/
+
+# OS / tooling
+.DS_Store
+node_modules/
+dist/
+*.log

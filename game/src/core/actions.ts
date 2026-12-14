@@ -1,0 +1,328 @@
+// All state changes go through the functions in this file.
+// They mutate the GameState passed in and return a description of what happened.
+
+import { resolveBattle, type BattleResult } from './combat';
+import type { PathStep } from './path';
+import { rand } from './rng';
+import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
+import type { Army, GameState, Settlement, Unit, UnitType } from './types';
+import {
+  armiesAt, armyById, hostileAt, isHostileSettlement, makeUnit, maxMoves, newId,
+  reveal, settlementAt, settlementById, stepCost,
+} from './world';
+import { ARMY_MAX, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
+
+const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
+
+// ─── Movement ──────────────────────────────────────────────────────────────
+
+export type MoveResult =
+  | { kind: 'moved'; steps: number; armyId: number; arrived: boolean }
+  | { kind: 'attack'; steps: number; armyId: number; x: number; y: number };
+
+/** Walk along a path as far as movement points allow. Stops before a hostile tile and reports it. */
+export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveResult {
+  const a = armyById(s, armyId);
+  if (!a || !path.length) return { kind: 'moved', steps: 0, armyId, arrived: false };
+  const goal = path[path.length - 1];
+  let steps = 0;
+  for (const step of path) {
+    if (hostileAt(s, a.owner, step.x, step.y)) {
+      if (a.moves <= 0) break;
+      a.dest = { x: goal.x, y: goal.y };
+      return { kind: 'attack', steps, armyId: a.id, x: step.x, y: step.y };
+    }
+    const cost = stepCost(s, a, step.x, step.y);
+    if (!isFinite(cost) || cost > a.moves) break;
+
+    // Merge into a friendly army at the destination if there is room.
+    const friend = armiesAt(s, step.x, step.y).find((o) => o.owner === a.owner);
+    const isLast = step === goal;
+    if (friend && isLast) {
+      if (friend.units.length + a.units.length > ARMY_MAX) break;
+      friend.units.push(...a.units);
+      friend.ship ||= a.ship;
+      friend.moves = Math.min(friend.moves, a.moves - cost);
+      s.armies = s.armies.filter((o) => o !== a);
+      reveal(s, a.owner);
+      return { kind: 'moved', steps: steps + 1, armyId: friend.id, arrived: true };
+    }
+
+    a.x = step.x;
+    a.y = step.y;
+    a.moves -= cost;
+    steps++;
+    reveal(s, a.owner);
+  }
+  const arrived = a.x === goal.x && a.y === goal.y;
+  a.dest = arrived ? undefined : { x: goal.x, y: goal.y };
+  return { kind: 'moved', steps, armyId: a.id, arrived };
+}
+
+// ─── Battles ───────────────────────────────────────────────────────────────
+
+export interface Defenders {
+  units: Unit[];
+  armies: Army[];
+  settlement?: Settlement;
+}
+
+export function defendersAt(s: GameState, attacker: number, x: number, y: number): Defenders {
+  const armies = armiesAt(s, x, y).filter((a) => a.owner !== attacker);
+  const st = settlementAt(s, x, y);
+  const settlement = st && isHostileSettlement(st, attacker) ? st : undefined;
+  const units = [...armies.flatMap((a) => a.units), ...(settlement?.militia ?? [])];
+  return { units, armies, settlement };
+}
+
+export interface AttackOutcome {
+  battle: BattleResult;
+  won: boolean;
+  /** Set when the attacker won at a settlement and must choose raid/sack/burn/settle. */
+  settlementId?: number;
+  targetName: string;
+}
+
+export function attack(s: GameState, armyId: number, x: number, y: number): AttackOutcome {
+  const a = armyById(s, armyId)!;
+  const d = defendersAt(s, a.owner, x, y);
+  const targetName = d.settlement?.name ?? (d.armies[0] ? `${s.players[d.armies[0].owner].name}'s army` : 'the enemy');
+  const battle = resolveBattle(s, a.units, d.units, d.settlement ? wallFactor(d.settlement) : 0);
+  const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
+
+  a.units = keep(a.units);
+  for (const da of d.armies) da.units = keep(da.units);
+  if (d.settlement) d.settlement.militia = keep(d.settlement.militia);
+
+  // Tell the defenders' owners.
+  const owners = new Set([...d.armies.map((o) => o.owner), d.settlement?.owner].filter((o): o is number => o != null));
+  for (const o of owners)
+    report(s, o, `${s.players[a.owner].name} attacked ${targetName}: ${battle.attackerWon ? 'we were defeated' : 'we held'}.`);
+
+  s.armies = s.armies.filter((o) => o.units.length > 0);
+  a.moves = Math.max(0, a.moves - Math.ceil(maxMoves(a) * 0.25));
+  a.dest = undefined;
+
+  if (!battle.attackerWon || !a.units.length) return { battle, won: false, targetName };
+
+  // Advance into the tile.
+  a.x = x;
+  a.y = y;
+  reveal(s, a.owner);
+  return { battle, won: true, targetName, settlementId: d.settlement?.id };
+}
+
+// ─── Victory at a settlement ───────────────────────────────────────────────
+
+export type VictoryChoice = 'raid' | 'sack' | 'burn' | 'settle';
+
+export const VICTORY_INFO: Record<VictoryChoice, { label: string; loot: number; kill: number; text: string }> = {
+  raid:   { label: 'Raid',   loot: 0.25, kill: 0.1, text: 'Grab what you can and go. Light damage, costs only 10% of your movement.' },
+  sack:   { label: 'Sack',   loot: 0.6,  kill: 0.3, text: 'Plunder the place. The militia is scattered for a while. Costs half your remaining movement.' },
+  burn:   { label: 'Burn',   loot: 1,    kill: 1,   text: 'Take everything and put it to the torch. The settlement is left empty. Ends this army’s turn.' },
+  settle: { label: 'Settle', loot: 1,    kill: 1,   text: 'Drive out the people and plant one of your warriors as a colonist. Ends this army’s turn.' },
+};
+
+export const canColonize = (a: Army) => a.units.some((u) => UNITS[u.type].colonist);
+
+export function applyVictory(s: GameState, armyId: number, settlementId: number, choice: VictoryChoice): string {
+  const a = armyById(s, armyId)!;
+  const st = settlementById(s, settlementId)!;
+  const p = s.players[a.owner];
+  const info = VICTORY_INFO[choice];
+  const prevOwner = st.owner;
+  const loot = Math.floor(st.treasury * info.loot);
+  const killed = Math.min(st.pop, Math.ceil(st.pop * info.kill));
+  st.treasury -= loot;
+  st.pop -= killed;
+  p.gold += loot;
+
+  let recruits = 0;
+  switch (choice) {
+    case 'raid':
+      a.moves = Math.max(0, a.moves - Math.ceil(maxMoves(a) * 0.1));
+      break;
+    case 'sack':
+      st.militia = [];
+      st.sacked = 3;
+      a.moves = Math.floor(a.moves / 2);
+      if (rand(s) < 0.4) recruits = 1;
+      break;
+    case 'burn':
+      st.militia = [];
+      st.pop = 0;
+      st.owner = null;
+      a.moves = 0;
+      recruits = rand(s) < 0.7 ? 1 + (rand(s) < 0.3 ? 1 : 0) : 0;
+      break;
+    case 'settle': {
+      st.militia = [];
+      st.pop = 0;
+      st.owner = null;
+      takeColonist(s, a, st);
+      a.moves = 0;
+      break;
+    }
+  }
+  if (st.pop <= 0 && st.owner !== a.owner) st.owner = null;
+  if (recruits) p.volunteers.swordsman = (p.volunteers.swordsman ?? 0) + recruits;
+
+  if (prevOwner != null && prevOwner !== a.owner)
+    report(s, prevOwner, `${p.name} ${choice === 'settle' ? 'seized' : choice === 'burn' ? 'burned' : choice === 'sack' ? 'sacked' : 'raided'} ${st.name}!`);
+  fixCapitals(s);
+
+  const parts = [`${info.label}: ${loot} gold taken`];
+  if (killed) parts.push(`${killed} families killed`);
+  if (recruits) parts.push(`${recruits} local warrior${recruits > 1 ? 's' : ''}, impressed by your deeds, head to your capital to join you`);
+  if (choice === 'settle') parts.push(`${st.name} is now yours`);
+  return parts.join('. ') + '.';
+}
+
+/** Turn one swordsman (or archer) into 3 families at the settlement. */
+function takeColonist(s: GameState, a: Army, st: Settlement): boolean {
+  const pickType = (t: UnitType) => a.units.findIndex((u) => u.type === t);
+  let i = pickType('swordsman');
+  if (i < 0) i = a.units.findIndex((u) => UNITS[u.type].colonist);
+  if (i < 0) return false;
+  a.units.splice(i, 1);
+  st.pop += 3;
+  st.owner = a.owner;
+  if (!a.units.length) s.armies = s.armies.filter((o) => o !== a);
+  return true;
+}
+
+/** Colonise the empty site, or add families to your own settlement, that the army stands on. */
+export function colonize(s: GameState, armyId: number): string | null {
+  const a = armyById(s, armyId);
+  if (!a) return null;
+  const st = settlementAt(s, a.x, a.y);
+  if (!st || !(st.owner === a.owner || (st.owner === null && st.pop === 0 && st.militia.length === 0))) return null;
+  if (!takeColonist(s, a, st)) return null;
+  fixCapitals(s);
+  return `A warrior beats his sword into a ploughshare: ${st.name} grows to ${st.pop} families.`;
+}
+
+export function canColonizeHere(s: GameState, a: Army): boolean {
+  const st = settlementAt(s, a.x, a.y);
+  return !!st && canColonize(a) && (st.owner === a.owner || (st.owner === null && st.pop === 0 && st.militia.length === 0));
+}
+
+// ─── Recruiting ────────────────────────────────────────────────────────────
+
+export function recruit(s: GameState, player: number, type: UnitType): string | null {
+  const p = s.players[player];
+  const cap = settlementById(s, p.capitalId);
+  const def = UNITS[type];
+  if (!cap || !RECRUITABLE.includes(type)) return 'You have no capital to recruit in.';
+  if ((p.volunteers[type] ?? 0) <= 0) return `No ${def.name.toLowerCase()} volunteers are waiting.`;
+  if (p.gold < def.cost) return 'Not enough gold.';
+  let army = armiesAt(s, cap.x, cap.y).find((o) => o.owner === player && o.units.length < ARMY_MAX);
+  if (!army && armiesAt(s, cap.x, cap.y).some((o) => o.owner !== player)) return 'Your capital is occupied.';
+  p.gold -= def.cost;
+  p.volunteers[type] = (p.volunteers[type] ?? 0) - 1;
+  if (!army) {
+    army = { id: newId(s), owner: player, x: cap.x, y: cap.y, units: [], ship: false, moves: 0 };
+    s.armies.push(army);
+  }
+  army.units.push(makeUnit(s, type));
+  // New recruits need the rest of the year to get ready: the army they join waits.
+  army.moves = 0;
+  return null;
+}
+
+export function buyShip(s: GameState, player: number): string | null {
+  const p = s.players[player];
+  const cap = settlementById(s, p.capitalId);
+  if (!cap) return 'You have no capital.';
+  if (p.gold < SHIP_COST) return 'Not enough gold.';
+  const army = armiesAt(s, cap.x, cap.y).find((o) => o.owner === player && !o.ship);
+  if (!army) return 'A longship needs a crew without a ship waiting in the capital.';
+  p.gold -= SHIP_COST;
+  army.ship = true;
+  return null;
+}
+
+// ─── Turns ─────────────────────────────────────────────────────────────────
+
+/** Capital moves to the largest owned settlement if lost. */
+export function fixCapitals(s: GameState): void {
+  for (const p of s.players) {
+    const cap = settlementById(s, p.capitalId);
+    if (cap && cap.owner === p.id) continue;
+    const owned = s.settlements.filter((t) => t.owner === p.id).sort((a, b) => b.pop - a.pop);
+    const newCap = owned[0];
+    if (p.capitalId != null && newCap) report(s, p.id, `Our capital has fallen. ${newCap.name} is our new seat.`);
+    p.capitalId = newCap?.id ?? null;
+  }
+}
+
+function growSettlement(s: GameState, st: Settlement): number {
+  if (st.pop <= 0) return 0;
+  const e = economy(s, st);
+  if (st.pop < e.popCap) st.pop = Math.min(e.popCap, st.pop + Math.max(1, Math.round(e.food / 8)));
+  const e2 = economy(s, st);
+  st.treasury = Math.min(e2.storeCap, st.treasury + e2.production);
+  if (st.sacked > 0) st.sacked--;
+  else if (st.militia.length < e2.militiaCap) st.militia.push(makeUnit(s, militiaTypeFor(st.militia.length, e2.size)));
+  return economy(s, st).income;
+}
+
+function gainVolunteers(s: GameState, playerId: number): void {
+  const p = s.players[playerId];
+  const add = (t: UnitType, chance: number, cap: number) => {
+    if (rand(s) < chance) p.volunteers[t] = Math.min(cap, (p.volunteers[t] ?? 0) + 1);
+  };
+  add('swordsman', 0.7, 6);
+  add('archer', 0.4, 4);
+  add('hero', 0.06, 2);
+}
+
+/** Begin `player`'s turn: economy, volunteers, refreshed movement. */
+export function startTurn(s: GameState, player: number): void {
+  const p = s.players[player];
+  let income = 0;
+  for (const st of s.settlements) if (st.owner === player) income += growSettlement(s, st);
+  p.gold += income;
+  if (income) report(s, player, `Taxes from your settlements: +${income} gold.`);
+  gainVolunteers(s, player);
+  for (const a of s.armies) if (a.owner === player) a.moves = maxMoves(a);
+  reveal(s, player);
+}
+
+function checkEliminations(s: GameState): void {
+  for (const p of s.players) {
+    if (!p.alive) continue;
+    if (s.settlements.some((t) => t.owner === p.id)) continue;
+    p.alive = false;
+    s.armies = s.armies.filter((a) => a.owner !== p.id);
+    for (const o of s.players) if (o.alive) report(s, o.id, `${p.name} has lost every settlement and is gone from the saga.`);
+  }
+  const alive = s.players.filter((p) => p.alive);
+  if (alive.length <= 1) {
+    s.over = true;
+    s.winner = alive[0]?.id ?? null;
+  }
+}
+
+/** End the current player's turn and start the next living player's turn. */
+export function endTurn(s: GameState): void {
+  if (s.over) return;
+  checkEliminations(s);
+  if (s.over) return;
+  let next = s.current;
+  do {
+    next = (next + 1) % s.players.length;
+    if (next === 0) {
+      s.year++;
+      s.turn++;
+      // Neutral settlements grow once a year.
+      for (const st of s.settlements) if (st.owner === null) growSettlement(s, st);
+    }
+  } while (!s.players[next].alive);
+  s.current = next;
+  startTurn(s, next);
+}
+
+export function settlementLabel(st: Settlement): string {
+  return `${st.name} (${SIZE_NAMES[sizeOf(st.pop)]})`;
+}
