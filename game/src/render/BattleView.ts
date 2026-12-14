@@ -12,6 +12,8 @@ export interface Highlights {
   melee: number[];
   shoot: number[];
   spell: number[];
+  /** Gate rows the active unit can batter. */
+  bash?: number[];
   /** Shooting range to shade: squares within reach of a shooter at (x, y). */
   range?: { x: number; y: number; r: number; side: 0 | 1 } | null;
 }
@@ -35,9 +37,19 @@ export class BattleView {
   readonly app = new Application();
   private field = new Container();
   private ground = new Graphics();
+  private decals = new Graphics();
+  private wallG = new Graphics();
+  private flagsG = new Graphics();
   private hl = new Graphics();
   private tokensLayer = new Container();
   private fx = new Container();
+  private ambient = new Graphics();
+  private flags: { x: number; y: number; color: number; s: number }[] = [];
+  private torches: { x: number; y: number }[] = [];
+  private motes: { x: number; y: number; vx: number; vy: number; r: number; ph: number }[] = [];
+  private birds: { x: number; y: number; vx: number; t0: number }[] = [];
+  private nextBird = 0;
+  private lastShotAt: { x: number; y: number } | null = null;
   private tokens = new Map<number, Token>();
   private cell = 56;
   private colors: [number, number] = [0x3d7fe0, 0xd8d2c4];
@@ -53,7 +65,7 @@ export class BattleView {
     if (this.ready) return;
     await this.app.init({ resizeTo: parent, backgroundAlpha: 0, antialias: true, resolution: window.devicePixelRatio || 1, autoDensity: true });
     parent.appendChild(this.app.canvas);
-    this.field.addChild(this.ground, this.hl, this.tokensLayer, this.fx);
+    this.field.addChild(this.ground, this.decals, this.wallG, this.hl, this.tokensLayer, this.flagsG, this.fx, this.ambient);
     this.app.stage.addChild(this.field);
     const canvas = this.app.canvas;
     const cellAt = (e: PointerEvent) => {
@@ -71,7 +83,7 @@ export class BattleView {
       if (c) this.onHoverCell(c.x, c.y);
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.app.ticker.add(() => this.pulse());
+    this.app.ticker.add(() => { this.pulse(); this.animateField(); });
     window.addEventListener('resize', () => this.battle && this.layout(this.battle));
     this.ready = true;
   }
@@ -83,6 +95,9 @@ export class BattleView {
     for (const t of this.tokens.values()) t.root.destroy({ children: true });
     this.tokens.clear();
     this.fx.removeChildren().forEach((c) => c.destroy());
+    this.decals.clear();
+    this.motes = [];
+    this.birds = [];
     this.layout(b);
   }
 
@@ -91,6 +106,7 @@ export class BattleView {
     this.cell = Math.floor(Math.min((w - 40) / BW, (h - 40) / BH, 84));
     this.field.position.set(Math.floor((w - this.cell * BW) / 2), Math.floor((h - this.cell * BH) / 2));
     this.drawGround(b);
+    this.drawWall(b);
     this.sync(b);
   }
 
@@ -105,10 +121,37 @@ export class BattleView {
       }
     // Deployment zones, faintly tinted.
     g.rect(0, 0, c * 2, c * BH).fill({ color: this.colors[0], alpha: 0.08 });
-    g.rect(c * 9, 0, c * 3, c * BH).fill({ color: this.colors[1], alpha: 0.08 });
+    g.rect(c * 9, 0, c * 3, c * BH).fill({ color: this.colors[1], alpha: b.wallX !== null ? 0.04 : 0.08 });
+    if (b.wallX !== null) {
+      // Inside the walls: a yard of packed earth and the edge of the houses.
+      g.rect(c * 9, 0, c * 3, c * BH).fill({ color: 0x7a6448, alpha: 0.25 });
+    }
     for (let x = 0; x <= BW; x++) g.moveTo(x * c, 0).lineTo(x * c, BH * c);
     for (let y = 0; y <= BH; y++) g.moveTo(0, y * c).lineTo(BW * c, y * c);
     g.stroke({ width: 1, color: 0x000000, alpha: 0.12 });
+
+    // Tufts, flowers and stones; snow patches in the cold, fallen needles in the woods.
+    for (let y = 0; y < BH; y++)
+      for (let x = 0; x < BW; x++) {
+        const h = (k: number) => tileHash(x, y, 80 + k);
+        if (b.wallX === x) continue;
+        for (let k = 0; k < 3; k++) {
+          const tx = x * c + c * (0.15 + h(k) * 0.7), ty = y * c + c * (0.2 + h(k + 5) * 0.7);
+          g.moveTo(tx, ty).lineTo(tx - 2, ty - c * 0.08).moveTo(tx, ty).lineTo(tx + 2, ty - c * 0.09).moveTo(tx, ty).lineTo(tx, ty - c * 0.1);
+        }
+        g.stroke({ width: 1, color: shade(base, -0.3), alpha: 0.7 });
+        if (h(11) < 0.25) for (let k = 0; k < 3; k++) g.circle(x * c + c * (0.2 + h(k + 12) * 0.6), y * c + c * (0.2 + h(k + 15) * 0.6), 1.5).fill([0xf2e46b, 0xffffff, 0xd9779b][Math.floor(h(18) * 3)]);
+        if (h(19) < 0.2) g.ellipse(x * c + c * h(20), y * c + c * h(21), 2.5, 1.8).fill(0x8f8c86);
+        if ((b.terrain === 'tundra' || b.terrain === 'mountains') && h(22) < 0.35) g.ellipse(x * c + c * h(23), y * c + c * h(24), c * 0.3, c * 0.14).fill({ color: 0xffffff, alpha: 0.55 });
+        if (b.terrain === 'forest' && h(25) < 0.4) g.ellipse(x * c + c * h(26), y * c + c * h(27), c * 0.18, c * 0.08).fill({ color: 0x6a4a20, alpha: 0.35 });
+      }
+    // Trampled ways towards the gates.
+    if (b.wallX !== null)
+      for (const gy of b.gates) {
+        g.moveTo(c * 2, gy * c + c / 2);
+        for (let x = 2; x <= b.wallX; x++) g.lineTo(x * c + c / 2, gy * c + c / 2 + Math.sin(x * 1.7 + gy) * c * 0.12);
+        g.stroke({ width: c * 0.35, color: 0x8a7050, alpha: 0.25, cap: 'round', join: 'round' });
+      }
 
     for (const i of b.obstacles) {
       const x = (i % BW) * c + c / 2, y = Math.floor(i / BW) * c + c / 2;
@@ -122,29 +165,212 @@ export class BattleView {
       }
     }
 
-    if (b.wallX !== null) {
-      const stone = b.wall >= 0.3;
-      const wx = b.wallX * c + c * 0.82;
-      for (let y = 0; y < BH; y++) {
-        if (b.gates.includes(y)) {
-          // An open gate: two posts and a lintel, swung-open doors.
-          const top = y * c + 2, bot = y * c + c - 2;
-          g.rect(wx - c * 0.12, top, c * 0.24, c * 0.12).fill(stone ? 0x8c8478 : 0x7a5634).stroke({ width: 1, color: 0x3d2a17 });
-          g.rect(wx - c * 0.12, bot - c * 0.12, c * 0.24, c * 0.12).fill(stone ? 0x8c8478 : 0x7a5634).stroke({ width: 1, color: 0x3d2a17 });
-          g.poly([wx - c * 0.06, top + c * 0.12, wx - c * 0.32, top + c * 0.02, wx - c * 0.32, top + c * 0.3, wx - c * 0.06, top + c * 0.32]).fill(0x5d3a20).stroke({ width: 1, color: 0x2b1a0c });
-          g.poly([wx - c * 0.06, bot - c * 0.12, wx - c * 0.32, bot - c * 0.02, wx - c * 0.32, bot - c * 0.3, wx - c * 0.06, bot - c * 0.32]).fill(0x5d3a20).stroke({ width: 1, color: 0x2b1a0c });
-          continue;
+  }
+
+  // ─── Walls and gates ───────────────────────────────────────────────────
+
+  /** The wall fills its whole column: stone courses with merlons and round towers, or a log palisade. */
+  private drawWall(b: Battle): void {
+    const g = this.wallG, c = this.cell;
+    g.clear();
+    this.flags = [];
+    this.torches = [];
+    if (b.wallX === null) return;
+    const stone = b.wall >= 0.3;
+    const x0 = b.wallX * c;
+    // Towers guard each gate: one beside a stone gate (on its far side), two beside a palisade's.
+    const towerRows = new Set<number>(
+      (stone ? b.gates.map((y, i) => (i === 0 ? y - 1 : y + 1)) : b.gates.flatMap((y) => [y - 1, y + 1]))
+        .filter((y) => y >= 0 && y < BH && !b.gates.includes(y)));
+    // Trodden mud before the wall and a yard behind it.
+    g.rect(x0 - c * 0.35, 0, c * 0.35, BH * c).fill({ color: 0x5a4630, alpha: 0.25 });
+    g.rect(x0 + c, 0, c * 0.3, BH * c).fill({ color: 0x3a2a1a, alpha: 0.15 });
+    for (let y = 0; y < BH; y++) {
+      const py = y * c;
+      if (b.gates.includes(y)) { this.drawGate(g, b, y); continue; }
+      if (stone) {
+        // Courses of dressed stone, seen from above: outer parapet with merlons, walkway behind.
+        g.rect(x0, py, c, c).fill(0x8e877b).stroke({ width: 1, color: 0x4f4a43 });
+        g.rect(x0 + c * 0.32, py, c * 0.6, c).fill(0xa39b8d);
+        for (let k = 0; k < 4; k++) {
+          const yy = py + (k + 0.5) * (c / 4);
+          g.moveTo(x0 + c * 0.32, yy).lineTo(x0 + c * 0.92, yy);
+          const off = k % 2 ? 0.45 : 0.62;
+          g.moveTo(x0 + c * off, yy - c / 8).lineTo(x0 + c * off, yy + c / 8);
         }
-        if (stone) {
-          g.rect(wx - c * 0.1, y * c + 2, c * 0.2, c - 4).fill(0x8c8478).stroke({ width: 1.5, color: 0x4f4a43 });
-          g.moveTo(wx - c * 0.1, y * c + c / 2).lineTo(wx + c * 0.1, y * c + c / 2).stroke({ width: 1, color: 0x4f4a43 });
-        } else {
-          for (let k = 0; k < 3; k++) {
-            const py = y * c + (k + 0.5) * (c / 3);
-            g.roundRect(wx - c * 0.08, py - c * 0.15, c * 0.16, c * 0.3, 3).fill(0x7a5634).stroke({ width: 1, color: 0x3d2a17 });
-          }
+        g.stroke({ width: 1, color: 0x6a6358, alpha: 0.8 });
+        for (let k = 0; k < 3; k++) {
+          const my = py + c * (0.08 + k * 0.33);
+          g.rect(x0 + c * 0.02, my, c * 0.26, c * 0.2).fill(tileHash(y, k, 61) < 0.5 ? 0x7d766b : 0x857e72).stroke({ width: 1, color: 0x45403a });
+          g.rect(x0 + c * 0.04, my + c * 0.02, c * 0.22, c * 0.05).fill({ color: 0xffffff, alpha: 0.18 });
+        }
+        g.rect(x0 + c * 0.92, py, c * 0.08, c).fill(0x6a6358);
+        // Moss and weathering.
+        if (tileHash(y, 3, 62) < 0.5) g.ellipse(x0 + c * (0.4 + tileHash(y, 4, 63) * 0.4), py + c * tileHash(y, 5, 64), c * 0.08, c * 0.05).fill({ color: 0x4a6a2a, alpha: 0.5 });
+      } else {
+        // Sharpened logs in a double row, a plank walk behind.
+        g.rect(x0 + c * 0.55, py, c * 0.4, c).fill(0x8a6a44).stroke({ width: 1, color: 0x3d2a17 });
+        for (let k = 0; k < 4; k++) g.moveTo(x0 + c * 0.55, py + k * c / 4).lineTo(x0 + c * 0.95, py + k * c / 4);
+        g.stroke({ width: 1, color: 0x5a4024, alpha: 0.8 });
+        for (let k = 0; k < 5; k++) {
+          const ly = py + (k + 0.5) * (c / 5);
+          const lx = x0 + c * (0.18 + (k % 2) * 0.16);
+          const r = c * 0.1;
+          g.circle(lx + 2, ly + 2, r).fill({ color: 0x000000, alpha: 0.25 });
+          g.circle(lx, ly, r).fill(0x8a6038).stroke({ width: 1.2, color: 0x3d2a17 });
+          g.circle(lx, ly, r * 0.55).stroke({ width: 0.8, color: 0x5a3a20 });
+          g.poly([lx, ly - r * 0.3, lx + r * 0.25, ly, lx, ly + r * 0.3, lx - r * 0.25, ly]).fill(0xc8a070);
         }
       }
+      if (towerRows.has(y)) this.drawTower(g, b, x0 + c * 0.5, py + c * 0.5, stone);
+    }
+  }
+
+  private drawTower(g: Graphics, b: Battle, cx: number, cy: number, stone: boolean): void {
+    const c = this.cell, r = c * 0.48;
+    g.circle(cx + 3, cy + 4, r).fill({ color: 0x000000, alpha: 0.3 });
+    if (stone) {
+      g.circle(cx, cy, r).fill(0x8a8276).stroke({ width: 2, color: 0x45403a });
+      g.circle(cx, cy, r * 0.72).fill(0x6e675c).stroke({ width: 1, color: 0x45403a });
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        g.rect(cx + Math.cos(a) * r * 0.86 - c * 0.05, cy + Math.sin(a) * r * 0.86 - c * 0.05, c * 0.1, c * 0.1).fill(0x9a9286).stroke({ width: 0.8, color: 0x45403a });
+      }
+      // Conical roof of slates.
+      g.circle(cx, cy, r * 0.62).fill(0x5a3a2a).stroke({ width: 1, color: 0x2b1a0c });
+      for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; g.moveTo(cx, cy).lineTo(cx + Math.cos(a) * r * 0.62, cy + Math.sin(a) * r * 0.62); }
+      g.stroke({ width: 0.8, color: 0x2b1a0c, alpha: 0.7 });
+    } else {
+      const h = r * 0.9;
+      g.rect(cx - h, cy - h, h * 2, h * 2).fill(0x7a5634).stroke({ width: 2, color: 0x3d2a17 });
+      g.poly([cx - h, cy - h, cx + h, cy - h, cx, cy]).fill(0x8a6a3a).stroke({ width: 1, color: 0x3d2a17 });
+      g.poly([cx - h, cy + h, cx + h, cy + h, cx, cy]).fill(0x6a4a28).stroke({ width: 1, color: 0x3d2a17 });
+      g.poly([cx - h, cy - h, cx - h, cy + h, cx, cy]).fill(0x7a5a30).stroke({ width: 1, color: 0x3d2a17 });
+      g.poly([cx + h, cy - h, cx + h, cy + h, cx, cy]).fill(0x5a3a1e).stroke({ width: 1, color: 0x3d2a17 });
+    }
+    g.circle(cx, cy, 1.8).fill(0x2b1a0c);
+    this.flags.push({ x: cx, y: cy, color: this.colors[1], s: c / 56 });
+  }
+
+  /** A gate across the passage: iron-banded doors that splinter as they are battered, then lie broken. */
+  private drawGate(g: Graphics, b: Battle, y: number): void {
+    const c = this.cell, x0 = b.wallX! * c, py = y * c;
+    const i = b.gates.indexOf(y);
+    const hp = b.gateHp[i], max = b.gateMax;
+    const stone = b.wall >= 0.3;
+    // The passage: trodden earth with cart ruts.
+    g.rect(x0, py, c, c).fill(0x7a6448);
+    g.moveTo(x0, py + c * 0.35).lineTo(x0 + c, py + c * 0.35).moveTo(x0, py + c * 0.65).lineTo(x0 + c, py + c * 0.65).stroke({ width: 1.5, color: 0x5a4630, alpha: 0.7 });
+    // Gateposts or gate-tower walls along the top and bottom.
+    const post = stone ? 0x8e877b : 0x7a5634;
+    g.rect(x0, py, c, c * 0.14).fill(post).stroke({ width: 1, color: 0x3d2a17 });
+    g.rect(x0, py + c * 0.86, c, c * 0.14).fill(post).stroke({ width: 1, color: 0x3d2a17 });
+    const dx = x0 + c * 0.42;
+    if (hp > 0) {
+      const dmg = 1 - hp / max;
+      const wood = shade(0x6b4423, -dmg * 0.35);
+      // Two leaves meeting in the middle, with iron bands and studs.
+      g.rect(dx - c * 0.09, py + c * 0.14, c * 0.18, c * 0.72).fill(wood).stroke({ width: 1.5, color: 0x2b1a0c });
+      g.moveTo(dx - c * 0.09, py + c * 0.5).lineTo(dx + c * 0.09, py + c * 0.5).stroke({ width: 1.2, color: 0x2b1a0c });
+      for (const by of [0.24, 0.42, 0.58, 0.76]) g.rect(dx - c * 0.1, py + c * by - 1.5, c * 0.2, 3).fill(0x3a3a40);
+      for (const by of [0.24, 0.42, 0.58, 0.76]) for (const bx of [-0.06, 0.06]) g.circle(dx + c * bx, py + c * by, 1.3).fill(0xa8a8b0);
+      // Cracks and splinters as it weakens.
+      const cracks = Math.round(dmg * 6);
+      for (let k = 0; k < cracks; k++) {
+        const cy = py + c * (0.2 + tileHash(y, k, 71) * 0.6), cx = dx + c * (tileHash(y, k, 72) - 0.5) * 0.14;
+        g.moveTo(cx, cy).lineTo(cx + c * 0.04, cy + c * 0.05).lineTo(cx - c * 0.02, cy + c * 0.1);
+      }
+      if (cracks) g.stroke({ width: 1.2, color: 0x1a0f08 });
+      // How much it can still take.
+      for (let k = 0; k < max; k++) g.rect(x0 + c * 0.1 + k * (c * 0.8 / max), py + c * 0.88, c * 0.8 / max - 1.5, c * 0.08).fill(k < hp ? 0xe8c46a : 0x3a2a1a);
+    } else {
+      // Broken: the leaves hang torn open and planks lie about.
+      g.poly([dx, py + c * 0.14, dx - c * 0.3, py + c * 0.18, dx - c * 0.3, py + c * 0.3, dx, py + c * 0.26]).fill(0x4a2e18).stroke({ width: 1, color: 0x1a0f08 });
+      g.poly([dx, py + c * 0.86, dx + c * 0.28, py + c * 0.84, dx + c * 0.26, py + c * 0.72, dx, py + c * 0.74]).fill(0x4a2e18).stroke({ width: 1, color: 0x1a0f08 });
+      for (let k = 0; k < 6; k++) {
+        const sx = x0 + c * (0.1 + tileHash(y, k, 73) * 0.8), sy = py + c * (0.3 + tileHash(y, k, 74) * 0.4), a = tileHash(y, k, 75) * Math.PI;
+        g.moveTo(sx - Math.cos(a) * c * 0.08, sy - Math.sin(a) * c * 0.08).lineTo(sx + Math.cos(a) * c * 0.08, sy + Math.sin(a) * c * 0.08);
+      }
+      g.stroke({ width: 2.5, color: 0x5a3a20 });
+    }
+    this.torches.push({ x: x0 + c * 0.9, y: py + c * 0.12 }, { x: x0 + c * 0.9, y: py + c * 0.88 });
+  }
+
+  // ─── Life on the field ─────────────────────────────────────────────────
+
+  /** Flags on the towers wave, torches flicker, cloud shadows drift, birds cross, snow or leaves fall. */
+  private animateField(): void {
+    const b = this.battle;
+    if (!b) return;
+    const now = performance.now(), c = this.cell;
+    const f = this.flagsG;
+    f.clear();
+    for (const fl of this.flags) {
+      const pole = 16 * fl.s, w = 16 * fl.s, h = 9 * fl.s;
+      f.moveTo(fl.x, fl.y).lineTo(fl.x, fl.y - pole).stroke({ width: 1.6, color: 0x2b1a0c });
+      const pts: number[] = [];
+      for (let k = 0; k <= 6; k++) { const t = k / 6; pts.push(fl.x + t * w, fl.y - pole + Math.sin(now / 180 - t * 4 + fl.x) * 2 * t * fl.s); }
+      for (let k = 6; k >= 0; k--) { const t = k / 6; pts.push(fl.x + t * w * (k === 6 ? 0.85 : 1), fl.y - pole + h * (1 - t * 0.2) + Math.sin(now / 180 - t * 4 + fl.x) * 2 * t * fl.s); }
+      f.poly(pts).fill(fl.color).stroke({ width: 1, color: 0x2b1a0c });
+    }
+    for (const t of this.torches) {
+      const k = 0.7 + 0.3 * Math.sin(now / 70 + t.x) * Math.sin(now / 113 + t.y);
+      f.circle(t.x, t.y, c * 0.22 * k).fill({ color: 0xffa030, alpha: 0.18 });
+      f.circle(t.x, t.y - 1, c * 0.05 * (0.8 + k * 0.4)).fill(0xffd060);
+    }
+
+    const a = this.ambient;
+    a.clear();
+    const W = BW * c, H = BH * c;
+    // Cloud shadows.
+    for (let k = 0; k < 3; k++) {
+      const x = ((now / 90 + k * 380) % (W + 400)) - 200, y = H * (0.2 + k * 0.3);
+      a.ellipse(x, y, c * 2.4, c * 1.2).fill({ color: 0x000000, alpha: 0.05 });
+      a.ellipse(x + c, y + c * 0.3, c * 1.6, c * 0.9).fill({ color: 0x000000, alpha: 0.04 });
+    }
+    // Snow in the cold lands, leaves in the woods, seeds over grass.
+    const kind = b.terrain === 'tundra' || b.terrain === 'mountains' ? 'snow' : b.terrain === 'forest' ? 'leaf' : 'seed';
+    const want = kind === 'snow' ? 60 : kind === 'leaf' ? 14 : 6;
+    while (this.motes.length < want)
+      this.motes.push({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - 0.3) * 0.3, vy: 0.15 + Math.random() * (kind === 'snow' ? 0.5 : 0.2), r: 1 + Math.random() * 1.6, ph: Math.random() * 6 });
+    for (const m of this.motes) {
+      m.x += m.vx + Math.sin(now / 600 + m.ph) * 0.25;
+      m.y += m.vy;
+      if (m.y > H) { m.y = -4; m.x = Math.random() * W; }
+      if (m.x > W) m.x = 0;
+      if (m.x < 0) m.x = W;
+      if (kind === 'snow') a.circle(m.x, m.y, m.r).fill({ color: 0xffffff, alpha: 0.8 });
+      else if (kind === 'leaf') a.ellipse(m.x, m.y, m.r * 1.6, m.r * 0.8).fill({ color: m.ph > 3 ? 0xc8822a : 0x8a9a2a, alpha: 0.8 });
+      else a.circle(m.x, m.y, m.r * 0.6).fill({ color: 0xfff8e0, alpha: 0.55 });
+    }
+    // Now and then crows or ravens cross the field.
+    if (now > this.nextBird) {
+      this.nextBird = now + 6000 + Math.random() * 9000;
+      const n = 2 + Math.floor(Math.random() * 3), y = H * (0.1 + Math.random() * 0.8), dir = Math.random() < 0.5 ? 1 : -1;
+      for (let k = 0; k < n; k++) this.birds.push({ x: dir > 0 ? -30 - k * 22 : W + 30 + k * 22, y: y + (k % 2 ? 1 : -1) * k * 8, vx: dir * (1.4 + Math.random() * 0.4), t0: now + k * 90 });
+    }
+    this.birds = this.birds.filter((bd) => bd.x > -200 && bd.x < W + 200);
+    for (const bd of this.birds) {
+      bd.x += bd.vx;
+      const flap = Math.sin((now - bd.t0) / 90) * 4;
+      a.moveTo(bd.x - 7, bd.y - flap).quadraticCurveTo(bd.x - 3, bd.y - 2, bd.x, bd.y).quadraticCurveTo(bd.x + 3, bd.y - 2, bd.x + 7, bd.y - flap).stroke({ width: 2, color: 0x1a1a1a });
+      a.ellipse(bd.x + 6, bd.y + 26, 5, 2).fill({ color: 0x000000, alpha: 0.12 });
+    }
+  }
+
+  /** Something left on the ground: a fallen warrior's shield and weapon, or a spent arrow. */
+  private decal(kind: 'fallen' | 'arrow', x: number, y: number, color = 0x888888): void {
+    const g = this.decals, c = this.cell;
+    const a = Math.random() * Math.PI * 2;
+    if (kind === 'fallen') {
+      g.ellipse(x, y + c * 0.2, c * 0.26, c * 0.1).fill({ color: 0x5a1a10, alpha: 0.35 });
+      g.circle(x - c * 0.08, y + c * 0.16, c * 0.13).fill(shade(color, -0.35)).stroke({ width: 1.2, color: 0x2b1a0c });
+      g.circle(x - c * 0.08, y + c * 0.16, c * 0.04).fill(0x9a9a9a);
+      g.moveTo(x - Math.cos(a) * c * 0.22, y + c * 0.2 - Math.sin(a) * c * 0.1).lineTo(x + Math.cos(a) * c * 0.22, y + c * 0.2 + Math.sin(a) * c * 0.1).stroke({ width: 2, color: 0x6b4423 });
+    } else {
+      const ax = x + (Math.random() - 0.5) * c * 0.7, ay = y + (Math.random() - 0.5) * c * 0.6;
+      g.moveTo(ax, ay).lineTo(ax + Math.cos(a) * 9, ay + Math.sin(a) * 4).stroke({ width: 1.4, color: 0x6b4423 });
+      g.circle(ax + Math.cos(a) * 9, ay + Math.sin(a) * 4, 1.6).fill(0xe8e0d0);
     }
   }
 
@@ -224,6 +450,10 @@ export class BattleView {
         if (u) g.rect(u.x * c + 2, u.y * c + 2, c - 4, c - 4).stroke({ width: 3, color, alpha: 0.85 });
       }
     };
+    for (const y of h.bash ?? []) {
+      const x = b.wallX!;
+      g.rect(x * c + 2, y * c + 2, c - 4, c - 4).stroke({ width: 3, color: 0xff9a3a, alpha: 0.9 });
+    }
     mark(h.melee, 0xe05a4a);
     mark(h.shoot, 0xe8c46a);
     mark(h.spell, 0xb07cff);
@@ -243,6 +473,25 @@ export class BattleView {
     if (b.activeId === null) return;
     const t = this.tokens.get(b.activeId);
     if (t) t.body.alpha = 0.8 + 0.2 * Math.sin(now / 160);
+  }
+
+  /** Wood flying from a battered gate. */
+  private splinters(x: number, y: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const p = new Graphics().rect(-3, -1, 6, 2).fill(i % 3 ? 0x8a6038 : 0xc8a070);
+      p.position.set(x, y);
+      p.rotation = Math.random() * Math.PI;
+      this.fx.addChild(p);
+      const vx = (Math.random() - 0.65) * this.cell * 0.9, vy = (Math.random() - 0.5) * this.cell * 0.8, spin = (Math.random() - 0.5) * 8;
+      void this.tween(450, (k) => { p.position.set(x + vx * k, y + vy * k + k * k * 10); p.rotation += spin * 0.02; p.alpha = 1 - k * k; }).then(() => p.destroy());
+    }
+  }
+
+  /** Shake the whole field for a heavy blow. */
+  private async shake(px: number, ms: number): Promise<void> {
+    const x0 = this.field.x, y0 = this.field.y;
+    await this.tween(ms, (k) => this.field.position.set(x0 + (Math.random() - 0.5) * px * (1 - k), y0 + (Math.random() - 0.5) * px * (1 - k)));
+    this.field.position.set(x0, y0);
   }
 
   /** A puff of dust at a point, drifting and fading. */
@@ -370,6 +619,7 @@ export class BattleView {
           break;
         }
         case 'melee': {
+          this.lastShotAt = null;
           const tgt = unitById(b, e.target);
           if (!tok || !tgt) break;
           const home = { x: tok.root.x, y: tok.root.y }, z = this.center(tgt.x, tgt.y);
@@ -389,6 +639,7 @@ export class BattleView {
         }
         case 'shoot': {
           const tgt = unitById(b, e.target);
+          this.lastShotAt = tgt ? { x: tgt.x, y: tgt.y } : null;
           if (u && tgt) {
             sound.play('arrow');
             if (tok) { tok.busy = true; await this.tween(90, (k) => { tok.body.scale.set(1 - 0.08 * k, 1 + 0.04 * k); }); tok.body.scale.set(1); tok.busy = false; }
@@ -424,6 +675,7 @@ export class BattleView {
           break;
         case 'miss':
           if (tok) this.float('miss', tok.root.x, tok.root.y, 0xdddddd);
+          if (tok && this.lastShotAt) this.decal('arrow', tok.root.x, tok.root.y);
           await this.tween(60, () => {});
           break;
         case 'heal':
@@ -431,6 +683,7 @@ export class BattleView {
           break;
         case 'die':
           sound.play('death');
+          if (u) { const z = this.center(u.x, u.y); this.decal('fallen', z.x, z.y, this.colors[u.side]); }
           if (tok) {
             tok.busy = true;
             const fall = u?.side === 1 ? 1 : -1;
@@ -454,6 +707,42 @@ export class BattleView {
             });
           }
           break;
+        case 'bash': {
+          if (!tok || this.battle?.wallX == null) break;
+          const home = { x: tok.root.x, y: tok.root.y }, z = this.center(this.battle.wallX, e.y);
+          tok.busy = true;
+          await this.tween(140, (k) => { tok.body.rotation = -0.3 * k; tok.root.position.set(home.x - (z.x - home.x) * 0.08 * k, home.y - (z.y - home.y) * 0.08 * k); });
+          sound.play('hit');
+          await this.tween(90, (k) => { tok.body.rotation = -0.3 + 0.7 * k; tok.root.position.set(home.x + (z.x - home.x) * 0.4 * k, home.y + (z.y - home.y) * 0.4 * k); });
+          this.splinters(z.x - this.cell * 0.1, z.y, 7);
+          await this.shake(4, 160);
+          await this.tween(140, (k) => { tok.body.rotation = 0.4 * (1 - k); tok.root.position.set(home.x + (z.x - home.x) * 0.4 * (1 - k), home.y + (z.y - home.y) * 0.4 * (1 - k)); });
+          tok.root.position.set(home.x, home.y);
+          tok.body.rotation = 0;
+          tok.busy = false;
+          break;
+        }
+        case 'gate':
+          if (this.battle) this.drawWall(this.battle);
+          break;
+        case 'breach': {
+          if (!this.battle || this.battle.wallX === null) break;
+          const z = this.center(this.battle.wallX, e.y);
+          sound.play('death');
+          this.drawWall(this.battle);
+          this.splinters(z.x, z.y, 18);
+          this.dust(z.x, z.y + this.cell * 0.2, 8);
+          this.float('The gate breaks!', z.x, z.y, 0xffc070);
+          await this.shake(9, 380);
+          break;
+        }
+        case 'sally': {
+          sound.play('horn');
+          const b2 = this.battle;
+          if (b2?.wallX != null) this.float('The gates open: they sally out!', this.center(b2.wallX, 0).x, this.cell * 0.9, 0xffe0a0);
+          await this.tween(500, () => {});
+          break;
+        }
         case 'round':
           break;
       }

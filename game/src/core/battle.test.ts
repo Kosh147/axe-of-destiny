@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  act, autoResolve, battleResult, canShoot, createBattle, fighters, legalMoves, lineOfSight, unitById, type Battle,
+  act, aiStep, autoResolve, battleResult, canBash, canShoot, createBattle, fighters, legalMoves, lineOfSight, unitById, type Battle,
 } from './battle';
 import { newGame } from './newGame';
 import type { GameState, UnitType } from './types';
@@ -95,25 +95,56 @@ describe('tactical battle', () => {
 });
 
 describe('walls and gates', () => {
-  it('the wall can only be passed straight through a gate', () => {
+  it('the wall fills a column: attackers pass only through a broken gate, defenders through their own', () => {
     const s = game();
     const b = open(s, ['swordsman'], ['farmer'], 0.3);
     expect(b.gates).toHaveLength(2);
     const u = b.units.find((x) => x.side === 0)!;
-    u.x = 8; u.y = 0; // right before the wall, not at a gate
-    const moves = legalMoves(b, u);
-    expect(moves.some((m) => m.x === 9)).toBe(false);
+    u.x = 7; u.y = 0; // before the wall, not at a gate
+    expect(legalMoves(b, u).some((m) => m.x === 8)).toBe(false);
     u.y = b.gates[0];
-    expect(legalMoves(b, u).some((m) => m.x === 9 && m.y === b.gates[0])).toBe(true);
-    expect(legalMoves(b, u).some((m) => m.x === 9 && m.y !== b.gates[0])).toBe(false);
+    // The gate is shut to the attackers, but can be battered.
+    expect(legalMoves(b, u).some((m) => m.x === 8)).toBe(false);
+    expect(canBash(b, u, b.gates[0])).toBe(true);
+    b.gateHp[0] = 0;
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === b.gates[0])).toBe(true);
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y !== b.gates[0])).toBe(false);
+    // Defenders walk through their own gates.
+    const d = b.units.find((x) => x.side === 1)!;
+    d.x = 9; d.y = b.gates[1];
+    expect(legalMoves(b, d).some((m) => m.x === 8 && m.y === b.gates[1])).toBe(true);
   });
 
-  it('attackers find the gate and win against a weak garrison', () => {
+  it('battering wears a gate down until it breaks', () => {
+    const s = game();
+    const b = open(s, ['berserker'], ['farmer'], 0.15);
+    while (!b.over && b.side !== 0) act(b, s, { kind: 'wait' });
+    const u = unitById(b, b.activeId)!;
+    u.x = 7; u.y = b.gates[0];
+    let broke = false;
+    for (let k = 0; k < 40 && !broke; k++) {
+      while (b.side !== 0 || b.activeId !== u.id) act(b, s, { kind: 'wait' });
+      const ev = act(b, s, { kind: 'bash', y: b.gates[0] })!;
+      broke = ev.some((e) => e.t === 'breach');
+    }
+    expect(broke).toBe(true);
+    expect(b.gateHp[0]).toBe(0);
+  });
+
+  it('attackers batter their way in and win against a weak garrison', () => {
     const s = game();
     const b = open(s, ['hero', 'swordsman', 'swordsman', 'berserker'], ['farmer', 'farmer'], 0.15);
     // Put the farmers deep inside so the attackers must come through the gate.
     for (const f of b.units.filter((x) => x.side === 1)) f.x = 11;
     autoResolve(b, s);
     expect(b.winner).toBe(0);
+  });
+
+  it('defenders sally out when the enemy archers outshoot them', () => {
+    const s = game();
+    const b = open(s, ['archer', 'archer', 'archer', 'archer', 'archer'], ['housecarl', 'housecarl', 'housecarl', 'housecarl'], 0.3);
+    const ev: string[] = [];
+    for (let k = 0; k < 30 && !b.over; k++) ev.push(...aiStep(b, s).map((e) => e.t));
+    expect(ev).toContain('sally');
   });
 });

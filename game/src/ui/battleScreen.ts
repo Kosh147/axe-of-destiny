@@ -1,7 +1,7 @@
 // The tactical battle screen: input, HUD and the AI's turns, on top of BattleView.
 
 import {
-  act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canShoot, charmsOf, fighters, isAiTurn,
+  canBash, act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canShoot, charmsOf, fighters, isAiTurn,
   legalMoves, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
 } from '../core/battle';
 import { describeItem, itemsOf } from '../core/items';
@@ -38,6 +38,7 @@ export class BattleScreen {
   private spellItem: number | null = null;
   private hover: { x: number; y: number } | null = null;
   private log: string[] = [];
+  private skipping = false;
   private done: (r: BattleResult) => void = () => {};
   private keyHandler = (e: KeyboardEvent) => this.onKey(e);
 
@@ -55,13 +56,17 @@ export class BattleScreen {
     this.info = info;
     this.log = [];
     this.spellItem = null;
+    this.skipping = false;
     this.view.speed = 1;
     $('battle').classList.remove('hidden');
     await this.view.init($('battle-field'));
     this.view.show(b, [info.attackerColor, info.defenderColor]);
     window.addEventListener('keydown', this.keyHandler);
     const promise = new Promise<BattleResult>((resolve) => (this.done = resolve));
-    this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, behind ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
+    this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, before ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
+    if (b.wallX !== null) this.say(b.humanSide === 1
+      ? 'Your gates open for you: march out if their archers outshoot yours.'
+      : 'The gates are shut: batter them down, or let your archers shoot over the wall.');
     this.refresh();
     void this.continueAI();
     return promise;
@@ -72,6 +77,11 @@ export class BattleScreen {
   private async continueAI(): Promise<void> {
     this.busy = true;
     while (isAiTurn(this.b)) {
+      if (this.skipping) {
+        autoResolve(this.b, this.s);
+        this.view.sync(this.b, this.starred());
+        break;
+      }
       const ev = aiStep(this.b, this.s);
       await this.animate(ev);
     }
@@ -98,15 +108,13 @@ export class BattleScreen {
     await this.continueAI();
   }
 
+  /** Hand your side to the AI too, and watch it play out at a brisk pace. */
   private async auto(): Promise<void> {
     if (this.busy || this.b.over) return;
-    this.busy = true;
-    autoResolve(this.b, this.s);
-    this.view.sync(this.b, this.starred());
+    this.b.humanSide = null;
+    this.view.speed = 2.5;
     this.say('You let the battle run its course…');
-    this.busy = false;
-    this.refresh();
-    await this.finish();
+    await this.continueAI();
   }
 
   private async finish(): Promise<void> {
@@ -141,6 +149,7 @@ export class BattleScreen {
     if (t && canMelee(u, t)) return this.perform({ kind: 'melee', target: t.id });
     if (t && canShoot(this.b, u, t)) return this.perform({ kind: 'shoot', target: t.id });
     if (!t && legalMoves(this.b, u).some((m) => m.x === x && m.y === y)) return this.perform({ kind: 'move', x, y });
+    if (!t && x === this.b.wallX && canBash(this.b, u, y)) return this.perform({ kind: 'bash', y });
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -175,6 +184,9 @@ export class BattleScreen {
         case 'die': this.say(`${cap(this.name(e.id))} falls.`); break;
         case 'flee': this.say(`${cap(this.name(e.id))} flees the field.`); break;
         case 'round': this.say(`— Round ${e.round} —`); break;
+        case 'bash': this.say(`${cap(this.name(e.id))} batters the gate.`); break;
+        case 'breach': this.say('The gate gives way!'); break;
+        case 'sally': this.say('The defenders throw open their gates and march out!'); break;
       }
     }
   }
@@ -212,6 +224,7 @@ export class BattleScreen {
           melee: foes.filter((t) => canMelee(u, t)).map((t) => t.id),
           shoot: foes.filter((t) => canShoot(b, u, t)).map((t) => t.id),
           spell: [],
+          bash: b.gates.filter((y) => canBash(b, u, y)),
           range: rangeOf(hovered ?? u),
         }, this.hover);
     } else if (hovered) {
@@ -230,12 +243,13 @@ export class BattleScreen {
 
     const btns = $('b-buttons');
     if (!u || b.over) {
-      btns.innerHTML = b.over ? '' : '<button data-b="fast">Faster</button>';
+      btns.innerHTML = b.over ? '' : `<button class="ibtn" data-b="fast" ${tip('Faster|Speed up the fighting')}>${icon('next')}</button>
+        <button class="ibtn" data-b="skip" ${tip('Skip|Settle the battle at once')}>${icon('end')}</button>`;
     } else {
       const charms = charmsOf(this.s, u);
       btns.innerHTML = `
         ${this.spellItem !== null ? '<span class="chip gold">Choose a target · Esc to cancel</span>' : ''}
-        <span class="help" ${tip('Orders|Green square: move|Red ring: strike|Gold ring: shoot|Click another warrior to command it')}>${icon('help')}</span>
+        <span class="help" ${tip('Orders|Green square: move|Red ring: strike|Gold ring: shoot|Orange: batter the gate|Archers shoot over walls|Click another warrior to command it')}>${icon('help')}</span>
         <button class="ibtn" data-b="wait" ${tip('Wait (Space)')}>${icon('wait')}</button>
         ${canFlee(u) ? `<button class="ibtn" data-b="flee" ${tip('Flee (F)|Leave the field and survive')}>${icon('boot')}</button>` : ''}
         ${charms.map((c) => `<button data-b="spell" data-item="${c.id}" class="${this.spellItem === c.id ? 'primary' : ''}" ${tip(`${SPELLS[c.spell!].name}|${SPELLS[c.spell!].text}|${c.charges} charges left`)}>${icon('blessing')}${c.charges}</button>`).join('')}
@@ -246,7 +260,8 @@ export class BattleScreen {
         case 'wait': return void this.perform({ kind: 'wait' });
         case 'flee': return void this.perform({ kind: 'flee' });
         case 'auto': return void this.auto();
-        case 'fast': this.view.speed = 3; return;
+        case 'fast': this.view.speed = Math.min(6, this.view.speed * 2); return;
+        case 'skip': this.skipping = true; return;
         case 'spell': this.spellItem = Number(el.dataset.item); return this.refresh();
       }
     }));

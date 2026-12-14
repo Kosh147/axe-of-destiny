@@ -63,12 +63,12 @@ export function economy(s: GameState, st: Settlement): Economy {
 }
 
 export function militiaCap(size: number): number {
-  return [0, 3, 5, 7, 9, 12][size] ?? 12;
+  return [0, 4, 6, 9, 12, 15][size] ?? 15;
 }
 
 /** Composition of the militia: mostly farmers, some slingers, housecarls in bigger places. */
 export function militiaTypeFor(index: number, size: number): UnitType {
-  if (size >= 3 && index % 4 === 3) return 'housecarl';
+  if (size >= 2 && index % 4 === 3) return 'housecarl';
   if (index % 3 === 2) return 'slinger';
   return 'farmer';
 }

@@ -4,6 +4,10 @@
 // Every round the defenders act first, then the attackers. On its turn a unit may
 // move one square (8 ways), strike an adjacent enemy, shoot an enemy in range and
 // in sight, use a charm, wait, or flee (attackers only, from the left edge).
+// A walled place fills one column of the field with its wall. Arrows fly over it; feet
+// pass only through the gates, which stay shut to the attackers until they are battered
+// down. The defenders may open them and sally out, which they do when the enemy's
+// archers outshoot their own.
 // Every action returns a list of events so the view can animate it.
 // The same engine with AI on both sides is the "auto-resolve".
 
@@ -36,8 +40,13 @@ export interface Battle {
   /** Hit-chance reduction for shots at units at or behind the wall line. */
   wall: number;
   wallX: number | null;
-  /** Rows where the wall has a gate: the only places to pass it (straight through). */
+  /** Rows where the wall (the whole column wallX) has a gate: the only places to pass it. */
   gates: number[];
+  /** Strength left in each gate; 0 = broken open. */
+  gateHp: number[];
+  gateMax: number;
+  /** The defenders have opened their gates and marched out. */
+  sally: boolean;
   /** Impassable squares (trees, rocks), as y * BW + x. */
   obstacles: number[];
   units: BUnit[];
@@ -62,6 +71,10 @@ export type BattleEvent =
   | { t: 'flee'; id: number }
   | { t: 'spell'; id: number; spell: SpellKind; target: number }
   | { t: 'heal'; id: number }
+  | { t: 'bash'; id: number; y: number }
+  | { t: 'gate'; y: number; hp: number }
+  | { t: 'breach'; y: number }
+  | { t: 'sally' }
   | { t: 'round'; round: number };
 
 export type BattleAction =
@@ -69,6 +82,7 @@ export type BattleAction =
   | { kind: 'melee'; target: number }
   | { kind: 'shoot'; target: number }
   | { kind: 'spell'; itemId: number; target: number }
+  | { kind: 'bash'; y: number }
   | { kind: 'wait' }
   | { kind: 'flee' };
 
@@ -123,10 +137,12 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
     if (!obstacles.includes(i)) obstacles.push(i);
   }
 
+  // A palisade has one gate, stone walls two.
+  const gates = o.wall >= 0.3 ? [2, BH - 3] : o.wall > 0 ? [Math.floor(BH / 2)] : [];
+  const gateMax = o.wall >= 0.3 ? 9 : 5;
   const b: Battle = {
     terrain: o.terrain, wall: o.wall, wallX: o.wall > 0 ? 8 : null,
-    // A palisade has one gate, stone walls two.
-    gates: o.wall >= 0.3 ? [2, BH - 3] : o.wall > 0 ? [Math.floor(BH / 2)] : [],
+    gates, gateHp: gates.map(() => gateMax), gateMax, sally: false,
     obstacles, units, reserves,
     round: 1, side: 1, activeId: null, humanSide: o.humanSide, over: false, winner: null,
   };
@@ -148,21 +164,29 @@ export function isFree(b: Battle, x: number, y: number): boolean {
   return inField(x, y) && !b.obstacles.includes(y * BW + x) && !unitAt(b, x, y);
 }
 
-/** The wall stands between columns wallX and wallX + 1; it can only be passed straight through a gate. */
-export function wallBlocks(b: Battle, x: number, y: number, nx: number, ny: number): boolean {
-  if (b.wallX === null) return false;
-  const crosses = (x <= b.wallX) !== (nx <= b.wallX);
-  return crosses && !(ny === y && b.gates.includes(y));
+export const isWallSquare = (b: Battle, x: number, y: number) => b.wallX === x && !b.gates.includes(y);
+/** A gate still standing (shut to the attackers). */
+export const gateShut = (b: Battle, y: number) => { const i = b.gates.indexOf(y); return i >= 0 && b.gateHp[i] > 0; };
+
+/** The wall fills column wallX; a side may step onto it only at a gate that is open to it. */
+export function wallBlocks(b: Battle, side: Side, nx: number, ny: number): boolean {
+  if (b.wallX === null || nx !== b.wallX) return false;
+  if (!b.gates.includes(ny)) return true;
+  return side === 0 && gateShut(b, ny);
 }
 
 export function legalMoves(b: Battle, u: BUnit): { x: number; y: number }[] {
   const out = [];
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++)
-      if ((dx || dy) && isFree(b, u.x + dx, u.y + dy) && !wallBlocks(b, u.x, u.y, u.x + dx, u.y + dy))
+      if ((dx || dy) && isFree(b, u.x + dx, u.y + dy) && !wallBlocks(b, u.side, u.x + dx, u.y + dy))
         out.push({ x: u.x + dx, y: u.y + dy });
   return out;
 }
+
+/** An attacker next to a shut gate may batter it. */
+export const canBash = (b: Battle, u: BUnit, y: number) =>
+  u.side === 0 && b.wallX !== null && gateShut(b, y) && u.st.melee > 0 && dist(u, { x: b.wallX, y }) === 1;
 
 /** Steps from every square to the nearest square next to a foe, around obstacles and walls. */
 function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
@@ -172,8 +196,9 @@ function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
         const x = f.x + dx, y = f.y + dy;
-        if (!inField(x, y) || b.obstacles.includes(y * BW + x)) continue;
-        if (d[y * BW + x] !== 0) { d[y * BW + x] = 0; queue.push(y * BW + x); }
+        if (!inField(x, y) || b.obstacles.includes(y * BW + x) || isWallSquare(b, x, y)) continue;
+        const start = wallBlocks(b, u.side, x, y) ? 4 : 0;
+        if (d[y * BW + x] > start) { d[y * BW + x] = start; queue.push(y * BW + x); }
       }
   while (queue.length) {
     const i = queue.shift()!;
@@ -181,10 +206,11 @@ function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, ny = y + dy, ni = ny * BW + nx;
-        if (!inField(nx, ny) || b.obstacles.includes(ni) || d[ni] <= d[i] + 1 || wallBlocks(b, x, y, nx, ny)) continue;
+        if (!inField(nx, ny) || b.obstacles.includes(ni) || d[ni] <= d[i] + 1 || isWallSquare(b, nx, ny)) continue;
         // Squares held by other units cost extra (they may move), so paths flow around them.
+        // A shut gate can be battered down, which takes a while.
         const occupied = unitAt(b, nx, ny);
-        const cost = occupied && occupied !== u && !foes.includes(occupied) ? 3 : 1;
+        const cost = (occupied && occupied !== u && !foes.includes(occupied) ? 3 : 1) + (wallBlocks(b, u.side, nx, ny) ? 4 : 0);
         if (d[i] + cost < d[ni]) { d[ni] = d[i] + cost; queue.push(ni); }
       }
   }
@@ -276,15 +302,18 @@ function damage(b: Battle, t: BUnit, dmg: number, ev: BattleEvent[]): void {
 function melee(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): void {
   ev.push({ t: 'melee', id: a.id, target: t.id });
   const chance = (atk: number, def: number) => atk / (atk + Math.max(1, def));
-  // The one who strikes first gets 3 blows, the other 2 (plus magic), until one falls.
-  let aStrikes = 3 + a.st.strikes, tStrikes = 2 + t.st.strikes;
+  // Defenders fighting from the gate or behind the wall have the better footing.
+  const footing = (u: BUnit) => (b.wallX !== null && u.side === 1 && u.x >= b.wallX && !b.sally ? 1 : 0);
+  const am = a.st.melee + footing(a), tm = t.st.melee + footing(t);
+  // Both get 3 blows (plus magic); the one who attacks strikes first, until one falls.
+  let aStrikes = 3 + a.st.strikes, tStrikes = 3 + t.st.strikes;
   while ((aStrikes > 0 || tStrikes > 0) && onField(a) && onField(t)) {
     if (aStrikes-- > 0) {
-      if (rand(s) < chance(a.st.melee, t.st.melee)) damage(b, t, 1, ev);
+      if (rand(s) < chance(am, tm)) damage(b, t, 1, ev);
       else ev.push({ t: 'miss', id: t.id });
     }
     if (onField(t) && tStrikes-- > 0 && t.st.melee > 0) {
-      if (rand(s) < chance(t.st.melee, a.st.melee)) damage(b, a, 1, ev);
+      if (rand(s) < chance(tm, am)) damage(b, a, 1, ev);
       else ev.push({ t: 'miss', id: a.id });
     }
   }
@@ -296,6 +325,15 @@ function shoot(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): 
   if (b.wallX !== null && a.x < b.wallX && t.x >= b.wallX) p *= 1 - b.wall;
   if (rand(s) < p) damage(b, t, 1, ev);
   else ev.push({ t: 'miss', id: t.id });
+}
+
+function bash(b: Battle, s: GameState, a: BUnit, y: number, ev: BattleEvent[]): void {
+  const i = b.gates.indexOf(y);
+  ev.push({ t: 'bash', id: a.id, y });
+  let blows = 2 + a.st.strikes;
+  while (blows-- > 0 && b.gateHp[i] > 0) if (rand(s) < a.st.melee / (a.st.melee + 3)) b.gateHp[i]--;
+  ev.push({ t: 'gate', y, hp: b.gateHp[i] });
+  if (b.gateHp[i] <= 0) ev.push({ t: 'breach', y });
 }
 
 function cast(b: Battle, s: GameState, a: BUnit, itemId: number, t: BUnit, ev: BattleEvent[]): void {
@@ -334,6 +372,10 @@ export function act(b: Battle, s: GameState, action: BattleAction): BattleEvent[
     case 'spell':
       if (!target || !onField(target) || !canCast(b, s, u, action.itemId, target)) return null;
       cast(b, s, u, action.itemId, target, ev);
+      break;
+    case 'bash':
+      if (!canBash(b, u, action.y)) return null;
+      bash(b, s, u, action.y, ev);
       break;
     case 'flee':
       if (!canFlee(u)) return null;
@@ -379,18 +421,44 @@ export function chooseAction(b: Battle, s: GameState, u: BUnit): BattleAction {
   if (adjacent.length) return { kind: 'melee', target: adjacent[0].id };
 
   const nearest = foes.reduce((best, f) => (dist(u, f) < dist(u, best) ? f : best));
-  // Defenders behind walls hold their ground until the enemy comes close.
-  if (u.side === 1 && b.wallX !== null && dist(u, nearest) > 2) return { kind: 'wait' };
+  // Defenders behind walls man them, unless they have decided to march out.
+  if (u.side === 1 && b.wallX !== null && !b.sally) return holdTheWall(b, u);
   // Shooters advance only until something is in range.
   if (u.st.missile > 0 && dist(u, nearest) <= u.range) return { kind: 'wait' };
 
   // March along the shortest way round rocks, trees and walls (through the gates).
   const field = distanceField(b, u, foes);
   const here = field[u.y * BW + u.x];
+  // A shut gate on the way: batter it down.
+  for (const y of b.gates) if (canBash(b, u, y) && field[y * BW + b.wallX!] < here) return { kind: 'bash', y };
   const moves = legalMoves(b, u).sort((p, q) =>
     field[p.y * BW + p.x] - field[q.y * BW + q.x] || dist(p, nearest) - dist(q, nearest));
   if (moves.length && field[moves[0].y * BW + moves[0].x] < here) return { kind: 'move', x: moves[0].x, y: moves[0].y };
   return { kind: 'wait' };
+}
+
+/** Archers line the wall; warriors guard the gates from inside, the boldest in the gateway itself. */
+function holdTheWall(b: Battle, u: BUnit): BattleAction {
+  const wx = b.wallX!;
+  const want: { x: number; y: number }[] = u.st.missile > 0
+    ? Array.from({ length: BH }, (_, y) => ({ x: wx + 1, y })).filter((p) => !b.gates.includes(p.y))
+    : b.gates.flatMap((g) => [{ x: wx, y: g }, { x: wx + 1, y: g }, { x: wx + 1, y: g - 1 }, { x: wx + 1, y: g + 1 }]);
+  const spots = want.filter((p) => inField(p.x, p.y) && (isFree(b, p.x, p.y) || (p.x === u.x && p.y === u.y)));
+  if (!spots.length || spots.some((p) => p.x === u.x && p.y === u.y)) return { kind: 'wait' };
+  const goal = spots.reduce((best, p) => (dist(u, p) < dist(u, best) ? p : best));
+  const moves = legalMoves(b, u).filter((m) => m.x > wx || (m.x === wx && b.gates.includes(m.y) && u.st.missile === 0));
+  const step = moves.sort((p, q) => dist(p, goal) - dist(q, goal))[0];
+  return step && dist(step, goal) < dist(u, goal) ? { kind: 'move', x: step.x, y: step.y } : { kind: 'wait' };
+}
+
+/** Defenders open the gates and march out when the enemy outshoots them and they are strong enough to close. */
+function shouldSally(b: Battle): boolean {
+  if (b.wallX === null || b.sally) return false;
+  if (b.gateHp.some((h) => h <= 0)) return true;
+  const att = fighters(b, 0), def = fighters(b, 1);
+  const shots = (us: BUnit[]) => us.reduce((n, u) => n + u.st.missile, 0);
+  const might = (us: BUnit[]) => us.reduce((n, u) => n + u.st.melee * u.hp, 0);
+  return shots(att) > shots(def) * 1.3 + 3 && might(def) >= might(att) * 0.6;
 }
 
 export const isAiTurn = (b: Battle) => !b.over && (b.humanSide === null || b.side !== b.humanSide);
@@ -399,7 +467,9 @@ export const isAiTurn = (b: Battle) => !b.over && (b.humanSide === null || b.sid
 export function aiStep(b: Battle, s: GameState): BattleEvent[] {
   const u = unitById(b, b.activeId);
   if (!u) return [];
-  return act(b, s, chooseAction(b, s, u)) ?? act(b, s, { kind: 'wait' }) ?? [];
+  const pre: BattleEvent[] = [];
+  if (u.side === 1 && shouldSally(b)) { b.sally = true; pre.push({ t: 'sally' }); }
+  return [...pre, ...(act(b, s, chooseAction(b, s, u)) ?? act(b, s, { kind: 'wait' }) ?? [])];
 }
 
 /** Hand the battle to the AI and fight it out to the end. */

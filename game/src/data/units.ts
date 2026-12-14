@@ -29,9 +29,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
   elfArcher: { name: 'Elf Archer', plural: 'Elf Archers',   short: 'Elf',  melee: 2, missile: 5, range: 5, hp: 2, move: 12, cost: 60, fastIn: ['forest'] },
   troll:     { name: 'Troll', plural: 'Trolls',        short: 'Trl',  melee: 6, missile: 0, range: 0, hp: 5, move: 9,  cost: 60, regen: 1 },
   dwarf:     { name: 'Dwarf Axeman', plural: 'Dwarf Axemen', short: 'Dwf',  melee: 5, missile: 0, range: 0, hp: 4, move: 10, cost: 60, fastIn: ['hills', 'mountains'] },
-  farmer:    { name: 'Farmer', plural: 'Farmers',       short: 'Frm',  melee: 2, missile: 0, range: 0, hp: 1, move: 0,  cost: 0, militia: true },
-  slinger:   { name: 'Slinger', plural: 'Slingers',      short: 'Sln',  melee: 1, missile: 2, range: 2, hp: 1, move: 0,  cost: 0, militia: true },
-  housecarl: { name: 'Housecarl', plural: 'Housecarls',    short: 'Hsc',  melee: 4, missile: 0, range: 0, hp: 3, move: 0,  cost: 0, militia: true },
+  farmer:    { name: 'Farmer', plural: 'Farmers',       short: 'Frm',  melee: 2, missile: 0, range: 0, hp: 2, move: 0,  cost: 0, militia: true },
+  slinger:   { name: 'Slinger', plural: 'Slingers',      short: 'Sln',  melee: 1, missile: 3, range: 3, hp: 2, move: 0,  cost: 0, militia: true },
+  housecarl: { name: 'Housecarl', plural: 'Housecarls',    short: 'Hsc',  melee: 5, missile: 0, range: 0, hp: 4, move: 0,  cost: 0, militia: true },
   // Monsters of the wild. They never leave their lairs.
   wolf:      { name: 'Wolf', plural: 'Wolves',          short: 'Wlf',  melee: 3, missile: 0, range: 0, hp: 2, move: 0,  cost: 0, militia: true },
   draugr:    { name: 'Draugr', plural: 'Draugar',       short: 'Drg',  melee: 5, missile: 0, range: 0, hp: 4, move: 0,  cost: 0, militia: true, regen: 1 },
