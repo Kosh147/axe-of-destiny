@@ -1,4 +1,4 @@
-import { area, idx } from './grid';
+import { area, idx, neighbors } from './grid';
 import type { Army, GameState, Settlement, Unit, UnitType } from './types';
 import { PORTAGE_COST, RIVER_FORD_COST, ROAD_COST, TERRAIN, UNEXPLORED_COST } from '../data/terrain';
 import { UNITS } from '../data/units';
@@ -61,6 +61,15 @@ export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   }
   // Fording a river on foot is slow.
   return cost + (river ? RIVER_FORD_COST : 0) + (a.ship ? PORTAGE_COST : 0);
+}
+
+/** True if the army still has enough movement for at least one step (or a fight) this turn. */
+export function canStillMove(s: GameState, a: Army): boolean {
+  if (a.moves <= 0) return false;
+  for (const n of neighbors(s, a.x, a.y)) {
+    if (hostileAt(s, a.owner, n.x, n.y) || stepCost(s, a, n.x, n.y) <= a.moves) return true;
+  }
+  return false;
 }
 
 const SIGHT = 3;

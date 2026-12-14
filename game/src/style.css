@@ -431,3 +431,14 @@ svg.shield.xl { width: 72px; height: 72px; }
 .rcard.locked:hover { filter: none; opacity: 1; }
 .rcard.locked .unlock { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
 .rcard.locked svg.portrait.mini { width: 16px; height: 22px; }
+
+/* End turn glows when no army has a step left to take. */
+button[data-action="end"].ready {
+  background: linear-gradient(#6b4e1c, #3e2c10);
+  color: #fff3c8;
+  animation: end-ready 1.6s ease-in-out infinite;
+}
+@keyframes end-ready {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 211, 77, 0.0), 0 0 6px rgba(255, 211, 77, 0.35); }
+  50% { box-shadow: 0 0 0 3px rgba(255, 211, 77, 0.35), 0 0 16px rgba(255, 211, 77, 0.8); }
+}

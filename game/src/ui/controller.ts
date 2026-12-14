@@ -37,7 +37,7 @@ import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
 import { unitStats } from '../core/items';
 import type { Army, BuildingId, GameState, MapSize, Point, Settlement, Unit, UnitType } from '../core/types';
 import {
-  armiesAt, armyById, castleAt, hostileAt, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
+  armiesAt, armyById, canStillMove, castleAt, hostileAt, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
 import { SHIP_COST, UNITS } from '../data/units';
@@ -109,6 +109,7 @@ export class Controller {
   private s: GameState | null = null;
   private selectedArmyId: number | null = null;
   private pending: { target: Point; path: PathStep[] } | null = null;
+  private routes: Point[][] = [];
   private info: Point | null = null;
   private hover: Point | null = null;
   private modalOpen = false;
@@ -162,6 +163,7 @@ export class Controller {
     this.selectedArmyId = null;
     this.pending = null;
     this.info = null;
+    this.marchOrders();
     this.selectNextArmy(false);
     const focus = this.selected ?? settlementById(s, this.me.capitalId) ?? s.armies.find((a) => a.owner === s.current);
     if (focus) this.view.centerOn(focus.x, focus.y);
@@ -170,6 +172,35 @@ export class Controller {
     sound.play(this.me.quest.justCompleted.length ? 'quest' : 'turn');
     if (announce && humansAlive > 1) this.showHandoff();
     else this.showReports();
+  }
+
+  /** Armies with a multi-year order carry on along their route when the year begins. */
+  private marchOrders(): void {
+    const s = this.game;
+    const msgs = (s.reports[s.current] ??= []);
+    for (const a of s.armies.filter((o) => o.owner === s.current && o.dest)) {
+      if (!s.armies.includes(a) || !a.dest) continue;
+      const dest = a.dest;
+      const path = findPath(s, a, dest.x, dest.y);
+      if (!path) {
+        a.dest = undefined;
+        msgs.push(`An army bound for ${this.placeName(dest)} finds no way on; its orders are cancelled.`);
+        continue;
+      }
+      const start = { x: a.x, y: a.y }, id = a.id;
+      const r = moveArmy(s, a.id, path);
+      if (r.steps > 0 && r.armyId === id) this.view.hintMove(id, [start, ...path.slice(0, r.steps)]);
+      if (r.kind === 'attack') {
+        msgs.push(r.x === dest.x && r.y === dest.y
+          ? `An army stands before ${this.placeName(dest)} and awaits your order to attack.`
+          : `An army marching on ${this.placeName(dest)} halts: foes bar the way. It awaits your command.`);
+      }
+    }
+  }
+
+  private placeName(p: Point): string {
+    const st = settlementAt(this.game, p.x, p.y);
+    return st && this.me.explored[idx(this.game, p.x, p.y)] ? st.name : `the ${TERRAIN[this.game.terrain[idx(this.game, p.x, p.y)]].name.toLowerCase()} it was sent to`;
   }
 
   private async endTurnClicked(): Promise<void> {
@@ -344,7 +375,7 @@ export class Controller {
 
   private selectNextArmy(wrap: boolean): void {
     const s = this.game;
-    const mine = s.armies.filter((a) => a.owner === s.current && a.moves > 0);
+    const mine = s.armies.filter((a) => a.owner === s.current && canStillMove(s, a));
     if (!mine.length) {
       if (wrap) this.toast('All armies have moved. End the turn when ready.');
       return;
@@ -365,7 +396,19 @@ export class Controller {
     this.renderTopbar();
     this.renderPanel();
     this.updateHint();
+    this.routes = this.standingRoutes();
+    const idle = !this.game.armies.some((a) => a.owner === this.game.current && canStillMove(this.game, a));
+    document.querySelector('[data-action="end"]')?.classList.toggle('ready', idle);
     this.refreshView();
+  }
+
+  /** Routes of the other armies that have a multi-year order, drawn faintly on the map. */
+  private standingRoutes(): Point[][] {
+    const s = this.game;
+    return s.armies
+      .filter((a) => a.owner === s.current && a.dest && a.id !== this.selectedArmyId)
+      .map((a) => [{ x: a.x, y: a.y }, ...(findPath(s, a, a.dest!.x, a.dest!.y) ?? [])])
+      .filter((r) => r.length > 1);
   }
 
   private refreshView(): void {
@@ -378,7 +421,7 @@ export class Controller {
       if (reach) budget -= stepCostHere; else budget = -1;
       return { x: p.x, y: p.y, reach };
     }) ?? null;
-    this.view.refresh(s, { viewer: s.current, selectedArmyId: a?.id ?? null, path, hover: this.hover });
+    this.view.refresh(s, { viewer: s.current, selectedArmyId: a?.id ?? null, path, routes: this.routes, hover: this.hover });
   }
 
   private renderTopbar(): void {

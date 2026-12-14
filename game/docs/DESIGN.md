@@ -109,6 +109,8 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 
 - An **army** holds 1–8 warriors and optionally one **longship**. Several armies can share a tile.
 - The army's movement points = the lowest of its members'.
+- **Standing orders:** a route longer than one year's march is kept. At the start of each year the army marches on along it by itself. It halts before foes, which never attack on their own, and its orders end if the way is shut. The routes of other armies show on the map as gold dashes.
+- **End turn** glows when none of your armies can take another step.
 - Hit points are restored after every battle.
 
 ### Base roster (our stats, tuned in `src/data/units.ts`)

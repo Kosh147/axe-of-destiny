@@ -17,6 +17,8 @@ export interface ViewState {
   viewer: number;
   selectedArmyId: number | null;
   path: (Point & { reach: boolean })[] | null;
+  /** Standing multi-year routes of the viewer's other armies, each starting at the army. */
+  routes?: Point[][];
   hover: Point | null;
 }
 
@@ -480,6 +482,20 @@ export class MapView {
     const g = this.overlayG;
     g.clear();
     if (v.hover) g.rect(v.hover.x * TILE + 1, v.hover.y * TILE + 1, TILE - 2, TILE - 2).stroke({ width: 1.5, color: 0xffffff, alpha: 0.4 });
+    for (const r of v.routes ?? []) {
+      const c = (p: Point) => [p.x * TILE + TILE / 2, p.y * TILE + TILE / 2] as const;
+      const trace = () => {
+        for (let i = 1; i < r.length; i++) {
+          const [x0, y0] = c(r[i - 1]), [x1, y1] = c(r[i]);
+          // Dashes: the middle of each step only, so the route reads as an order, not a road.
+          g.moveTo(x0 + (x1 - x0) * 0.25, y0 + (y1 - y0) * 0.25).lineTo(x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.75);
+        }
+        const [ex, ey] = c(r[r.length - 1]);
+        g.moveTo(ex - 6, ey - 6).lineTo(ex + 6, ey + 6).moveTo(ex + 6, ey - 6).lineTo(ex - 6, ey + 6);
+      };
+      trace(); g.stroke({ width: 5, color: 0x1a1208, alpha: 0.55, cap: 'round' });
+      trace(); g.stroke({ width: 2.5, color: 0xffd34d, alpha: 0.9, cap: 'round' });
+    }
     if (v.path?.length) {
       v.path.forEach((p, i) => {
         const cx = p.x * TILE + TILE / 2, cy = p.y * TILE + TILE / 2;
