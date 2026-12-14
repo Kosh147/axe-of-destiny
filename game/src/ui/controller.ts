@@ -26,6 +26,7 @@ import {
   relation, returnHostage, strength, TRADE_MULT, TRADE_NAMES, tradeLevel,
 } from '../core/diplomacy';
 import { QUESTS, QUEST_BY_ID, type QuestDef } from '../content/quests';
+import { godHome, PEOPLE } from '../content/gods';
 import { artefactCount, describeItem, itemsOf, itemsOnTile } from '../core/items';
 import {
   activeQuest, availableQuests, chooseQuest, describeObjective, describeReward, giveDaughter, makeOffering,
@@ -36,7 +37,7 @@ import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/ne
 import { findPath, type PathStep } from '../core/path';
 import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
 import { unitStats } from '../core/items';
-import type { Army, BuildingId, GameState, MapSize, Point, Settlement, Unit, UnitType } from '../core/types';
+import type { Army, BuildingId, GameState, MapSize, PathId, Point, Settlement, Unit, UnitType } from '../core/types';
 import {
   armiesAt, armyById, canStillMove, castleAt, hostileAt, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
@@ -825,6 +826,20 @@ export class Controller {
     if (film) {
       const order = [...humans, ...s.players.filter((p) => p.kind !== 'human')];
       playSagaFilm(film, { colors: order.map((p) => p.color), onThunder: () => sound.play('thunder') });
+      // The film takes whatever height the text leaves, so the whole intro fits without scrolling.
+      const fit = () => {
+        if (!film.isConnected) return window.removeEventListener('resize', fit);
+        const box = $('modal');
+        const rest = box.scrollHeight - film.offsetHeight;
+        const byWidth = (film.parentElement!.clientWidth - 12) * (300 / 640);
+        let h = Math.round(Math.max(100, Math.min(byWidth, window.innerHeight * 0.94 - rest - 4)));
+        film.style.height = `${h}px`;
+        // Padding and borders: trim by whatever still overflows.
+        const over = box.scrollHeight - box.clientHeight;
+        if (over > 0) { h = Math.max(100, h - over - 2); film.style.height = `${h}px`; }
+      };
+      fit();
+      window.addEventListener('resize', fit);
     }
   }
 
@@ -1163,9 +1178,15 @@ export class Controller {
     const active = activeQuest(p);
     const sel: QuestDef = QUEST_BY_ID.get(selectedId ?? '') ?? active ?? availableQuests(p, this.game)[0] ?? quests[0];
     const tiers = [...new Set(quests.map((q) => q.tier))].sort((a, b) => b - a);
+    // The Path's own gods grow up the middle of the tree; gods of two neighbouring peoples stand at its sides.
+    const home = (q: QuestDef) => godHome(q.god, q.path);
+    const others = PATHS.map((x) => x.id).filter((id) => id !== p.path && quests.some((q) => home(q) === id));
+    const [left, right] = [others[0], others[1]];
+    const peopleColor = (id: PathId) => hex(PATHS.find((x) => x.id === id)!.color);
     const node = (q: QuestDef) => {
       const st = questStatus(p, q);
-      return `<button class="god ${st} ${q.id === sel.id ? 'sel' : ''} ${q.final ? 'final' : ''}" data-god="${q.id}" title="${esc(q.god)} ${esc(q.epithet)}">
+      const h = home(q);
+      return `<button class="god ${st} ${q.id === sel.id ? 'sel' : ''} ${q.final ? 'final' : ''} ${h !== p.path ? 'kin' : ''}" style="--kin:${peopleColor(h)}" data-god="${q.id}" title="${esc(q.god)} ${esc(q.epithet)} · of the ${PEOPLE[h].plural}">
         ${portrait(q.god, q.path, 'portrait node')}<span class="gname">${esc(q.god)}</span><span class="gmark">${st === 'completed' ? '✓' : st === 'active' ? '◆' : ''}</span></button>`;
     };
     const status = questStatus(p, sel);
@@ -1182,7 +1203,18 @@ export class Controller {
     const box = this.modal(`
       <h2 class="gods-title">The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span>
         <span class="help" ${tip('Quests|Click a god to hear their task|Quests are judged at the end of your turn|One quest at a time')}>${icon('help')}</span></h2>
-      <div class="gods-layout"><div class="tree" style="--path:${hex(pathInfo.color)}">${worldTreeSvg()}${tiers.map((t) => `<div class="tier">${quests.filter((q) => q.tier === t).map(node).join('')}</div>`).join('')}</div>
+      <div class="gods-layout"><div class="tree" style="--path:${hex(pathInfo.color)}">${worldTreeSvg()}
+        <div class="tier peoples">
+          <div class="side l">${left ? `<span style="color:${peopleColor(left)}">${PEOPLE[left].plural}</span>` : ''}</div>
+          <div class="mid"><span style="color:${hex(pathInfo.color)}">Gods of the ${PEOPLE[p.path].plural}</span></div>
+          <div class="side r">${right ? `<span style="color:${peopleColor(right)}">${PEOPLE[right].plural}</span>` : ''}</div></div>
+        ${tiers.map((t) => {
+          const row = quests.filter((q) => q.tier === t);
+          const at = (id?: PathId) => (id ? row.filter((q) => home(q) === id).map(node).join('') : '');
+          // A god from a third people (none at present) would stand with the Path's own.
+          const mid = row.filter((q) => home(q) !== left && home(q) !== right).map(node).join('');
+          return `<div class="tier"><div class="side l">${at(left)}</div><div class="mid">${mid}</div><div class="side r">${at(right)}</div></div>`;
+        }).join('')}</div>
       <div class="quest-detail">
         <div class="god-portrait ${status}">${portrait(sel.god, sel.path, 'portrait big')}<div class="emblem-badge">${godEmblem(sel.god)}</div></div>
         <h3>${esc(sel.god)} <span class="muted">${esc(sel.epithet)}</span> · <i>${esc(sel.title)}</i></h3>

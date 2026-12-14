@@ -1,0 +1,33 @@
+// Where each god comes from. A Path's quest tree is mostly its own people's gods, with a few
+// from two neighbouring peoples at its sides, as the myths tie them together:
+// Völund is called lord of the elves, Idunn is of elven kin, Loki, Ægir, Jörd and Skadi are
+// of giant blood, Höd and Hermod are Odin's sons who walked among the giants and the dead,
+// and the dwarf Andvari's cursed gold passes into the hands of giants.
+
+import type { PathId } from '../core/types';
+
+const HOMES: Record<PathId, string[]> = {
+  aesir: ['Ratatosk', 'Thjalfi', 'Gróa', 'Nanna', 'Magni', 'Váli', 'Vidar', 'Ullr', 'Heimdall', 'Bragi', 'Forseti',
+    'Hermod', 'Tyr', 'Thor', 'Frigg', 'Odin', 'Höd'],
+  vanir: ['Völund', 'Gersemi', 'Fjölnir', 'Kvasir', 'Freya', 'Skírnir', 'Freyr', 'Sjöfn', 'Byggvir', 'Idunn', 'Heid',
+    'Gullveig', 'Njörd'],
+  jotnar: ['Jörd', 'Ægir', 'Loki', 'Skadi', 'Suttung', 'Hrungnir', 'Angrboda', 'Thrym', 'Hyrrokkin', 'Skrýmir', 'Thiazi',
+    'Geirröd', 'Hel', 'Fenrir', 'Jörmungand', 'Surt'],
+  dvergar: ['Fjalar', 'Galar', 'Alvíss', 'Sindri', 'Brokkr', 'Nýi', 'Dvalin', 'Eitri', 'The Sons of Ivaldi', 'Durin',
+    'Regin', 'Fáfnir', 'Andvari', 'Mótsognir'],
+};
+
+export const GOD_HOME: Record<string, PathId> = Object.fromEntries(
+  (Object.entries(HOMES) as [PathId, string[]][]).flatMap(([path, gods]) => gods.map((g) => [g, path])),
+);
+
+/** The people a god belongs to; gods without an entry belong to the Path that worships them. */
+export const godHome = (god: string, fallback: PathId): PathId => GOD_HOME[god] ?? fallback;
+
+/** What each people looks like on the picture stones. */
+export const PEOPLE: Record<PathId, { kin: string; plural: string }> = {
+  aesir: { kin: 'Aesir', plural: 'Men' },
+  vanir: { kin: 'Vanir', plural: 'Elves' },
+  jotnar: { kin: 'Jotnar', plural: 'Giants' },
+  dvergar: { kin: 'Dvergar', plural: 'Dwarves' },
+};

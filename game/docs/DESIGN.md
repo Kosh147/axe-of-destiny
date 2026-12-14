@@ -295,6 +295,10 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 
 - **Opening film:** under the saga text a 21-second film plays, drawn live on a canvas (`src/ui/sagaFilm.ts`, no video files). Night with the northern lights; dawn and Odin's ravens; the chieftains' longships row out under their own sail colours; Thor's storm, lightning and thunder; the clouds part and the Axe of Destiny burns in the sky above the title. It then holds on that scene, still moving.
 
+- **Peoples of the gods:** every god belongs to a people (`src/content/gods.ts`). On the Gods screen a Path's own gods grow up the middle of the tree, and gods of two neighbouring peoples stand at its sides, as the myths tie them together: Aesir with Völund (elf) and Jörd, Ægir, Loki (giants); Vanir with Ullr, Tyr, Thor (men) and Skadi (giant); Jotnar with Höd, Hermod (men) and the dwarf Andvari; Dvergar with Idunn (elf) and Tyr, Thor (men).
+- **Faction looks:** portraits follow the god's people. Elves are slender with long swept ears, tilted green eyes, no beards, leaf circlets and glowing marks, with fireflies about them. Giants are broad, with heavy brows, crooked noses, tusks, horns, glowing eyes, pelts and tooth necklaces. Dwarves are stocky, with low heads, round red noses, bushy brows, huge beards braided and ringed with gold, and rune-cut iron helms.
+- **Fits the screen:** the saga intro and the Gods screen size themselves to the window, so neither needs scrolling.
+
 ### Sound (milestone 0.7)
 Everything is synthesised live with the Web Audio API, so there are no audio files to license or download.
 - **Effects:** sword clash, arrow, hit, death, spells, coins, building, march, sail, and horn calls for attacks, victory and defeat.

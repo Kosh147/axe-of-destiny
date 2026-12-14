@@ -358,9 +358,9 @@ const JOTNAR: QuestDef[] = [
     rewards: [{ type: 'gold', amount: 150 }, { type: 'units', unit: 'troll', count: 1 }],
   },
   {
-    id: 'jotnar.garm', path: 'jotnar', god: 'Garm', epithet: 'the Hound of Hel', tier: 2, requires: ['jotnar.hrungnir', 'jotnar.suttung'],
-    title: 'Master of Beasts',
-    text: 'Garm howls at the mouth of Gnipa-cave, chained until the last days. The beasts of the wild bow only to the strongest. Clear two lairs and take their hoards.',
+    id: 'jotnar.andvari', path: 'jotnar', god: 'Andvari', epithet: 'the Careful', tier: 2, requires: ['jotnar.hrungnir', 'jotnar.suttung'],
+    title: 'The Cursed Hoard',
+    text: 'The dwarf Andvari hid his gold under a waterfall, and Loki took it with the ring that curses every owner. Now beasts lie coiled on the scattered hoard. Andvari will teach giants the secret of the ring, if they drive the beasts from two lairs.',
     objective: { type: 'stat', stat: 'lairsCleared', count: 2 },
     rewards: [{ type: 'units', unit: 'troll', count: 2 }],
   },

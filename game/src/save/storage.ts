@@ -70,6 +70,19 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
       })),
     };
   },
+  // v8: each Path's tree takes gods from two neighbouring peoples; Garm's quest went to Andvari.
+  7: (s) => {
+    const ren = (id: string) => (id === 'jotnar.garm' ? 'jotnar.andvari' : id);
+    return {
+      ...s,
+      saveVersion: 8,
+      players: s.players.map((p: any) => ({
+        ...p,
+        quest: { ...p.quest, active: p.quest.active ? ren(p.quest.active) : p.quest.active,
+          completed: p.quest.completed.map(ren), justCompleted: (p.quest.justCompleted ?? []).map(ren) },
+      })),
+    };
+  },
 };
 
 const QUEST_RENAMES: Record<string, string> = {

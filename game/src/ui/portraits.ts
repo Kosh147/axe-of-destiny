@@ -5,6 +5,7 @@
 
 import type { PathId } from '../core/types';
 import { EMBLEMS } from './art';
+import { godHome } from '../content/gods';
 
 const INK = '#2a1a0c';
 const GOLD = '#d9b44a';
@@ -12,6 +13,7 @@ const GOLD = '#d9b44a';
 const SKIN = {
   fair: '#f1d3b4', warm: '#e2b48c', ruddy: '#d6977a', pale: '#e8ddd2',
   frost: '#a9bcc8', stone: '#958f88', ember: '#3a2724',
+  elf: '#f3e9e0', moss: '#a3a986', deep: '#8fa4b4',
 } as const;
 const HAIR = {
   blond: '#e0b860', red: '#b8502a', brown: '#6a4426', black: '#2a2018',
@@ -19,10 +21,14 @@ const HAIR = {
 } as const;
 
 type Skin = keyof typeof SKIN;
+/** The people a god belongs to sets their build and features. */
+type Race = 'man' | 'elf' | 'giant' | 'dwarf';
+const RACE_OF: Record<PathId, Race> = { aesir: 'man', vanir: 'elf', jotnar: 'giant', dvergar: 'dwarf' };
 type Hair = keyof typeof HAIR;
 type Beast = 'wolf' | 'bloodwolf' | 'chainwolf' | 'serpent' | 'dragon' | 'squirrel' | 'eagle' | 'pike';
 
 interface Spec {
+  race?: Race;
   f?: boolean;
   old?: boolean;
   young?: boolean;
@@ -30,7 +36,8 @@ interface Spec {
   hair?: Hair;
   style?: 'short' | 'long' | 'braids' | 'none' | 'wild';
   beard?: 'none' | 'short' | 'long' | 'braid' | 'fork';
-  head?: 'none' | 'helm' | 'wing' | 'crown' | 'hood' | 'cap' | 'diadem' | 'horns' | 'flames' | 'veil' | 'garland' | 'frost' | 'hat';
+  head?: 'none' | 'helm' | 'wing' | 'crown' | 'hood' | 'cap' | 'diadem' | 'horns' | 'flames' | 'veil' | 'garland' | 'frost' | 'hat'
+    | 'dhelm' | 'leafhelm' | 'leaves';
   robe?: string;
   cloak?: string;
   hold?: string;
@@ -64,12 +71,12 @@ const SCENE_OF: Record<string, Scene> = {
 };
 const PATH_SCENE: Record<PathId, Scene> = { aesir: 'war', vanir: 'meadow', jotnar: 'ice', dvergar: 'cave' };
 
-const DWARF: Spec = { skin: 'ruddy', beard: 'long', head: 'cap', extra: 'apron', robe: '#5a4a3a' };
+const DWARF: Spec = { skin: 'ruddy', beard: 'long', head: 'dhelm', extra: 'apron', robe: '#5a4a3a' };
 const GIANT: Spec = { skin: 'frost', eye: 'glow', head: 'horns' };
 
 const SPECS: Record<string, Spec> = {
   // Aesir
-  'Völund': { hair: 'brown', beard: 'short', robe: '#5a3a22', hold: 'hammer', extra: 'apron' },
+  'Völund': { hair: 'white', style: 'long', head: 'diadem', robe: '#2a4a3a', hold: 'hammer', extra: 'apron' },
   'Ratatosk': { beast: 'squirrel' },
   'Thjalfi': { young: true, hair: 'blond', beard: 'none', robe: '#3f6a3a', hold: 'horn' },
   'Gróa': { f: true, old: true, hair: 'white', style: 'long', head: 'hood', cloak: '#4a3a5a', robe: '#6a5a7a', hold: 'staff' },
@@ -81,10 +88,10 @@ const SPECS: Record<string, Spec> = {
   'Heimdall': { skin: 'fair', hair: 'blond', style: 'long', beard: 'short', head: 'helm', robe: '#e8e4dc', cloak: '#9a7a2a', hold: 'horn' },
   'Bragi': { old: true, hair: 'white', style: 'long', beard: 'long', head: 'garland', robe: '#6a2a6a', hold: 'harp' },
   'Forseti': { hair: 'brown', beard: 'short', head: 'diadem', robe: '#e0d8c0', cloak: '#3a5a8a', hold: 'scales' },
-  'Jörd': { f: true, hair: 'brown', style: 'long', head: 'garland', robe: '#5a7a3a', hold: 'earth' },
+  'Jörd': { f: true, skin: 'moss', hair: 'brown', style: 'long', head: 'garland', robe: '#5a7a3a', hold: 'earth' },
   'Hermod': { young: true, hair: 'blond', beard: 'short', head: 'helm', robe: '#3a5a7a', hold: 'spear' },
-  'Ægir': { old: true, hair: 'grey', style: 'long', beard: 'long', head: 'crown', robe: '#2a5a7a', hold: 'cup' },
-  'Loki': { young: true, hair: 'red', style: 'wild', beard: 'fork', robe: '#3a6a3a', cloak: '#8a6a1a', hold: 'flame' },
+  'Ægir': { old: true, skin: 'deep', hair: 'white', style: 'wild', beard: 'long', head: 'crown', robe: '#2a5a7a', hold: 'cup' },
+  'Loki': { young: true, skin: 'ruddy', hair: 'red', style: 'wild', beard: 'fork', robe: '#3a6a3a', cloak: '#8a6a1a', hold: 'flame' },
   'Tyr': { hair: 'brown', beard: 'short', head: 'helm', robe: '#6a3a2a', hold: 'sword', extra: 'stump' },
   'Thor': { hair: 'red', beard: 'braid', robe: '#8a2a22', cloak: '#4a3a2a', hold: 'hammer', mail: true, pets: ['goats'] },
   'Frigg': { f: true, hair: 'blond', style: 'long', head: 'veil', robe: '#2a3a7a', cloak: '#e8e4dc', hold: 'key' },
@@ -93,9 +100,9 @@ const SPECS: Record<string, Spec> = {
   'Gersemi': { f: true, young: true, hair: 'blond', style: 'long', head: 'diadem', robe: '#8a3a6a', hold: 'jewel' },
   'Fjölnir': { young: true, hair: 'blond', beard: 'short', head: 'crown', robe: '#4a7a3a', hold: 'wheat' },
   'Kvasir': { old: true, hair: 'white', style: 'long', beard: 'long', robe: '#5a4a7a', hold: 'cup' },
-  'Freya': { f: true, young: true, skin: 'fair', hair: 'gold', style: 'long', head: 'diadem', robe: '#7a2a3a', cloak: '#c8a060', hold: 'jewel', extra: 'cats' },
+  'Freya': { f: true, young: true, hair: 'gold', style: 'long', head: 'diadem', robe: '#7a2a3a', cloak: '#c8a060', hold: 'jewel', extra: 'cats' },
   'Gná': { f: true, young: true, hair: 'brown', style: 'braids', robe: '#3a6a6a', cloak: '#c8b890', hold: 'horn' },
-  'Skadi': { f: true, skin: 'fair', hair: 'black', style: 'braids', head: 'hood', cloak: '#ece8e0', robe: '#3a4a5a', hold: 'bow' },
+  'Skadi': { f: true, hair: 'black', style: 'braids', head: 'hood', cloak: '#ece8e0', robe: '#3a4a5a', hold: 'bow' },
   'Skírnir': { young: true, hair: 'blond', beard: 'none', head: 'helm', robe: '#4a6a8a', hold: 'sword' },
   'Freyr': { young: true, hair: 'blond', style: 'long', beard: 'short', head: 'garland', robe: '#4a7a2a', cloak: '#b88a3a', hold: 'sword', pets: ['boar'] },
   'Sjöfn': { f: true, young: true, hair: 'brown', style: 'long', head: 'garland', robe: '#b85a7a', hold: 'ring' },
@@ -112,7 +119,6 @@ const SPECS: Record<string, Spec> = {
   'Hrungnir': { ...GIANT, skin: 'stone', style: 'none', beard: 'none', head: 'none', robe: '#5a5a5a', hold: 'mountain' },
   'Angrboda': { ...GIANT, f: true, old: true, hair: 'black', style: 'wild', head: 'hood', cloak: '#1a1a22', robe: '#3a2a2a', hold: 'staff', extra: 'wolves' },
   'Thrym': { ...GIANT, hair: 'black', style: 'long', beard: 'long', head: 'crown', robe: '#2a3a4a', hold: 'hammer' },
-  'Garm': { beast: 'bloodwolf' },
   'Hyrrokkin': { ...GIANT, f: true, old: true, skin: 'stone', hair: 'white', style: 'wild', head: 'none', robe: '#3a3a2a', hold: 'serpent' },
   'Skrýmir': { ...GIANT, skin: 'warm', hair: 'brown', style: 'wild', beard: 'long', robe: '#5a4a2a', hold: 'none' },
   'Thiazi': { beast: 'eagle' },
@@ -137,7 +143,7 @@ const SPECS: Record<string, Spec> = {
   'Durin': { ...DWARF, old: true, hair: 'white', head: 'crown', robe: '#3a3a5a', extra: undefined, hold: 'staff' },
   'Regin': { ...DWARF, old: true, hair: 'grey', head: 'hood', cloak: '#4a3a2a', hold: 'sword' },
   'Fáfnir': { beast: 'dragon' },
-  'Andvari': { beast: 'pike' },
+  'Andvari': { ...DWARF, old: true, hair: 'grey', beard: 'fork', head: 'hood', cloak: '#2a4a5a', extra: 'hoard', hold: 'ring', scene: 'sea' },
   'Hreidmar': { ...DWARF, old: true, hair: 'grey', head: 'crown', extra: 'hoard', robe: '#5a2a2a', hold: 'coins' },
   'Mótsognir': { ...DWARF, old: true, hair: 'white', beard: 'braid', head: 'crown', robe: '#2a4a5a', extra: undefined, hold: 'hammer' },
 };
@@ -181,8 +187,22 @@ function body(p: Spec): string {
   // Tablet-woven trim along the neck opening.
   out += `<path d="M46 105 Q60 113 74 105" fill="none" stroke="#c8a040" stroke-width="4.5"/>
     <path d="M47 105 L50 108 L53 106 L56 109 L59 107 L62 109 L65 106 L68 108 L71 105" fill="none" stroke="#7a2a1a" stroke-width="1"/>`;
+  if (p.race === 'elf') {
+    // Vines worked in silver thread climb the robe; a leaf clasp at the throat.
+    out += `<path d="M34 152 Q36 134 46 120 M86 152 Q84 134 74 120" fill="none" stroke="#cfeedd" stroke-width="1" opacity="0.6"/>
+      ${[[38, 140], [42, 130], [82, 140], [78, 130]].map(([x, y]) => `<path d="M${x} ${y} q${x < 60 ? 4 : -4} -2 ${x < 60 ? 5 : -5} 1 q${x < 60 ? -3 : 3} 2 ${x < 60 ? -5 : 5} -1Z" fill="#9ad8a8" opacity="0.8"/>`).join('')}
+      <path d="M55 103 Q60 95 65 103 Q60 109 55 103Z" fill="#cfe8d6" ${ln(0.8)}/><path d="M60 97 V107" stroke="${INK}" stroke-width="0.5"/>`;
+  } else if (p.race === 'giant') {
+    // A pelt across the shoulders and a necklace of great teeth.
+    if (!p.cloak) out += `<path d="M18 122 Q26 104 46 102 Q60 110 74 102 Q94 104 102 122 Q92 114 82 116 Q60 122 38 116 Q28 114 18 122Z" fill="#7a6a58" ${ln(1)}/>
+      ${[24, 34, 46, 74, 86, 96].map((x) => `<path d="M${x} ${113 + (Math.abs(x - 60) < 20 ? 2 : 0)} l1.5 4 l1.5 -3.5" fill="none" stroke="#4a3e32" stroke-width="0.9"/>`).join('')}`;
+    out += [44, 49, 54.5, 60, 65.5, 71, 76].map((x) => {
+      const y = 104 + 8 * (1 - ((x - 60) / 17) ** 2);
+      return `<path d="M${x - 1.8} ${y} L${x} ${y + 5.5} L${x + 1.8} ${y}Z" fill="#efe6cf" ${ln(0.6)}/>`;
+    }).join('') + `<path d="M43 104 Q60 120 77 104" fill="none" stroke="#3a2414" stroke-width="0.9"/>`;
+  }
   // A twisted gold torc at the throat, with beast-head terminals.
-  if (!p.f) out += `<path d="M50 101 Q60 110 70 101" fill="none" stroke="${INK}" stroke-width="4"/><path d="M50 101 Q60 110 70 101" fill="none" stroke="${GOLD}" stroke-width="2.6"/>
+  if (!p.f && (p.race ?? 'man') !== 'elf' && p.race !== 'giant') out += `<path d="M50 101 Q60 110 70 101" fill="none" stroke="${INK}" stroke-width="4"/><path d="M50 101 Q60 110 70 101" fill="none" stroke="${GOLD}" stroke-width="2.6"/>
     <path d="M50 101 Q60 110 70 101" fill="none" stroke="#8a6a1a" stroke-width="2.6" stroke-dasharray="1 1.6"/>
     <circle cx="50" cy="101" r="1.8" fill="${GOLD}" ${ln(0.6)}/><circle cx="70" cy="101" r="1.8" fill="${GOLD}" ${ln(0.6)}/>`;
   // Hem of the robe, worked with a running interlace.
@@ -208,31 +228,84 @@ function backHair(p: Spec, hair: string): string {
   return '';
 }
 
-function face(p: Spec, skin: string): string {
-  let out = `<rect x="53" y="86" width="14" height="20" fill="${skin}" ${ln(1)}/>`;
-  out += `<ellipse cx="60" cy="70" rx="17" ry="21" fill="${skin}" ${ln()}/>`;
+function face(p: Spec, skin: string, hairCol: string): string {
+  const race = p.race ?? 'man';
+  let out = '';
+  // Ears: long and swept back for elves, heavy lobes hung with gold for giants.
+  for (const d of [1, -1]) {
+    if (race === 'elf') out += `<path d="M${60 - d * 15} 63 Q${60 - d * 25} 58 ${60 - d * 34} 40 Q${60 - d * 30} 58 ${60 - d * 15} 77Z" fill="${skin}" ${ln(1)}/>
+      <path d="M${60 - d * 17} 66 Q${60 - d * 24} 60 ${60 - d * 30} 48" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.5"/>
+      <circle cx="${60 - d * 21}" cy="61" r="1.3" fill="#d8e4e8" ${ln(0.5)}/>`;
+    if (race === 'giant') out += `<path d="M${60 - d * 18} 65 Q${60 - d * 30} 58 ${60 - d * 29} 74 Q${60 - d * 26} 82 ${60 - d * 18} 79Z" fill="${skin}" ${ln(1)}/>
+      <circle cx="${60 - d * 25}" cy="81" r="2.6" fill="none" stroke="${GOLD}" stroke-width="1.4"/>`;
+  }
+  out += race === 'giant'
+    ? `<rect x="50" y="86" width="20" height="20" fill="${skin}" ${ln(1)}/>`
+    : `<rect x="53" y="86" width="14" height="20" fill="${skin}" ${ln(1)}/>`;
+  // The head: a long fine oval for elves, a broad square jaw for giants, round and full for dwarves.
+  if (race === 'giant') out += `<path d="M42 60 Q43 46 60 46 Q77 46 78 60 L81 80 Q78 94 60 96 Q42 94 39 80Z" fill="${skin}" ${ln()}/>`;
+  else if (race === 'elf') out += `<path d="M43.5 66 Q43 48 60 47.5 Q77 48 76.5 66 Q76 84 60 93 Q44 84 43.5 66Z" fill="${skin}" ${ln()}/>`;
+  else if (race === 'dwarf') out += `<ellipse cx="60" cy="71" rx="18.5" ry="19.5" fill="${skin}" ${ln()}/>`;
+  else out += `<ellipse cx="60" cy="70" rx="17" ry="21" fill="${skin}" ${ln()}/>`;
   if (p.extra === 'halfdead')
-    out += `<path d="M60 49 A17 21 0 0 1 60 91Z" fill="#4a5662" opacity="0.9"/><path d="M63 64 Q66 68 63 72 M64 80 L70 82" stroke="#cfd6dc" stroke-width="0.8" fill="none"/>`;
+    out += `<path d="M60 47 Q78 47 79 62 L81 80 Q78 94 60 96Z" fill="#4a5662" opacity="0.9"/><path d="M63 64 Q66 68 63 72 M64 80 L70 82" stroke="#cfd6dc" stroke-width="0.8" fill="none"/>`;
   const pupil = p.eye === 'glow' ? '#ffb030' : INK;
+  const iris = p.eye === 'glow' ? pupil : race === 'elf' ? '#3aa88a' : p.f ? '#3a7a9a' : '#4a6a8a';
   if (p.eye === 'blind') {
     out += `<path d="M42 64 Q60 60 78 64 L78 73 Q60 70 42 73Z" fill="#e8e0d0" ${ln(1)}/>`;
   } else {
     for (const x of [53, 67]) {
-      out += `<path d="M${x - 4.5} 70.5 Q${x} 66 ${x + 4.5} 70 Q${x} 73.5 ${x - 4.5} 70.5Z" fill="#fbf6ea" ${ln(0.9)}/>`;
-      out += `<circle cx="${x}" cy="70" r="2.1" fill="${p.eye === 'glow' ? pupil : p.f ? '#3a7a9a' : '#4a6a8a'}"/><circle cx="${x}" cy="70" r="1" fill="${pupil}"/><circle cx="${x + 0.8}" cy="69.2" r="0.55" fill="#fff"/>`;
+      let eye = `<path d="M${x - 4.5} 70.5 Q${x} 66 ${x + 4.5} 70 Q${x} 73.5 ${x - 4.5} 70.5Z" fill="#fbf6ea" ${ln(0.9)}/>`;
+      eye += `<circle cx="${x}" cy="70" r="2.1" fill="${iris}"/><circle cx="${x}" cy="70" r="1" fill="${pupil}"/><circle cx="${x + 0.8}" cy="69.2" r="0.55" fill="#fff"/>`;
       // A heavy upper lid gives the stare of a carved god.
-      out += `<path d="M${x - 4.8} 70.2 Q${x} 65.4 ${x + 4.8} 69.8" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/>`;
-      if (p.eye === 'glow') out += `<circle cx="${x}" cy="70" r="3.5" fill="#ffb030" opacity="0.35"/>`;
+      eye += `<path d="M${x - 4.8} 70.2 Q${x} 65.4 ${x + 4.8} 69.8" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/>`;
+      if (p.eye === 'glow') eye += `<circle cx="${x}" cy="70" r="3.5" fill="#ffb030" opacity="0.35"/>`;
+      // Elves' eyes tilt up at the outer corners; giants' and dwarves' sit small and deep.
+      if (race === 'elf') eye = `<g transform="rotate(${x < 60 ? 13 : -13} ${x} 70)">${eye}</g>`;
+      if (race === 'giant' || race === 'dwarf')
+        eye = `<ellipse cx="${x}" cy="70.5" rx="6.2" ry="4.6" fill="${INK}" opacity="0.22"/><g transform="translate(${x} 71) scale(0.78) translate(${-x} -70)">${eye}</g>`;
+      out += eye;
     }
     if (p.eye === 'patch')
       out += `<ellipse cx="53" cy="70" rx="5.5" ry="4.5" fill="${INK}"/><path d="M42 62 L78 66" stroke="${INK}" stroke-width="1.4"/>`;
   }
   const brow = p.old ? HAIR.white : INK;
-  out += `<path d="M47.5 65 Q53 61.5 58 64.5 M62 64.5 Q67 61.5 72.5 65" fill="none" stroke="${brow}" stroke-width="${p.old ? 2.4 : 1.9}" stroke-linecap="round"/>`;
-  out += `<path d="M60 70 Q58.4 77 60.4 78.6 Q62 79 63 78" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round"/>`;
+  if (race === 'elf') {
+    out += `<path d="M45.5 61 Q52 61.6 58 64.6 M62 64.6 Q68 61.6 74.5 61" fill="none" stroke="${brow}" stroke-width="1.3" stroke-linecap="round"/>`;
+  } else if (race === 'giant') {
+    // A jutting brow ridge, scowling.
+    out += `<path d="M43 66 Q51 57 60 63 Q69 57 77 66 Q69 61 60 66.5 Q51 61 43 66Z" fill="${INK}" opacity="0.45"/>
+      <path d="M45 63 Q52 61.5 59 66.5 M61 66.5 Q68 61.5 75 63" fill="none" stroke="${p.old ? HAIR.white : hairCol}" stroke-width="3.4" stroke-linecap="round"/>`;
+  } else if (race === 'dwarf') {
+    // Great bushy brows that stick out past the face.
+    const bc = p.old ? HAIR.white : hairCol;
+    out += `<path d="M44 63.5 Q51 58.5 58.5 63.5 M61.5 63.5 Q69 58.5 76 63.5" fill="none" stroke="${bc}" stroke-width="4.2" stroke-linecap="round"/>
+      <path d="M44 63.5 Q51 58.5 58.5 63.5 M61.5 63.5 Q69 58.5 76 63.5" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.5" stroke-dasharray="1 1.5"/>
+      <path d="M44 63 L40 60 M76 63 L80 60" stroke="${bc}" stroke-width="2.2" stroke-linecap="round"/>`;
+  } else {
+    out += `<path d="M47.5 65 Q53 61.5 58 64.5 M62 64.5 Q67 61.5 72.5 65" fill="none" stroke="${brow}" stroke-width="${p.old ? 2.4 : 1.9}" stroke-linecap="round"/>`;
+  }
+  // Noses: fine for elves, great and crooked for giants, a round red knob for dwarves.
+  if (race === 'giant') out += `<path d="M58 68 Q52.5 79 55.5 82.5 Q60 85 65.5 81.5 Q66 76 62 68Z" fill="${skin}" ${ln(1)}/><path d="M57 81.5 Q58.5 80.5 59.5 82 M61.5 82 Q62.5 80.5 64 81.5" fill="none" stroke="${INK}" stroke-width="0.8"/>`;
+  else if (race === 'dwarf') out += `<path d="M58 69 Q55.5 77 56.5 80 L63.5 80 Q64.5 77 62 69Z" fill="${skin}" ${ln(0.9)}/><circle cx="60" cy="80.5" r="4.4" fill="#d98a72" ${ln(0.9)}/><circle cx="58.6" cy="79.2" r="1.1" fill="#fff" opacity="0.45"/>`;
+  else if (race === 'elf') out += `<path d="M60 70 Q59 77 60.4 78.4 Q61.6 78.7 62.4 78" fill="none" stroke="${INK}" stroke-width="0.8" stroke-linecap="round"/>`;
+  else out += `<path d="M60 70 Q58.4 77 60.4 78.6 Q62 79 63 78" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round"/>`;
   // Shadow down one side of the face and under the cheekbones.
   out += `<path d="M66 52 Q78 58 77 72 Q76 86 64 91 Q72 80 72 70 Q72 60 66 52Z" fill="${INK}" opacity="0.12"/>`;
-  out += `<path d="M56 84.5 Q60 ${p.f ? 87 : 86} 64 84.5" fill="none" stroke="${p.f ? '#b03a3a' : '#7a3a2a'}" stroke-width="${p.f ? 1.6 : 1.1}" stroke-linecap="round"/>`;
+  if (race === 'giant') {
+    // A wide mouth with tusks thrust up from the lower jaw.
+    const h = p.f || p.young ? 3.5 : 6.5;
+    out += `<path d="M52 88 Q60 90.5 68 88" fill="none" stroke="#5a2a22" stroke-width="1.4" stroke-linecap="round"/>
+      <path d="M53 89 L54.6 ${89 - h} L56.6 89.4Z M63.4 89.4 L65.4 ${89 - h} L67 89Z" fill="#f4ecd8" ${ln(0.7)}/>
+      <path d="M68 73 L73 79 M70 72.5 L71 74" stroke="#6a2a2a" stroke-width="0.9" opacity="0.7"/>`;
+  } else {
+    out += `<path d="M56 84.5 Q60 ${p.f ? 87 : 86} 64 84.5" fill="none" stroke="${p.f ? '#b03a3a' : '#7a3a2a'}" stroke-width="${p.f ? 1.6 : 1.1}" stroke-linecap="round"/>`;
+  }
+  if (race === 'elf') {
+    // Faint glowing marks of the old forest on brow and cheekbones.
+    out += `<path d="M46.5 77 Q49 73.5 52 76.5 M73.5 77 Q71 73.5 68 76.5 M60 53.5 L58.3 57 L60 60.5 L61.7 57Z" fill="none" stroke="#5fe0a8" stroke-width="0.9" opacity="0.9"/>
+      <circle cx="60" cy="57" r="4" fill="#5fe0a8" opacity="0.15"/>`;
+  }
   if (p.old) out += `<path d="M52 57 Q60 55 68 57 M53 60.5 Q60 59 67 60.5 M47 75 Q49 77 51 76 M69 76 Q71 77 73 75" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.5"/>`;
   if (p.skin === 'ember') out += `<path d="M48 60 L54 66 L50 74 M72 58 L66 66 L71 76 M58 88 L61 82 L64 88" fill="none" stroke="#ff7a2a" stroke-width="1" opacity="0.9"/>`;
   return out;
@@ -250,6 +323,7 @@ function frontHair(p: Spec, hair: string): string {
 function beard(p: Spec, hair: string): string {
   const b = p.beard ?? (p.f || p.young ? 'none' : 'short');
   if (b === 'none' || p.f) return '';
+  if (p.race === 'dwarf') return dwarfBeard(b, hair);
   const mo = `<path d="M46 87 Q50 80 60 81 Q70 80 74 87 Q68 84 60 84.5 Q52 84 46 87Z" fill="${hair}" ${ln(0.8)}/>`;
   const shapes: Record<string, string> = {
     short: 'M44 76 Q46 95 60 97 Q74 95 76 76 Q72 87 60 88 Q48 87 44 76Z',
@@ -262,6 +336,30 @@ function beard(p: Spec, hair: string): string {
   out += `<path d="M52 92 Q54 100 56 106 M60 92 V110 M68 92 Q66 100 64 106" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.35"/>`;
   if (b === 'braid') out += `<path d="M55 110 H65 M55.5 116 H64.5 M56.5 122 H63.5" stroke="${GOLD}" stroke-width="1.6"/>`;
   return out + mo;
+}
+
+/** A dwarf's beard is his pride: down to the belt, braided, and ringed with gold. */
+function dwarfBeard(b: string, hair: string): string {
+  const shapes: Record<string, string> = {
+    short: 'M40 72 Q38 104 60 122 Q82 104 80 72 Q73 89 60 90 Q47 89 40 72Z',
+    long: 'M40 72 Q35 112 46 148 L53 138 L60 154 L67 138 L74 148 Q85 112 80 72 Q73 89 60 90 Q47 89 40 72Z',
+    braid: 'M40 72 Q37 104 47 120 L60 126 L73 120 Q83 104 80 72 Q73 89 60 90 Q47 89 40 72Z',
+    fork: 'M40 72 Q37 112 49 150 L55 124 L60 132 L65 124 L71 150 Q83 112 80 72 Q73 89 60 90 Q47 89 40 72Z',
+  };
+  let out = `<path d="${shapes[b] ?? shapes.long}" fill="${hair}" ${ln(1.1)}/>`;
+  if (b === 'braid') {
+    // Two thick plaits hang from the beard.
+    for (const x of [51, 69]) {
+      out += [0, 1, 2, 3].map((k) => `<ellipse cx="${x + (x < 60 ? -1 : 1) * k}" cy="${124 + k * 7}" rx="4.6" ry="4.4" fill="${hair}" ${ln(0.8)}/>`).join('');
+      out += `<rect x="${x - 4 + (x < 60 ? -3 : 3)}" y="148" width="8" height="3.4" rx="1" fill="${GOLD}" ${ln(0.6)}/>`;
+    }
+  }
+  // Strands, and gold rings threaded into the beard.
+  out += `<path d="M48 94 Q49 112 52 128 M54 94 Q55 114 56 134 M60 94 V138 M66 94 Q65 114 64 134 M72 94 Q71 112 68 128" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.35"/>
+    <rect x="52.5" y="110" width="5" height="3.2" rx="1" fill="${GOLD}" ${ln(0.6)}/><rect x="62.5" y="110" width="5" height="3.2" rx="1" fill="${GOLD}" ${ln(0.6)}/>`;
+  // A great moustache over all.
+  out += `<path d="M42 89 Q48 79 60 81.5 Q72 79 78 89 Q74 93 70 90 Q66 86 60 86.5 Q54 86 50 90 Q46 93 42 89Z" fill="${hair}" ${ln(0.9)}/>`;
+  return out;
 }
 
 function headgear(p: Spec): string {
@@ -310,6 +408,30 @@ function headgear(p: Spec): string {
     case 'flames':
       return `<path d="M42 64 Q36 46 44 32 Q46 44 50 44 Q48 28 58 18 Q58 34 62 36 Q66 24 74 20 Q70 36 74 42 Q80 34 82 40 Q82 54 78 64 Q70 52 60 52 Q50 52 42 64Z" fill="#ff8a2a" ${ln(1)}/>
         <path d="M48 58 Q46 48 52 40 Q54 50 58 48 Q60 38 66 32 Q66 44 70 48 Q74 44 74 52 Q66 50 60 50 Q52 50 48 58Z" fill="#ffd34d"/>`;
+    case 'dhelm':
+      // A dwarf-forged iron helm: tall, ridged, a broad gilt band cut with runes, and a nasal.
+      return `<path d="M40 64 Q38 40 60 30 Q82 40 80 64Z" fill="#6e7680" ${ln()}/>
+        <path d="M60 30 V58" stroke="${INK}" stroke-width="2.4"/><path d="M60 30 V58" stroke="#a8b0ba" stroke-width="1"/>
+        <path d="M52 34 Q46 44 45 56" fill="none" stroke="#e8ecf0" stroke-width="1.6" opacity="0.45"/>
+        <path d="M39 57 Q60 52 81 57 L81 65 Q60 60 39 65Z" fill="${GOLD}" ${ln(0.9)}/>
+        <path d="M45 58.5 l1 3.5 l1 -3.5 M51 57.5 v4 M50 59 h2 M56 57 l2 4 M63 57 v4 l2 -2 M69 57.5 l-1.5 4 M68 59.5 h2 M74 58.5 v3.5" fill="none" stroke="#6a3a10" stroke-width="0.8"/>
+        <path d="M57.5 62 L57.5 79 Q60 81 62.5 79 L62.5 62Z" fill="#8a929c" ${ln(0.9)}/>
+        ${[42, 78].map((x) => `<circle cx="${x}" cy="61" r="1.1" fill="#d0d6dc" ${ln(0.4)}/>`).join('')}`;
+    case 'leafhelm':
+      // A tall elven helm of pale bright metal with a leaf crest.
+      return `<path d="M60 36 Q50 22 60 4 Q70 22 60 36Z" fill="#7fbf8a" ${ln(1)}/><path d="M60 34 V10 M60 18 l-4 -4 M60 24 l4 -4" stroke="${INK}" stroke-width="0.6" opacity="0.6"/>
+        <path d="M42 64 Q40 44 60 34 Q80 44 78 64Z" fill="#cfd8d2" ${ln()}/>
+        <path d="M46 56 Q50 42 60 38" fill="none" stroke="#fff" stroke-width="1.6" opacity="0.6"/>
+        <path d="M42 62 Q60 56 78 62" fill="none" stroke="${GOLD}" stroke-width="2.2"/>
+        <path d="M42 62 Q40 72 46 80 L46 66Z M78 62 Q80 72 74 80 L74 66Z" fill="#cfd8d2" ${ln(0.9)}/>`;
+    case 'leaves':
+      // A thin silver circlet set with leaves, the crown of the elf-lords.
+      return `<path d="M43 58 Q60 51 77 58" fill="none" stroke="#dfe8ec" stroke-width="1.6"/>
+        ${[46, 52, 60, 68, 74].map((x, i) => {
+          const y = 57.5 - Math.sin(((x - 43) / 34) * Math.PI) * 4;
+          return `<path d="M${x} ${y} q${i === 2 ? 0 : x < 60 ? -2 : 2} -6 0 -8 q2 2 0 8Z" fill="${i === 2 ? '#e8f0a0' : '#8fd09a'}" ${ln(0.6)}/>`;
+        }).join('')}
+        <circle cx="60" cy="53.2" r="1.6" fill="#9ef0d0" ${ln(0.5)}/>`;
     default: return '';
   }
 }
@@ -557,7 +679,8 @@ export function toRunes(name: string): string {
 
 /** A god's portrait, carved and painted on a picture stone with a rune band around the edge. */
 export function portrait(god: string, path: PathId, cls = 'portrait'): string {
-  const p = SPECS[god] ?? { hair: 'brown', beard: 'short', robe: '#5a4a3a' };
+  const race = RACE_OF[godHome(god, path)];
+  const p = withRace(SPECS[god] ?? { hair: 'brown', beard: 'short', robe: '#5a4a3a' }, race);
   const sc = p.scene ?? SCENE_OF[god] ?? PATH_SCENE[path];
   const [s0, s1, light] = SKY[sc];
   const id = `ps-${path}-${god.normalize('NFD').replace(/[^A-Za-z]/g, '')}`;
@@ -568,8 +691,9 @@ export function portrait(god: string, path: PathId, cls = 'portrait'): string {
   const figure = p.beast
     ? beast(p.beast)
     : [extras(p.extra === 'cats' || p.extra === 'wolves' || p.extra === 'hoard' ? { ...p, extra: undefined } : p),
-      backHair(p, hair(p)), body(p), face(p, SKIN[p.skin ?? (p.f ? 'fair' : 'warm')]), beard(p, hair(p)), frontHair(p, hair(p)), headgear(p),
-      held(p, SKIN[p.skin ?? (p.f ? 'fair' : 'warm')]), p.extra === 'cats' || p.extra === 'wolves' || p.extra === 'hoard' ? extras(p) : ''].join('');
+      backHair(p, hair(p)), build(race, body(p)),
+      head(race, face(p, SKIN[p.skin ?? (p.f ? 'fair' : 'warm')], hair(p)) + beard(p, hair(p)) + frontHair(p, hair(p)) + headgear(p)),
+      held(p, SKIN[p.skin ?? (p.f ? 'fair' : 'warm')]), race === 'elf' ? MOTES : '', p.extra === 'cats' || p.extra === 'wolves' || p.extra === 'hoard' ? extras(p) : ''].join('');
   const runes = `${toRunes(god)} ᛫ ${toRunes(god)}`;
   return `<svg class="${cls}" viewBox="0 0 120 164" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <defs>
@@ -605,3 +729,36 @@ export function portrait(god: string, path: PathId, cls = 'portrait'): string {
 }
 
 const hair = (p: Spec) => HAIR[p.hair ?? 'brown'];
+
+/** Fold a people's look into a god's own spec. */
+function withRace(s: Spec, race: Race): Spec {
+  if (s.beast) return s;
+  switch (race) {
+    case 'elf':
+      return { ...s, race, skin: s.skin ?? 'elf', style: s.style ?? 'long', beard: 'none',
+        head: s.head === 'helm' ? 'leafhelm' : s.head ?? 'leaves' };
+    case 'giant':
+      return { ...s, race, skin: s.skin ?? 'frost', eye: s.eye ?? 'glow', style: s.style ?? 'wild', head: s.head ?? 'horns' };
+    case 'dwarf':
+      return { ...s, race, skin: s.skin ?? 'ruddy', beard: s.beard === 'none' ? 'short' : s.beard ?? 'long', head: s.head === 'cap' ? 'dhelm' : s.head };
+    default:
+      return { ...s, race };
+  }
+}
+
+/** Giants are broad as barn doors; dwarves stocky and wide. */
+function build(race: Race, body: string): string {
+  const k = race === 'giant' ? 1.14 : race === 'dwarf' ? 1.2 : race === 'elf' ? 0.94 : 1;
+  return k === 1 ? body : `<g transform="translate(60 0) scale(${k} 1) translate(-60 0)">${body}</g>`;
+}
+
+/** Dwarves' heads sit low on their shoulders; giants' heads are big. */
+function head(race: Race, parts: string): string {
+  if (race === 'dwarf') return `<g transform="translate(60 77) scale(1.08) translate(-60 -70)">${parts}</g>`;
+  if (race === 'giant') return `<g transform="translate(60 72) scale(1.06) translate(-60 -70)">${parts}</g>`;
+  return parts;
+}
+
+/** Fireflies of the elf-woods drifting about an elven god. */
+const MOTES = [[30, 60], [92, 48], [86, 92], [34, 100], [98, 120], [26, 136], [70, 30]]
+  .map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${3 + (i % 2)}" fill="#c8ffb0" opacity="0.18"/><circle cx="${x}" cy="${y}" r="1.1" fill="#f0ffd8" opacity="0.9"/>`).join('');
