@@ -8,6 +8,7 @@ import { tileHash } from '../core/rng';
 import { sizeOf } from '../core/settlement';
 import type { GameState, Point } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
+import { drawFigure } from './figures';
 import { TERRAIN } from '../data/terrain';
 
 export const TILE = 40;
@@ -32,6 +33,9 @@ export class MapView {
   private world = new Container();
   private terrainG = new Graphics();
   private roadG = new Graphics();
+  private waveG = new Graphics();
+  private waveTiles: number[] = [];
+  private lastWave = 0;
   private siteG = new Graphics();
   private siteLabels = new Container();
   private armyG = new Graphics();
@@ -54,18 +58,48 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.terrainG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fogG, this.overlayG, this.selectG);
+    this.world.addChild(this.terrainG, this.waveG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fogG, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     this.app.ticker.add(() => {
+      this.animateSea();
       this.selectG.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 220);
     });
+  }
+
+  /** Glints of light that drift over the sea (redrawn ~12 times a second, visible area only). */
+  private animateSea(): void {
+    const s = this.state;
+    const now = performance.now();
+    if (!s || now - this.lastWave < 80) return;
+    this.lastWave = now;
+    const g = this.waveG;
+    g.clear();
+    const sc = this.world.scale.x;
+    const x0 = Math.floor(-this.world.x / sc / TILE) - 1, y0 = Math.floor(-this.world.y / sc / TILE) - 1;
+    const x1 = x0 + Math.ceil(this.app.screen.width / sc / TILE) + 2, y1 = y0 + Math.ceil(this.app.screen.height / sc / TILE) + 2;
+    const t = now / 1000;
+    g.beginPath();
+    for (const i of this.waveTiles) {
+      const x = i % s.width, y = Math.floor(i / s.width);
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+      const h = tileHash(x + 17, y + 5);
+      const phase = t * 0.8 + h * 6.28;
+      const a = Math.sin(phase);
+      if (a < 0.2) continue;
+      const px = x * TILE + 6 + h * 22 + Math.sin(phase * 0.5) * 4;
+      const py = y * TILE + 8 + tileHash(y, x) * 24;
+      g.moveTo(px, py).quadraticCurveTo(px + 4, py - 2.5 * a, px + 8, py);
+    }
+    g.stroke({ width: 1.5, color: 0xd6ecf7, alpha: 0.45 });
   }
 
   /** Call when a new game is started or loaded. */
   setState(s: GameState): void {
     this.state = s;
     this.drawTerrain(s);
+    this.waveTiles = [];
+    s.terrain.forEach((t, i) => { if (t === 'ocean' && tileHash(i % s.width, Math.floor(i / s.width)) > 0.45) this.waveTiles.push(i); });
     for (const t of this.labelById.values()) t.destroy();
     this.labelById.clear();
     for (const st of s.settlements) {
@@ -359,17 +393,18 @@ export class MapView {
         g.rect(cx - 9, cy - 13, 18, 12).fill(tired ? shade(color, -0.4) : color).stroke({ width: 1, color: 0xffffff, alpha: 0.7 });
         g.rect(cx - 9, cy - 9, 18, 3).fill({ color: 0xffffff, alpha: 0.5 });
       } else {
-        // Round shield with boss.
-        g.circle(cx, cy, 11).fill(tired ? shade(color, -0.4) : color).stroke({ width: 2, color: 0xf4efe2 });
-        g.moveTo(cx - 11, cy).lineTo(cx + 11, cy).moveTo(cx, cy - 11).lineTo(cx, cy + 11).stroke({ width: 1, color: 0xffffff, alpha: 0.25 });
-        if (a.ship) g.poly([cx - 7, cy + 13, cx + 7, cy + 13, cx + 4, cy + 17, cx - 4, cy + 17]).fill(0x6b4423);
+        // The army's leader (a hero if it has one) on a ring in the owner's colour.
+        g.ellipse(cx, cy + 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
+        const lead = a.units.find((u) => u.type === 'hero') ?? a.units[0];
+        if (lead) drawFigure(g, lead.type, tired ? shade(color, -0.4) : color, 11, 1, cx, cy - 2);
+        if (a.ship) g.poly([cx - 9, cy + 14, cx + 9, cy + 14, cx + 5, cy + 18, cx - 5, cy + 18]).fill(0x6b4423);
       }
       const count = new Text({
         text: String(a.units.length),
         style: { fontFamily: 'Georgia, serif', fontSize: 11, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
       });
       count.anchor.set(0.5);
-      count.position.set(cx, atSea ? cy - 7 : cy);
+      count.position.set(atSea ? cx : cx + 12, atSea ? cy - 7 : cy - 12);
       this.armyLabels.addChild(count);
     }
   }

@@ -4,13 +4,8 @@ import { Application, Container, Graphics, Text } from 'pixi.js';
 import { BH, BW, type Battle, type BattleEvent, type BUnit, unitById } from '../core/battle';
 import { tileHash } from '../core/rng';
 import { TERRAIN } from '../data/terrain';
-import type { UnitType } from '../core/types';
-
-const GLYPH: Record<UnitType, string> = {
-  hero: 'H', swordsman: 'Sw', archer: 'Ar', berserker: 'Be', elfArcher: 'El', troll: 'Tr', dwarf: 'Dw',
-  farmer: 'Fa', slinger: 'Sl', housecarl: 'Hc',
-  wolf: 'Wo', draugr: 'Dr', wyrm: 'W',
-};
+import { drawFigure } from './figures';
+import { sound } from '../audio/sound';
 
 export interface Highlights {
   moves: { x: number; y: number }[];
@@ -142,12 +137,7 @@ export class BattleView {
     const root = new Container();
     const body = new Graphics();
     const hpBar = new Graphics();
-    const label = new Text({
-      text: GLYPH[u.type],
-      style: { fontFamily: 'Georgia, serif', fontSize: Math.round(this.cell * 0.3), fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
-    });
-    label.anchor.set(0.5);
-    root.addChild(body, label, hpBar);
+    root.addChild(body, hpBar);
     this.tokensLayer.addChild(root);
     const t = { root, body, hpBar };
     this.tokens.set(u.id, t);
@@ -159,11 +149,13 @@ export class BattleView {
     const color = this.colors[u.side];
     const done = u.state === 'done';
     t.body.clear();
-    if (active) t.body.circle(0, 0, r + 5).fill({ color: 0xffd34d, alpha: 0.9 });
-    t.body.circle(0, 0, r).fill(done ? shade(color, -0.35) : color).stroke({ width: 2.5, color: u.type === 'hero' ? 0xffd34d : 0xf4efe2 });
-    // Facing notch: attackers look right, defenders left.
+    // Ground ring in side colour, a shadow, then the figure itself.
     const dir = u.side === 0 ? 1 : -1;
-    t.body.poly([dir * r, -4, dir * (r + 6), 0, dir * r, 4]).fill(0xf4efe2);
+    t.body.ellipse(0, r * 0.78, r * 0.95, r * 0.32).fill({ color: 0x000000, alpha: 0.3 });
+    if (active) t.body.ellipse(0, r * 0.72, r * 1.08, r * 0.42).stroke({ width: 3, color: 0xffd34d });
+    t.body.ellipse(0, r * 0.72, r * 0.9, r * 0.3).stroke({ width: 2.5, color: done ? shade(color, -0.4) : color });
+    drawFigure(t.body, u.type, done ? shade(color, -0.35) : color, r * 1.2, dir, 0, -r * 0.12);
+    t.body.alpha = done ? 0.75 : 1;
     if (star) t.body.star(r * 0.75, -r * 0.75, 5, 6, 3).fill(0xffd34d).stroke({ width: 1, color: 0x5a3a00 });
     t.hpBar.clear();
     const w = c * 0.6, frac = Math.max(0, u.hp) / u.st.hp;
@@ -267,6 +259,7 @@ export class BattleView {
           const tgt = unitById(b, e.target);
           if (!tok || !tgt) break;
           const home = { x: tok.root.x, y: tok.root.y }, z = this.center(tgt.x, tgt.y);
+          sound.play('clash');
           await this.tween(110, (k) => tok.root.position.set(home.x + (z.x - home.x) * 0.35 * k, home.y + (z.y - home.y) * 0.35 * k));
           await this.tween(110, (k) => tok.root.position.set(home.x + (z.x - home.x) * 0.35 * (1 - k), home.y + (z.y - home.y) * 0.35 * (1 - k)));
           tok.root.position.set(home.x, home.y);
@@ -274,17 +267,18 @@ export class BattleView {
         }
         case 'shoot': {
           const tgt = unitById(b, e.target);
-          if (u && tgt) await this.projectile(u, tgt, 0xf4efe2, 3);
+          if (u && tgt) { sound.play('arrow'); await this.projectile(u, tgt, 0xf4efe2, 3); }
           break;
         }
         case 'spell': {
           const tgt = unitById(b, e.target);
           const color = e.spell === 'fireball' ? 0x9fd4ff : e.spell === 'heal' ? 0x7ee07e : 0xb07cff;
-          if (u && tgt) await this.projectile(u, tgt, color, 7);
+          if (u && tgt) { sound.play(e.spell === 'heal' ? 'heal' : 'spell'); await this.projectile(u, tgt, color, 7); }
           break;
         }
         case 'hit':
           if (tok) {
+            sound.play('hit');
             this.float(`-${e.dmg}`, tok.root.x, tok.root.y, 0xff7a6a);
             await this.tween(90, (k) => { tok.body.tint = k < 0.5 ? 0xff6050 : 0xffffff; });
             tok.body.tint = 0xffffff;
@@ -299,6 +293,7 @@ export class BattleView {
           if (tok) this.float('+', tok.root.x, tok.root.y, 0x7ee07e);
           break;
         case 'die':
+          sound.play('death');
           if (tok) await this.tween(220, (k) => { tok.root.alpha = 1 - k; tok.root.scale.set(1 - 0.4 * k); });
           break;
         case 'flee':

@@ -28,6 +28,7 @@ There is no server and no accounts. Saves stay in each player's browser and can 
 | Pan / zoom | Drag / mouse wheel (Ctrl + arrows also pan) |
 | Next army · centre · recruit · gods · end turn | N · C · R · G · Enter |
 | D | Diplomacy |
+| M | Mute or unmute sound |
 
 ## Code layout
 

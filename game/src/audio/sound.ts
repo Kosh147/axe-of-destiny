@@ -1,0 +1,338 @@
+// All sound is synthesised with the Web Audio API: no audio files to load or license.
+// Effects are short envelopes over oscillators and filtered noise; the music is generative,
+// a drone with a slow melody in a Norse-flavoured mode (D dorian with a lowered sixth now and then).
+
+export type Sfx =
+  | 'click' | 'march' | 'sail' | 'clash' | 'arrow' | 'hit' | 'death' | 'spell' | 'heal'
+  | 'coins' | 'build' | 'horn' | 'victory' | 'defeat' | 'quest' | 'turn';
+
+export type Mood = 'none' | 'map' | 'battle' | 'title';
+
+interface AudioSettings { music: number; sfx: number; muted: boolean }
+
+const KEY = 'oathbound.audio';
+
+function loadSettings(): AudioSettings {
+  try {
+    return { music: 0.5, sfx: 0.7, muted: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+  } catch {
+    return { music: 0.5, sfx: 0.7, muted: false };
+  }
+}
+
+const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
+
+class SoundEngine {
+  settings = loadSettings();
+  private ctx: AudioContext | null = null;
+  private master!: GainNode;
+  private sfxBus!: GainNode;
+  private musicBus!: GainNode;
+  private reverb!: ConvolverNode;
+  private noiseBuf!: AudioBuffer;
+  private mood: Mood = 'none';
+  private moodNodes: { stop: () => void } | null = null;
+  private melodyTimer: number | null = null;
+
+  /** Browsers only allow audio after a user gesture: call from the first click or key. */
+  unlock(): void {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      return;
+    }
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ctx = new AC();
+    this.ctx = ctx;
+    this.master = ctx.createGain();
+    this.master.connect(ctx.destination);
+    this.sfxBus = ctx.createGain();
+    this.musicBus = ctx.createGain();
+    this.reverb = ctx.createConvolver();
+    this.reverb.buffer = this.impulse(2.6, 2.2);
+    const wet = ctx.createGain();
+    wet.gain.value = 0.35;
+    this.sfxBus.connect(this.master);
+    this.musicBus.connect(this.master);
+    this.musicBus.connect(this.reverb);
+    this.sfxBus.connect(wet).connect(this.reverb);
+    this.reverb.connect(this.master);
+    this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.applyVolumes();
+    const want = this.mood;
+    this.mood = 'none';
+    if (want !== 'none') this.setMood(want);
+  }
+
+  setVolumes(v: Partial<AudioSettings>): void {
+    this.settings = { ...this.settings, ...v };
+    localStorage.setItem(KEY, JSON.stringify(this.settings));
+    this.applyVolumes();
+  }
+
+  private applyVolumes(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this.master.gain.setTargetAtTime(this.settings.muted ? 0 : 1, t, 0.05);
+    this.sfxBus.gain.setTargetAtTime(this.settings.sfx * 0.9, t, 0.05);
+    this.musicBus.gain.setTargetAtTime(this.settings.music * 0.35, t, 0.3);
+  }
+
+  private impulse(seconds: number, decay: number): AudioBuffer {
+    const ctx = this.ctx!;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** decay;
+    }
+    return buf;
+  }
+
+  // ─── Building blocks ─────────────────────────────────────────────────────
+
+  private env(g: GainNode, t: number, attack: number, peak: number, decay: number): void {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+  }
+
+  private tone(type: OscillatorType, freq: number, t: number, attack: number, peak: number, decay: number,
+    out: AudioNode = this.sfxBus, glideTo?: number, filter?: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + attack + decay);
+    const g = ctx.createGain();
+    this.env(g, t, attack, peak, decay);
+    let node: AudioNode = o;
+    if (filter) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = filter;
+      node.connect(f);
+      node = f;
+    }
+    node.connect(g).connect(out);
+    o.start(t);
+    o.stop(t + attack + decay + 0.05);
+  }
+
+  private noise(t: number, attack: number, peak: number, decay: number, type: BiquadFilterType, freq: number, q = 1,
+    sweepTo?: number): void {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq, t);
+    if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + attack + decay);
+    f.Q.value = q;
+    const g = ctx.createGain();
+    this.env(g, t, attack, peak, decay);
+    src.connect(f).connect(g).connect(this.sfxBus);
+    src.start(t, Math.random());
+    src.stop(t + attack + decay + 0.05);
+  }
+
+  // ─── Effects ─────────────────────────────────────────────────────────────
+
+  play(name: Sfx): void {
+    if (!this.ctx || this.settings.muted) return;
+    const t = this.ctx.currentTime + 0.01;
+    const r = Math.random;
+    switch (name) {
+      case 'click':
+        this.tone('triangle', 660, t, 0.003, 0.15, 0.06);
+        break;
+      case 'turn':
+        this.tone('sine', 196, t, 0.01, 0.25, 0.5, this.sfxBus, undefined, 900);
+        this.tone('sine', 294, t + 0.08, 0.01, 0.18, 0.6, this.sfxBus, undefined, 900);
+        break;
+      case 'march':
+        for (let k = 0; k < 4; k++) this.noise(t + k * 0.11, 0.005, 0.25, 0.08, 'lowpass', 300 + r() * 120);
+        break;
+      case 'sail':
+        this.noise(t, 0.25, 0.25, 0.9, 'bandpass', 500, 0.7, 1400);
+        this.tone('sine', 110, t + 0.1, 0.2, 0.08, 0.6);
+        break;
+      case 'clash':
+        // Metal on metal: inharmonic partials plus a burst of bright noise.
+        for (const f of [1210, 1874, 2793, 3517]) this.tone('square', f * (0.97 + r() * 0.06), t, 0.002, 0.05, 0.25 + r() * 0.15, this.sfxBus, undefined, 6000);
+        this.noise(t, 0.002, 0.45, 0.12, 'highpass', 2500);
+        this.noise(t, 0.003, 0.4, 0.15, 'lowpass', 220);
+        break;
+      case 'arrow':
+        this.noise(t, 0.02, 0.3, 0.22, 'bandpass', 3000, 2, 900);
+        break;
+      case 'hit':
+        this.noise(t, 0.002, 0.6, 0.12, 'lowpass', 500);
+        this.tone('sine', 120, t, 0.002, 0.4, 0.15, this.sfxBus, 60);
+        break;
+      case 'death':
+        this.tone('sawtooth', 220, t, 0.02, 0.18, 0.7, this.sfxBus, 70, 700);
+        this.noise(t + 0.05, 0.01, 0.3, 0.3, 'lowpass', 300);
+        break;
+      case 'spell':
+        for (let k = 0; k < 6; k++) this.tone('sine', midi(74 + [0, 3, 7, 10, 12, 15][k]), t + k * 0.04, 0.01, 0.12, 0.7);
+        this.noise(t, 0.05, 0.25, 0.5, 'bandpass', 4000, 3, 800);
+        break;
+      case 'heal':
+        for (let k = 0; k < 4; k++) this.tone('triangle', midi(72 + [0, 4, 7, 12][k]), t + k * 0.07, 0.02, 0.15, 0.8);
+        break;
+      case 'coins':
+        for (let k = 0; k < 5; k++) this.tone('triangle', 2400 + r() * 1600, t + k * 0.05 + r() * 0.02, 0.001, 0.12, 0.12);
+        break;
+      case 'build':
+        for (let k = 0; k < 3; k++) {
+          this.noise(t + k * 0.22, 0.002, 0.5, 0.08, 'bandpass', 900, 2);
+          this.tone('sine', 180, t + k * 0.22, 0.002, 0.3, 0.12, this.sfxBus, 120);
+        }
+        break;
+      case 'horn':
+        this.horn(t, [50, 50], [0.9, 1.4]);
+        break;
+      case 'victory':
+        this.horn(t, [50, 57, 62], [0.35, 0.35, 1.3]);
+        break;
+      case 'defeat':
+        this.horn(t, [50, 49, 45], [0.5, 0.5, 1.6]);
+        break;
+      case 'quest':
+        for (let k = 0; k < 4; k++) this.lyre(midi([62, 69, 74, 77][k]), t + k * 0.12, 0.25, this.sfxBus);
+        this.horn(t + 0.5, [62], [1.2]);
+        break;
+    }
+  }
+
+  /** A lur or cow-horn: sawtooth through a slowly opening low-pass, with a little vibrato. */
+  private horn(t: number, notes: number[], durs: number[], out: AudioNode = this.sfxBus, peak = 0.22): void {
+    const ctx = this.ctx!;
+    let at = t;
+    notes.forEach((n, i) => {
+      const d = durs[i];
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = midi(n);
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5;
+      const vg = ctx.createGain();
+      vg.gain.value = 3;
+      vib.connect(vg).connect(o.frequency);
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(300, at);
+      f.frequency.linearRampToValueAtTime(1400, at + Math.min(0.25, d / 2));
+      f.frequency.linearRampToValueAtTime(600, at + d);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(peak, at + 0.08);
+      g.gain.setValueAtTime(peak, at + d * 0.8);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + d + 0.15);
+      o.connect(f).connect(g).connect(out);
+      o.start(at); vib.start(at);
+      o.stop(at + d + 0.2); vib.stop(at + d + 0.2);
+      at += d * 0.92;
+    });
+  }
+
+  /** A plucked lyre string: a triangle with a fast decay and a brief bright attack. */
+  private lyre(freq: number, t: number, peak: number, out: AudioNode): void {
+    this.tone('triangle', freq, t, 0.004, peak, 1.6, out, undefined, 2600);
+    this.tone('sine', freq * 2, t, 0.002, peak * 0.3, 0.5, out);
+  }
+
+  // ─── Music ───────────────────────────────────────────────────────────────
+
+  setMood(mood: Mood): void {
+    if (mood === this.mood) return;
+    this.mood = mood;
+    if (!this.ctx) return; // started on unlock
+    this.moodNodes?.stop();
+    this.moodNodes = null;
+    if (this.melodyTimer !== null) clearTimeout(this.melodyTimer);
+    this.melodyTimer = null;
+    if (mood === 'none') return;
+    this.moodNodes = this.drone(mood === 'battle' ? 38 : 50, mood === 'battle' ? 0.5 : 0.35);
+    this.scheduleMelody(mood);
+  }
+
+  /** Two detuned saws and a fifth, low-passed, breathing slowly. */
+  private drone(root: number, level: number): { stop: () => void } {
+    const ctx = this.ctx!;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, ctx.currentTime);
+    out.gain.exponentialRampToValueAtTime(level, ctx.currentTime + 4);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 420;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.07;
+    const lfoG = ctx.createGain();
+    lfoG.gain.value = 180;
+    lfo.connect(lfoG).connect(f.frequency);
+    f.connect(out).connect(this.musicBus);
+    const oscs = [root, root + 0.08, root + 7, root - 12].map((n) => {
+      const o = ctx.createOscillator();
+      o.type = n === root - 12 ? 'sine' : 'sawtooth';
+      o.frequency.value = midi(n);
+      const g = ctx.createGain();
+      g.gain.value = n === root - 12 ? 0.5 : 0.18;
+      o.connect(g).connect(f);
+      o.start();
+      return o;
+    });
+    lfo.start();
+    return {
+      stop: () => {
+        const t = ctx.currentTime;
+        out.gain.cancelScheduledValues(t);
+        out.gain.setValueAtTime(out.gain.value, t);
+        out.gain.exponentialRampToValueAtTime(0.0001, t + 2);
+        for (const o of [...oscs, lfo]) o.stop(t + 2.1);
+      },
+    };
+  }
+
+  /** A wandering melody on the lyre (map/title) or drums and horn calls (battle). */
+  private scheduleMelody(mood: Mood): void {
+    const ctx = this.ctx!;
+    // D dorian, with the occasional Bb for a darker colour.
+    const scale = [62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79];
+    let pos = 4;
+    const phrase = () => {
+      if (this.mood !== mood || !this.ctx) return;
+      const t0 = ctx.currentTime + 0.1;
+      if (mood === 'battle') {
+        // A frame drum: low thump on 1, lighter taps after, with a horn call now and then.
+        for (let bar = 0; bar < 2; bar++)
+          for (const [beat, amp] of [[0, 0.5], [0.75, 0.25], [1.5, 0.35], [2.25, 0.2]] as const) {
+            const t = t0 + bar * 3 + beat;
+            this.tone('sine', 90, t, 0.003, amp * this.settings.music, 0.35, this.musicBus, 50);
+            this.noise(t, 0.002, amp * 0.15 * this.settings.music, 0.08, 'lowpass', 700);
+          }
+        if (Math.random() < 0.35) this.horn(t0 + 1, [50, 57], [0.8, 1.4], this.musicBus, 0.12);
+        this.melodyTimer = window.setTimeout(phrase, 6000);
+        return;
+      }
+      let t = t0;
+      const notes = 5 + Math.floor(Math.random() * 5);
+      for (let k = 0; k < notes; k++) {
+        pos = Math.max(0, Math.min(scale.length - 1, pos + [-2, -1, -1, 1, 1, 2, 0][Math.floor(Math.random() * 7)]));
+        let n = scale[pos];
+        if (n === 71 && Math.random() < 0.4) n = 70;
+        this.lyre(midi(n), t, 0.16, this.musicBus);
+        if (k === 0 || Math.random() < 0.25) this.lyre(midi(n - 12), t, 0.1, this.musicBus);
+        t += [0.5, 0.5, 0.75, 1, 1.5][Math.floor(Math.random() * 5)];
+      }
+      // Rest between phrases, longer on the map so it never becomes tiresome.
+      this.melodyTimer = window.setTimeout(phrase, (t - t0 + 3 + Math.random() * 6) * 1000);
+    };
+    this.melodyTimer = window.setTimeout(phrase, 2500);
+  }
+}
+
+export const sound = new SoundEngine();

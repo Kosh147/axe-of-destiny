@@ -9,6 +9,7 @@ import { BattleScreen } from './battleScreen';
 import { DIFFICULTIES } from '../data/difficulty';
 import type { Difficulty } from '../core/types';
 import { playAiTurn } from '../core/ai';
+import { sound } from '../audio/sound';
 import {
   BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_COST, cannotBuild, cannotBuildCastle, planRoad, roadCost,
 } from '../core/building';
@@ -111,6 +112,7 @@ export class Controller {
 
   private startGame(s: GameState, announce = true): void {
     this.s = s;
+    sound.setMood('map');
     this.view.setState(s);
     this.selectedArmyId = null;
     this.pending = null;
@@ -131,6 +133,7 @@ export class Controller {
     if (focus) this.view.centerOn(focus.x, focus.y);
     this.render();
     const humansAlive = s.players.filter((p) => p.kind === 'human' && p.alive).length;
+    sound.play(this.me.quest.justCompleted.length ? 'quest' : 'turn');
     if (announce && humansAlive > 1) this.showHandoff();
     else this.showReports();
   }
@@ -240,6 +243,9 @@ export class Controller {
       case 'r': return this.showRecruit();
       case 'g': return this.showGods();
       case 'd': return this.showDiplomacy();
+      case 'm':
+        sound.setVolumes({ muted: !sound.settings.muted });
+        return this.toast(sound.settings.muted ? 'Sound off' : 'Sound on');
       case 'escape': this.selectedArmyId = null; this.pending = null; this.info = null; return this.render();
     }
   }
@@ -265,6 +271,10 @@ export class Controller {
     const r = moveArmy(s, a.id, path);
     this.selectedArmyId = r.armyId;
     this.pending = null;
+    if (r.steps > 0) {
+      const moved = armyById(s, r.armyId);
+      sound.play(moved && s.terrain[idx(s, moved.x, moved.y)] === 'ocean' ? 'sail' : 'march');
+    }
     if (r.kind === 'attack') {
       this.render();
       return this.confirmAttack(r.armyId, r.x, r.y);
@@ -557,6 +567,7 @@ export class Controller {
       case 'castle': {
         if (!a) return;
         const msg = buildCastle(s, a.id);
+        if (!msg) sound.play('build');
         this.toast(msg ?? 'Your warriors raise a stone keep.');
         break;
       }
@@ -564,10 +575,12 @@ export class Controller {
         const [kind, x, y] = action.split(':');
         if (kind === 'build') {
           const msg = build(s, s.current, Number(y), x as BuildingId);
+          if (!msg) sound.play('build');
           this.toast(msg ?? `The ${BUILDINGS[x as BuildingId].name.toLowerCase()} is built.`);
         } else if (kind === 'road') {
           const to = Number(($('road-to') as HTMLSelectElement | null)?.value ?? 0);
           const msg = buildRoad(s, s.current, Number(x), to);
+          if (!msg) sound.play('build');
           this.toast(msg ?? 'The road is laid.');
         }
       }
@@ -641,6 +654,7 @@ export class Controller {
           <button data-t="continue">Continue (autosave)</button>
           <button data-t="load">Load game</button>
           <button data-t="import">Import save file…</button>
+          <button data-t="sound">Sound…</button>
         </div>
       </div>`, [], { opaque: !inGame });
     const on = (t: string, fn: () => void) => box.querySelector(`[data-t="${t}"]`)?.addEventListener('click', fn);
@@ -657,6 +671,51 @@ export class Controller {
     });
     on('load', () => void this.showSaves('load'));
     on('import', () => $<HTMLInputElement>('import-file').click());
+    on('sound', () => this.showSoundSettings());
+    if (!inGame) sound.setMood('title');
+  }
+
+  private showSoundSettings(): void {
+    const st = sound.settings;
+    const box = this.modal(`
+      <h2>Sound</h2>
+      <div class="form">
+        <label>Music</label><input id="vol-music" type="range" min="0" max="1" step="0.05" value="${st.music}" />
+        <label>Effects</label><input id="vol-sfx" type="range" min="0" max="1" step="0.05" value="${st.sfx}" />
+        <label>Mute all</label><input id="vol-mute" type="checkbox" ${st.muted ? 'checked' : ''} />
+      </div>
+      <p class="muted small">All music and sound are made live by your browser. Press <b>M</b> at any time to mute or unmute.</p>`,
+    [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }]);
+    const read = () => sound.setVolumes({
+      music: Number(box.querySelector<HTMLInputElement>('#vol-music')!.value),
+      sfx: Number(box.querySelector<HTMLInputElement>('#vol-sfx')!.value),
+      muted: box.querySelector<HTMLInputElement>('#vol-mute')!.checked,
+    });
+    box.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { read(); sound.play('clash'); }));
+  }
+
+  /** The saga intro, told once when a new game begins. */
+  private showIntro(s: GameState): void {
+    const humans = s.players.filter((p) => p.kind === 'human');
+    const lines = [
+      `It is the year ${s.year}. The longships are tarred, the oars are new, and the gods are watching.`,
+      'In the halls of the North four chieftains drink to the same dream: that skalds will sing of them when the world is burnt and born again.',
+      ...humans.map((p) => {
+        const path = PATHS.find((x) => x.id === p.path)!;
+        return `${p.name} of the ${path.name}, ${path.title.toLowerCase()}, has sworn an oath at the high seat.`;
+      }),
+      'Raid, trade, build and bargain. Win the favour of the gods, one quest at a time, and you may yet become the Hammer of the Gods.',
+    ];
+    this.modal(`
+      <div class="saga-intro">
+        <div class="rune-row">ᛟ ᚨ ᚦ ᛒ ᛟ ᚢ ᚾ ᛞ</div>
+        <h1>The Saga Begins</h1>
+        ${lines.map((l, i) => `<p style="animation-delay:${0.4 + i * 1.1}s">${esc(l)}</p>`).join('')}
+      </div>`,
+    [{ label: 'Raise the sail', cls: 'primary', onClick: () => { this.startGame(s); return false; } }],
+    { opaque: true });
+    sound.setMood('title');
+    sound.play('horn');
   }
 
   private showNewGame(): void {
@@ -692,7 +751,7 @@ export class Controller {
         onClick: () => {
           const val = (id: string) => box.querySelector<HTMLInputElement>(`#${id}`)!.value;
           const seed = Number.parseInt(val('ng-seed'), 10);
-          this.startGame(newGame({
+          this.showIntro(newGame({
             mapSize: val('ng-size') as MapSize,
             humans: Number(val('ng-humans')),
             seed: Number.isFinite(seed) ? seed : randomSeed(),
@@ -742,6 +801,7 @@ export class Controller {
     const d = defendersAt(s, a.owner, x, y);
     const target = targetNameAt(s, a.owner, x, y);
     const wall = d.wall;
+    sound.play('horn');
     this.modal(`
       <h2>Attack ${esc(target)}?</h2>
       <div class="kv">
@@ -770,6 +830,7 @@ export class Controller {
     const b = prepareBattle(s, armyId, x, y, 0);
     this.closeModal();
     this.modalOpen = true; // block map input while the battle screen is up
+    sound.setMood('battle');
     const result = await this.battleScreen.run(s, b, {
       attackerName: this.me.name,
       attackerColor: this.me.color,
@@ -777,6 +838,7 @@ export class Controller {
       defenderColor: d.lair ? 0x7a2a22 : defOwner != null ? s.players[defOwner].color : 0xd8d2c4,
     });
     this.modalOpen = false;
+    sound.setMood('map');
     this.showBattleOutcome(armyId, finishAttack(s, armyId, x, y, result));
   }
 
@@ -788,6 +850,7 @@ export class Controller {
     const s = this.game;
     this.render();
     const b = out.battle;
+    sound.play(out.won ? 'victory' : 'defeat');
     const html = `
       <h2>${out.won ? 'Victory!' : 'Defeat'}</h2>
       <p>${out.won ? `${esc(capFirst(out.targetName))} has fallen after ${b.rounds} round${b.rounds === 1 ? '' : 's'} of slaughter.` : `Your warriors could not overcome ${esc(out.targetName)}.`}</p>
@@ -825,6 +888,7 @@ export class Controller {
     box.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((btn) =>
       btn.addEventListener('click', () => {
         const msg = applyVictory(s, armyId, settlementId, btn.dataset.choice as VictoryChoice);
+        sound.play(btn.dataset.choice === 'settle' ? 'build' : 'coins');
         if (!armyById(s, armyId)) this.selectedArmyId = null;
         this.render();
         this.modal(`<h2>${esc(st.name)}</h2><p>${esc(msg)}</p>`, [{ label: 'Close', cls: 'primary' }]);
@@ -861,6 +925,7 @@ export class Controller {
       btn.addEventListener('click', () => {
         const t = btn.dataset.recruit!;
         const err = t === 'ship' ? buyShip(s, p.id) : recruit(s, p.id, t as UnitType);
+        if (!err) sound.play(t === 'ship' ? 'build' : 'coins');
         if (err) this.toast(err);
         this.render();
         this.closeModal();

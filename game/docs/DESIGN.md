@@ -270,6 +270,15 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **UI:** carved wood and runic frames in HTML/CSS. The god screen is drawn as Yggdrasil.
 - **v0.1** draws everything procedurally (no art files) so it is playable now. Sprites can replace the drawn shapes later without changing any rules.
 
+
+### Sound (milestone 0.7)
+Everything is synthesised live with the Web Audio API, so there are no audio files to license or download.
+- **Effects:** sword clash, arrow, hit, death, spells, coins, building, march, sail, and horn calls for attacks, victory and defeat.
+- **Music changes with the mood:**
+  - **Title and map:** a low drone with a wandering lyre melody in D dorian.
+  - **Battle:** a frame drum with horn calls.
+- **Settings:** volumes are saved in localStorage. Press **M** to mute.
+
 ## 13. Technical architecture
 
 | Layer | Tech | Notes |
@@ -307,5 +316,5 @@ src/
 | **0.5 Sagas** ✅ | Full trees for the Vanir, Jotnar and Dvergar (15 quests each, each with its own crown quest), difficulty levels, storms and sea serpents, balance (honour, volunteers, quest-driven wars for the AI) |
 | **0.6 World** ✅ | Rivers, roads, castles, settlement buildings, monster lairs with hoards, a monster-hunting quest per Path, AI builders and hunters. Save v5 |
 | 0.6b | Historical map, castle sorties, roaming monsters |
-| 0.7 Art & sound | Sprite art, animations, music, saga intro |
+| **0.7 Art & sound** ✅ | Vector unit figures for every unit and monster (`src/render/figures.ts`), sea animation, synthesised sound effects and generative music by mood (`src/audio/sound.ts`, no audio files), saga intro, sound settings and mute (M) |
 | 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |

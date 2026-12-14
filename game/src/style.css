@@ -158,3 +158,11 @@ table.units td { text-align: right; padding: 1px 2px; border-top: 1px solid rgba
 .build-row button { white-space: nowrap; }
 .build-row select { flex: 1; min-width: 0; }
 button[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+/* Saga intro */
+.saga-intro { max-width: 620px; margin: 0 auto; text-align: center; padding: 10px 6px; }
+.saga-intro h1 { font-size: 34px; letter-spacing: 0.08em; color: var(--gold, #e8c46a); margin: 6px 0 18px; }
+.saga-intro .rune-row { letter-spacing: 0.35em; color: #b08d57; opacity: 0.8; font-size: 18px; }
+.saga-intro p { font-size: 16px; line-height: 1.6; opacity: 0; animation: saga-line 1.4s ease forwards; }
+@keyframes saga-line { from { opacity: 0; transform: translateY(6px); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+input[type="range"] { width: 100%; accent-color: #e8c46a; }
