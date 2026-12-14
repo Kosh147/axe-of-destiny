@@ -1,4 +1,5 @@
 import { rand } from './rng';
+import { unitStats, type UnitStats } from './items';
 import type { GameState, Unit, UnitType } from './types';
 import { UNITS } from '../data/units';
 
@@ -14,13 +15,16 @@ export interface BattleResult {
   defenderLosses: Partial<Record<UnitType, number>>;
 }
 
-interface Fighter { unit: Unit; hp: number; side: 0 | 1 }
+interface Fighter { unit: Unit; hp: number; side: 0 | 1; st: UnitStats }
 
 /** Number of opening rounds in which ranged units shoot before the lines close. */
 const VOLLEY_ROUNDS = 2;
 
 export function resolveBattle(s: GameState, attackers: Unit[], defenders: Unit[], wall = 0): BattleResult {
-  const mk = (u: Unit, side: 0 | 1): Fighter => ({ unit: u, hp: UNITS[u.type].hp, side });
+  const mk = (u: Unit, side: 0 | 1): Fighter => {
+    const st = unitStats(s, u);
+    return { unit: u, hp: st.hp, side, st };
+  };
   const sides: Fighter[][] = [attackers.map((u) => mk(u, 0)), defenders.map((u) => mk(u, 1))];
   const alive = (side: number) => sides[side].filter((f) => f.hp > 0);
   const randomFoe = (side: number) => {
@@ -38,17 +42,16 @@ export function resolveBattle(s: GameState, attackers: Unit[], defenders: Unit[]
         if (f.hp <= 0) continue;
         const target = randomFoe(side);
         if (!target) break;
-        const def = UNITS[f.unit.type];
-        if (def.missile > 0 && round <= VOLLEY_ROUNDS) {
+        if (f.st.missile > 0 && round <= VOLLEY_ROUNDS) {
           // Volley: walls protect defenders.
-          let p = 0.3 + def.missile * 0.08;
+          let p = 0.3 + f.st.missile * 0.08;
           if (target.side === 1) p *= 1 - wall;
           if (rand(s) < p) target.hp--;
           continue;
         }
         // Melee exchange: the attacker strikes 3 times, the target 2, alternating, until one falls.
-        const a = def.melee, d = UNITS[target.unit.type].melee;
-        let aStrikes = 3, dStrikes = 2;
+        const a = f.st.melee, d = target.st.melee;
+        let aStrikes = 3 + f.st.strikes, dStrikes = 2 + target.st.strikes;
         while ((aStrikes > 0 || dStrikes > 0) && f.hp > 0 && target.hp > 0) {
           if (aStrikes-- > 0 && rand(s) < hitChance(a, d)) target.hp--;
           if (target.hp > 0 && dStrikes-- > 0 && rand(s) < hitChance(d, a)) f.hp--;
@@ -58,7 +61,7 @@ export function resolveBattle(s: GameState, attackers: Unit[], defenders: Unit[]
     // Regeneration (trolls).
     for (const f of [...sides[0], ...sides[1]]) {
       const regen = UNITS[f.unit.type].regen ?? 0;
-      if (f.hp > 0 && regen) f.hp = Math.min(UNITS[f.unit.type].hp, f.hp + regen);
+      if (f.hp > 0 && regen) f.hp = Math.min(f.st.hp, f.hp + regen);
     }
   }
 

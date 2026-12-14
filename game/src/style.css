@@ -111,3 +111,20 @@ table.units td { text-align: right; padding: 1px 2px; border-top: 1px solid rgba
   padding: 6px 14px; font-size: 14px; opacity: 0; transition: opacity 0.25s; pointer-events: none; z-index: 20;
 }
 #toast.show { opacity: 1; }
+
+/* Gods' tree */
+.tree { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-bottom: 12px;
+  background: radial-gradient(ellipse at center, rgba(232, 196, 106, 0.08), transparent 70%); border-radius: 6px; }
+.tier { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; }
+.god { min-width: 92px; font-size: 13px; padding: 5px 8px; display: flex; gap: 6px; justify-content: center; }
+.god.locked { opacity: 0.45; }
+.god.available { border-color: var(--gold); }
+.god.active { background: linear-gradient(180deg, #8a6a2a, #5a4118); color: #fff; border-color: var(--gold); }
+.god.completed { background: #1d1812; color: var(--muted); }
+.god.sel { outline: 2px solid #fff; outline-offset: 1px; }
+.quest-detail h3 { margin: 0 0 6px; color: var(--gold); font-weight: normal; }
+.quest-detail p { margin: 6px 0; line-height: 1.4; }
+.good { color: var(--good); }
+.bar { height: 6px; background: #1a130d; border: 1px solid var(--edge); border-radius: 3px; margin: 4px 0 2px; overflow: hidden; }
+.bar > div { height: 100%; background: var(--gold); }
+#modal:has(.tree) { max-width: 760px; }

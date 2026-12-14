@@ -3,18 +3,25 @@
 
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
-  recruit, VICTORY_INFO, type VictoryChoice,
+  recruit, recruitableFor, VICTORY_INFO, type VictoryChoice,
 } from '../core/actions';
+import { QUEST_BY_ID, type QuestDef } from '../content/quests';
+import { artefactCount, describeItem, itemsOf, itemsOnTile } from '../core/items';
+import {
+  activeQuest, availableQuests, chooseQuest, describeObjective, describeReward, giveDaughter, makeOffering,
+  progress, questsForPath, questStatus, victoryPointsFor,
+} from '../core/quests';
 import { idx, inBounds } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
 import { findPath, type PathStep } from '../core/path';
 import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
+import { unitStats } from '../core/items';
 import type { Army, GameState, MapSize, Point, Unit, UnitType } from '../core/types';
 import {
   armiesAt, armyById, hostileAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
-import { RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
+import { SHIP_COST, UNITS } from '../data/units';
 import type { MapView } from '../render/MapView';
 import {
   AUTOSAVE, deleteSave, exportToFile, importFromFile, listSaves, loadGame, saveGame,
@@ -62,7 +69,7 @@ export class Controller {
   private toastTimer = 0;
 
   constructor(private view: MapView) {
-    view.onTile = (x, y, b) => this.onTile(x, y, b);
+    view.onTile = (x, y, b, shift) => this.onTile(x, y, b, shift);
     view.onHover = (p) => {
       this.hover = p;
       this.updateHint();
@@ -141,6 +148,7 @@ export class Controller {
     if (action !== 'menu' && this.modalOpen) return;
     switch (action) {
       case 'recruit': return this.showRecruit();
+      case 'gods': return this.showGods();
       case 'save': return void this.showSaves('save');
       case 'load': return void this.showSaves('load');
       case 'menu': return this.showTitle();
@@ -213,6 +221,7 @@ export class Controller {
         return;
       }
       case 'r': return this.showRecruit();
+      case 'g': return this.showGods();
       case 'escape': this.selectedArmyId = null; this.pending = null; this.info = null; return this.render();
     }
   }
@@ -309,7 +318,22 @@ export class Controller {
       <span><span class="banner" style="background:${hex(p.color)}"></span><b>${esc(p.name)}</b>
         <span class="muted small">· ${path.name}</span></span>
       <span>Year <b>${s.year}</b></span>
-      <span class="gold">⛁ ${p.gold}</span>`;
+      <span class="gold">⛁ ${p.gold}</span>
+      <span class="muted small" title="Victory points">✦ ${p.victoryPoints}</span>
+      ${this.questChip()}`;
+    $('turn-info').querySelector('[data-quest]')?.addEventListener('click', () => this.showGods());
+  }
+
+  private questChip(): string {
+    const s = this.game, p = this.me;
+    const q = activeQuest(p);
+    if (!q) {
+      return availableQuests(p).length
+        ? '<button data-quest class="primary" title="Choose a quest (G)">Choose a quest</button>'
+        : '';
+    }
+    const pr = progress(s, p.id, q.objective);
+    return `<button data-quest title="${esc(describeObjective(q.objective))} (G)">${esc(q.god)}: ${Math.min(pr.value, pr.target)}/${pr.target}</button>`;
   }
 
   private renderPanel(): void {
@@ -325,11 +349,24 @@ export class Controller {
   }
 
   private unitTable(units: Unit[]): string {
-    return `<table class="units"><tr><th>Unit</th><th>Melee</th><th>Missile</th><th>HP</th><th>Move</th></tr>
-      ${units.map((u) => {
-        const d = UNITS[u.type];
-        return `<tr><td>${d.name}</td><td>${d.melee}</td><td>${d.missile || '–'}</td><td>${d.hp}</td><td>${d.move || '–'}</td></tr>`;
-      }).join('')}</table>`;
+    const s = this.game;
+    const rows = units.map((u) => {
+      const d = UNITS[u.type];
+      const st = unitStats(s, u);
+      const items = itemsOf(s, u);
+      const boosted = (base: number, v: number) => (v > base ? `<span class="gold">${v}</span>` : String(v || '–'));
+      return `<tr><td>${items.length ? '<span class="gold" title="Carries magic">★</span> ' : ''}${d.name}</td>
+        <td>${boosted(d.melee, st.melee)}</td><td>${boosted(d.missile, st.missile)}</td><td>${boosted(d.hp, st.hp)}</td><td>${d.move || '–'}</td></tr>
+        ${items.map((it) => `<tr><td colspan="5" class="small muted">&nbsp;&nbsp;↳ ${esc(it.name)} (${describeItem(it)})</td></tr>`).join('')}`;
+    }).join('');
+    return `<table class="units"><tr><th>Unit</th><th>Melee</th><th>Missile</th><th>HP</th><th>Move</th></tr>${rows}</table>`;
+  }
+
+  private groundItems(x: number, y: number): string {
+    const items = itemsOnTile(this.game, x, y);
+    if (!items.length) return '';
+    return `<h4>Magic items here</h4>${items.map((it) => `<div><span class="gold">★</span> ${esc(it.name)} <span class="muted small">(${describeItem(it)})</span></div>`).join('')}
+      <div class="muted small">A hero with a free hand (weapon, bow or armour) picks these up on arrival or at the start of your turn.</div>`;
   }
 
   private armyPanel(a: Army): string {
@@ -347,6 +384,7 @@ export class Controller {
       </div>
       <h4>Warriors (${a.units.length}/8)</h4>
       ${this.unitTable(a.units)}
+      ${this.groundItems(a.x, a.y)}
       <div class="actions">
         ${canColonizeHere(s, a) ? `<button data-panel="colonize" title="Turn a swordsman or archer into 3 families">Colonise</button>` : ''}
         ${a.dest ? `<button data-panel="clear">Cancel orders</button>` : ''}
@@ -390,6 +428,7 @@ export class Controller {
       html += `<h3>${t.name}</h3>`;
     }
     html += `<h4>Terrain</h4><div class="kv"><span>Type</span><span>${t.name}</span><span>Yields</span><span>${t.food} food · ${t.goods} goods</span><span>Move cost</span><span>${s.terrain[i] === 'ocean' ? '1 by longship' : t.cost}</span></div>`;
+    html += this.groundItems(p.x, p.y);
     for (const a of foreign) {
       html += `<h4><span class="banner" style="background:${hex(s.players[a.owner].color)}"></span>${esc(s.players[a.owner].name)}'s army</h4>
         <div>${summarize(a.units)}${a.ship ? ' + longship' : ''}</div>`;
@@ -411,12 +450,29 @@ export class Controller {
         <span>Settlements</span><span>${owned.length}</span>
         <span>Armies</span><span>${armies.length} (${armies.reduce((n, a) => n + a.units.length, 0)} warriors)</span>
         <span>Volunteers</span><span>${summarize(p.volunteers)}</span>
+        <span>Family</span><span>${p.sons} son${p.sons === 1 ? '' : 's'}, ${p.daughters} daughter${p.daughters === 1 ? '' : 's'}</span>
+        <span>Artefacts</span><span>${artefactCount(s, p.id)}</span>
+        <span>Quests done</span><span>${p.quest.completed.length}${s.settings.goal === 'short' ? ` / ${s.settings.shortGoal}` : ''} · ✦ ${p.victoryPoints}</span>
       </div>
+      ${this.questSummary()}
+      ${p.blessings.length ? `<h4>Blessings</h4>${p.blessings.map((b) => `<div class="small">${esc(b.name)}: +1 ${b.yield} on ${b.terrain === 'grass' ? 'grassland' : b.terrain}</div>`).join('')}` : ''}
       <h4>How to play</h4>
       <p class="small">Raid coastal villages from your longship and get away before they recover.
         Burning or sacking may draw volunteers to your capital. Settle empty sites with swordsmen or archers to grow your realm.</p>
-      <p class="small muted">Drag to pan, scroll to zoom. <b>N</b> next army · <b>C</b> centre · <b>R</b> recruit · <b>Enter</b> end turn.
-        The gods' quests arrive in milestone 0.2.</p>`;
+      <p class="small muted">Drag to pan, scroll to zoom. <b>N</b> next army · <b>C</b> centre · <b>R</b> recruit · <b>G</b> gods · <b>Enter</b> end turn.</p>`;
+  }
+
+  private questSummary(): string {
+    const s = this.game, p = this.me;
+    const q = activeQuest(p);
+    if (!q) return `<h4>Quest</h4><div class="muted">None. ${availableQuests(p).length ? 'Open the gods\u2019 tree (G) to choose one.' : ''}</div>`;
+    const pr = progress(s, p.id, q.objective);
+    const pct = Math.min(100, Math.round((pr.value / Math.max(1, pr.target)) * 100));
+    return `<h4>Quest · ${esc(q.god)} ${esc(q.epithet)}</h4>
+      <div><b>${esc(q.title)}</b></div>
+      <div class="small">${esc(describeObjective(q.objective))}</div>
+      <div class="bar"><div style="width:${pct}%"></div></div>
+      <div class="small muted">${Math.min(pr.value, pr.target)} / ${pr.target}</div>`;
   }
 
   private onPanelAction(action: string): void {
@@ -540,6 +596,11 @@ export class Controller {
         ${PATHS.map((p, i) => `
           <label><span class="banner" style="background:${hex(p.color)}"></span>${p.name}</label>
           <input id="ng-name-${i}" maxlength="16" value="${DEFAULT_NAMES[i]}" />`).join('')}
+        <label>Victory</label>
+        <select id="ng-goal">
+          <option value="saga">Saga: complete Odin\u2019s final quest</option>
+          <option value="short">Short: complete any 10 quests</option>
+        </select>
         <label>Seed</label>
         <input id="ng-seed" value="${randomSeed()}" title="The same seed always creates the same world" />
       </div>
@@ -556,6 +617,8 @@ export class Controller {
             humans: Number(val('ng-humans')),
             seed: Number.isFinite(seed) ? seed : randomSeed(),
             names: PATHS.map((_, i) => val(`ng-name-${i}`)),
+            goal: val('ng-goal') as 'saga' | 'short',
+            shortGoal: 10,
           }));
         },
       },
@@ -578,9 +641,15 @@ export class Controller {
     const s = this.game;
     const msgs = s.reports[s.current] ?? [];
     s.reports[s.current] = [];
-    if (!msgs.length) return this.closeModal();
+    const next = () => {
+      // Phase 2 of a turn: pick a quest if none is active.
+      const p = this.me;
+      if (!activeQuest(p) && availableQuests(p).length) { this.showGods(); return false; }
+      return true;
+    };
+    if (!msgs.length) { if (next()) this.closeModal(); return; }
     this.modal(`<h2>News from the year ${s.year}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>`,
-      [{ label: 'Close', cls: 'primary' }]);
+      [{ label: 'Close', cls: 'primary', onClick: next }]);
   }
 
   private confirmAttack(armyId: number, x: number, y: number): void {
@@ -657,7 +726,7 @@ export class Controller {
     const s = this.s, p = this.me;
     const cap = settlementById(s, p.capitalId);
     if (!cap) return this.toast('You have no capital to recruit in.');
-    const rows = RECRUITABLE.map((t) => {
+    const rows = recruitableFor(s, p.id).map((t) => {
       const d = UNITS[t];
       const avail = p.volunteers[t] ?? 0;
       return `<div class="recruit-row">
@@ -757,14 +826,81 @@ export class Controller {
     }
   }
 
+  /** The gods' tree: Odin at the crown, the minor gods at the roots. */
+  private showGods(selectedId?: string): void {
+    if (!this.s) return;
+    const s = this.s, p = this.me;
+    const quests = questsForPath(p);
+    if (!quests.length) return this.toast('No god of your Path will speak with you yet.');
+    const active = activeQuest(p);
+    const sel: QuestDef = QUEST_BY_ID.get(selectedId ?? '') ?? active ?? availableQuests(p)[0] ?? quests[0];
+    const tiers = [...new Set(quests.map((q) => q.tier))].sort((a, b) => b - a);
+    const node = (q: QuestDef) => {
+      const st = questStatus(p, q);
+      return `<button class="god ${st} ${q.id === sel.id ? 'sel' : ''}" data-god="${q.id}" title="${esc(q.god)} ${esc(q.epithet)}">
+        ${esc(q.god)}<span>${st === 'completed' ? '✓' : st === 'active' ? '◆' : st === 'locked' ? '·' : ''}</span></button>`;
+    };
+    const status = questStatus(p, sel);
+    const pr = progress(s, p.id, sel.objective);
+    const needs = sel.requires.map((id) => QUEST_BY_ID.get(id)!.god).join(sel.requireAll ? ' and ' : ' or ');
+    const pathInfo = PATHS.find((x) => x.id === p.path)!;
+    let action = '';
+    if (status === 'available' && !active) action = '<button data-q="choose" class="primary">Accept this quest</button>';
+    if (status === 'active' && sel.objective.type === 'stat' && sel.objective.stat === 'daughtersGiven')
+      action = `<button data-q="daughter" class="primary" ${p.daughters ? '' : 'disabled'}>Send a daughter (${p.daughters} at home)</button>`;
+    if (status === 'active' && sel.objective.type === 'stat' && sel.objective.stat === 'offerings')
+      action = `<button data-q="offer" class="primary" ${p.gold && pr.value < pr.target ? '' : 'disabled'}>Offer ${Math.min(p.gold, Math.max(0, pr.target - pr.value))} gold</button>`;
+
+    const box = this.modal(`
+      <h2>The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span></h2>
+      <div class="tree">${tiers.map((t) => `<div class="tier">${quests.filter((q) => q.tier === t).map(node).join('')}</div>`).join('')}</div>
+      <div class="quest-detail">
+        <h3>${esc(sel.god)} <span class="muted">${esc(sel.epithet)}</span> · <i>${esc(sel.title)}</i></h3>
+        <p>${esc(sel.text)}</p>
+        <div class="kv">
+          <span>Task</span><span>${esc(describeObjective(sel.objective))}</span>
+          ${status === 'active' ? `<span>Progress</span><span>${Math.min(pr.value, pr.target)} / ${pr.target}</span>` : ''}
+          <span>Gifts</span><span>${sel.final ? 'Victory: you become the Hammer of the Gods' : esc(sel.rewards.map(describeReward).join('; '))}</span>
+          <span>Glory</span><span>✦ ${victoryPointsFor(sel)}</span>
+          ${status === 'locked' ? `<span>Requires</span><span>${esc(needs)}</span>` : ''}
+          ${status === 'completed' ? '<span>Status</span><span class="good">Completed</span>' : ''}
+        </div>
+        ${status === 'available' && active ? `<p class="muted small">Finish your quest for ${esc(active.god)} first.</p>` : ''}
+        <p class="muted small">Quests are judged at the end of your turn. Only one quest may be undertaken at a time.</p>
+        <div class="buttons" style="justify-content:flex-start">${action}</div>
+      </div>`,
+    [{ label: 'Close', cls: active ? 'primary' : '' }]);
+    box.querySelectorAll<HTMLButtonElement>('[data-god]').forEach((b) =>
+      b.addEventListener('click', () => this.showGods(b.dataset.god)));
+    box.querySelector('[data-q="choose"]')?.addEventListener('click', () => {
+      const err = chooseQuest(s, p.id, sel.id);
+      if (err) this.toast(err);
+      else this.toast(`You swear an oath to ${sel.god}.`);
+      this.render();
+      this.showGods(sel.id);
+    });
+    box.querySelector('[data-q="daughter"]')?.addEventListener('click', () => {
+      const err = giveDaughter(s, p.id);
+      this.toast(err ?? `Your daughter sails to ${sel.god}\u2019s hall. The bargain will be judged at the end of the turn.`);
+      this.render();
+      this.showGods(sel.id);
+    });
+    box.querySelector('[data-q="offer"]')?.addEventListener('click', () => {
+      const err = makeOffering(s, p.id);
+      this.toast(err ?? 'The silver is laid on the altar stone.');
+      this.render();
+      this.showGods(sel.id);
+    });
+  }
+
   private showGameOver(): void {
     const s = this.game;
     const w = s.winner != null ? s.players[s.winner] : null;
     this.modal(`
       <div class="title-screen">
         <div class="rune">ᚱ</div>
-        <h2>${w ? `${esc(w.name)} stands alone` : 'The saga ends'}</h2>
-        <p>${w ? `In the year ${s.year}, every rival has fallen. The skalds will sing of ${esc(w.name)}.` : 'No human chieftain remains.'}</p>
+        <h2>${w ? `${esc(w.name)} is victorious` : 'The saga ends'}</h2>
+        <p>${esc(s.winReason ?? (w ? `The skalds will sing of ${w.name}.` : 'No human chieftain remains.'))}</p>
       </div>`,
     [{ label: 'Main menu', cls: 'primary', onClick: () => { this.s = null; this.showTitle(); } }], { opaque: true });
   }

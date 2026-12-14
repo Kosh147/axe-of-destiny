@@ -7,8 +7,12 @@ import { findPath } from './path';
 import type { GameState } from './types';
 import { makeUnit, settlementById, stepCost } from './world';
 import { migrate } from '../save/storage';
+import { QUESTS } from '../content/quests';
+import { artefactCount, unitStats } from './items';
+import { availableQuests, checkQuest, chooseQuest, giveDaughter, makeOffering, progress } from './quests';
 
-const game = (seed = 42): GameState => newGame({ mapSize: 'small', seed, humans: 1, names: [] });
+const game = (seed = 42, goal: 'saga' | 'short' = 'saga'): GameState =>
+  newGame({ mapSize: 'small', seed, humans: 1, names: [], goal, shortGoal: 2 });
 
 describe('new game', () => {
   it('is deterministic for a seed', () => {
@@ -132,5 +136,103 @@ describe('saves', () => {
 
   it('rejects junk', () => {
     expect(() => migrate({ hello: 1 })).toThrow();
+  });
+});
+
+describe('quests', () => {
+  it('quest trees reference real quests and every Path has starting quests', () => {
+    const ids = new Set(QUESTS.map((q) => q.id));
+    expect(ids.size).toBe(QUESTS.length);
+    for (const q of QUESTS) for (const r of q.requires) expect(ids.has(r), `${q.id} → ${r}`).toBe(true);
+    const s = game();
+    for (const p of s.players) expect(availableQuests(p).length).toBeGreaterThan(0);
+  });
+
+  it('every Aesir quest can be reached from the roots', () => {
+    const aesir = QUESTS.filter((q) => q.path === 'aesir');
+    const done = new Set<string>();
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const q of aesir) {
+        if (done.has(q.id)) continue;
+        const ok = !q.requires.length || (q.requireAll ? q.requires.every((r) => done.has(r)) : q.requires.some((r) => done.has(r)));
+        if (ok) { done.add(q.id); grew = true; }
+      }
+    }
+    expect(done.size).toBe(aesir.length);
+  });
+
+  it("Völund's quest: give a daughter, get an artefact sword that a hero picks up", () => {
+    const s = game();
+    const p = s.players[0];
+    expect(chooseQuest(s, 0, 'aesir.volund')).toBeNull();
+    expect(chooseQuest(s, 0, 'aesir.tjalfi')).not.toBeNull(); // one at a time
+    expect(checkQuest(s, 0)).toBeNull();
+    expect(giveDaughter(s, 0)).toBeNull();
+    expect(p.daughters).toBe(1);
+    expect(checkQuest(s, 0)?.id).toBe('aesir.volund');
+    expect(p.quest.completed).toContain('aesir.volund');
+    expect(p.victoryPoints).toBe(10);
+    // The starting hero is in the capital, so the sword is picked up at once.
+    const hero = s.armies.find((a) => a.owner === 0)!.units.find((u) => u.type === 'hero')!;
+    expect(unitStats(s, hero).melee).toBe(7);
+    expect(artefactCount(s, 0)).toBe(1);
+    // Next tier opens up.
+    expect(availableQuests(p).map((q) => q.id)).toContain('aesir.groa');
+  });
+
+  it('stat objectives count from when the quest was accepted', () => {
+    const s = game();
+    const p = s.players[0];
+    p.stats.raids = 5;
+    chooseQuest(s, 0, 'aesir.tjalfi');
+    const q = QUESTS.find((x) => x.id === 'aesir.tjalfi')!;
+    expect(progress(s, 0, q.objective).value).toBe(0);
+    p.stats.raids += 2;
+    expect(checkQuest(s, 0)?.id).toBe('aesir.tjalfi');
+    expect(s.armies.filter((a) => a.owner === 0).flatMap((a) => a.units).filter((u) => u.type === 'berserker')).toHaveLength(2);
+  });
+
+  it('offerings take gold up to what the god asks', () => {
+    const s = game();
+    const p = s.players[0];
+    p.quest.completed.push('aesir.volund');
+    expect(chooseQuest(s, 0, 'aesir.groa')).toBeNull();
+    p.gold = 500;
+    expect(makeOffering(s, 0)).toBeNull();
+    expect(p.gold).toBe(380);
+    expect(checkQuest(s, 0)?.id).toBe('aesir.groa');
+  });
+
+  it('short game ends after the goal number of quests', () => {
+    const s = game(42, 'short');
+    s.players[0].stats.raids = 0;
+    chooseQuest(s, 0, 'aesir.volund');
+    giveDaughter(s, 0);
+    endTurn(s);
+    expect(s.over).toBe(false);
+    while (s.current !== 0) endTurn(s);
+    chooseQuest(s, 0, 'aesir.ratatosk');
+    s.players[0].explored.fill(1);
+    endTurn(s);
+    expect(s.over).toBe(true);
+    expect(s.winner).toBe(0);
+  });
+
+  it('migrates a version 1 save', () => {
+    const s = game() as any;
+    const v1 = JSON.parse(JSON.stringify(s));
+    v1.saveVersion = 1;
+    delete v1.items;
+    delete v1.winReason;
+    delete v1.settings.goal;
+    for (const p of v1.players) { delete p.quest; delete p.stats; delete p.blessings; delete p.sons; }
+    const m = migrate(v1);
+    expect(m.saveVersion).toBe(2);
+    expect(m.items).toEqual([]);
+    expect(m.settings.goal).toBe('saga');
+    expect(m.players[0].quest.completed).toEqual([]);
+    expect(m.players[0].stats.raids).toBe(0);
   });
 });

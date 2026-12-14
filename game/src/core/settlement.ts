@@ -16,10 +16,13 @@ export function sizeOf(pop: number): number {
 /** Raw food/goods from the 3×3 area around the settlement (before size). */
 export function yields(s: GameState, st: Settlement) {
   let food = 0, goods = 0;
+  const blessings = st.owner != null ? s.players[st.owner].blessings : [];
   for (const p of area(s, st.x, st.y, 1)) {
-    const t = TERRAIN[s.terrain[idx(s, p.x, p.y)]];
+    const id = s.terrain[idx(s, p.x, p.y)];
+    const t = TERRAIN[id];
     food += t.food;
     goods += t.goods;
+    for (const b of blessings) if (b.terrain === id) b.yield === 'food' ? food++ : goods++;
   }
   return { food, goods };
 }

@@ -45,7 +45,9 @@ export function newGame(settings: GameSettings): GameState {
     turn: 1,
     nextId: 1,
     reports: {},
+    items: [],
     winner: null,
+    winReason: null,
     over: false,
   };
 
@@ -84,6 +86,7 @@ export function newGame(settings: GameSettings): GameState {
     capitalId: capitals[i].id,
     volunteers: { swordsman: 2, archer: 1 },
     explored: new Array(width * height).fill(0),
+    ...newPlayerExtras(),
   }));
 
   capitals.forEach((cap, i) => {
@@ -116,6 +119,19 @@ export function newGame(settings: GameSettings): GameState {
   }
   s.reports = {};
   return s;
+}
+
+/** Player fields added in save version 2 (also used by the v1 → v2 migration). */
+export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked' | 'blessings' | 'stats' | 'quest' | 'victoryPoints'> {
+  return {
+    sons: 1,
+    daughters: 2,
+    unlocked: [],
+    blessings: [],
+    stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, daughtersGiven: 0, offerings: 0 },
+    quest: { active: null, baseline: {}, completed: [], justCompleted: [] },
+    victoryPoints: 0,
+  };
 }
 
 export function randomSeed(): number {

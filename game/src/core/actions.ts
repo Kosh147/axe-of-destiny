@@ -2,6 +2,8 @@
 // They mutate the GameState passed in and return a description of what happened.
 
 import { resolveBattle, type BattleResult } from './combat';
+import { dropItemsOfDead, pickUpItems } from './items';
+import { checkQuest } from './quests';
 import type { PathStep } from './path';
 import { rand } from './rng';
 import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
@@ -11,6 +13,9 @@ import {
   reveal, settlementAt, settlementById, stepCost,
 } from './world';
 import { ARMY_MAX, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
+
+export const recruitableFor = (s: GameState, player: number): UnitType[] =>
+  [...RECRUITABLE, ...s.players[player].unlocked.filter((t) => !RECRUITABLE.includes(t))];
 
 const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
 
@@ -45,6 +50,7 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
       friend.moves = Math.min(friend.moves, a.moves - cost);
       s.armies = s.armies.filter((o) => o !== a);
       reveal(s, a.owner);
+      pickUpItems(s, friend);
       return { kind: 'moved', steps: steps + 1, armyId: friend.id, arrived: true };
     }
 
@@ -56,6 +62,7 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
   }
   const arrived = a.x === goal.x && a.y === goal.y;
   a.dest = arrived ? undefined : { x: goal.x, y: goal.y };
+  pickUpItems(s, a);
   return { kind: 'moved', steps, armyId: a.id, arrived };
 }
 
@@ -89,6 +96,8 @@ export function attack(s: GameState, armyId: number, x: number, y: number): Atta
   const targetName = d.settlement?.name ?? (d.armies[0] ? `${s.players[d.armies[0].owner].name}'s army` : 'the enemy');
   const battle = resolveBattle(s, a.units, d.units, d.settlement ? wallFactor(d.settlement) : 0);
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
+  const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
+  dropItemsOfDead(s, dead, x, y);
 
   a.units = keep(a.units);
   for (const da of d.armies) da.units = keep(da.units);
@@ -103,12 +112,17 @@ export function attack(s: GameState, armyId: number, x: number, y: number): Atta
   a.moves = Math.max(0, a.moves - Math.ceil(maxMoves(a) * 0.25));
   a.dest = undefined;
 
-  if (!battle.attackerWon || !a.units.length) return { battle, won: false, targetName };
+  if (!battle.attackerWon || !a.units.length) {
+    for (const da of armiesAt(s, x, y)) pickUpItems(s, da);
+    return { battle, won: false, targetName };
+  }
 
   // Advance into the tile.
+  s.players[a.owner].stats.battlesWon++;
   a.x = x;
   a.y = y;
   reveal(s, a.owner);
+  pickUpItems(s, a);
   return { battle, won: true, targetName, settlementId: d.settlement?.id };
 }
 
@@ -131,6 +145,7 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
   const p = s.players[a.owner];
   const info = VICTORY_INFO[choice];
   const prevOwner = st.owner;
+  const wasCapital = prevOwner != null && prevOwner !== a.owner && s.players[prevOwner].capitalId === st.id;
   const loot = Math.floor(st.treasury * info.loot);
   const killed = Math.min(st.pop, Math.ceil(st.pop * info.kill));
   st.treasury -= loot;
@@ -165,6 +180,11 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
     }
   }
   if (st.pop <= 0 && st.owner !== a.owner) st.owner = null;
+  p.stats.raids++;
+  if (choice === 'burn') p.stats.burns++;
+  if (choice === 'sack') p.stats.sacks++;
+  if (choice === 'settle' && st.owner === a.owner) p.stats.colonies++;
+  if (wasCapital && choice !== 'raid') p.stats.capitalsTaken++;
   if (recruits) p.volunteers.swordsman = (p.volunteers.swordsman ?? 0) + recruits;
 
   if (prevOwner != null && prevOwner !== a.owner)
@@ -197,7 +217,9 @@ export function colonize(s: GameState, armyId: number): string | null {
   if (!a) return null;
   const st = settlementAt(s, a.x, a.y);
   if (!st || !(st.owner === a.owner || (st.owner === null && st.pop === 0 && st.militia.length === 0))) return null;
+  const isNew = st.owner === null;
   if (!takeColonist(s, a, st)) return null;
+  if (isNew) s.players[a.owner].stats.colonies++;
   fixCapitals(s);
   return `A warrior beats his sword into a ploughshare: ${st.name} grows to ${st.pop} families.`;
 }
@@ -213,7 +235,8 @@ export function recruit(s: GameState, player: number, type: UnitType): string | 
   const p = s.players[player];
   const cap = settlementById(s, p.capitalId);
   const def = UNITS[type];
-  if (!cap || !RECRUITABLE.includes(type)) return 'You have no capital to recruit in.';
+  if (!cap) return 'You have no capital to recruit in.';
+  if (!recruitableFor(s, player).includes(type)) return `${def.plural} will not serve you yet.`;
   if ((p.volunteers[type] ?? 0) <= 0) return `No ${def.name.toLowerCase()} volunteers are waiting.`;
   if (p.gold < def.cost) return 'Not enough gold.';
   let army = armiesAt(s, cap.x, cap.y).find((o) => o.owner === player && o.units.length < ARMY_MAX);
@@ -275,6 +298,7 @@ function gainVolunteers(s: GameState, playerId: number): void {
   add('swordsman', 0.7, 6);
   add('archer', 0.4, 4);
   add('hero', 0.06, 2);
+  for (const t of p.unlocked) add(t, 0.45, 4);
 }
 
 /** Begin `player`'s turn: economy, volunteers, refreshed movement. */
@@ -285,7 +309,15 @@ export function startTurn(s: GameState, player: number): void {
   p.gold += income;
   if (income) report(s, player, `Taxes from your settlements: +${income} gold.`);
   gainVolunteers(s, player);
-  for (const a of s.armies) if (a.owner === player) a.moves = maxMoves(a);
+  if (rand(s) < 0.15) {
+    const son = rand(s) < 0.5;
+    if (son) p.sons++; else p.daughters++;
+    report(s, player, `A ${son ? 'son' : 'daughter'} is born to your house.`);
+  }
+  for (const a of s.armies) if (a.owner === player) {
+    a.moves = maxMoves(a);
+    pickUpItems(s, a);
+  }
   reveal(s, player);
 }
 
@@ -301,11 +333,15 @@ function checkEliminations(s: GameState): void {
   if (alive.length <= 1) {
     s.over = true;
     s.winner = alive[0]?.id ?? null;
+    s.winReason = alive[0] ? `In the year ${s.year}, every rival has fallen. The skalds will sing of ${alive[0].name}.` : 'No chieftain remains.';
   }
 }
 
 /** End the current player's turn and start the next living player's turn. */
 export function endTurn(s: GameState): void {
+  if (s.over) return;
+  // Quests are judged at the end of the turn in which they are fulfilled.
+  if (s.players[s.current].alive) checkQuest(s, s.current);
   if (s.over) return;
   checkEliminations(s);
   if (s.over) return;

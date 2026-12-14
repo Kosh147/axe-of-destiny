@@ -26,7 +26,7 @@ There is no server and no accounts. Saves stay in each player's browser and can 
 | Step | Arrow keys, or numpad 1–9 / Home, PgUp, End, PgDn for diagonals |
 | Merge into a friendly army | Shift + click its tile |
 | Pan / zoom | Drag / mouse wheel (Ctrl + arrows also pan) |
-| Next army · centre · recruit · end turn | N · C · R · Enter |
+| Next army · centre · recruit · gods · end turn | N · C · R · G · Enter |
 
 ## Code layout
 

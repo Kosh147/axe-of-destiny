@@ -152,7 +152,8 @@ Each tile can be upgraded one step per turn: **Road → Small castle → Medium 
 - Some gods appear in several Paths (e.g. Tyr, Thor, Frigg, Hermod) but give Path-specific rewards.
 
 ### Quest data model
-Quests are **data, not code**: YAML or JSON files in `src/content/quests/`. A small rule engine evaluates them.
+Quests are **data, not code**: typed entries in `src/content/quests.ts`, which `src/core/quests.ts` evaluates.
+Objectives are either **counters** measured from the moment the quest is accepted (raids, burns, sacks, battles won, colonies, rival capitals taken, daughters given, gold offered) or **current values** (settlements, families, gold, warriors, heroes, artefacts, % of the world explored). The sketch below shows the shape of an entry:
 
 ```yaml
 id: aesir.volund.bride
@@ -241,8 +242,8 @@ src/
 
 | Milestone | Scope |
 |---|---|
-| **0.1 Foundation** ✅ (scaffold) | Generated map, fog of war, settlements with growth, storehouses and militia, armies with ships, pathfinding, auto-battle, raid/sack/burn/settle, recruiting, hot-seat turns, save/load/export |
-| 0.2 Gods | Quest engine, the Aesir tree (~20 quests), rewards: items, blessings, troops. Victory points, Short-game victory |
+| **0.1 Foundation** ✅ | Generated map, fog of war, settlements with growth, storehouses and militia, armies with ships, pathfinding, auto-battle, raid/sack/burn/settle, recruiting, hot-seat turns, save/load/export |
+| **0.2 Gods** ✅ | Quest engine (`src/core/quests.ts`) and quest data (`src/content/quests.ts`). The full Aesir tree (19 quests, Odin's final quest wins a Saga game); first branches (4 quests each) for the Vanir, Jotnar and Dvergar. Rewards: artefacts carried by heroes, blessings, troops, special recruits, gold, map knowledge. Sons and daughters, victory points, Short-game victory (10 quests) |
 | 0.3 Battles | Tactical battle screen, walls, fleeing, spells from items |
 | 0.4 Diplomacy | Relations, trade, honour, hostages, daughters, a simple AI that raids and settles |
 | 0.5 Paths | Vanir, Jotnar and Dvergar trees, special units, monsters, Odin's final quest |

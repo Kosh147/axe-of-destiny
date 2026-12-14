@@ -1,6 +1,7 @@
 // Saves live in the browser (IndexedDB). They can also be exported to and imported
 // from a .json file, which is the way to move a game between devices.
 
+import { newPlayerExtras } from '../core/newGame';
 import { SAVE_VERSION, type GameState } from '../core/types';
 
 const DB_NAME = 'oathbound';
@@ -23,7 +24,15 @@ interface SaveRecord extends SaveMeta {
  * When GameState changes: bump SAVE_VERSION and add `MIGRATIONS[oldVersion] = (s) => …`.
  */
 const MIGRATIONS: Record<number, (s: any) => any> = {
-  // 1: (s) => ({ ...s, newField: defaultValue, saveVersion: 2 }),
+  // v2 (milestone 0.2): gods' quests, items, blessings, family.
+  1: (s) => ({
+    ...s,
+    saveVersion: 2,
+    settings: { goal: 'saga', shortGoal: 10, ...s.settings },
+    players: s.players.map((p: any) => ({ ...newPlayerExtras(), ...p })),
+    items: [],
+    winReason: null,
+  }),
 };
 
 export function migrate(raw: unknown): GameState {

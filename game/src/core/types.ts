@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -47,6 +47,45 @@ export interface Settlement {
   sacked: number;
 }
 
+export type ItemSlot = 'weapon' | 'bow' | 'armour';
+
+/** A magic item. Carried by a hero (holder) or lying on a tile (x, y). */
+export interface Item {
+  id: number;
+  name: string;
+  slot: ItemSlot;
+  melee?: number;
+  missile?: number;
+  hp?: number;
+  /** Extra strikes in a melee exchange. */
+  strikes?: number;
+  /** Counts toward artefact quests (e.g. Odin's). */
+  artefact?: boolean;
+  holder: number | null;
+  x: number;
+  y: number;
+}
+
+export interface Blessing {
+  terrain: TerrainId;
+  yield: 'food' | 'goods';
+  name: string;
+}
+
+/** Cumulative counters that quests measure progress against. */
+export type StatKey =
+  | 'raids' | 'burns' | 'sacks' | 'battlesWon' | 'colonies' | 'capitalsTaken'
+  | 'daughtersGiven' | 'offerings';
+
+export interface QuestState {
+  active: string | null;
+  /** Stat values when the active quest was accepted. */
+  baseline: Partial<Record<StatKey, number>>;
+  completed: string[];
+  /** Quests completed this turn, announced at the start of the next. */
+  justCompleted: string[];
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -60,6 +99,14 @@ export interface Player {
   volunteers: Partial<Record<UnitType, number>>;
   /** 1 = explored, per tile index. */
   explored: number[];
+  sons: number;
+  daughters: number;
+  /** Special unit types unlocked for recruiting. */
+  unlocked: UnitType[];
+  blessings: Blessing[];
+  stats: Record<StatKey, number>;
+  quest: QuestState;
+  victoryPoints: number;
 }
 
 export interface GameSettings {
@@ -67,6 +114,9 @@ export interface GameSettings {
   seed: number;
   humans: number;
   names: string[];
+  /** 'saga': complete the final quest of Odin. 'short': complete `shortGoal` quests. */
+  goal: 'saga' | 'short';
+  shortGoal: number;
 }
 
 export interface GameState {
@@ -86,6 +136,8 @@ export interface GameState {
   nextId: number;
   /** Messages waiting to be shown to each player at the start of their turn. */
   reports: Record<number, string[]>;
+  items: Item[];
   winner: number | null;
+  winReason: string | null;
   over: boolean;
 }

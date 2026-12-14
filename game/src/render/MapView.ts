@@ -40,7 +40,7 @@ export class MapView {
   private labelById = new Map<number, Text>();
   private state: GameState | null = null;
 
-  onTile: (x: number, y: number, button: number) => void = () => {};
+  onTile: (x: number, y: number, button: number, shift: boolean) => void = () => {};
   onHover: (p: Point | null) => void = () => {};
 
   async init(parent: HTMLElement): Promise<void> {
@@ -239,6 +239,12 @@ export class MapView {
     const g = this.armyG;
     g.clear();
     for (const t of this.armyLabels.removeChildren()) t.destroy();
+    // Unclaimed magic items: a gold rune-gem in the tile corner.
+    for (const it of s.items) {
+      if (it.holder !== null || !s.players[v.viewer].explored[idx(s, it.x, it.y)]) continue;
+      const gx = it.x * TILE + 7, gy = it.y * TILE + 7;
+      g.poly([gx, gy - 5, gx + 4, gy, gx, gy + 5, gx - 4, gy]).fill(0xffd34d).stroke({ width: 1, color: 0x5a3a00 });
+    }
     const stackIndex = new Map<string, number>();
     for (const a of s.armies) {
       if (a.owner !== v.viewer && !vis[idx(s, a.x, a.y)]) continue;
@@ -323,7 +329,7 @@ export class MapView {
     canvas.addEventListener('pointerdown', (e) => {
       if (e.button === 2) {
         const t = this.tileAt(e.clientX, e.clientY);
-        if (t) this.onTile(t.x, t.y, 2);
+        if (t) this.onTile(t.x, t.y, 2, e.shiftKey);
         return;
       }
       if (e.button !== 0) return;
@@ -349,7 +355,7 @@ export class MapView {
       drag = null;
       if (wasDrag) return;
       const t = this.tileAt(e.clientX, e.clientY);
-      if (t) this.onTile(t.x, t.y, 0);
+      if (t) this.onTile(t.x, t.y, 0, e.shiftKey);
     });
     canvas.addEventListener('pointerleave', () => {
       lastHover = '';

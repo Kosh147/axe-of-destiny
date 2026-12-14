@@ -1,0 +1,198 @@
+// Quest engine: which quests are open, progress, completion and rewards.
+// The quests themselves are data in content/quests.ts.
+
+import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from '../content/quests';
+import { area, idx } from './grid';
+import { artefactCount, describeItem, pickUpItems } from './items';
+import { rand } from './rng';
+import type { GameState, Player, StatKey } from './types';
+import { armiesAt, makeUnit, newId, reveal, settlementById } from './world';
+import { ARMY_MAX, UNITS } from '../data/units';
+
+export type QuestStatus = 'locked' | 'available' | 'active' | 'completed';
+
+export const questsForPath = (p: Player) => QUESTS.filter((q) => q.path === p.path);
+
+export function questStatus(p: Player, q: QuestDef): QuestStatus {
+  if (p.quest.completed.includes(q.id)) return 'completed';
+  if (p.quest.active === q.id) return 'active';
+  const done = (id: string) => p.quest.completed.includes(id);
+  const open = !q.requires.length || (q.requireAll ? q.requires.every(done) : q.requires.some(done));
+  return open ? 'available' : 'locked';
+}
+
+export const availableQuests = (p: Player) => questsForPath(p).filter((q) => questStatus(p, q) === 'available');
+
+export function chooseQuest(s: GameState, player: number, id: string): string | null {
+  const p = s.players[player];
+  const q = QUEST_BY_ID.get(id);
+  if (!q || q.path !== p.path) return 'Unknown quest.';
+  if (p.quest.active) return 'Finish your current quest first.';
+  if (questStatus(p, q) !== 'available') return 'That god will not speak with you yet.';
+  p.quest.active = id;
+  p.quest.baseline = { ...p.stats };
+  return null;
+}
+
+export const activeQuest = (p: Player) => (p.quest.active ? QUEST_BY_ID.get(p.quest.active) : undefined);
+
+/** Current and target values of a quest objective. */
+export function progress(s: GameState, player: number, o: Objective): { value: number; target: number } {
+  const p = s.players[player];
+  const owned = s.settlements.filter((t) => t.owner === player);
+  const units = s.armies.filter((a) => a.owner === player).flatMap((a) => a.units);
+  switch (o.type) {
+    case 'stat': return { value: p.stats[o.stat] - (p.quest.baseline[o.stat] ?? 0), target: o.count };
+    case 'settlements': return { value: owned.length, target: o.count };
+    case 'population': return { value: owned.reduce((n, t) => n + t.pop, 0), target: o.count };
+    case 'gold': return { value: p.gold, target: o.count };
+    case 'warriors': return { value: units.length, target: o.count };
+    case 'heroes': return { value: units.filter((u) => u.type === 'hero').length, target: o.count };
+    case 'artefacts': return { value: artefactCount(s, player), target: o.count };
+    case 'explored': {
+      const pct = Math.floor((p.explored.reduce((n, v) => n + v, 0) / p.explored.length) * 100);
+      return { value: pct, target: o.percent };
+    }
+  }
+}
+
+const STAT_TEXT: Record<StatKey, [string, string]> = {
+  raids: ['Raid, sack, burn or seize a settlement', 'times'],
+  burns: ['Burn a settlement to the ground', 'times'],
+  sacks: ['Sack a settlement', 'times'],
+  battlesWon: ['Win a battle', 'times'],
+  colonies: ['Found a new colony (colonise an empty site or settle a conquered one)', 'times'],
+  capitalsTaken: ['Take, sack or burn a rival’s capital', 'times'],
+  daughtersGiven: ['Give a daughter in marriage to the god', ''],
+  offerings: ['Offer gold at the god’s altar', 'gold'],
+};
+
+export function describeObjective(o: Objective): string {
+  switch (o.type) {
+    case 'stat': {
+      const [text, unit] = STAT_TEXT[o.stat];
+      if (o.stat === 'offerings') return `Offer ${o.count} gold at the god’s altar`;
+      if (o.count === 1) return text;
+      return `${text} ${o.count} ${unit}`.trim();
+    }
+    case 'settlements': return `Rule ${o.count} settlements`;
+    case 'population': return `Rule ${o.count} families`;
+    case 'gold': return `Hold ${o.count} gold in your treasury`;
+    case 'warriors': return `Command ${o.count} warriors`;
+    case 'heroes': return `Lead ${o.count} heroes`;
+    case 'artefacts': return `Hold ${o.count} artefacts at once`;
+    case 'explored': return `Explore ${o.percent}% of the world`;
+  }
+}
+
+export function describeReward(r: Reward): string {
+  switch (r.type) {
+    case 'item': return `${r.item.name} (${describeItem(r.item)})`;
+    case 'units': return `${r.count} ${r.count === 1 ? UNITS[r.unit].name : UNITS[r.unit].plural}`;
+    case 'unlock': return `${UNITS[r.unit].plural} may be recruited`;
+    case 'gold': return `${r.amount} gold`;
+    case 'blessing': return `${r.blessing.name} (+1 ${r.blessing.yield} on ${r.blessing.terrain === 'grass' ? 'grassland' : r.blessing.terrain})`;
+    case 'reveal': return 'Knowledge of distant lands';
+  }
+}
+
+export const victoryPointsFor = (q: QuestDef) => (q.final ? 100 : q.tier * 10);
+
+/** Quest actions the player performs directly (gifts to the god). */
+export function giveDaughter(s: GameState, player: number): string | null {
+  const p = s.players[player];
+  const q = activeQuest(p);
+  if (!q || q.objective.type !== 'stat' || q.objective.stat !== 'daughtersGiven') return 'No god has asked for a bride.';
+  if (p.daughters <= 0) return 'You have no unwed daughter at home.';
+  p.daughters--;
+  p.stats.daughtersGiven++;
+  return null;
+}
+
+export function makeOffering(s: GameState, player: number): string | null {
+  const p = s.players[player];
+  const q = activeQuest(p);
+  if (!q || q.objective.type !== 'stat' || q.objective.stat !== 'offerings') return 'No god has asked for an offering.';
+  const { value, target } = progress(s, player, q.objective);
+  const owed = Math.max(0, target - value);
+  if (!owed) return 'The god has had enough silver.';
+  const pay = Math.min(owed, p.gold);
+  if (pay <= 0) return 'You have no gold to offer.';
+  p.gold -= pay;
+  p.stats.offerings += pay;
+  return null;
+}
+
+function grant(s: GameState, player: number, r: Reward): void {
+  const p = s.players[player];
+  const cap = settlementById(s, p.capitalId);
+  switch (r.type) {
+    case 'gold':
+      p.gold += r.amount;
+      break;
+    case 'unlock':
+      if (!p.unlocked.includes(r.unit)) p.unlocked.push(r.unit);
+      p.volunteers[r.unit] = (p.volunteers[r.unit] ?? 0) + 1;
+      break;
+    case 'blessing':
+      p.blessings.push(r.blessing);
+      break;
+    case 'item':
+      if (!cap) break;
+      s.items.push({ ...r.item, id: newId(s), holder: null, x: cap.x, y: cap.y });
+      break;
+    case 'units': {
+      if (!cap) break;
+      for (let i = 0; i < r.count; i++) {
+        let army = armiesAt(s, cap.x, cap.y).find((a) => a.owner === player && a.units.length < ARMY_MAX);
+        if (!army) {
+          army = { id: newId(s), owner: player, x: cap.x, y: cap.y, units: [], ship: false, moves: 0 };
+          s.armies.push(army);
+        }
+        army.units.push(makeUnit(s, r.unit));
+      }
+      break;
+    }
+    case 'reveal':
+      for (let k = 0; k < r.areas; k++) {
+        const unseen = p.explored.flatMap((v, i) => (v ? [] : [i]));
+        if (!unseen.length) break;
+        const c = unseen[Math.floor(rand(s) * unseen.length)];
+        for (const t of area(s, c % s.width, Math.floor(c / s.width), 5)) p.explored[idx(s, t.x, t.y)] = 1;
+      }
+      break;
+  }
+  if (cap) for (const a of armiesAt(s, cap.x, cap.y)) if (a.owner === player) pickUpItems(s, a);
+}
+
+/** End-of-turn check of the active quest. */
+export function checkQuest(s: GameState, player: number): QuestDef | null {
+  const p = s.players[player];
+  const q = activeQuest(p);
+  if (!q) return null;
+  const { value, target } = progress(s, player, q.objective);
+  if (value < target) return null;
+  p.quest.active = null;
+  p.quest.baseline = {};
+  p.quest.completed.push(q.id);
+  p.quest.justCompleted.push(q.id);
+  p.victoryPoints += victoryPointsFor(q);
+  for (const r of q.rewards) grant(s, player, r);
+  reveal(s, player);
+
+  const gifts = q.rewards.map(describeReward);
+  (s.reports[player] ??= []).push(`${q.god} ${q.epithet} is pleased: “${q.title}” is complete.${gifts.length ? ` Gifts: ${gifts.join('; ')}.` : ''}`);
+  for (const o of s.players) if (o.id !== player && o.alive)
+    (s.reports[o.id] ??= []).push(`The skalds say ${p.name} has won the favour of ${q.god}.`);
+
+  if (q.final) {
+    s.over = true;
+    s.winner = player;
+    s.winReason = `${p.name} has completed the final quest of ${q.god} and become the Hammer of the Gods.`;
+  } else if (s.settings.goal === 'short' && p.quest.completed.length >= s.settings.shortGoal) {
+    s.over = true;
+    s.winner = player;
+    s.winReason = `${p.name} has completed ${p.quest.completed.length} quests for the gods.`;
+  }
+  return q;
+}
