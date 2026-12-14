@@ -190,16 +190,37 @@ do: showSaga(text) | grant(reward) | spawn(units, at) | setFlag | startQuest
 ```
 Future lore campaigns (sagas) are bundles of events plus dialogue. **They are content packs that need no engine changes.**
 
-## 10. Diplomacy and honour (milestone 4)
-- **Relations:** War / Neutral (the starting state) / Peace.
-  - Attacking another player's settlement starts a war.
-  - You may attack the armies of a neutral player without breaking neutrality.
-  - Peace keeps the other player's castles from attacking you.
-- **Trade levels:** None / Limited / Partial / Full (Full needs peace). Trade adds income to both sides. Cutting trade costs income for a year.
-- **Honour (0–100):** rises each turn for every treaty you keep, and falls when you break a treaty, attack without declaring war, or kill a hostage. It affects AI trust, volunteers and quest difficulty.
-- **Sons:** used as **hostages** to back a treaty, and needed to rule special-race settlements.
-- **Daughters:** given in marriage, which brings a dowry of 10% of the father's wealth, or demanded by gods.
-- **Actions:** gift (gold, map, item, daughter), barter, threats, ultimatum, messages.
+## 10. Diplomacy and honour
+Implemented in `src/core/diplomacy.ts`; open the screen with **D** or the Diplomacy button.
+
+- **Relations:** each pair of chieftains is at *war*, *neutral* (the default) or *peace*.
+- **Attacks:**
+  - Attacking a neutral chieftain's **settlement** starts a war. Without a declaration first, it is treachery: honour −15.
+  - Attacking only their **armies** does not start a war, but makes them angry.
+  - Breaking a **peace** treaty costs honour −25, and every other chieftain thinks less of you.
+  - The attack dialog warns you before any of these.
+- **Peace:** must be offered and accepted. You can offer one of your sons as a **hostage** to guarantee it.
+- **Trade:** None, Limited, Partial or Full. Each level earns both partners 5%, 10% or 20% of their combined taxes every year. Trade without a peace treaty stops at Partial, and war ends it.
+- **Gifts:** gold, or a daughter in marriage (her dowry is 10% of your gold, and you gain honour +2).
+- **Hostages:** a held son can be sent home (they like you more) or executed. An execution is shameful (honour −20) unless his father started a war against you.
+- **Honour** runs from 0 to 100 and starts at 50:
+  - It grows by up to +3 a year for treaties kept.
+  - It scales how many volunteers come to your hall (from ×0.6 at 0 to ×1.4 at 100).
+  - Computer chieftains weigh it when they answer your offers.
+- **Answers:** computer chieftains answer at once, based on how they feel about you, your honour and the balance of strength. Human players get a messenger at the start of their next turn.
+
+### Computer chieftains (`src/core/ai.ts`)
+They see only what they have explored and play by the same rules.
+
+- **Each turn:**
+  - Answer messengers, then handle diplomacy: offer trade, sue for peace when outmatched, declare war out of grudges, or out of greed after year 5 (one war at a time).
+  - Pick the god quest nearest to completion, give daughters and make offerings for it.
+  - Recruit the best warriors they can afford and buy ships.
+  - Move armies.
+- **Armies:**
+  - Attack a known target only when 1.6× stronger, counting walls.
+  - Otherwise settle empty sites, explore, or go home to refill.
+- **After a victory:** they choose by temperament and quest. The Jotnar burn, the Vanir settle, the Aesir and Dvergar plunder.
 
 ## 11. Hazards (difficulty settings)
 - Storms and sea serpents in open ocean. A ship's routing mode (hug the coast ↔ open sea) trades speed for safety.
@@ -245,7 +266,7 @@ src/
 | **0.1 Foundation** ✅ | Generated map, fog of war, settlements with growth, storehouses and militia, armies with ships, pathfinding, auto-battle, raid/sack/burn/settle, recruiting, hot-seat turns, save/load/export |
 | **0.2 Gods** ✅ | Quest engine (`src/core/quests.ts`) and quest data (`src/content/quests.ts`). The full Aesir tree (19 quests, Odin's final quest wins a Saga game); first branches (4 quests each) for the Vanir, Jotnar and Dvergar. Rewards: artefacts carried by heroes, blessings, troops, special recruits, gold, map knowledge. Sons and daughters, victory points, Short-game victory (10 quests) |
 | **0.3 Battles** ✅ | Tactical battle screen with animations, terrain obstacles, walls, line of sight, fleeing, charms (spells with charges), battle AI. Auto-resolve uses the same engine |
-| 0.4 Diplomacy | Relations, trade, honour, hostages, daughters, a simple AI that raids and settles |
+| **0.4 Diplomacy** ✅ | Relations, trade, honour, hostages, daughters, gifts, messengers between humans; computer chieftains that raid, settle, quest and negotiate |
 | 0.5 Paths | Vanir, Jotnar and Dvergar trees, special units, monsters, Odin's final quest |
 | 0.6 World | Rivers, roads and castles, storms and sea serpents, historical map |
 | 0.7 Art & sound | Sprite art, animations, music, saga intro |

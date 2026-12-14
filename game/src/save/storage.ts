@@ -1,6 +1,7 @@
 // Saves live in the browser (IndexedDB). They can also be exported to and imported
 // from a .json file, which is the way to move a game between devices.
 
+import { newDiplomacy } from '../core/diplomacy';
 import { newPlayerExtras } from '../core/newGame';
 import { SAVE_VERSION, type GameState } from '../core/types';
 
@@ -32,6 +33,13 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
     players: s.players.map((p: any) => ({ ...newPlayerExtras(), ...p })),
     items: [],
     winReason: null,
+  }),
+  // v3 (milestone 0.4): diplomacy and honour.
+  2: (s) => ({
+    ...s,
+    saveVersion: 3,
+    players: s.players.map((p: any) => ({ honour: 50, ...p })),
+    diplomacy: newDiplomacy(s.players.length),
   }),
 };
 

@@ -4,6 +4,7 @@
 import { createBattle, type Battle, type Side } from './battle';
 import { resolveBattle, type BattleResult } from './combat';
 import { idx } from './grid';
+import { onAttack, tradeIncome, yearlyDiplomacy } from './diplomacy';
 import { dropItemsOfDead, pickUpItems } from './items';
 import { checkQuest } from './quests';
 import type { PathStep } from './path';
@@ -121,6 +122,9 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   const a = armyById(s, armyId)!;
   const d = defendersAt(s, a.owner, x, y);
   const targetName = targetNameAt(s, a.owner, x, y);
+  // Diplomatic consequences: attacking a settlement is war; attacking armies is less grave.
+  if (d.settlement?.owner != null) onAttack(s, a.owner, d.settlement.owner, 'settlement');
+  for (const o of new Set(d.armies.map((x) => x.owner))) if (o !== d.settlement?.owner) onAttack(s, a.owner, o, 'army');
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
   const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
   dropItemsOfDead(s, dead, x, y);
@@ -318,8 +322,10 @@ function growSettlement(s: GameState, st: Settlement): number {
 
 function gainVolunteers(s: GameState, playerId: number): void {
   const p = s.players[playerId];
+  // Warriors flock to an honourable chieftain.
+  const fame = 0.6 + p.honour / 125;
   const add = (t: UnitType, chance: number, cap: number) => {
-    if (rand(s) < chance) p.volunteers[t] = Math.min(cap, (p.volunteers[t] ?? 0) + 1);
+    if (rand(s) < chance * fame) p.volunteers[t] = Math.min(cap, (p.volunteers[t] ?? 0) + 1);
   };
   add('swordsman', 0.7, 6);
   add('archer', 0.4, 4);
@@ -334,6 +340,12 @@ export function startTurn(s: GameState, player: number): void {
   for (const st of s.settlements) if (st.owner === player) income += growSettlement(s, st);
   p.gold += income;
   if (income) report(s, player, `Taxes from your settlements: +${income} gold.`);
+  const trade = tradeIncome(s, player);
+  if (trade) {
+    p.gold += trade;
+    report(s, player, `Trade with other chieftains: +${trade} gold.`);
+  }
+  yearlyDiplomacy(s, player);
   gainVolunteers(s, player);
   if (rand(s) < 0.15) {
     const son = rand(s) < 0.5;
@@ -353,6 +365,8 @@ function checkEliminations(s: GameState): void {
     if (s.settlements.some((t) => t.owner === p.id)) continue;
     p.alive = false;
     s.armies = s.armies.filter((a) => a.owner !== p.id);
+    s.diplomacy.hostages = s.diplomacy.hostages.filter((h) => h.holder !== p.id && h.of !== p.id);
+    s.diplomacy.proposals = s.diplomacy.proposals.filter((x) => x.from !== p.id && x.to !== p.id);
     for (const o of s.players) if (o.alive) report(s, o.id, `${p.name} has lost every settlement and is gone from the saga.`);
   }
   const alive = s.players.filter((p) => p.alive);

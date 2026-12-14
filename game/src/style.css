@@ -139,3 +139,16 @@ table.units td { text-align: right; padding: 1px 2px; border-top: 1px solid rgba
 #b-log { color: var(--muted); overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
 #b-log div:last-child { color: var(--text); }
 #b-buttons { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; justify-content: flex-end; }
+
+/* Diplomacy */
+.dip-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 13px; }
+.dip-table th { font-weight: normal; text-align: left; padding: 2px 6px; }
+.dip-table td { padding: 2px 6px; }
+.dip-table .bar { margin: 0; }
+.tabs { display: flex; gap: 6px; margin: 8px 0 10px; flex-wrap: wrap; }
+.dip-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
+.dip-actions .gift { display: inline-flex; gap: 4px; }
+.dip-actions .gift input { width: 80px; }
+.bad { color: var(--bad); }
+.warn { color: var(--bad); font-size: 13px; margin: 6px 0 0; }
+#modal:has(.dip-table) { max-width: 720px; }

@@ -1,0 +1,274 @@
+// Diplomacy and honour: relations, trade, hostages, gifts and proposals.
+//
+// Relations start neutral. Attacking another chieftain's settlement means war (and costs
+// honour unless war was declared beforehand). Attacking the armies of a neutral chieftain
+// does not break neutrality. Peace must be offered and accepted; breaking it is shameful.
+
+import { economy } from './settlement';
+import type { Diplomacy, GameState, Relation } from './types';
+import { newId } from './world';
+import { UNITS } from '../data/units';
+
+export const TRADE_NAMES = ['None', 'Limited', 'Partial', 'Full'] as const;
+/** Share of the two partners' combined tax income that each of them earns from trade. */
+export const TRADE_MULT = [0, 0.05, 0.1, 0.2];
+
+const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+export function newDiplomacy(n: number): Diplomacy {
+  const grid = <T>(v: T) => Array.from({ length: n }, () => Array.from({ length: n }, () => v));
+  return {
+    relations: grid<Relation>('neutral'),
+    trade: grid(0),
+    declaredWar: grid(-1),
+    attitude: grid(0),
+    hostages: [],
+    proposals: [],
+  };
+}
+
+export const relation = (s: GameState, a: number, b: number): Relation => s.diplomacy.relations[a][b];
+export const tradeLevel = (s: GameState, a: number, b: number) => s.diplomacy.trade[a][b];
+export const attitude = (s: GameState, ai: number, toward: number) => s.diplomacy.attitude[ai][toward];
+export const holdsHostage = (s: GameState, holder: number, of: number) =>
+  s.diplomacy.hostages.some((h) => h.holder === holder && h.of === of);
+
+function setRelation(s: GameState, a: number, b: number, r: Relation): void {
+  const d = s.diplomacy;
+  d.relations[a][b] = d.relations[b][a] = r;
+  if (r === 'war') d.trade[a][b] = d.trade[b][a] = 0;
+  if (r !== 'peace') {
+    const cap = r === 'war' ? 0 : 2;
+    d.trade[a][b] = d.trade[b][a] = Math.min(d.trade[a][b], cap);
+  }
+  if (r !== 'war') d.declaredWar[a][b] = d.declaredWar[b][a] = -1;
+}
+
+export function changeHonour(s: GameState, p: number, delta: number): void {
+  s.players[p].honour = clamp(s.players[p].honour + delta, 0, 100);
+}
+
+export function changeAttitude(s: GameState, ai: number, toward: number, delta: number): void {
+  if (ai === toward) return;
+  s.diplomacy.attitude[ai][toward] = clamp(s.diplomacy.attitude[ai][toward] + delta, -100, 100);
+}
+
+// ─── War ───────────────────────────────────────────────────────────────────
+
+export function declareWar(s: GameState, a: number, b: number): string | null {
+  const r = relation(s, a, b);
+  if (r === 'war') return 'You are already at war.';
+  const pa = s.players[a], pb = s.players[b];
+  if (r === 'peace') changeHonour(s, a, -15);
+  // Declaring war on the one who holds your son shames you both.
+  if (holdsHostage(s, b, a)) { changeHonour(s, a, -10); changeHonour(s, b, -5); }
+  setRelation(s, a, b, 'war');
+  s.diplomacy.declaredWar[a][b] = s.turn;
+  changeAttitude(s, b, a, -40);
+  report(s, b, `${pa.name} has declared war on you!`);
+  for (const o of s.players) if (o.alive && o.id !== a && o.id !== b) report(s, o.id, `${pa.name} has declared war on ${pb.name}.`);
+  return null;
+}
+
+/** Called before any attack on something another chieftain owns. Returns a warning, or null. */
+export function attackWarning(s: GameState, attacker: number, owner: number | null, kind: 'settlement' | 'army'): string | null {
+  if (owner == null || owner === attacker) return null;
+  const r = relation(s, attacker, owner);
+  const name = s.players[owner].name;
+  if (r === 'peace') return `You are at peace with ${name}. Attacking breaks the treaty (honour −25) and means war.`;
+  if (r === 'neutral' && kind === 'settlement') return `Attacking ${name}’s settlement without declaring war first is treachery (honour −15) and means war.`;
+  return null;
+}
+
+/** Apply the diplomatic consequences of an attack. */
+export function onAttack(s: GameState, attacker: number, owner: number | null, kind: 'settlement' | 'army'): void {
+  if (owner == null || owner === attacker) return;
+  const r = relation(s, attacker, owner);
+  const pa = s.players[attacker];
+  if (r === 'peace') {
+    changeHonour(s, attacker, -25);
+    setRelation(s, attacker, owner, 'war');
+    s.diplomacy.declaredWar[attacker][owner] = s.turn;
+    changeAttitude(s, owner, attacker, -60);
+    for (const o of s.players) if (o.alive && o.id !== attacker) changeAttitude(s, o.id, attacker, -10);
+    report(s, owner, `${pa.name} has broken the peace and attacked you!`);
+  } else if (r === 'neutral' && kind === 'settlement') {
+    changeHonour(s, attacker, -15);
+    setRelation(s, attacker, owner, 'war');
+    s.diplomacy.declaredWar[attacker][owner] = s.turn;
+    changeAttitude(s, owner, attacker, -45);
+    report(s, owner, `${pa.name} has attacked you without warning. It is war!`);
+  } else {
+    changeAttitude(s, owner, attacker, r === 'war' ? -5 : -15);
+  }
+}
+
+// ─── Treaties ──────────────────────────────────────────────────────────────
+
+export function canOfferPeace(s: GameState, from: number, to: number): string | null {
+  if (relation(s, from, to) === 'peace') return 'You are already at peace.';
+  return null;
+}
+
+export function maxTrade(s: GameState, a: number, b: number): number {
+  const r = relation(s, a, b);
+  return r === 'war' ? 0 : r === 'neutral' ? 2 : 3;
+}
+
+function makePeace(s: GameState, from: number, to: number, hostage: boolean): void {
+  setRelation(s, from, to, 'peace');
+  if (hostage && s.players[from].sons > 0) {
+    s.players[from].sons--;
+    s.diplomacy.hostages.push({ holder: to, of: from });
+  }
+  changeAttitude(s, to, from, 15);
+  changeAttitude(s, from, to, 15);
+}
+
+function raiseTrade(s: GameState, a: number, b: number): void {
+  const d = s.diplomacy;
+  d.trade[a][b] = d.trade[b][a] = Math.min(maxTrade(s, a, b), d.trade[a][b] + 1);
+  changeAttitude(s, a, b, 5);
+  changeAttitude(s, b, a, 5);
+}
+
+/** Relative military strength, used by the AI. */
+export function strength(s: GameState, p: number): number {
+  return s.armies.filter((a) => a.owner === p).flatMap((a) => a.units)
+    .reduce((n, u) => n + (UNITS[u.type].melee + UNITS[u.type].missile) * UNITS[u.type].hp, 0);
+}
+
+/** Would computer player `ai` accept this offer from `from`? */
+export function aiAccepts(s: GameState, ai: number, from: number, kind: 'peace' | 'trade', hostage: boolean): boolean {
+  let score = attitude(s, ai, from) + (s.players[from].honour - 50) / 2;
+  if (kind === 'peace') {
+    if (hostage) score += 25;
+    if (strength(s, ai) < strength(s, from)) score += 15;
+    // A fresh war is not given up lightly.
+    if (relation(s, ai, from) === 'war' && s.diplomacy.declaredWar[ai][from] >= 0 && s.turn - s.diplomacy.declaredWar[ai][from] < 3) score -= 30;
+    return score >= 10;
+  }
+  return score >= -10;
+}
+
+/**
+ * Offer peace or better trade. A computer player answers at once; a human answers at
+ * the start of their next turn. Returns a message for the sender.
+ */
+export function propose(s: GameState, from: number, to: number, kind: 'peace' | 'trade', hostage = false): string {
+  const pf = s.players[from], pt = s.players[to];
+  if (kind === 'peace') {
+    const err = canOfferPeace(s, from, to);
+    if (err) return err;
+    if (hostage && pf.sons <= 0) return 'You have no son at home to send as a hostage.';
+  } else if (tradeLevel(s, from, to) >= maxTrade(s, from, to)) {
+    return relation(s, from, to) === 'war' ? 'There is no trade in wartime.' : 'Trade cannot grow further without a peace treaty.';
+  }
+  if (s.diplomacy.proposals.some((p) => p.from === from && p.to === to && p.kind === kind)) return 'Your messenger is already on the way.';
+
+  if (pt.kind === 'ai') {
+    if (!aiAccepts(s, to, from, kind, hostage)) {
+      changeAttitude(s, to, from, -2);
+      return `${pt.name} refuses.`;
+    }
+    applyProposal(s, from, to, kind, hostage);
+    return kind === 'peace' ? `${pt.name} accepts peace.` : `${pt.name} agrees to ${TRADE_NAMES[tradeLevel(s, from, to)].toLowerCase()} trade.`;
+  }
+  s.diplomacy.proposals.push({ id: newId(s), from, to, kind, hostage });
+  return `Your messenger sails to ${pt.name}. You will hear the answer soon.`;
+}
+
+function applyProposal(s: GameState, from: number, to: number, kind: 'peace' | 'trade', hostage: boolean): void {
+  if (kind === 'peace') makePeace(s, from, to, hostage);
+  else raiseTrade(s, from, to);
+}
+
+export function answerProposal(s: GameState, id: number, accept: boolean): void {
+  const p = s.diplomacy.proposals.find((x) => x.id === id);
+  if (!p) return;
+  s.diplomacy.proposals = s.diplomacy.proposals.filter((x) => x !== p);
+  const to = s.players[p.to];
+  if (accept && (p.kind === 'trade' ? tradeLevel(s, p.from, p.to) < maxTrade(s, p.from, p.to) : relation(s, p.from, p.to) !== 'peace')) {
+    applyProposal(s, p.from, p.to, p.kind, p.hostage);
+    report(s, p.from, `${to.name} accepted your offer of ${p.kind === 'peace' ? 'peace' : 'trade'}.`);
+  } else {
+    report(s, p.from, `${to.name} refused your offer of ${p.kind === 'peace' ? 'peace' : 'trade'}.`);
+  }
+}
+
+// ─── Gifts and hostages ────────────────────────────────────────────────────
+
+export function giftGold(s: GameState, from: number, to: number, amount: number): string | null {
+  const pf = s.players[from];
+  amount = Math.floor(amount);
+  if (amount <= 0) return 'Name an amount.';
+  if (amount > pf.gold) return 'You do not have that much gold.';
+  pf.gold -= amount;
+  s.players[to].gold += amount;
+  changeAttitude(s, to, from, Math.min(30, Math.ceil(amount / 10)));
+  report(s, to, `${pf.name} sends you a gift of ${amount} gold.`);
+  return null;
+}
+
+/** A daughter given in marriage brings a dowry of 10% of her father's wealth (paid by her mother's kin). */
+export function giftDaughter(s: GameState, from: number, to: number): string | null {
+  const pf = s.players[from];
+  if (pf.daughters <= 0) return 'You have no unwed daughter at home.';
+  pf.daughters--;
+  const dowry = Math.floor(pf.gold * 0.1);
+  s.players[to].gold += dowry;
+  changeAttitude(s, to, from, 20);
+  changeHonour(s, from, 2);
+  report(s, to, `${pf.name} gives you a daughter in marriage, with a dowry of ${dowry} gold.`);
+  return null;
+}
+
+export function returnHostage(s: GameState, holder: number, of: number): string | null {
+  const i = s.diplomacy.hostages.findIndex((h) => h.holder === holder && h.of === of);
+  if (i < 0) return 'You hold no such hostage.';
+  s.diplomacy.hostages.splice(i, 1);
+  s.players[of].sons++;
+  changeAttitude(s, of, holder, 20);
+  report(s, of, `${s.players[holder].name} sends your son home unharmed.`);
+  return null;
+}
+
+export function executeHostage(s: GameState, holder: number, of: number): string | null {
+  const i = s.diplomacy.hostages.findIndex((h) => h.holder === holder && h.of === of);
+  if (i < 0) return 'You hold no such hostage.';
+  s.diplomacy.hostages.splice(i, 1);
+  // Justified only if the hostage's father started a war against you.
+  const theyBrokeFaith = relation(s, holder, of) === 'war' && s.diplomacy.declaredWar[of][holder] >= 0;
+  if (!theyBrokeFaith) changeHonour(s, holder, -20);
+  changeAttitude(s, of, holder, -60);
+  for (const o of s.players) if (o.alive && o.id !== holder && o.id !== of && !theyBrokeFaith) changeAttitude(s, o.id, holder, -10);
+  report(s, of, `${s.players[holder].name} has put your son to death!`);
+  return null;
+}
+
+// ─── Yearly ────────────────────────────────────────────────────────────────
+
+export function tradeIncome(s: GameState, p: number): number {
+  const tax = (id: number) => s.settlements.filter((t) => t.owner === id).reduce((n, t) => n + economy(s, t).income, 0);
+  let total = 0;
+  for (const o of s.players) {
+    if (o.id === p || !o.alive) continue;
+    const lvl = tradeLevel(s, p, o.id);
+    if (lvl > 0) total += Math.round((tax(p) + tax(o.id)) * TRADE_MULT[lvl]);
+  }
+  return total;
+}
+
+/** Honour grows with every treaty kept (up to +3 a year); grudges fade slowly. */
+export function yearlyDiplomacy(s: GameState, p: number): void {
+  let treaties = 0;
+  for (const o of s.players) {
+    if (o.id === p || !o.alive) continue;
+    if (relation(s, p, o.id) === 'peace') treaties++;
+    if (tradeLevel(s, p, o.id) > 0) treaties++;
+    const att = s.diplomacy.attitude[p][o.id];
+    if (att !== 0) s.diplomacy.attitude[p][o.id] = att - Math.sign(att);
+  }
+  if (treaties) changeHonour(s, p, Math.min(3, treaties));
+}

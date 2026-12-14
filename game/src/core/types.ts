@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -90,6 +90,31 @@ export interface QuestState {
   justCompleted: string[];
 }
 
+export type Relation = 'war' | 'neutral' | 'peace';
+
+/** An offer waiting for a human player's answer. */
+export interface Proposal {
+  id: number;
+  from: number;
+  to: number;
+  kind: 'peace' | 'trade';
+  /** The sender offers one of their sons as a hostage. */
+  hostage: boolean;
+}
+
+export interface Diplomacy {
+  /** Symmetric matrices indexed by player id. */
+  relations: Relation[][];
+  /** 0 none, 1 limited, 2 partial, 3 full. */
+  trade: number[][];
+  /** declaredWar[a][b] = turn when a declared war on b, or -1. */
+  declaredWar: number[][];
+  /** attitude[a][b] = how much computer player a likes b (−100…100). */
+  attitude: number[][];
+  hostages: { holder: number; of: number }[];
+  proposals: Proposal[];
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -111,6 +136,8 @@ export interface Player {
   stats: Record<StatKey, number>;
   quest: QuestState;
   victoryPoints: number;
+  /** 0–100. Falls when treaties are broken; rises while they are kept. */
+  honour: number;
 }
 
 export interface GameSettings {
@@ -141,6 +168,7 @@ export interface GameState {
   /** Messages waiting to be shown to each player at the start of their turn. */
   reports: Record<number, string[]>;
   items: Item[];
+  diplomacy: Diplomacy;
   winner: number | null;
   winReason: string | null;
   over: boolean;

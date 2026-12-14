@@ -6,6 +6,11 @@ import {
   finishAttack, prepareBattle, recruit, recruitableFor, targetNameAt, VICTORY_INFO, type VictoryChoice,
 } from '../core/actions';
 import { BattleScreen } from './battleScreen';
+import { playAiTurn } from '../core/ai';
+import {
+  answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
+  relation, returnHostage, strength, TRADE_MULT, TRADE_NAMES, tradeLevel,
+} from '../core/diplomacy';
 import { QUEST_BY_ID, type QuestDef } from '../content/quests';
 import { artefactCount, describeItem, itemsOf, itemsOnTile } from '../core/items';
 import {
@@ -127,9 +132,11 @@ export class Controller {
     if (!this.s || this.modalOpen) return;
     const s = this.s;
     endTurn(s);
-    // v0.1 computer chieftains only keep their lands and wait.
     let guard = 0;
-    while (!s.over && s.players[s.current].kind === 'ai' && guard++ < 16) endTurn(s);
+    while (!s.over && s.players[s.current].kind === 'ai' && guard++ < 16) {
+      playAiTurn(s);
+      endTurn(s);
+    }
     if (!s.players.some((p) => p.kind === 'human' && p.alive)) s.over = true;
     if (s.over) {
       this.render();
@@ -151,6 +158,7 @@ export class Controller {
     switch (action) {
       case 'recruit': return this.showRecruit();
       case 'gods': return this.showGods();
+      case 'diplomacy': return this.showDiplomacy();
       case 'save': return void this.showSaves('save');
       case 'load': return void this.showSaves('load');
       case 'menu': return this.showTitle();
@@ -224,6 +232,7 @@ export class Controller {
       }
       case 'r': return this.showRecruit();
       case 'g': return this.showGods();
+      case 'd': return this.showDiplomacy();
       case 'escape': this.selectedArmyId = null; this.pending = null; this.info = null; return this.render();
     }
   }
@@ -453,6 +462,7 @@ export class Controller {
         <span>Armies</span><span>${armies.length} (${armies.reduce((n, a) => n + a.units.length, 0)} warriors)</span>
         <span>Volunteers</span><span>${summarize(p.volunteers)}</span>
         <span>Family</span><span>${p.sons} son${p.sons === 1 ? '' : 's'}, ${p.daughters} daughter${p.daughters === 1 ? '' : 's'}</span>
+        <span>Honour</span><span>${p.honour} / 100</span>
         <span>Artefacts</span><span>${artefactCount(s, p.id)}</span>
         <span>Quests done</span><span>${p.quest.completed.length}${s.settings.goal === 'short' ? ` / ${s.settings.shortGoal}` : ''} · ✦ ${p.victoryPoints}</span>
       </div>
@@ -461,7 +471,7 @@ export class Controller {
       <h4>How to play</h4>
       <p class="small">Raid coastal villages from your longship and get away before they recover.
         Burning or sacking may draw volunteers to your capital. Settle empty sites with swordsmen or archers to grow your realm.</p>
-      <p class="small muted">Drag to pan, scroll to zoom. <b>N</b> next army · <b>C</b> centre · <b>R</b> recruit · <b>G</b> gods · <b>Enter</b> end turn.</p>`;
+      <p class="small muted">Drag to pan, scroll to zoom. <b>N</b> next army · <b>C</b> centre · <b>R</b> recruit · <b>G</b> gods · <b>D</b> diplomacy · <b>Enter</b> end turn.</p>`;
   }
 
   private questSummary(): string {
@@ -644,6 +654,8 @@ export class Controller {
     const msgs = s.reports[s.current] ?? [];
     s.reports[s.current] = [];
     const next = () => {
+      // Messengers waiting for an answer come first.
+      if (s.diplomacy.proposals.some((x) => x.to === s.current)) { this.showProposal(); return false; }
       // Phase 2 of a turn: pick a quest if none is active.
       const p = this.me;
       if (!activeQuest(p) && availableQuests(p).length) { this.showGods(); return false; }
@@ -668,7 +680,10 @@ export class Controller {
         <span>Defenders</span><span>${summarize(d.units)}</span>
         ${wall ? `<span>Walls</span><span>${wall >= 0.3 ? 'Stone' : 'Wooden'}: your arrows hit ${wall * 100}% less often</span>` : ''}
       </div>
-      ${d.settlement?.owner != null ? `<p class="muted small">This settlement belongs to ${esc(s.players[d.settlement.owner].name)}.</p>` : ''}`,
+      ${d.settlement?.owner != null ? `<p class="muted small">This settlement belongs to ${esc(s.players[d.settlement.owner].name)}.</p>` : ''}
+      ${[...new Set([d.settlement?.owner ?? null, ...d.armies.map((o) => o.owner)])]
+        .map((o) => attackWarning(s, a.owner, o, o === d.settlement?.owner ? 'settlement' : 'army'))
+        .filter(Boolean).map((w) => `<p class="warn">⚠ ${esc(w)}</p>`).join('')}`,
     [
       { label: 'Cancel', onClick: () => { a.dest = undefined; this.render(); } },
       { label: 'Auto-resolve', onClick: () => { this.resolveAttack(armyId, x, y); return false; } },
@@ -917,6 +932,102 @@ export class Controller {
       this.render();
       this.showGods(sel.id);
     });
+  }
+
+  private showProposal(): void {
+    const s = this.game;
+    const p = s.diplomacy.proposals.find((x) => x.to === s.current);
+    if (!p) return this.showReports();
+    const from = s.players[p.from];
+    const what = p.kind === 'peace'
+      ? `offers <b>peace</b>${p.hostage ? ', and sends a son as hostage to guarantee it' : ''}.`
+      : `proposes <b>${TRADE_NAMES[tradeLevel(s, p.from, p.to) + 1].toLowerCase()} trade</b> between your peoples.`;
+    this.modal(`
+      <h2>A messenger from ${esc(from.name)}</h2>
+      <p><span class="banner" style="background:${hex(from.color)}"></span>${esc(from.name)} ${what}</p>
+      <p class="muted small">Their honour: ${from.honour} / 100.</p>`,
+    [
+      { label: 'Refuse', onClick: () => { answerProposal(s, p.id, false); this.render(); this.showReports(); return false; } },
+      { label: 'Accept', cls: 'primary', onClick: () => { answerProposal(s, p.id, true); this.render(); this.showReports(); return false; } },
+    ]);
+  }
+
+  /** Relations with every other chieftain, and the actions of diplomacy. */
+  private showDiplomacy(focus?: number): void {
+    if (!this.s) return;
+    const s = this.s, me = this.me;
+    const others = s.players.filter((o) => o.id !== me.id && o.alive);
+    if (!others.length) return this.toast('There is no one left to talk to.');
+    const sel = s.players[focus ?? others[0].id];
+    const rel = relation(s, me.id, sel.id);
+    const lvl = tradeLevel(s, me.id, sel.id);
+    const att = s.diplomacy.attitude[sel.id][me.id];
+    const all = s.players.filter((o) => o.alive);
+    const bar = (v: number, max: number, color: string) =>
+      `<div class="bar"><div style="width:${Math.round((100 * v) / Math.max(1, max))}%;background:${color}"></div></div>`;
+    const stat = (f: (id: number) => number, label: string) => {
+      const max = Math.max(...all.map((o) => f(o.id)));
+      return `<tr><td class="muted small">${label}</td>${all.map((o) => `<td>${bar(f(o.id), max, hex(o.color))}</td>`).join('')}</tr>`;
+    };
+    const relLabel = { war: '<span class="bad">War</span>', neutral: 'Neutral', peace: '<span class="good">Peace</span>' };
+    const box = this.modal(`
+      <h2>Diplomacy</h2>
+      <table class="dip-table">
+        <tr><th></th>${all.map((o) => `<th><span class="banner" style="background:${hex(o.color)}"></span>${esc(o.name)}</th>`).join('')}</tr>
+        ${stat((id) => s.players[id].gold, 'Gold')}
+        ${stat((id) => s.players[id].victoryPoints, 'Glory')}
+        ${stat((id) => s.settlements.filter((t) => t.owner === id).length, 'Settlements')}
+        ${stat((id) => strength(s, id), 'Army')}
+        ${stat((id) => s.players[id].honour, 'Honour')}
+      </table>
+      <div class="tabs">${others.map((o) => `<button data-who="${o.id}" class="${o.id === sel.id ? 'primary' : ''}">
+        <span class="banner" style="background:${hex(o.color)}"></span>${esc(o.name)}</button>`).join('')}</div>
+      <div class="kv">
+        <span>Relation</span><span>${relLabel[rel]}</span>
+        <span>Trade</span><span>${TRADE_NAMES[lvl]}${lvl ? ` (+${Math.round(TRADE_MULT[lvl] * 100)}% of joint taxes each year)` : ''}</span>
+        <span>Their honour</span><span>${sel.honour} / 100</span>
+        ${sel.kind === 'ai' ? `<span>They feel</span><span>${att > 40 ? 'friendly' : att > 10 ? 'warm' : att > -10 ? 'indifferent' : att > -40 ? 'hostile' : 'hateful'} towards you</span>` : ''}
+        <span>Hostages</span><span>${[
+          holdsHostage(s, me.id, sel.id) ? `you hold a son of ${esc(sel.name)}` : '',
+          holdsHostage(s, sel.id, me.id) ? `${esc(sel.name)} holds your son` : '',
+        ].filter(Boolean).join('; ') || 'none'}</span>
+        <span>Your family</span><span>${me.sons} son${me.sons === 1 ? '' : 's'}, ${me.daughters} daughter${me.daughters === 1 ? '' : 's'} at home</span>
+      </div>
+      <div class="dip-actions">
+        ${rel !== 'peace' ? `<button data-d="peace">Offer peace</button>` : ''}
+        ${rel !== 'peace' && me.sons > 0 ? `<button data-d="peace-hostage" title="Your son lives in their hall as a guarantee">Offer peace + son as hostage</button>` : ''}
+        ${lvl < maxTrade(s, me.id, sel.id) ? `<button data-d="trade">Propose ${TRADE_NAMES[lvl + 1].toLowerCase()} trade</button>` : ''}
+        <span class="gift"><input id="gift-gold" type="number" min="1" max="${me.gold}" value="${Math.min(50, me.gold)}" /><button data-d="gold">Send gold</button></span>
+        ${me.daughters > 0 ? `<button data-d="daughter" title="Brings them a dowry of 10% of your gold, paid by her mother's kin">Give a daughter in marriage</button>` : ''}
+        ${holdsHostage(s, me.id, sel.id) ? `<button data-d="return">Send their son home</button><button data-d="execute" class="danger">Execute their son</button>` : ''}
+        ${rel !== 'war' ? `<button data-d="war" class="danger">Declare war${rel === 'peace' ? ' (breaks the peace: honour −15)' : ''}</button>` : ''}
+      </div>
+      <p class="muted small">Attacking a chieftain's settlement means war. Without declaring it first, that is treachery and costs honour.
+        Honour grows each year with every treaty you keep, and draws volunteers to your hall.</p>`,
+    [{ label: 'Close', cls: 'primary' }]);
+
+    box.querySelectorAll<HTMLButtonElement>('[data-who]').forEach((b) => b.addEventListener('click', () => this.showDiplomacy(Number(b.dataset.who))));
+    const run = (msg: string | null, ok: string) => {
+      this.toast(msg ?? ok);
+      this.render();
+      this.showDiplomacy(sel.id);
+    };
+    box.querySelectorAll<HTMLButtonElement>('[data-d]').forEach((b) => b.addEventListener('click', () => {
+      switch (b.dataset.d) {
+        case 'peace': return run(propose(s, me.id, sel.id, 'peace'), '');
+        case 'peace-hostage': return run(propose(s, me.id, sel.id, 'peace', true), '');
+        case 'trade': return run(propose(s, me.id, sel.id, 'trade'), '');
+        case 'gold': return run(giftGold(s, me.id, sel.id, Number(box.querySelector<HTMLInputElement>('#gift-gold')!.value)), 'Your gift is on its way.');
+        case 'daughter': return run(giftDaughter(s, me.id, sel.id), `Your daughter sails to ${sel.name}\u2019s hall.`);
+        case 'return': return run(returnHostage(s, me.id, sel.id), 'The boy is sent home.');
+        case 'execute':
+          if (b.textContent !== 'Are you sure?') { b.textContent = 'Are you sure?'; return; }
+          return run(executeHostage(s, me.id, sel.id), 'It is done.');
+        case 'war':
+          if (!b.textContent?.startsWith('Are you sure')) { b.textContent = 'Are you sure? Click again'; return; }
+          return run(declareWar(s, me.id, sel.id), `You are at war with ${sel.name}.`);
+      }
+    }));
   }
 
   private showGameOver(): void {

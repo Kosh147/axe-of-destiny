@@ -1,4 +1,5 @@
 import { startTurn } from './actions';
+import { newDiplomacy } from './diplomacy';
 import { generateMap, makeNames } from './mapgen';
 import { makeRng } from './rng';
 import { economy, militiaCap, militiaTypeFor, sizeOf } from './settlement';
@@ -46,6 +47,7 @@ export function newGame(settings: GameSettings): GameState {
     nextId: 1,
     reports: {},
     items: [],
+    diplomacy: newDiplomacy(4),
     winner: null,
     winReason: null,
     over: false,
@@ -122,7 +124,7 @@ export function newGame(settings: GameSettings): GameState {
 }
 
 /** Player fields added in save version 2 (also used by the v1 → v2 migration). */
-export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked' | 'blessings' | 'stats' | 'quest' | 'victoryPoints'> {
+export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked' | 'blessings' | 'stats' | 'quest' | 'victoryPoints' | 'honour'> {
   return {
     sons: 1,
     daughters: 2,
@@ -131,6 +133,7 @@ export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked
     stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, daughtersGiven: 0, offerings: 0 },
     quest: { active: null, baseline: {}, completed: [], justCompleted: [] },
     victoryPoints: 0,
+    honour: 50,
   };
 }
 
