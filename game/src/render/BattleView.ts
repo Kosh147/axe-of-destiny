@@ -9,6 +9,7 @@ import type { UnitType } from '../core/types';
 const GLYPH: Record<UnitType, string> = {
   hero: 'H', swordsman: 'Sw', archer: 'Ar', berserker: 'Be', elfArcher: 'El', troll: 'Tr', dwarf: 'Dw',
   farmer: 'Fa', slinger: 'Sl', housecarl: 'Hc',
+  wolf: 'Wo', draugr: 'Dr', wyrm: 'W',
 };
 
 export interface Highlights {

@@ -99,6 +99,13 @@ const AESIR: QuestDef[] = [
     rewards: [{ type: 'units', unit: 'berserker', count: 3 }],
   },
   {
+    id: 'aesir.vali', path: 'aesir', god: 'Váli', epithet: 'the Avenger', tier: 2, requires: ['aesir.tjalfi', 'aesir.ratatosk'],
+    title: 'Born for Vengeance',
+    text: 'Váli was born to avenge Baldr and grew to manhood in a single day. The wild places hold monsters that have killed your people. Clear two lairs.',
+    objective: { type: 'stat', stat: 'lairsCleared', count: 2 },
+    rewards: [art({ name: 'Avenger\u2019s Spear', slot: 'weapon', melee: 1, strikes: 1 })],
+  },
+  {
     id: 'aesir.vidar', path: 'aesir', god: 'Vidar', epithet: 'the Silent', tier: 2, requires: ['aesir.groa', 'aesir.nanna'],
     title: 'The Silent Hall',
     text: 'Vidar speaks to no one until the day he avenges his father. Found two new colonies on empty land, and the bear-shirted warriors who serve him in silence will answer your call.',
@@ -232,6 +239,13 @@ const VANIR: QuestDef[] = [
     rewards: [{ type: 'units', unit: 'elfArcher', count: 1 }, { type: 'gold', amount: 80 }],
   },
   {
+    id: 'vanir.skadi', path: 'vanir', god: 'Skadi', epithet: 'the Huntress', tier: 2, requires: ['vanir.kvasir', 'vanir.fjolnir'],
+    title: 'The Hunt on Skis',
+    text: 'Skadi came down from the mountains to avenge her father and married the god of the sea, though she never loved the shore. Hunt down two monster lairs.',
+    objective: { type: 'stat', stat: 'lairsCleared', count: 2 },
+    rewards: [art({ name: 'Skadi\u2019s Hunting Bow', slot: 'bow', missile: 2 })],
+  },
+  {
     id: 'vanir.skirnir', path: 'vanir', god: 'Skírnir', epithet: 'the Bright', tier: 2, requires: ['vanir.kvasir'],
     title: 'The Wooing',
     text: 'Skírnir rode through the flickering fire to win a giant’s daughter for his lord. Send a daughter of your house to marry where it will make peace.',
@@ -342,6 +356,13 @@ const JOTNAR: QuestDef[] = [
     text: 'Thrym once hid Thor’s hammer eight leagues under the earth and asked for a goddess as ransom. Sack two settlements and bring him their silver.',
     objective: { type: 'stat', stat: 'sacks', count: 2 },
     rewards: [{ type: 'gold', amount: 150 }, { type: 'units', unit: 'troll', count: 1 }],
+  },
+  {
+    id: 'jotnar.garm', path: 'jotnar', god: 'Garm', epithet: 'the Hound of Hel', tier: 2, requires: ['jotnar.hrungnir', 'jotnar.suttung'],
+    title: 'Master of Beasts',
+    text: 'Garm howls at the mouth of Gnipa-cave, chained until the last days. The beasts of the wild bow only to the strongest. Clear two lairs and take their hoards.',
+    objective: { type: 'stat', stat: 'lairsCleared', count: 2 },
+    rewards: [{ type: 'units', unit: 'troll', count: 2 }],
   },
   {
     id: 'jotnar.hyrrokkin', path: 'jotnar', god: 'Hyrrokkin', epithet: 'Fire-wrinkled', tier: 2, requires: ['jotnar.suttung'],
@@ -503,6 +524,13 @@ const DVERGAR: QuestDef[] = [
     text: 'Regin forged the sword that slew his own brother, the dragon. Sack five settlements to feed his greed.',
     objective: { type: 'stat', stat: 'sacks', count: 5 },
     rewards: [art({ name: 'Gram', slot: 'weapon', melee: 2, strikes: 1 })],
+  },
+  {
+    id: 'dvergar.fafnir', path: 'dvergar', god: 'Fáfnir', epithet: 'the Wyrm', tier: 4, requires: ['dvergar.lit', 'dvergar.eitri'],
+    title: 'Gold Under Scales',
+    text: 'Fáfnir killed his own father for the otter-gold and became a dragon to lie on it. Clear four lairs, and learn where such hoards are hidden.',
+    objective: { type: 'stat', stat: 'lairsCleared', count: 4 },
+    rewards: [{ type: 'gold', amount: 300 }, art({ name: 'Helm of Terror', slot: 'armour', hp: 1, melee: 1 })],
   },
   {
     id: 'dvergar.andvari', path: 'dvergar', god: 'Andvari', epithet: 'the Pike', tier: 5, requires: ['dvergar.ivaldi'],

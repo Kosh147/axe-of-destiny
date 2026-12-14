@@ -1,6 +1,6 @@
 import { area, idx } from './grid';
 import type { Army, GameState, Settlement, Unit, UnitType } from './types';
-import { PORTAGE_COST, TERRAIN, UNEXPLORED_COST } from '../data/terrain';
+import { PORTAGE_COST, RIVER_FORD_COST, ROAD_COST, TERRAIN, UNEXPLORED_COST } from '../data/terrain';
 import { UNITS } from '../data/units';
 
 export const newId = (s: GameState) => s.nextId++;
@@ -11,6 +11,12 @@ export function makeUnit(s: GameState, type: UnitType): Unit {
 
 export const settlementAt = (s: GameState, x: number, y: number) =>
   s.settlements.find((t) => t.x === x && t.y === y);
+
+export const castleAt = (s: GameState, x: number, y: number) =>
+  s.castles.find((c) => c.x === x && c.y === y);
+
+export const lairAt = (s: GameState, x: number, y: number) =>
+  s.lairs.find((l) => l.x === x && l.y === y);
 
 export const armiesAt = (s: GameState, x: number, y: number) =>
   s.armies.filter((a) => a.x === x && a.y === y);
@@ -32,6 +38,7 @@ export function isHostileSettlement(st: Settlement, owner: number): boolean {
 
 export function hostileAt(s: GameState, owner: number, x: number, y: number): boolean {
   if (armiesAt(s, x, y).some((a) => a.owner !== owner)) return true;
+  if (lairAt(s, x, y)) return true;
   const st = settlementAt(s, x, y);
   return !!st && isHostileSettlement(st, owner);
 }
@@ -42,12 +49,18 @@ export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   const t = s.terrain[i];
   if (!s.players[a.owner].explored[i]) return t === 'ocean' && !a.ship ? Infinity : UNEXPLORED_COST;
   if (t === 'ocean') return a.ship ? TERRAIN.ocean.cost : Infinity;
+  const river = !!s.rivers[i], road = !!s.roads[i];
+  // A longship rows up a river as easily as it sails the sea.
+  if (a.ship && river) return TERRAIN.ocean.cost;
+  // Roads cross any land quickly, and bridge rivers.
+  if (road) return ROAD_COST + (a.ship ? PORTAGE_COST : 0);
   let cost = 0;
   for (const u of a.units) {
     const c = UNITS[u.type].fastIn?.includes(t) ? TERRAIN.grass.cost : TERRAIN[t].cost;
     cost = Math.max(cost, c);
   }
-  return cost + (a.ship ? PORTAGE_COST : 0);
+  // Fording a river on foot is slow.
+  return cost + (river ? RIVER_FORD_COST : 0) + (a.ship ? PORTAGE_COST : 0);
 }
 
 const SIGHT = 3;
@@ -60,6 +73,9 @@ export function visibleSet(s: GameState, player: number): Uint8Array {
   };
   for (const a of s.armies) if (a.owner === player) mark(a.x, a.y);
   for (const st of s.settlements) if (st.owner === player) mark(st.x, st.y);
+  // A castle tower sees far.
+  for (const c of s.castles) if (c.owner === player)
+    for (const p of area(s, c.x, c.y, SIGHT + 2)) vis[idx(s, p.x, p.y)] = 1;
   return vis;
 }
 

@@ -65,6 +65,7 @@ const STAT_TEXT: Record<StatKey, [string, string]> = {
   capitalsTaken: ['Take, sack or burn a rival’s capital', 'times'],
   daughtersGiven: ['Give a daughter in marriage to the god', ''],
   offerings: ['Offer gold at the god’s altar', 'gold'],
+  lairsCleared: ['Clear a monster lair', 'times'],
 };
 
 export function describeObjective(o: Objective): string {

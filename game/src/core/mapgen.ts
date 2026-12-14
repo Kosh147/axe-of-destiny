@@ -13,6 +13,8 @@ export interface MapGenOptions {
 
 export interface GeneratedMap {
   terrain: TerrainId[];
+  /** 0 = no river; otherwise 1 + the index (in RIVER_DIRS) of the downstream neighbour. */
+  rivers: number[];
   sites: Point[];
 }
 
@@ -77,11 +79,65 @@ export function generateMap(r: Rng, o: MapGenOptions): GeneratedMap {
     return 'grass';
   });
 
-  return { terrain, sites: placeSites(r, w, h, terrain) };
+  const rivers = carveRivers(r, w, h, terrain, elev);
+  return { terrain, rivers, sites: placeSites(r, w, h, terrain, rivers) };
+}
+
+/** Orthogonal steps a river may take; `rivers[i] - 1` indexes this list. */
+export const RIVER_DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+
+/**
+ * Rivers spring in the hills and run downhill (orthogonally, so they read as lines)
+ * until they reach the sea or join another river. Rivers that get stuck are discarded.
+ */
+function carveRivers(r: Rng, w: number, h: number, terrain: TerrainId[], elev: number[]): number[] {
+  const rivers = new Array(w * h).fill(0);
+  const sources: number[] = [];
+  terrain.forEach((t, i) => { if (t === 'hills' || t === 'mountains') sources.push(i); });
+  const land = terrain.filter((t) => t !== 'ocean').length;
+  const wanted = Math.max(3, Math.round(land / 140));
+  const DIRS4 = RIVER_DIRS;
+  let made = 0;
+  for (let tries = 0; tries < wanted * 12 && made < wanted && sources.length; tries++) {
+    const start = sources[Math.floor(r() * sources.length)];
+    if (rivers[start]) continue;
+    const path: number[] = [start];
+    const seen = new Set(path);
+    let ok = false;
+    for (let step = 0; step < 80; step++) {
+      const cur = path[path.length - 1];
+      const cx = cur % w, cy = Math.floor(cur / w);
+      let best = -1, bestE = Infinity;
+      for (const [dx, dy] of DIRS4) {
+        const nx = cx + dx, ny = cy + dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const n = ny * w + nx;
+        if (seen.has(n)) continue;
+        // Prefer reaching the sea or another river, then the lowest ground (with a little wander).
+        const e = terrain[n] === 'ocean' || rivers[n] ? -1 : elev[n] + r() * 0.01;
+        if (e < bestE) { bestE = e; best = n; }
+      }
+      if (best < 0) break;
+      path.push(best);
+      if (terrain[best] === 'ocean' || rivers[best]) { ok = true; break; }
+      seen.add(best);
+    }
+    // The last entry is the sea or river the new river flows into.
+    if (!ok || path.length < 5) continue;
+    for (let k = 0; k < path.length - 1; k++) {
+      const i = path[k], n = path[k + 1];
+      // Rivers do not run through the mountain peaks themselves.
+      if (terrain[i] === 'mountains') continue;
+      const dx = (n % w) - (i % w), dy = Math.floor(n / w) - Math.floor(i / w);
+      rivers[i] = 1 + DIRS4.findIndex(([ax, ay]) => ax === dx && ay === dy);
+    }
+    made++;
+  }
+  return rivers;
 }
 
 /** Pick settlement sites: favour coasts and good farmland, keep them spread out. */
-function placeSites(r: Rng, w: number, h: number, terrain: TerrainId[]): Point[] {
+function placeSites(r: Rng, w: number, h: number, terrain: TerrainId[], rivers: number[]): Point[] {
   const at = (x: number, y: number) => terrain[y * w + x];
   const candidates: { p: Point; score: number }[] = [];
   let land = 0;
@@ -98,7 +154,8 @@ function placeSites(r: Rng, w: number, h: number, terrain: TerrainId[]): Point[]
           food += TERRAIN[n].food;
           if (n === 'ocean' && Math.abs(dx) + Math.abs(dy) === 1) coast = 1;
         }
-      candidates.push({ p: { x, y }, score: food / 27 + coast * 0.6 + r() * 0.5 });
+      const river = rivers[y * w + x] ? 0.4 : 0;
+      candidates.push({ p: { x, y }, score: food / 27 + coast * 0.6 + river + r() * 0.5 });
     }
 
   candidates.sort((a, b) => b.score - a.score);

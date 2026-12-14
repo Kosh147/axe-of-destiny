@@ -43,6 +43,17 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
   }),
   // v4 (milestone 0.5): difficulty.
   3: (s) => ({ ...s, saveVersion: 4, settings: { difficulty: 'normal', ...s.settings } }),
+  // v5 (milestone 0.6): rivers, roads, castles, lairs, buildings. Old worlds get no rivers or lairs.
+  4: (s) => ({
+    ...s,
+    saveVersion: 5,
+    rivers: new Array(s.width * s.height).fill(0),
+    roads: new Array(s.width * s.height).fill(0),
+    castles: [],
+    lairs: [],
+    settlements: s.settlements.map((t: any) => ({ built: [], ...t })),
+    players: s.players.map((p: any) => ({ ...p, stats: { lairsCleared: 0, ...p.stats } })),
+  }),
 };
 
 export function migrate(raw: unknown): GameState {

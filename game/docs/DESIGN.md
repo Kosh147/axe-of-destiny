@@ -46,6 +46,13 @@ Everyone starts with the same human Viking troops. The Path only decides which q
 - **Grid:** square tiles with **8-way movement**, as in the original. This keeps the "board game" look and works for both the world map and the battle map.
 - **Sizes:** small 48×32, normal 64×40, large 96×64.
 - **Generation:** seeded random terrain (height, moisture and latitude noise) with controls for ocean %, terrain mix, scatter, and whether north or south is cold. The same seed always produces the same map, which matters for multiplayer.
+- **Rivers:** they spring in the hills and run downhill to the sea, joining where they meet. A longship rows along a river at cost 1. On foot, fording one costs +1, unless a road bridges it. Each river tile near a settlement gives +1 food, up to +3.
+- **Monster lairs:** they are scattered in the wild, at least 7 tiles from any capital.
+  - **Wolf packs** in forest and tundra.
+  - **Barrows of draugar**, which regenerate.
+  - **Troll dens.**
+  - A rare **wyrm** on the mountains (9 melee, 5 fire, 14 HP).
+  - Monsters never move and do not heal. Clearing a lair pays its gold, sometimes a treasure, and counts toward *lairs cleared* quests.
 - **Historical map (later):** a hand-made map of Northern Europe.
 - **Fog of war:** each player has their own set of explored tiles. Later, unexplored areas could be drawn in sepia, as on an old map.
 
@@ -138,10 +145,25 @@ Battles are fought on a tactical screen (`src/core/battle.ts` for the rules, `sr
 - **End:** a side loses when no units remain on the field. After 60 rounds the attackers withdraw.
 
 ## 8. Building
-Each tile can be upgraded one step per turn: **Road → Small castle → Medium castle → Large castle**.
-- Roads lower movement cost.
-- Castles hold a garrison that sallies out to attack non-allied armies within a radius of 2, 4 or 6 tiles. Single-unit armies are ignored so they can't be used as bait. At war, castles also attack enemy settlements in range.
-- Garrisons regain 1 unit per turn.
+Implemented in `src/core/building.ts`.
+
+- **Settlement buildings:** built from the settlement panel, and they take effect at once.
+
+  | Building | Cost | Effect |
+  |---|---|---|
+  | Palisade | 100 | Wooden walls (−15% to hit), even in a hamlet |
+  | Stone walls | 300 | Needs a palisade. Stone walls (−30% to hit) |
+  | Market | 200 | Village or larger. +30% taxes |
+  | Mead-hall | 150 | +3 militia |
+
+  Burning a settlement destroys all its buildings. Seizing one keeps them.
+- **Roads:** built from a settlement panel to another of your settlements, at 6 gold per new tile, over explored land. Moving along a road costs 1 on any land, and roads bridge rivers.
+- **Castles:** an army builds one where it stands, for 250 gold, using up the rest of its year. A castle cannot be within 3 tiles of another.
+  - Its garrison fights behind stone walls.
+  - Its tower sees 5 tiles.
+  - An enemy who walks into an empty castle takes it. Attacking a castle counts like attacking a settlement for diplomacy.
+- **Computer chieftains** lay roads from their capital, then build markets, palisades, mead-halls and walls with spare gold. They save gold when their quest calls for a hoard.
+- **Later:** castle garrisons that sally out at nearby enemies (radius 2, 4 or 6 by castle size).
 
 ## 9. Gods and quests (the heart of the game)
 
@@ -283,6 +305,7 @@ src/
 | **0.3 Battles** ✅ | Tactical battle screen with animations, terrain obstacles, walls, line of sight, fleeing, charms (spells with charges), battle AI. Auto-resolve uses the same engine |
 | **0.4 Diplomacy** ✅ | Relations, trade, honour, hostages, daughters, gifts, messengers between humans; computer chieftains that raid, settle, quest and negotiate |
 | **0.5 Sagas** ✅ | Full trees for the Vanir, Jotnar and Dvergar (15 quests each, each with its own crown quest), difficulty levels, storms and sea serpents, balance (honour, volunteers, quest-driven wars for the AI) |
-| 0.6 World | Rivers, roads and castles, monsters on the map, historical map |
+| **0.6 World** ✅ | Rivers, roads, castles, settlement buildings, monster lairs with hoards, a monster-hunting quest per Path, AI builders and hunters. Save v5 |
+| 0.6b | Historical map, castle sorties, roaming monsters |
 | 0.7 Art & sound | Sprite art, animations, music, saga intro |
 | 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |

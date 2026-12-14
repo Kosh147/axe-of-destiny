@@ -3,10 +3,11 @@
 
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
+import { RIVER_DIRS } from '../core/mapgen';
 import { tileHash } from '../core/rng';
 import { sizeOf } from '../core/settlement';
 import type { GameState, Point } from '../core/types';
-import { visibleSet } from '../core/world';
+import { settlementAt, visibleSet } from '../core/world';
 import { TERRAIN } from '../data/terrain';
 
 export const TILE = 40;
@@ -30,6 +31,7 @@ export class MapView {
   readonly app = new Application();
   private world = new Container();
   private terrainG = new Graphics();
+  private roadG = new Graphics();
   private siteG = new Graphics();
   private siteLabels = new Container();
   private armyG = new Graphics();
@@ -52,7 +54,7 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.terrainG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fogG, this.overlayG, this.selectG);
+    this.world.addChild(this.terrainG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fogG, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     this.app.ticker.add(() => {
@@ -83,7 +85,9 @@ export class MapView {
     this.state = s;
     const vis = visibleSet(s, v.viewer);
     const explored = s.players[v.viewer].explored;
+    this.drawRoads(s, explored);
     this.drawSettlements(s, explored);
+    this.drawFeatures(s, explored);
     this.drawArmies(s, v, vis);
     this.drawFog(s, explored, vis);
     this.drawOverlay(s, v);
@@ -126,6 +130,25 @@ export class MapView {
         if (sea(-1, 0)) g.rect(px, py, 3, TILE).fill(sand);
         if (sea(1, 0)) g.rect(px + TILE - 3, py, 3, TILE).fill(sand);
       }
+
+    // Rivers: each river tile flows into one neighbour (river or sea).
+    const segs: [number, number, number, number][] = [];
+    for (let y = 0; y < s.height; y++)
+      for (let x = 0; x < s.width; x++) {
+        const r = s.rivers?.[idx(s, x, y)];
+        if (!r) continue;
+        const [dx, dy] = RIVER_DIRS[r - 1];
+        const ax = x * TILE + TILE / 2, ay = y * TILE + TILE / 2;
+        const sea = s.terrain[idx(s, x + dx, y + dy)] === 'ocean';
+        segs.push([ax, ay, ax + dx * TILE * (sea ? 0.6 : 1), ay + dy * TILE * (sea ? 0.6 : 1)]);
+      }
+    // Dark banks, then the water on top (each stroke gets its own path).
+    for (const [width, color] of [[8, 0x2b5878], [4, 0x5aa3cc]] as const) {
+      g.beginPath();
+      for (const [ax, ay, bx, by] of segs) g.moveTo(ax, ay).lineTo(bx, by);
+      g.stroke({ width, color, cap: 'round', join: 'round' });
+    }
+    g.beginPath();
 
     // Faint board grid.
     for (let x = 0; x <= s.width; x++) g.moveTo(x * TILE, 0).lineTo(x * TILE, s.height * TILE);
@@ -231,6 +254,77 @@ export class MapView {
       if (isCapital) {
         g.rect(cx - 1, cy - r - 12, 2, 14).fill(0x2a2a2a);
         g.poly([cx + 1, cy - r - 12, cx + 12, cy - r - 8, cx + 1, cy - r - 4]).fill(ownerColor);
+      }
+    }
+  }
+
+  private drawRoads(s: GameState, explored: number[]): void {
+    const g = this.roadG;
+    g.clear();
+    const node = (x: number, y: number) => inBounds(s, x, y) && (!!s.roads[idx(s, x, y)] || !!settlementAt(s, x, y));
+    const segs: [number, number, number, number][] = [];
+    for (let y = 0; y < s.height; y++)
+      for (let x = 0; x < s.width; x++) {
+        if (!s.roads?.[idx(s, x, y)] || !explored[idx(s, x, y)]) continue;
+        for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]]) {
+          const nx = x + dx, ny = y + dy;
+          if (!node(nx, ny)) continue;
+          // Draw each road segment once; always draw into settlements.
+          if (s.roads[idx(s, nx, ny)] && (dy < 0 || (dy === 0 && dx < 0))) continue;
+          // Skip a diagonal when the two orthogonal steps already join the tiles.
+          if (dx && dy && (node(x + dx, y) || node(x, y + dy))) continue;
+          segs.push([x * TILE + TILE / 2, y * TILE + TILE / 2, nx * TILE + TILE / 2, ny * TILE + TILE / 2]);
+        }
+      }
+    for (const [width, color, alpha] of [[7, 0x4a3620, 0.6], [3, 0xc29a5e, 0.95]] as const) {
+      if (!segs.length) break;
+      g.beginPath();
+      for (const [ax, ay, bx, by] of segs) g.moveTo(ax, ay).lineTo(bx, by);
+      g.stroke({ width, color, alpha, cap: 'round', join: 'round' });
+    }
+  }
+
+  /** Castles and monster lairs. */
+  private drawFeatures(s: GameState, explored: number[]): void {
+    const g = this.siteG;
+    for (const c of s.castles) {
+      if (!explored[idx(s, c.x, c.y)]) continue;
+      const cx = c.x * TILE + TILE / 2, cy = c.y * TILE + TILE / 2;
+      const color = s.players[c.owner]?.color ?? NEUTRAL;
+      g.rect(cx - 9, cy - 8, 18, 18).fill(0x8d8a84).stroke({ width: 1.5, color: 0x2c2a27 });
+      for (let k = 0; k < 3; k++) g.rect(cx - 9 + k * 7, cy - 12, 4, 4).fill(0x8d8a84).stroke({ width: 1, color: 0x2c2a27 });
+      g.roundRect(cx - 3, cy + 2, 6, 8, 3).fill(0x2a2118);
+      g.rect(cx - 1, cy - 24, 2, 12).fill(0x2a2a2a);
+      g.poly([cx + 1, cy - 24, cx + 11, cy - 20, cx + 1, cy - 16]).fill(color);
+    }
+    for (const l of s.lairs) {
+      if (!explored[idx(s, l.x, l.y)]) continue;
+      const cx = l.x * TILE + TILE / 2, cy = l.y * TILE + TILE / 2;
+      switch (l.kind) {
+        case 'wolves':
+          // A wolf's head.
+          g.poly([cx - 9, cy - 9, cx - 4, cy - 2, cx + 4, cy - 2, cx + 9, cy - 9, cx + 8, cy + 2, cx, cy + 10, cx - 8, cy + 2]).fill(0x5b5f66).stroke({ width: 1.5, color: 0x1d1f22 });
+          g.circle(cx - 3.5, cy + 1, 1.6).fill(0xf2d14b).circle(cx + 3.5, cy + 1, 1.6).fill(0xf2d14b);
+          break;
+        case 'barrow':
+          // A grave mound with a standing stone.
+          g.ellipse(cx, cy + 5, 13, 7).fill(0x5d6b45).stroke({ width: 1.5, color: 0x26301b });
+          g.roundRect(cx - 3, cy - 10, 6, 14, 2).fill(0x8f8c86).stroke({ width: 1, color: 0x3a3833 });
+          g.circle(cx, cy - 4, 1.8).fill(0x8fe3d0);
+          break;
+        case 'trollDen':
+          // A cave mouth in a rock.
+          g.poly([cx - 13, cy + 9, cx - 8, cy - 8, cx + 2, cy - 12, cx + 12, cy - 4, cx + 13, cy + 9]).fill(0x77736b).stroke({ width: 1.5, color: 0x2b2925 });
+          g.ellipse(cx, cy + 5, 6, 7).fill(0x151210);
+          g.circle(cx - 2, cy + 3, 1.2).fill(0xff7a2f).circle(cx + 2, cy + 3, 1.2).fill(0xff7a2f);
+          break;
+        case 'wyrm':
+          // A coiled red serpent on gold.
+          g.ellipse(cx, cy + 8, 12, 4).fill(0xd9a930);
+          g.moveTo(cx - 10, cy + 6).quadraticCurveTo(cx - 12, cy - 8, cx, cy - 6).quadraticCurveTo(cx + 12, cy - 4, cx + 6, cy + 4)
+            .stroke({ width: 4, color: 0x9c2a1f, cap: 'round' });
+          g.circle(cx - 10, cy + 6, 3).fill(0x9c2a1f);
+          break;
       }
     }
   }

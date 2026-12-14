@@ -5,6 +5,7 @@ import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, moveArmy, recruit, recruitableFor,
   type VictoryChoice,
 } from './actions';
+import { BUILDINGS, build, buildRoad, cannotBuild, planRoad, roadCost } from './building';
 import { answerProposal, aiAccepts, declareWar, propose, relation, strength } from './diplomacy';
 import { idx } from './grid';
 import { unitStats } from './items';
@@ -12,7 +13,7 @@ import { findPath, type PathStep } from './path';
 import { activeQuest, availableQuests, chooseQuest, giveDaughter, makeOffering, progress } from './quests';
 import { rand } from './rng';
 import { sizeOf, wallFactor } from './settlement';
-import type { Army, GameState, PathId, Settlement, Unit } from './types';
+import type { Army, BuildingId, GameState, PathId, Settlement, Unit } from './types';
 import { armyById, isHostileSettlement, settlementById } from './world';
 import { difficultyOf } from '../data/difficulty';
 import { ARMY_MAX, SHIP_COST, UNITS } from '../data/units';
@@ -33,6 +34,7 @@ export function playAiTurn(s: GameState): void {
   diplomacy(s, me);
   quests(s, me);
   recruiting(s, me);
+  building(s, me);
   for (const a of s.armies.filter((x) => x.owner === me)) {
     for (let k = 0; k < 4 && !s.over; k++) if (!armyStep(s, me, a.id)) break;
   }
@@ -108,13 +110,43 @@ function quests(s: GameState, me: number): void {
 
 function recruiting(s: GameState, me: number): void {
   const p = s.players[me];
-  const reserve = 60;
+  // Saving for a gold quest: only hire when there is plenty to spare.
+  const reserve = savings(s, me, 60) > 60 ? savings(s, me, 60) * 0.8 : 60;
   const prefs = [...recruitableFor(s, me)].sort((a, b) => (UNITS[b].melee + UNITS[b].missile) - (UNITS[a].melee + UNITS[a].missile));
   for (let guard = 0; guard < 12; guard++) {
     const t = prefs.find((u) => (p.volunteers[u] ?? 0) > 0 && p.gold - UNITS[u].cost >= reserve);
     if (!t || recruit(s, me, t)) break;
   }
   if (p.gold > SHIP_COST + 150) buyShip(s, me);
+}
+
+/** Spend surplus gold on walls, markets, mead-halls and roads. */
+function building(s: GameState, me: number): void {
+  const p = s.players[me];
+  const keep = savings(s, me, 250);
+  const mine = s.settlements.filter((t) => t.owner === me).sort((a, b) => b.pop - a.pop);
+  // Roads from the capital to the larger settlements.
+  if (p.gold > keep + 40 && rand(s) < 0.35) {
+    for (const st of mine.slice(0, 4)) {
+      if (st.id === p.capitalId) continue;
+      const path = planRoad(s, me, p.capitalId!, st.id);
+      if (path && path.length <= 14 && roadCost(s, path) > 0 && p.gold - roadCost(s, path) >= keep) {
+        buildRoad(s, me, p.capitalId!, st.id);
+        break;
+      }
+    }
+  }
+  const order: BuildingId[] = ['market', 'palisade', 'meadHall', 'stoneWalls'];
+  for (const id of order) for (const st of mine) {
+    if (p.gold - BUILDINGS[id].cost < keep) return;
+    if (!cannotBuild(s, me, st, id)) build(s, me, st.id, id);
+  }
+}
+
+/** Gold to keep in the chest: more when the gods ask for a hoard. */
+function savings(s: GameState, me: number, base: number): number {
+  const o = activeQuest(s.players[me])?.objective;
+  return o?.type === 'gold' ? Math.max(base, o.count + 20) : base;
 }
 
 // ─── Armies ────────────────────────────────────────────────────────────────
@@ -191,6 +223,14 @@ function choosePlan(s: GameState, me: number, a: Army): Plan | null {
     } else if (st.owner === null && st.pop === 0 && st.militia.length === 0 && canColonize(a) && a.units.length >= 4) {
       candidates.push({ st, score: 30 / (4 + dist(st)), goal: 'colonize' });
     }
+  }
+  // Monster lairs: gold and treasure for those strong enough.
+  for (const l of s.lairs) {
+    if (!ex[idx(s, l.x, l.y)]) continue;
+    const defPower = power(s, l.units);
+    if (myPower < defPower * difficultyOf(s).aiCaution * 1.2) continue;
+    const value = l.gold + (l.treasure ? 120 : 0);
+    candidates.push({ st: { x: l.x, y: l.y } as Settlement, score: value / (4 + dist(l)), goal: 'attack' });
   }
   candidates.sort((x, y) => y.score - x.score);
   for (const c of candidates.slice(0, 6)) {

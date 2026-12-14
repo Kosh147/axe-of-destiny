@@ -10,6 +10,10 @@ import { DIFFICULTIES } from '../data/difficulty';
 import type { Difficulty } from '../core/types';
 import { playAiTurn } from '../core/ai';
 import {
+  BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_COST, cannotBuild, cannotBuildCastle, planRoad, roadCost,
+} from '../core/building';
+import { LAIRS } from '../core/lairs';
+import {
   answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
   relation, returnHostage, strength, TRADE_MULT, TRADE_NAMES, tradeLevel,
 } from '../core/diplomacy';
@@ -24,9 +28,9 @@ import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/ne
 import { findPath, type PathStep } from '../core/path';
 import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
 import { unitStats } from '../core/items';
-import type { Army, GameState, MapSize, Point, Unit, UnitType } from '../core/types';
+import type { Army, BuildingId, GameState, MapSize, Point, Settlement, Unit, UnitType } from '../core/types';
 import {
-  armiesAt, armyById, hostileAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
+  armiesAt, armyById, castleAt, hostileAt, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
 import { SHIP_COST, UNITS } from '../data/units';
@@ -49,6 +53,7 @@ const esc = (v: unknown) =>
   String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+const capFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 function summarize(units: { type: UnitType }[] | Partial<Record<UnitType, number>>): string {
   const counts: Partial<Record<UnitType, number>> = {};
@@ -403,6 +408,11 @@ export class Controller {
         ${a.dest ? `<button data-panel="clear">Cancel orders</button>` : ''}
         ${isCap ? `<button data-panel="recruit">Recruit</button>` : ''}
         ${st ? `<button data-panel="site">About ${esc(st.name)}</button>` : ''}
+        ${(() => {
+          const why = cannotBuildCastle(s, a);
+          if (why && /settlement|ocean|land|castle already/i.test(why)) return '';
+          return `<button data-panel="castle" ${why ? `disabled title="${esc(why)}"` : `title="Raise a stone keep here. The army spends the rest of the year building it."`}>Build castle (${CASTLE_COST})</button>`;
+        })()}
       </div>
       <p class="muted small">Left-click a tile to plan a route, then click it again to march.
         Arrow keys or the numpad move one step. Right-click your armies to select them.</p>`;
@@ -437,16 +447,51 @@ export class Controller {
         <div>${visible || mine ? summarize(st.militia) : '<span class="muted">Not in sight</span>'}
           ${st.sacked ? `<div class="muted small">Scattered after a sack (${st.sacked} more years)</div>` : ''}</div>`;
       if (e.size === 0) html += `<p class="muted small">An empty rune-stone site. Bring a swordsman or archer here to colonise it.</p>`;
+      if (st.built.length) html += `<h4>Buildings</h4><div>${st.built.map((b) => BUILDINGS[b].name).join(', ')}</div>`;
+      if (mine && e.size > 0) html += this.buildPanel(st);
     } else {
-      html += `<h3>${t.name}</h3>`;
+      const c = castleAt(s, p.x, p.y);
+      const lair = lairAt(s, p.x, p.y);
+      if (c) html += `<h3><span class="banner" style="background:${hex(s.players[c.owner].color)}"></span>Castle of ${esc(s.players[c.owner].name)}</h3>
+        <p class="small">Armies inside fight behind stone walls (−30% to hit). Its tower sees far. Walk into an empty castle to take it.</p>`;
+      else if (lair) html += `<h3>${esc(LAIRS[lair.kind].name)}</h3>
+        <div class="kv"><span>Guards</span><span>${visible ? summarize(lair.units) : '<span class="muted">Not in sight</span>'}</span>
+        <span>Hoard</span><span>Gold${lair.treasure ? ' and something that glitters' : ''}</span></div>
+        <p class="muted small">Monsters never leave their lairs. Defeat them to take the hoard.</p>`;
+      else html += `<h3>${t.name}</h3>`;
     }
-    html += `<h4>Terrain</h4><div class="kv"><span>Type</span><span>${t.name}</span><span>Yields</span><span>${t.food} food · ${t.goods} goods</span><span>Move cost</span><span>${s.terrain[i] === 'ocean' ? '1 by longship' : t.cost}</span></div>`;
+    const river = !!s.rivers[i], road = !!s.roads[i];
+    const moveText = s.terrain[i] === 'ocean' ? '1 by longship'
+      : road ? '1 (road)' : river ? `${t.cost} + 1 to ford, or 1 by longship` : String(t.cost);
+    html += `<h4>Terrain</h4><div class="kv"><span>Type</span><span>${t.name}${river ? ' · river' : ''}${road ? ' · road' : ''}</span>
+      <span>Yields</span><span>${t.food + (river ? 1 : 0)} food · ${t.goods} goods</span><span>Move cost</span><span>${moveText}</span></div>`;
     html += this.groundItems(p.x, p.y);
     for (const a of foreign) {
       html += `<h4><span class="banner" style="background:${hex(s.players[a.owner].color)}"></span>${esc(s.players[a.owner].name)}'s army</h4>
         <div>${summarize(a.units)}${a.ship ? ' + longship' : ''}</div>`;
     }
     return html;
+  }
+
+  /** Buildings and roads for one of your settlements. */
+  private buildPanel(st: Settlement): string {
+    const s = this.game, me = this.me;
+    const rows = BUILDING_ORDER.filter((id) => !st.built.includes(id)).map((id) => {
+      const def = BUILDINGS[id];
+      const why = cannotBuild(s, me.id, st, id);
+      return `<div class="build-row"><button data-panel="build:${id}:${st.id}" ${why ? `disabled title="${esc(why)}"` : ''}>${def.name} · ${def.cost}</button>
+        <span class="small muted">${esc(def.text)}</span></div>`;
+    }).join('');
+    const others = s.settlements.filter((t) => t.owner === me.id && t.id !== st.id);
+    const roads = others.map((t) => {
+      const path = planRoad(s, me.id, st.id, t.id);
+      if (!path) return '';
+      const cost = roadCost(s, path);
+      return cost ? `<option value="${t.id}">${esc(t.name)}: ${path.length - 1} leagues, ${cost} gold</option>` : '';
+    }).join('');
+    return `<h4>Build</h4>${rows || '<div class="muted small">Everything has been built.</div>'}
+      ${roads ? `<h4>Roads</h4><div class="build-row"><select id="road-to">${roads}</select><button data-panel="road:${st.id}">Build road</button></div>
+        <div class="small muted">Roads cost 1 to move along on any land, and bridge rivers.</div>` : ''}`;
   }
 
   private overviewPanel(): string {
@@ -509,6 +554,23 @@ export class Controller {
       case 'site':
         if (a) { this.info = { x: a.x, y: a.y }; this.selectedArmyId = null; this.pending = null; }
         break;
+      case 'castle': {
+        if (!a) return;
+        const msg = buildCastle(s, a.id);
+        this.toast(msg ?? 'Your warriors raise a stone keep.');
+        break;
+      }
+      default: {
+        const [kind, x, y] = action.split(':');
+        if (kind === 'build') {
+          const msg = build(s, s.current, Number(y), x as BuildingId);
+          this.toast(msg ?? `The ${BUILDINGS[x as BuildingId].name.toLowerCase()} is built.`);
+        } else if (kind === 'road') {
+          const to = Number(($('road-to') as HTMLSelectElement | null)?.value ?? 0);
+          const msg = buildRoad(s, s.current, Number(x), to);
+          this.toast(msg ?? 'The road is laid.');
+        }
+      }
     }
     this.render();
   }
@@ -678,8 +740,8 @@ export class Controller {
     const a = armyById(s, armyId);
     if (!a) return;
     const d = defendersAt(s, a.owner, x, y);
-    const target = d.settlement?.name ?? (d.armies[0] ? `${s.players[d.armies[0].owner].name}'s army` : 'them');
-    const wall = d.settlement ? wallFactor(d.settlement) : 0;
+    const target = targetNameAt(s, a.owner, x, y);
+    const wall = d.wall;
     this.modal(`
       <h2>Attack ${esc(target)}?</h2>
       <div class="kv">
@@ -712,7 +774,7 @@ export class Controller {
       attackerName: this.me.name,
       attackerColor: this.me.color,
       defenderName: targetNameAt(s, a.owner, x, y),
-      defenderColor: defOwner != null ? s.players[defOwner].color : 0xd8d2c4,
+      defenderColor: d.lair ? 0x7a2a22 : defOwner != null ? s.players[defOwner].color : 0xd8d2c4,
     });
     this.modalOpen = false;
     this.showBattleOutcome(armyId, finishAttack(s, armyId, x, y, result));
@@ -728,7 +790,7 @@ export class Controller {
     const b = out.battle;
     const html = `
       <h2>${out.won ? 'Victory!' : 'Defeat'}</h2>
-      <p>${out.won ? `${esc(out.targetName)} has fallen after ${b.rounds} round${b.rounds === 1 ? '' : 's'} of slaughter.` : `Your warriors could not overcome ${esc(out.targetName)}.`}</p>
+      <p>${out.won ? `${esc(capFirst(out.targetName))} has fallen after ${b.rounds} round${b.rounds === 1 ? '' : 's'} of slaughter.` : `Your warriors could not overcome ${esc(out.targetName)}.`}</p>
       <div class="kv">
         <span>You lost</span><span>${summarize(b.attackerLosses)}</span>
         <span>They lost</span><span>${summarize(b.defenderLosses)}</span>

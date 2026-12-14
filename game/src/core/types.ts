@@ -1,14 +1,15 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
 export type UnitType =
   | 'hero' | 'swordsman' | 'archer'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
-  | 'farmer' | 'slinger' | 'housecarl';
+  | 'farmer' | 'slinger' | 'housecarl'
+  | 'wolf' | 'draugr' | 'wyrm';
 
 export type MapSize = 'small' | 'normal' | 'large';
 
@@ -45,6 +46,32 @@ export interface Settlement {
   militia: Unit[];
   /** Turns until militia starts to regrow after a sack. */
   sacked: number;
+  /** Buildings raised here by the owner. Burned settlements lose them all. */
+  built: BuildingId[];
+}
+
+export type BuildingId = 'palisade' | 'stoneWalls' | 'market' | 'meadHall';
+
+/** A stone keep raised in the wild. Armies inside fight behind stone walls. */
+export interface Castle {
+  id: number;
+  owner: number;
+  x: number;
+  y: number;
+}
+
+export type LairKind = 'wolves' | 'barrow' | 'trollDen' | 'wyrm';
+
+/** A monster lair: hostile to everyone, never moves, guards a hoard. */
+export interface Lair {
+  id: number;
+  kind: LairKind;
+  x: number;
+  y: number;
+  units: Unit[];
+  gold: number;
+  /** Artefact or charm in the hoard, dropped on the tile when the lair is cleared. */
+  treasure: Omit<Item, 'id' | 'holder' | 'x' | 'y'> | null;
 }
 
 export type ItemSlot = 'weapon' | 'bow' | 'armour' | 'charm';
@@ -79,7 +106,7 @@ export interface Blessing {
 /** Cumulative counters that quests measure progress against. */
 export type StatKey =
   | 'raids' | 'burns' | 'sacks' | 'battlesWon' | 'colonies' | 'capitalsTaken'
-  | 'daughtersGiven' | 'offerings';
+  | 'daughtersGiven' | 'offerings' | 'lairsCleared';
 
 export interface QuestState {
   active: string | null;
@@ -161,7 +188,13 @@ export interface GameState {
   width: number;
   height: number;
   terrain: TerrainId[];
+  /** 1 where a river runs through the tile. */
+  rivers: number[];
+  /** 1 where a road has been built. */
+  roads: number[];
   settlements: Settlement[];
+  castles: Castle[];
+  lairs: Lair[];
   armies: Army[];
   players: Player[];
   current: number;

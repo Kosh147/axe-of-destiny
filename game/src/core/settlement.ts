@@ -16,15 +16,18 @@ export function sizeOf(pop: number): number {
 
 /** Raw food/goods from the 3×3 area around the settlement (before size). */
 export function yields(s: GameState, st: Settlement) {
-  let food = 0, goods = 0;
+  let food = 0, goods = 0, river = 0;
   const blessings = st.owner != null ? s.players[st.owner].blessings : [];
   for (const p of area(s, st.x, st.y, 1)) {
     const id = s.terrain[idx(s, p.x, p.y)];
     const t = TERRAIN[id];
     food += t.food;
+    if (s.rivers?.[idx(s, p.x, p.y)]) river++;
     goods += t.goods;
     for (const b of blessings) if (b.terrain === id) b.yield === 'food' ? food++ : goods++;
   }
+  // Rivers water the fields: +1 food per river tile nearby, at most +3.
+  food += Math.min(3, river);
   return { food, goods };
 }
 
@@ -53,9 +56,9 @@ export function economy(s: GameState, st: Settlement): Economy {
     goods: y.goods,
     production,
     storeCap,
-    income: Math.round((production / 2) * fullness),
+    income: Math.round((production / 2) * fullness * (st.built?.includes('market') ? 1.3 : 1)),
     popCap: Math.max(6, y.food * 5),
-    militiaCap: Math.round(militiaCap(size) * difficultyOf(s).militia),
+    militiaCap: Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0),
   };
 }
 
@@ -72,7 +75,8 @@ export function militiaTypeFor(index: number, size: number): UnitType {
 
 export function wallFactor(st: Settlement): number {
   const size = sizeOf(st.pop);
-  if (size >= 3) return 0.3; // stone walls
-  if (size === 2) return 0.15; // wooden palisade
+  if (size === 0) return 0;
+  if (size >= 3 || st.built?.includes('stoneWalls')) return 0.3; // stone walls
+  if (size === 2 || st.built?.includes('palisade')) return 0.15; // wooden palisade
   return 0;
 }

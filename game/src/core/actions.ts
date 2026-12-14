@@ -4,17 +4,18 @@
 import { createBattle, type Battle, type Side } from './battle';
 import { resolveBattle, type BattleResult } from './combat';
 import { idx } from './grid';
+import { castleWall, seizeCastle } from './building';
 import { onAttack, tradeIncome, yearlyDiplomacy } from './diplomacy';
+import { lairName } from './lairs';
 import { dropItemsOfDead, pickUpItems } from './items';
 import { difficultyOf } from '../data/difficulty';
 import { checkQuest } from './quests';
 import type { PathStep } from './path';
 import { rand } from './rng';
 import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
-import type { Army, GameState, Settlement, Unit, UnitType } from './types';
+import type { Army, Castle, GameState, Lair, Settlement, Unit, UnitType } from './types';
 import {
-  armiesAt, armyById, hostileAt, isHostileSettlement, makeUnit, maxMoves, newId,
-  reveal, settlementAt, settlementById, stepCost,
+  armiesAt, armyById, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
 } from './world';
 import { ARMY_MAX, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
 
@@ -63,6 +64,7 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
     a.moves -= cost;
     steps++;
     reveal(s, a.owner);
+    seizeCastle(s, a);
   }
   const arrived = a.x === goal.x && a.y === goal.y;
   a.dest = arrived ? undefined : { x: goal.x, y: goal.y };
@@ -76,14 +78,22 @@ export interface Defenders {
   units: Unit[];
   armies: Army[];
   settlement?: Settlement;
+  lair?: Lair;
+  castle?: Castle;
+  /** Arrow protection the defenders enjoy (0, 0.15 or 0.3). */
+  wall: number;
 }
 
 export function defendersAt(s: GameState, attacker: number, x: number, y: number): Defenders {
   const armies = armiesAt(s, x, y).filter((a) => a.owner !== attacker);
   const st = settlementAt(s, x, y);
   const settlement = st && isHostileSettlement(st, attacker) ? st : undefined;
-  const units = [...armies.flatMap((a) => a.units), ...(settlement?.militia ?? [])];
-  return { units, armies, settlement };
+  const lair = lairAt(s, x, y);
+  const c = castleAt(s, x, y);
+  const castle = c && c.owner !== attacker ? c : undefined;
+  const units = [...armies.flatMap((a) => a.units), ...(settlement?.militia ?? []), ...(lair?.units ?? [])];
+  const wall = Math.max(settlement ? wallFactor(settlement) : 0, castleWall(s, x, y, armies[0]?.owner));
+  return { units, armies, settlement, lair, castle, wall };
 }
 
 export interface AttackOutcome {
@@ -96,7 +106,10 @@ export interface AttackOutcome {
 
 export function targetNameAt(s: GameState, attacker: number, x: number, y: number): string {
   const d = defendersAt(s, attacker, x, y);
-  return d.settlement?.name ?? (d.armies[0] ? `${s.players[d.armies[0].owner].name}'s army` : 'the enemy');
+  if (d.settlement) return d.settlement.name;
+  if (d.lair) return lairName(d.lair);
+  if (d.armies[0]) return `${s.players[d.armies[0].owner].name}\u2019s ${d.castle ? 'castle' : 'army'}`;
+  return 'the enemy';
 }
 
 /** Set up a tactical battle for `armyId` attacking (x, y). */
@@ -105,7 +118,7 @@ export function prepareBattle(s: GameState, armyId: number, x: number, y: number
   const d = defendersAt(s, a.owner, x, y);
   return createBattle(s, a.units, d.units, {
     terrain: s.terrain[idx(s, x, y)],
-    wall: d.settlement ? wallFactor(d.settlement) : 0,
+    wall: d.wall,
     humanSide,
   });
 }
@@ -114,7 +127,7 @@ export function prepareBattle(s: GameState, armyId: number, x: number, y: number
 export function attack(s: GameState, armyId: number, x: number, y: number): AttackOutcome {
   const a = armyById(s, armyId)!;
   const d = defendersAt(s, a.owner, x, y);
-  const battle = resolveBattle(s, a.units, d.units, d.settlement ? wallFactor(d.settlement) : 0, s.terrain[idx(s, x, y)]);
+  const battle = resolveBattle(s, a.units, d.units, d.wall, s.terrain[idx(s, x, y)]);
   return finishAttack(s, armyId, x, y, battle);
 }
 
@@ -125,7 +138,7 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   const targetName = targetNameAt(s, a.owner, x, y);
   // Diplomatic consequences: attacking a settlement is war; attacking armies is less grave.
   if (d.settlement?.owner != null) onAttack(s, a.owner, d.settlement.owner, 'settlement');
-  for (const o of new Set(d.armies.map((x) => x.owner))) if (o !== d.settlement?.owner) onAttack(s, a.owner, o, 'army');
+  for (const o of new Set(d.armies.map((x) => x.owner))) if (o !== d.settlement?.owner) onAttack(s, a.owner, o, d.castle?.owner === o ? 'settlement' : 'army');
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
   const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
   dropItemsOfDead(s, dead, x, y);
@@ -133,6 +146,8 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   a.units = keep(a.units);
   for (const da of d.armies) da.units = keep(da.units);
   if (d.settlement) d.settlement.militia = keep(d.settlement.militia);
+  // Monsters do not heal between fights.
+  if (d.lair) d.lair.units = d.lair.units.filter((u) => battle.survivors.has(u.id));
 
   // Tell the defenders' owners.
   const owners = new Set([...d.armies.map((o) => o.owner), d.settlement?.owner].filter((o): o is number => o != null));
@@ -152,9 +167,21 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   s.players[a.owner].stats.battlesWon++;
   a.x = x;
   a.y = y;
+  if (d.lair) clearLair(s, a, d.lair);
+  seizeCastle(s, a);
   reveal(s, a.owner);
   pickUpItems(s, a);
   return { battle, won: true, targetName, settlementId: d.settlement?.id };
+}
+
+/** The lair is emptied: its gold goes to the victor and its treasure lies on the ground. */
+function clearLair(s: GameState, a: Army, lair: Lair): void {
+  const p = s.players[a.owner];
+  s.lairs = s.lairs.filter((l) => l !== lair);
+  p.gold += lair.gold;
+  p.stats.lairsCleared++;
+  if (lair.treasure) s.items.push({ ...lair.treasure, id: newId(s), holder: null, x: lair.x, y: lair.y });
+  report(s, a.owner, `Your warriors cleared ${lairName(lair)} and carried off ${lair.gold} gold${lair.treasure ? `, and found ${lair.treasure.name}` : ''}.`);
 }
 
 // ─── Victory at a settlement ───────────────────────────────────────────────
@@ -196,6 +223,7 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
       break;
     case 'burn':
       st.militia = [];
+      st.built = [];
       st.pop = 0;
       st.owner = null;
       a.moves = 0;
@@ -400,6 +428,7 @@ function checkEliminations(s: GameState): void {
     s.armies = s.armies.filter((a) => a.owner !== p.id);
     s.diplomacy.hostages = s.diplomacy.hostages.filter((h) => h.holder !== p.id && h.of !== p.id);
     s.diplomacy.proposals = s.diplomacy.proposals.filter((x) => x.from !== p.id && x.to !== p.id);
+    s.castles = s.castles.filter((c) => c.owner !== p.id);
     for (const o of s.players) if (o.alive) report(s, o.id, `${p.name} has lost every settlement and is gone from the saga.`);
   }
   const alive = s.players.filter((p) => p.alive);

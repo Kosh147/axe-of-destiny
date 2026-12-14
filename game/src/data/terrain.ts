@@ -22,3 +22,7 @@ export const TERRAIN: Record<TerrainId, TerrainDef> = {
 export const UNEXPLORED_COST = 5;
 /** Extra cost per land tile when the army carries its longship overland. */
 export const PORTAGE_COST = 1;
+/** Movement cost of a road tile, whatever the land beneath. */
+export const ROAD_COST = 1;
+/** Extra cost of fording a river on foot (none where a road bridges it). */
+export const RIVER_FORD_COST = 1;

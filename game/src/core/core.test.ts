@@ -229,7 +229,9 @@ describe('quests', () => {
     delete v1.settings.goal;
     for (const p of v1.players) { delete p.quest; delete p.stats; delete p.blessings; delete p.sons; }
     const m = migrate(v1);
-    expect(m.saveVersion).toBe(4);
+    expect(m.saveVersion).toBe(5);
+    expect(m.lairs).toEqual([]);
+    expect(m.settlements[0].built).toEqual([]);
     expect(m.settings.difficulty).toBe('normal');
     expect(m.diplomacy.relations[0][1]).toBe('neutral');
     expect(m.players[0].honour).toBe(50);

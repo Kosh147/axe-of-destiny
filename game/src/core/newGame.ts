@@ -1,6 +1,7 @@
 import { difficultyOf } from '../data/difficulty';
 import { startTurn } from './actions';
 import { newDiplomacy } from './diplomacy';
+import { placeLairs } from './lairs';
 import { generateMap, makeNames } from './mapgen';
 import { makeRng } from './rng';
 import { economy, militiaCap, militiaTypeFor, sizeOf } from './settlement';
@@ -39,7 +40,11 @@ export function newGame(settings: GameSettings): GameState {
     width,
     height,
     terrain: map.terrain,
+    rivers: map.rivers,
+    roads: new Array(width * height).fill(0),
     settlements: [],
+    castles: [],
+    lairs: [],
     armies: [],
     players: [],
     current: 0,
@@ -58,7 +63,7 @@ export function newGame(settings: GameSettings): GameState {
     // Mostly hamlets and villages, a few larger places.
     const roll = r();
     const pop = roll < 0.45 ? 2 + Math.floor(r() * 8) : roll < 0.85 ? 10 + Math.floor(r() * 15) : 25 + Math.floor(r() * 30);
-    return { id: newId(s), name: names[i], x: p.x, y: p.y, owner: null, pop, treasury: 0, militia: [], sacked: 0 };
+    return { id: newId(s), name: names[i], x: p.x, y: p.y, owner: null, pop, treasury: 0, militia: [], sacked: 0, built: [] };
   });
 
   // Capitals: coastal sites spread as far apart as possible.
@@ -114,6 +119,8 @@ export function newGame(settings: GameSettings): GameState {
     for (let k = 0; k < Math.round(militiaCap(size) * difficultyOf(s).militia); k++) st.militia.push(makeUnit(s, militiaTypeFor(k, size)));
   }
 
+  placeLairs(s, r);
+
   // Each chieftain knows the lands around their hall.
   for (const p of s.players) {
     const cap = settlementById(s, p.capitalId)!;
@@ -131,7 +138,7 @@ export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked
     daughters: 2,
     unlocked: [],
     blessings: [],
-    stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, daughtersGiven: 0, offerings: 0 },
+    stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, daughtersGiven: 0, offerings: 0, lairsCleared: 0 },
     quest: { active: null, baseline: {}, completed: [], justCompleted: [] },
     victoryPoints: 0,
     honour: 50,
