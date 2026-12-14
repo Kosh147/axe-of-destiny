@@ -426,3 +426,8 @@ svg.shield.xl { width: 72px; height: 72px; }
 .path-card .who button { flex: 1; padding: 2px 4px; font-size: 11px; display: inline-flex; align-items: center; justify-content: center; gap: 3px; opacity: 0.55; }
 .path-card .who button.on { opacity: 1; background: #6a4a22; color: #fff3d6; border-color: #3a2410; }
 .path-card.cpu .shield { filter: grayscale(0.5) brightness(0.85); }
+
+.rcard.locked { filter: grayscale(0.75); opacity: 0.85; border-style: dashed; }
+.rcard.locked:hover { filter: none; opacity: 1; }
+.rcard.locked .unlock { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
+.rcard.locked svg.portrait.mini { width: 16px; height: 22px; }

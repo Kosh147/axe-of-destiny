@@ -140,7 +140,8 @@ function grant(s: GameState, player: number, r: Reward): void {
       break;
     case 'unlock':
       if (!p.unlocked.includes(r.unit)) p.unlocked.push(r.unit);
-      p.volunteers[r.unit] = (p.volunteers[r.unit] ?? 0) + 1;
+      // A first band comes at once, so the new warriors can be hired this very year.
+      p.volunteers[r.unit] = Math.max(2, (p.volunteers[r.unit] ?? 0) + 1);
       break;
     case 'blessing':
       p.blessings.push(r.blessing);

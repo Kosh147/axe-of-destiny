@@ -24,11 +24,11 @@ import {
   answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
   relation, returnHostage, strength, TRADE_MULT, TRADE_NAMES, tradeLevel,
 } from '../core/diplomacy';
-import { QUEST_BY_ID, type QuestDef } from '../content/quests';
+import { QUESTS, QUEST_BY_ID, type QuestDef } from '../content/quests';
 import { artefactCount, describeItem, itemsOf, itemsOnTile } from '../core/items';
 import {
   activeQuest, availableQuests, chooseQuest, describeObjective, describeReward, giveDaughter, makeOffering,
-  extendedRules, progress, questsForPath, questStatus, victoryPointsFor,
+  extendedRules, progress, questInPlay, questsForPath, questStatus, victoryPointsFor,
 } from '../core/quests';
 import { idx, inBounds } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
@@ -999,17 +999,31 @@ export class Controller {
         <div class="ustats">${icon('sword', 'mi')}${d.melee}${d.missile ? ` ${icon('bow', 'mi')}${d.missile}` : ''} ${icon('heart', 'mi')}${d.hp}</div>
         <button data-recruit="${t}" ${avail <= 0 || p.gold < d.cost ? 'disabled' : ''}>${icon('gold')}${d.cost}</button></div>`;
     }).join('');
+    // The Path's own warriors, not yet won: show which quest brings them.
+    const open = recruitableFor(s, p.id);
+    const locked = QUESTS.filter((q) => q.path === p.path && questInPlay(s, q)).flatMap((q) =>
+      q.rewards.filter((r): r is Extract<typeof r, { type: 'unlock' }> => r.type === 'unlock' && !open.includes(r.unit)).map((r) => ({ q, t: r.unit })));
+    const lockedRows = locked.map(({ q, t }) => {
+      const d = UNITS[t];
+      const done = p.quest.completed.includes(q.id), active = p.quest.active === q.id;
+      return `<div class="rcard locked" ${tip(`${d.name}|Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}|Will serve you after ${q.god}’s quest “${q.title}” (tier ${q.tier})${active ? '|You are on this quest now' : done ? '' : '|Choose it on the Gods screen when it opens'}`)}>
+        <span class="waiting">${icon('quest', 'mi')}</span>${figureImg(t, p.color, 'fig lg')}<b>${d.name}</b>
+        <div class="ustats">${icon('sword', 'mi')}${d.melee}${d.missile ? ` ${icon('bow', 'mi')}${d.missile}` : ''} ${icon('heart', 'mi')}${d.hp}</div>
+        <button data-quest-id="${q.id}" class="unlock">${portrait(q.god, p.path, 'portrait mini')}${esc(q.god)}</button></div>`;
+    }).join('');
     const crewWithoutShip = armiesAt(s, cap.x, cap.y).some((a) => a.owner === p.id && !a.ship);
     const box = this.modal(`
       <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each year; raids and glory draw more|New warriors make their army wait until next year')}>${icon('help')}</span></h2>
       ${dividerSvg()}
-      <div class="rcards">${rows}
+      <div class="rcards">${rows}${lockedRows}
       <div class="rcard ship" ${tip(`Longship|${crewWithoutShip ? 'For an army without a ship in the capital' : 'Needs an army without a ship in the capital'}`)}>
         ${icon('ship', 'ico big')}<b>Longship</b>
         <button data-recruit="ship" ${!crewWithoutShip || p.gold < SHIP_COST ? 'disabled' : ''}>${icon('gold')}${SHIP_COST}</button></div>
       </div>
       <div class="chips">${chip('gold', String(p.gold), 'Your treasury', 'gold')}</div>`,
     [{ label: 'Close', cls: 'primary' }]);
+    box.querySelectorAll<HTMLButtonElement>('.rcard.locked button').forEach((btn) =>
+      btn.addEventListener('click', () => { this.closeModal(); this.showGods(btn.dataset.questId); }));
     box.querySelectorAll<HTMLButtonElement>('[data-recruit]').forEach((btn) =>
       btn.addEventListener('click', () => {
         const t = btn.dataset.recruit!;
