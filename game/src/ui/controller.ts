@@ -563,7 +563,7 @@ export class Controller {
           ${a.ship ? chip('ship', t === 'ocean' ? 'at sea' : 'carried', t === 'ocean' ? 'Longship|Sailing' : 'Longship|Carried overland: +1 per step') : ''}
           ${chip('terrain', TERRAIN[t].name, `Here|${TERRAIN[t].name}${st ? ` · ${st.name}` : ''}`)}
         </div></div>
-        <span class="help" ${tip('Orders|Click a tile to plan a route, click again to march|Arrows or numpad: one step|Right-click your armies to select')}>${icon('help')}</span></div>
+        <span class="help" ${tip('Orders|Click a tile to plan a route, click again to march|Click your own army to march there and join it|Out of movement? Orders still count for next year|Click warriors to choose a group|Right-click an army to select it')}>${icon('help')}</span></div>
       ${dividerSvg()}
       ${this.unitCards(a.units, this.me.color, true)}
       <div class="small muted cnt">${a.units.length} / 8 warriors${picked.length ? ` · <b>${picked.length} chosen</b>` : ''}</div>
