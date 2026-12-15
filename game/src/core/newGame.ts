@@ -129,7 +129,7 @@ export function newGame(settings: GameSettings): GameState {
     const e = economy(s, st);
     st.treasury = Math.floor(e.storeCap / 2);
     const size = sizeOf(st.pop);
-    for (let k = 0; k < e.militiaCap; k++) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(k, size)));
+    for (let k = 0; k < e.militiaCap; k++) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(k, size, st)));
   }
 
   if (s.settings.rules !== 'core') placeLairs(s, r);

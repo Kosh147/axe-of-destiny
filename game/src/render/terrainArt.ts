@@ -142,7 +142,10 @@ export function drawTerrainArt(g: Graphics, s: GameState): Float32Array {
   drawCoasts(g, s, depth);
 
   // 4. Rivers, cut off where they meet the drawn shore.
-  const riverPts = drawRivers(g, s, landField(s));
+  const lf = landField(s);
+  const riverPts = drawRivers(g, s, lf);
+  // Inside the drawn coastline, with a little margin: peaks, trees and fields never hang over the sea.
+  const dry = (px: number, py: number) => lf(px / TILE, py / TILE) > 0.12;
   // Points of river per tile, so trees and peaks keep out of the water.
   const near = new Map<number, [number, number][]>();
   for (const [px, py] of riverPts) {
@@ -162,10 +165,11 @@ export function drawTerrainArt(g: Graphics, s: GameState): Float32Array {
   const farmed = farmland(s);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
-      if (farmed[idx(s, x, y)]) fields(g, x, y, wet);
-      decorate(g, s, s.terrain[idx(s, x, y)], x, y, depth, wet);
-      landmark(g, s, s.terrain[idx(s, x, y)], x, y, wet, !!farmed[idx(s, x, y)]);
+      if (farmed[idx(s, x, y)]) fields(g, x, y, wet, dry);
+      decorate(g, s, s.terrain[idx(s, x, y)], x, y, depth, wet, dry);
+      landmark(g, s, s.terrain[idx(s, x, y)], x, y, wet, !!farmed[idx(s, x, y)], dry);
     }
+  beachedBoats(g, s, lf);
 
   // 6. A faint board grid, so the squares can still be counted.
   g.beginPath();
@@ -287,7 +291,7 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
     return [x * TILE + TILE / 2 + (tileHash(x, y, 501) - 0.5) * TILE * 0.5, y * TILE + TILE / 2 + (tileHash(x, y, 502) - 0.5) * TILE * 0.5];
   };
   const flowOf = riverFlow(s);
-  const paths: { pts: [number, number][]; flow: number[]; w1: number; sea: boolean }[] = [];
+  const paths: { pts: [number, number][]; flow: number[]; w1: number; sea: boolean; shore: number }[] = [];
   r.forEach((v, i) => {
     if (!v || hasUp[i]) return;
     const pts: [number, number][] = [];
@@ -320,106 +324,115 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
       const side = (k % 2 ? 1 : -1) * (0.12 + tileHash(Math.round(ax), Math.round(ay), 503) * 0.18) * L;
       bent.push([(ax + bx) / 2 - (dy / L) * side, (ay + by) / 2 + (dx / L) * side], [bx, by]);
     }
-    // Stop at the shore: the first point where the drawn coast says sea.
+    // Stop a little past the shore: the first point where the drawn coast says sea marks the shore, and
+    // a few more carry the mouth out into the shallows, where its water fades into the sea's.
     const smooth = chaikin(chaikin(bent));
     const cut = smooth.findIndex(([px, py]) => field(px / TILE, py / TILE) <= 0.02);
-    const kept = cut < 0 ? smooth : smooth.slice(0, Math.max(2, cut + 1));
+    const atSea = sea && cut >= 0;
+    const kept = cut < 0 ? smooth : smooth.slice(0, Math.max(2, Math.min(smooth.length, cut + 1 + (atSea ? MOUTH_REACH : 0))));
     // How much water each drawn point carries, from the tile it was traced through.
     const per = (smooth.length - 1) / Math.max(1, pts.length - 1);
     const fl = kept.map((_, k) => flowOf[tiles[Math.min(tiles.length - 1, Math.round(k / per))]] || 1);
-    paths.push({ pts: kept, flow: fl, w1: riverWidth(fl[fl.length - 1]), sea: sea && cut >= 0 });
+    paths.push({ pts: kept, flow: fl, w1: riverWidth(fl[fl.length - 1]), sea: atSea, shore: cut < 0 ? kept.length - 1 : Math.min(cut, kept.length - 1) });
   });
-  // A bank line in ink along the great rivers, as the old maps outlined them.
-  for (const p of paths) {
-    if (p.flow[p.flow.length - 1] < GREAT_RIVER_FLOW) continue;
-    const start = p.flow.findIndex((f) => f >= GREAT_RIVER_FLOW);
-    if (start < 0 || start >= p.pts.length - 1) continue;
-    g.beginPath();
-    g.moveTo(...p.pts[start]);
-    for (let k = start + 1; k < p.pts.length; k++) g.lineTo(...p.pts[k]);
-    g.stroke({ width: riverWidth(p.flow[p.flow.length - 1]) + 6, color: 0x3a2e1c, alpha: 0.18, cap: 'round', join: 'round' });
-  }
-  // Streams are thin threads; great rivers, wide enough for a longship, are broad and darker with pale
-  // banks. Drawn in runs of nearly equal width, banks first, then water.
-  for (const pass of ['bank', 'water', 'sheen'] as const)
-    for (const p of paths) {
-      const n = p.pts.length;
-      let from = 0;
-      while (from < n - 1) {
-        const w = riverWidth(p.flow[from]);
-        let to = from + 1;
-        while (to < n - 1 && Math.abs(riverWidth(p.flow[to]) - w) < 0.6) to++;
-        const great = p.flow[from] >= GREAT_RIVER_FLOW;
-        g.beginPath();
-        g.moveTo(...p.pts[from]);
-        for (let k = from + 1; k <= to; k++) g.lineTo(...p.pts[k]);
-        if (pass === 'bank') g.stroke({ width: w + (great ? 4.5 : 2.2), color: great ? 0xcbb98a : 0x2b5878, alpha: great ? 0.9 : 1, cap: 'round', join: 'round' });
-        else if (pass === 'water') g.stroke({ width: w, color: great ? 0x3d84b4 : 0x5aa3cc, cap: 'round', join: 'round' });
-        else if (great) g.stroke({ width: Math.max(1, w * 0.25), color: 0xbfe2f2, alpha: 0.35, cap: 'round', join: 'round' });
-        from = to;
+
+  // Each point's width, colour and opacity. Towards the sea a river opens into an estuary: it widens, its
+  // water takes on the colour of the shallows, and past the shore it fades into the sea.
+  const look = (p: (typeof paths)[number], k: number) => {
+    const great = p.flow[k] >= GREAT_RIVER_FLOW;
+    let w = riverWidth(p.flow[k]);
+    let color = great ? 0x3d84b4 : 0x5aa3cc;
+    let alpha = 1;
+    if (p.sea) {
+      const span = Math.max(4, Math.round(MOUTH_SPAN * (great ? 1.6 : 1)));
+      const f = Math.max(0, Math.min(1, (k - (p.shore - span)) / span));
+      const sm = f * f * (3 - 2 * f);
+      w *= 1 + (great ? 1.4 : 1.0) * sm;
+      color = mix(color, SHALLOWS, sm * 0.7);
+      if (k > p.shore) {
+        const o = (k - p.shore) / MOUTH_REACH;
+        w *= 1 + o * 0.6;
+        color = mix(color, SHALLOWS, 0.7 + o * 0.3);
+        alpha = 1 - o * 0.85;
       }
     }
-  // Where a river meets the sea it spreads into a delta: silt banks, reedy islets and several mouths.
-  for (const p of paths) if (p.sea && p.pts.length >= 6 && p.flow[p.flow.length - 1] >= GREAT_RIVER_FLOW) drawDelta(g, p.pts, p.w1, field);
+    return { w, color, alpha, great };
+  };
+  // Draw a pass in runs of points that look alike, so a river is a few long strokes, not hundreds.
+  const runs = (p: (typeof paths)[number], upto: number, key: (k: number) => string, draw: (from: number, to: number) => void) => {
+    let from = 0;
+    while (from < upto) {
+      const kf = key(from);
+      let to = from + 1;
+      while (to < upto && key(to) === kf) to++;
+      draw(from, to);
+      from = to;
+    }
+  };
+  const stroke = (p: (typeof paths)[number], from: number, to: number, style: Parameters<Graphics['stroke']>[0]) => {
+    g.beginPath();
+    g.moveTo(...p.pts[from]);
+    for (let k = from + 1; k <= to; k++) g.lineTo(...p.pts[k]);
+    g.stroke(style);
+  };
+  // Banks as the coast has them (a fine dark edge, then sand), so river and shore meet in one line.
+  // Streams have narrow banks, great rivers broad ones. They stop at the shore.
+  const bank = (p: (typeof paths)[number], k: number) => (look(p, k).great ? 4.5 : 2.4);
+  for (const [extra, color, alpha] of [[1.4, 0x5b4a2b, 0.45], [0, 0xd9c78e, 0.95]] as const)
+    for (const p of paths)
+      runs(p, p.shore, (k) => `${Math.round(look(p, k).w * 2)}:${bank(p, k)}`, (from, to) =>
+        stroke(p, from, to, { width: look(p, from).w + bank(p, from) + extra, color, alpha, cap: 'round', join: 'round' }));
+  // Water, then a sheen down the middle of great rivers.
+  for (const p of paths)
+    runs(p, p.pts.length - 1, (k) => { const l = look(p, k); return `${Math.round(l.w * 2)}:${l.color}:${Math.round(l.alpha * 8)}`; }, (from, to) => {
+      const l = look(p, from);
+      stroke(p, from, to, { width: l.w, color: l.color, alpha: l.alpha, cap: 'round', join: 'round' });
+    });
+  for (const p of paths)
+    runs(p, p.shore, (k) => `${look(p, k).great}:${Math.round(look(p, k).w)}`, (from, to) => {
+      const l = look(p, from);
+      if (l.great) stroke(p, from, to, { width: Math.max(1, l.w * 0.22), color: 0xbfe2f2, alpha: 0.32, cap: 'round', join: 'round' });
+    });
+  // Reeds along the lower reaches and at the mouths.
   g.beginPath();
-  return paths.flatMap((p) => p.pts);
+  for (const p of paths)
+    for (let k = 3; k < p.shore; k += 5) {
+      if (tileHash(Math.round(p.pts[k][0]), Math.round(p.pts[k][1]), 631) > (p.sea && k > p.shore - 14 ? 0.75 : 0.18)) continue;
+      const [ax, ay] = p.pts[k - 1], [bx, by] = p.pts[k + 1];
+      const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
+      const side = tileHash(k, Math.round(ax), 633) < 0.5 ? -1 : 1;
+      const off = look(p, k).w / 2 + bank(p, k) / 2 + 1.5;
+      const rx = p.pts[k][0] - (dy / L) * off * side, ry = p.pts[k][1] + (dx / L) * off * side;
+      for (let j = -1; j <= 1; j++) g.moveTo(rx + j * 1.6, ry + 1).lineTo(rx + j * 2.2, ry - 3.5 - Math.abs(j));
+    }
+  g.stroke({ width: 0.9, color: 0x4a6a2a, alpha: 0.85 });
+  g.beginPath();
+  // Points that trees and peaks must keep clear of: the course, plus the edges where the mouth widens.
+  const keepClear: [number, number][] = [];
+  for (const p of paths)
+    p.pts.forEach((pt, k) => {
+      keepClear.push(pt);
+      const l = look(p, k);
+      const half = l.w / 2 + bank(p, Math.min(k, p.shore));
+      if (half < 5 || k === 0 || k >= p.pts.length - 1) return;
+      const [ax, ay] = p.pts[k - 1], [bx, by] = p.pts[k + 1];
+      const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
+      keepClear.push([pt[0] - (dy / L) * half, pt[1] + (dx / L) * half], [pt[0] + (dy / L) * half, pt[1] - (dx / L) * half]);
+    });
+  return keepClear;
 }
+
+/** Points drawn past the shore, where the mouth fades into the sea, and points before it over which it widens. */
+const MOUTH_REACH = 5;
+const MOUTH_SPAN = 9;
+/** The colour of coastal shallows, which river water fades into at its mouth. */
+const SHALLOWS = 0x4f8fb5;
 
 /** Drawn width of a river carrying `flow` tiles of water. */
 function riverWidth(flow: number): number {
   return flow < GREAT_RIVER_FLOW ? 1.6 + Math.min(1.4, flow * 0.22) : Math.min(9, 5 + (flow - GREAT_RIVER_FLOW) * 0.12);
 }
 
-function drawDelta(g: Graphics, pts: [number, number][], width: number, field: (u: number, v: number) => number): void {
-  const n = pts.length;
-  const [mx, my] = pts[n - 1];
-  // Seaward is down the slope of the land field, which is truer than the river's last wiggle.
-  const e = 0.25;
-  const fu = (u: number, v: number) => field(u / TILE, v / TILE);
-  let dx = -(fu(mx + e * TILE, my) - fu(mx - e * TILE, my)), dy = -(fu(mx, my + e * TILE) - fu(mx, my - e * TILE));
-  const [bx, by] = pts[Math.max(0, n - 6)];
-  if (Math.hypot(dx, dy) < 1e-4) { dx = mx - bx; dy = my - by; }
-  const L0 = Math.hypot(dx, dy) || 1;
-  dx /= L0; dy /= L0;
-  const px = -dy, py = dx;
-  const reach = TILE * (0.5 + Math.min(0.35, width * 0.05));
-  const spread = TILE * (0.28 + Math.min(0.22, width * 0.03));
-  const at = (a: number, b: number): [number, number] => [mx + dx * a + px * b, my + dy * a + py * b];
-  const lobe = (a0: number, ra: number, rb: number): number[] => {
-    const out: number[] = [];
-    for (let k = 0; k < 28; k++) {
-      const th = (k / 28) * Math.PI * 2;
-      out.push(...at(a0 + Math.cos(th) * ra, Math.sin(th) * rb));
-    }
-    return out;
-  };
-  // Shallows, then a rounded lobe of silt pushed out into the sea.
-  g.poly(lobe(reach * 0.55, reach * 1.05, spread * 2.1)).fill({ color: 0x8fd0d0, alpha: 0.14 });
-  g.poly(lobe(reach * 0.5, reach * 0.8, spread * 1.6)).fill({ color: 0x9fd8d0, alpha: 0.12 });
-  g.poly(lobe(reach * 0.35, reach * 0.55, spread * 1.15)).fill({ color: 0xcdbf8c, alpha: 0.75 });
-  g.poly(lobe(reach * 0.3, reach * 0.42, spread * 0.95)).fill({ color: 0x9aa868, alpha: 0.55 });
-  // The river splits into arms that bow outwards, then run to the sea.
-  const arms = width >= 4.5 ? [-1, 0, 1] : [-1, 1];
-  const fork = at(-reach * 0.15, 0);
-  for (const [extra, color] of [[2.4, 0x2b5878], [0, 0x5aa3cc]] as const) {
-    for (const j of arms) {
-      const c1 = at(reach * 0.15, spread * j * 0.9);
-      const c2 = at(reach * 0.55, spread * j * 1.25);
-      const end = at(reach * (j ? 0.95 : 1.1), spread * j * 1.15);
-      g.moveTo(...fork).bezierCurveTo(...c1, ...c2, ...end)
-        .stroke({ width: Math.max(1.4, width * (j ? 0.5 : 0.65)) + extra, color, cap: 'round' });
-    }
-  }
-  // Reeds on the islets between the arms.
-  for (let i = 0; i < arms.length - 1; i++) {
-    const [ix, iy] = at(reach * 0.45, spread * (arms[i] + arms[i + 1]) * 0.5 * 1.1);
-    for (let k = 0; k < 5; k++) {
-      const rx = ix + (tileHash(Math.round(ix), k, 611) - 0.5) * spread * 0.6, ry = iy + (tileHash(Math.round(iy), k, 612) - 0.5) * spread * 0.4;
-      g.moveTo(rx, ry).lineTo(rx - 1, ry - 4).moveTo(rx, ry).lineTo(rx + 1.2, ry - 3.6);
-    }
-    g.stroke({ width: 0.9, color: 0x3e5a2a, alpha: 0.9 });
-  }
-}
 
 function chaikin(pts: [number, number][]): [number, number][] {
   if (pts.length < 3) return pts;
@@ -434,21 +447,27 @@ function chaikin(pts: [number, number][]): [number, number][] {
 
 // ─── Decorations ───────────────────────────────────────────────────────────
 
+const TREE_INK = { width: 0.7, color: 0x1e2a14, alpha: 0.55 };
+
 function pine(g: Graphics, cx: number, cy: number, size: number, color: number): void {
+  g.ellipse(cx + size * 0.25, cy + size * 0.85, size * 0.6, size * 0.18).fill({ color: 0x000000, alpha: 0.16 });
   g.rect(cx - 1, cy + size * 0.45, 2, size * 0.35).fill(0x4a3520);
-  g.poly([cx, cy - size, cx - size * 0.55, cy + size * 0.1, cx + size * 0.55, cy + size * 0.1]).fill(color);
-  g.poly([cx, cy - size * 0.55, cx - size * 0.7, cy + size * 0.55, cx + size * 0.7, cy + size * 0.55]).fill(shade(color, -0.12));
+  g.poly([cx, cy - size * 0.55, cx - size * 0.7, cy + size * 0.55, cx + size * 0.7, cy + size * 0.55]).fill(shade(color, -0.12)).stroke(TREE_INK);
+  g.poly([cx, cy - size, cx - size * 0.55, cy + size * 0.1, cx + size * 0.55, cy + size * 0.1]).fill(color).stroke(TREE_INK);
+  // Light from the upper left.
+  g.poly([cx, cy - size, cx - size * 0.55, cy + size * 0.1, cx - size * 0.1, cy + size * 0.1]).fill({ color: 0xffffff, alpha: 0.08 });
 }
 
 function leafy(g: Graphics, cx: number, cy: number, size: number, color: number): void {
+  g.ellipse(cx + size * 0.25, cy + size * 0.82, size * 0.55, size * 0.17).fill({ color: 0x000000, alpha: 0.16 });
   g.rect(cx - 1, cy + size * 0.3, 2, size * 0.5).fill(0x4a3520);
-  g.circle(cx, cy, size * 0.6).fill(color);
+  g.circle(cx, cy, size * 0.6).fill(color).stroke(TREE_INK);
   g.circle(cx - size * 0.3, cy + size * 0.1, size * 0.4).fill(shade(color, -0.1));
   g.circle(cx + size * 0.25, cy - size * 0.2, size * 0.3).fill(shade(color, 0.12));
 }
 
 function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number, depth: Float32Array,
-  wet: (px: number, py: number, r: number) => boolean): void {
+  wet: (px: number, py: number, r: number) => boolean, dry: (px: number, py: number) => boolean = () => true): void {
   const px = x * TILE, py = y * TILE;
   const h = (k: number) => tileHash(x, y, k);
   switch (t) {
@@ -459,6 +478,7 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
       pts.forEach(([cx, cy], k) => {
         const size = 7 + h(k + 30) * 4;
         if (wet(cx, cy + size * 0.3, size * 0.75 + 4)) return;
+        if (!dry(cx, cy + size * 0.8) || !dry(cx - size * 0.7, cy + size * 0.5) || !dry(cx + size * 0.7, cy + size * 0.5)) return;
         const color = shade(0x2d5a2b, (h(k + 3) - 0.5) * 0.35);
         if (cold || h(k + 50) < 0.6) pine(g, cx, cy, size, color); else leafy(g, cx, cy, size, shade(0x3f7a35, (h(k + 3) - 0.5) * 0.3));
       });
@@ -469,6 +489,7 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
         const cx = px + 10 + k * 14 + h(k) * 6, cy = py + 20 + k * 8 + h(k + 4) * 3;
         if (wet(cx, cy - 4, 12)) continue;
         const w = 9 + h(k + 6) * 3, ht = 7 + h(k + 8) * 3;
+        if (!dry(cx - w, cy) || !dry(cx + w, cy) || !dry(cx, cy - ht)) continue;
         g.moveTo(cx - w, cy).bezierCurveTo(cx - w * 0.6, cy - ht * 1.3, cx + w * 0.6, cy - ht * 1.3, cx + w, cy).closePath()
           .fill(shade(0xa9a46a, 0.12)).stroke({ width: 1, color: 0x5b4a2b, alpha: 0.75 });
         // Hatching on the shadowed side.
@@ -485,9 +506,18 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
     case 'mountains': {
       const peaks = 1 + Math.floor(h(9) * 2);
       for (let k = 0; k < peaks; k++) {
-        const cx = px + 20 + (k - (peaks - 1) / 2) * 14 + (h(k + 1) - 0.5) * 6;
-        const top = py + 4 + h(k + 3) * 8, base = py + 34;
-        const w = 12 + h(k + 5) * 5;
+        let cx = px + 20 + (k - (peaks - 1) / 2) * 14 + (h(k + 1) - 0.5) * 6;
+        let top = py + 4 + h(k + 3) * 8, base = py + 34;
+        let w = 12 + h(k + 5) * 5;
+        // Where the coast cuts the tile, the peak shrinks towards the tile's heart until it stands on land.
+        const fits = () => dry(cx - w, base) && dry(cx + w, base) && dry(cx, base) && dry(cx, top) && dry(cx - w * 0.5, (top + base) / 2) && dry(cx + w * 0.5, (top + base) / 2);
+        for (let tries = 0; tries < 4 && !fits(); tries++) {
+          w *= 0.78;
+          cx += (px + 20 - cx) * 0.5;
+          top += (base - top) * 0.18;
+          base -= 2;
+        }
+        if (!fits()) continue;
         if (wet(cx, base - 8, w * 0.75 + 3) || wet(cx, top + 8, 6)) continue;
         g.poly([cx - w, base, cx, top, cx + w, base]).fill(shade(0x7d7873, (h(k + 7) - 0.5) * 0.2));
         g.poly([cx, top, cx + w, base, cx + w * 0.2, base]).fill({ color: 0x000000, alpha: 0.15 });
@@ -504,14 +534,17 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
       break;
     }
     case 'tundra':
-      for (let k = 0; k < 3; k++) g.ellipse(px + 6 + h(k) * 28, py + 6 + h(k + 5) * 28, 2 + h(k + 7) * 3, 1.2 + h(k + 8) * 1.5).fill({ color: 0xffffff, alpha: 0.5 });
+      for (let k = 0; k < 3; k++) {
+        const ex = px + 6 + h(k) * 28, ey = py + 6 + h(k + 5) * 28;
+        if (dry(ex, ey)) g.ellipse(ex, ey, 2 + h(k + 7) * 3, 1.2 + h(k + 8) * 1.5).fill({ color: 0xffffff, alpha: 0.5 });
+      }
       if (h(15) < 0.3) g.ellipse(px + 10 + h(16) * 20, py + 26, 2.5, 1.8).fill(0x8f8c86);
       break;
     case 'grass': {
       g.beginPath();
       for (let k = 0; k < 3; k++) {
         const cx = px + 6 + h(k) * 28, cy = py + 8 + h(k + 4) * 26;
-        if (wet(cx, cy - 3, 6)) continue;
+        if (wet(cx, cy - 3, 6) || !dry(cx, cy)) continue;
         g.moveTo(cx, cy).lineTo(cx - 2, cy - 5).moveTo(cx, cy).lineTo(cx + 2, cy - 5).moveTo(cx, cy).lineTo(cx, cy - 6);
       }
       g.stroke({ width: 1, color: 0x56793a, alpha: 0.75 });
@@ -520,7 +553,7 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
         const flower = [0xf2e46b, 0xffffff, 0xd9779b][Math.floor(h(19) * 3)];
         for (let k = 0; k < 3; k++) {
           const fx = px + 8 + h(k + 21) * 24, fy = py + 8 + h(k + 24) * 24;
-          if (!wet(fx, fy, 5)) g.circle(fx, fy, 1.3).fill(flower);
+          if (!wet(fx, fy, 5) && dry(fx, fy)) g.circle(fx, fy, 1.3).fill(flower);
         }
       }
       break;
@@ -712,13 +745,15 @@ function farmland(s: GameState): Uint8Array {
 }
 
 /** Strip fields, ploughed and green, in a patch with a hedge. */
-function fields(g: Graphics, x: number, y: number, wet: (px: number, py: number, r: number) => boolean): void {
+function fields(g: Graphics, x: number, y: number, wet: (px: number, py: number, r: number) => boolean,
+  dry: (px: number, py: number) => boolean = () => true): void {
   const h = (k: number) => tileHash(x, y, 710 + k);
   const cx = x * TILE + 8 + h(0) * 24, cy = y * TILE + 8 + h(1) * 24;
   if (wet(cx, cy, 13)) return;
   const ang = (h(2) - 0.5) * 1.2, w = 9 + h(3) * 4, d = 7 + h(4) * 3;
   const ca = Math.cos(ang), sa = Math.sin(ang);
   const P = (u: number, v: number) => [cx + u * ca - v * sa, cy + u * sa + v * ca];
+  if (![[-w, -d], [w, -d], [w, d], [-w, d]].every(([u, v]) => { const [qx, qy] = P(u, v); return dry(qx, qy); })) return;
   const strips = 4;
   for (let k = 0; k < strips; k++) {
     const v0 = -d + (2 * d * k) / strips, v1 = -d + (2 * d * (k + 1)) / strips;
@@ -730,12 +765,12 @@ function fields(g: Graphics, x: number, y: number, wet: (px: number, py: number,
 
 /** Now and then something to look at: a farmstead, sheep, a burial mound, standing stones, a cairn, reindeer. */
 function landmark(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
-  wet: (px: number, py: number, r: number) => boolean, farmed: boolean): void {
+  wet: (px: number, py: number, r: number) => boolean, farmed: boolean, dry: (px: number, py: number) => boolean = () => true): void {
   if (s.settlements.some((st) => st.x === x && st.y === y)) return;
   const h = (k: number) => tileHash(x, y, 800 + k);
   const roll = h(0);
   const cx = x * TILE + 10 + h(1) * 20, cy = y * TILE + 12 + h(2) * 18;
-  if (wet(cx, cy, 9)) return;
+  if (wet(cx, cy, 9) || !dry(cx - 9, cy + 3) || !dry(cx + 9, cy + 3) || !dry(cx, cy - 7)) return;
   const ink = 0x2e2a26;
   if (t === 'grass' || t === 'hills') {
     if (farmed && roll < 0.35) {
@@ -765,6 +800,14 @@ function landmark(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
     } else if (t === 'hills' && roll < 0.22) {
       // A cairn.
       g.poly([cx - 4, cy + 2, cx, cy - 6, cx + 4, cy + 2]).fill(0x9a968e).stroke({ width: 0.8, color: ink });
+    } else if (t === 'grass' && !farmed && roll < 0.3) {
+    // A bush or a boulder.
+    if (h(20) < 0.6) {
+      for (let k = 0; k < 3; k++) g.circle(cx + (k - 1) * 2.6, cy - (k === 1 ? 1.5 : 0), 2.6).fill(shade(0x4f7a35, (h(21 + k) - 0.5) * 0.3)).stroke({ width: 0.6, color: 0x1e2a14, alpha: 0.5 });
+    } else {
+      g.poly([cx - 4, cy + 2, cx - 3, cy - 2, cx + 1, cy - 3.5, cx + 4, cy - 1, cx + 4, cy + 2]).fill(0x9a968e).stroke({ width: 0.7, color: ink, alpha: 0.8 });
+      g.poly([cx + 1, cy - 3.5, cx + 4, cy - 1, cx + 4, cy + 2, cx + 1, cy + 2]).fill({ color: 0x000000, alpha: 0.15 });
+    }
     }
   } else if (t === 'tundra' && roll < 0.12) {
     // Reindeer.
@@ -779,5 +822,29 @@ function landmark(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
     // A woodcutter's clearing.
     g.ellipse(cx, cy, 6, 3).fill({ color: 0x8a7a4a, alpha: 0.8 });
     g.rect(cx - 3, cy - 1, 6, 1.6).fill(0x6a4a2a);
+  }
+}
+
+/** Boats drawn up on the shore beside coastal settlements: a short search outwards for the waterline. */
+function beachedBoats(g: Graphics, s: GameState, lf: (u: number, v: number) => number): void {
+  for (const st of s.settlements) {
+    if (st.pop < 3) continue;
+    const cx = st.x * TILE + TILE / 2, cy = st.y * TILE + TILE / 2;
+    let best: [number, number, number] | null = null;
+    for (let k = 0; k < 16 && !best; k++) {
+      const a = (k / 16) * Math.PI * 2 + tileHash(st.x, st.y, 901);
+      for (let d = 14; d <= 46; d += 3) {
+        const px = cx + Math.cos(a) * d, py = cy + Math.sin(a) * d;
+        if (lf(px / TILE, py / TILE) <= 0.02) { best = [cx + Math.cos(a) * (d - 7), cy + Math.sin(a) * (d - 7), a]; break; }
+      }
+    }
+    if (!best) continue;
+    const [bx, by, a] = best;
+    // Hull along the shore, prow towards the sea.
+    const ca = Math.cos(a + Math.PI / 2), sa = Math.sin(a + Math.PI / 2);
+    const P = (u: number, v: number) => [bx + u * ca - v * sa, by + u * sa + v * ca];
+    g.poly([...P(-7, 0), ...P(-5, 2.4), ...P(5, 2.4), ...P(7, 0), ...P(8, -2), ...P(5, -0.5), ...P(-5, -0.5), ...P(-8, -2)])
+      .fill(0x6b4a2b).stroke({ width: 0.8, color: 0x2a1a0c });
+    g.moveTo(...(P(-5, 0.9) as [number, number])).lineTo(...(P(5, 0.9) as [number, number])).stroke({ width: 0.6, color: 0x3a2616 });
   }
 }

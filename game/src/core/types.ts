@@ -8,7 +8,7 @@ export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
 export type UnitType =
   | 'hero' | 'elfLord' | 'jotun' | 'thane' | 'swordsman' | 'archer' | 'wizard'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
-  | 'farmer' | 'slinger' | 'housecarl'
+  | 'farmer' | 'slinger' | 'housecarl' | 'knight'
   | 'wolf' | 'draugr' | 'wyrm';
 
 export type MapSize = 'small' | 'normal' | 'large';

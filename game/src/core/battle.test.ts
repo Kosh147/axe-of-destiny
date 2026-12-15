@@ -152,6 +152,27 @@ describe('walls and gates', () => {
     expect(b.winner).toBe(0);
   });
 
+  it('Classic walls have no gates: fighters man them, bowmen shoot from behind, attackers climb', () => {
+    const s = game();
+    const b = createBattle(s, units(s, ['swordsman']), units(s, ['archer', 'farmer']), { terrain: 'grass', wall: 0.3, humanSide: 0, gates: false });
+    expect(b.gates).toEqual([]);
+    expect(b.gated).toBe(false);
+    const [archer, farmer] = [fighters(b, 1).find((u) => u.type === 'archer')!, fighters(b, 1).find((u) => u.type === 'farmer')!];
+    expect(farmer.x).toBe(b.wallX);
+    expect(archer.x).toBe(b.wallX! + 1);
+    // Nothing but the defenders themselves stops an attacker from stepping onto the wall.
+    const sw = fighters(b, 0)[0];
+    sw.x = b.wallX! - 1; sw.y = (farmer.y + 3) % 8;
+    expect(legalMoves(b, sw).some((m) => m.x === b.wallX)).toBe(true);
+  });
+
+  it('defenders pelted from a safe distance leave the walls and charge', () => {
+    const s = game();
+    const b = createBattle(s, units(s, ['archer', 'archer', 'archer', 'swordsman']), units(s, ['swordsman', 'swordsman', 'farmer']), { terrain: 'grass', wall: 0.15, humanSide: null, gates: false });
+    for (let k = 0; k < 400 && !b.over && !b.sally; k++) aiStep(b, s);
+    expect(b.sally).toBe(true);
+  });
+
   it('defenders sally out when the enemy archers outshoot them', () => {
     const s = game();
     const b = open(s, ['archer', 'archer', 'archer', 'archer', 'archer'], ['housecarl', 'housecarl', 'housecarl', 'housecarl'], 0.3);

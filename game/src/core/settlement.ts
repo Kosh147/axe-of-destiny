@@ -1,5 +1,6 @@
 import { difficultyOf } from '../data/difficulty';
 import { area, idx } from './grid';
+import { tileHash } from './rng';
 import type { GameState, Settlement, UnitType } from './types';
 import { TERRAIN } from '../data/terrain';
 
@@ -69,11 +70,25 @@ export function militiaCap(size: number): number {
   return [0, 4, 6, 9, 12, 15][size] ?? 15;
 }
 
-/** Composition of the militia: mostly farmers, some slingers, housecarls in bigger places. */
-export function militiaTypeFor(index: number, size: number): UnitType {
-  if (size >= 2 && index % 4 === 3) return 'housecarl';
-  if (index % 3 === 2) return 'slinger';
-  return 'farmer';
+/** Some towns are famed for their bowmen; only those keep archers. */
+export const archerTown = (st: Pick<Settlement, 'x' | 'y'>) => tileHash(st.x, st.y, 37) < 0.4;
+/** Some of the great places keep a wizard. */
+export const wizardTown = (st: Pick<Settlement, 'x' | 'y'>, size: number) =>
+  size >= 5 || (size === 4 && tileHash(st.x, st.y, 41) < 0.3) || (size === 3 && tileHash(st.x, st.y, 41) < 0.1);
+
+/** Who defends a settlement, by place in the muster: farmers in hamlets; warriors in villages; knights and
+ * warriors in forts, strongholds and towns, with a wizard in some of the greatest. Archers only in archer towns. */
+export function militiaTypeFor(index: number, size: number, st?: Pick<Settlement, 'x' | 'y'>): UnitType {
+  const bows = !!st && archerTown(st);
+  const shot: UnitType = bows ? 'archer' : 'slinger';
+  if (size <= 1) return (['farmer', 'farmer', shot, 'farmer'] as UnitType[])[index % 4];
+  if (size === 2) return (['swordsman', 'farmer', shot, 'farmer', 'farmer', shot] as UnitType[])[index % 6];
+  const wiz: UnitType = st && wizardTown(st, size) ? 'wizard' : 'farmer';
+  // Bowmen are few and precious: two at most, slingers fill the rest.
+  const muster: UnitType[] = ['knight', 'swordsman', shot, 'farmer', 'farmer', 'slinger', wiz, 'farmer', 'farmer', shot, 'farmer', 'knight', 'swordsman', 'knight', 'slinger'];
+  // Only one wizard to a town.
+  const t = muster[index % muster.length];
+  return t === 'wizard' && index >= muster.length ? 'swordsman' : t;
 }
 
 export function wallFactor(st: Settlement): number {

@@ -58,7 +58,7 @@ export function build(s: GameState, player: number, settlementId: number, id: Bu
 /** Cheapest land route between two settlements over explored land, avoiding existing road cost. */
 export function planRoad(s: GameState, player: number, fromId: number, toId: number): Point[] | null {
   const a = settlementById(s, fromId), b = settlementById(s, toId);
-  if (!a || !b || !extendedRules(s)) return null;
+  if (!a || !b) return null;
   const ex = s.players[player].explored;
   const start = idx(s, a.x, a.y), goal = idx(s, b.x, b.y);
   // Dijkstra over land: existing road tiles cost nothing, new ones cost 1 (mountains 3).

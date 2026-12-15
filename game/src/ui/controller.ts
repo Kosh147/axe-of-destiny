@@ -781,7 +781,7 @@ export class Controller {
         <div class="sect">${icon('shield')}<span>Militia</span>${st.sacked ? `<span class="chip bad" ${tip(`Scattered|After a sack, for ${st.sacked} more years`)}>${icon('hourglass', 'mi')}${st.sacked}</span>` : ''}</div>
         ${visible || mine ? this.figureRow(st.militia, owner ? owner.color : INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
       if (e.size === 0) html += `<div class="chips"><span class="chip" ${tip('Empty site|Bring a swordsman or archer here to colonise it')}>${icon('flag', 'mi')} Rune-stone site</span></div>`;
-      if (st.built.length || (mine && e.size > 0 && extendedRules(s))) html += this.buildPanel(st, mine && e.size > 0 && extendedRules(s));
+      if (st.built.length || (mine && e.size > 0)) html += this.buildPanel(st, mine && e.size > 0 && extendedRules(s), mine && e.size > 0);
     } else {
       const c = castleAt(s, p.x, p.y);
       const lair = lairAt(s, p.x, p.y);
@@ -811,7 +811,7 @@ export class Controller {
   }
 
   /** Buildings of a settlement as tiles; yours can be built from here. */
-  private buildPanel(st: Settlement, canBuild: boolean): string {
+  private buildPanel(st: Settlement, canBuild: boolean, canRoad = canBuild): string {
     const s = this.game, me = this.me;
     const BICON: Record<BuildingId, string> = { palisade: 'wall', stoneWalls: 'castle', market: 'goods', meadHall: 'hut' };
     const tiles = BUILDING_ORDER.map((id) => {
@@ -821,14 +821,15 @@ export class Controller {
       const why = cannotBuild(s, me.id, st, id);
       return `<button class="btile" data-panel="build:${id}:${st.id}" ${why ? 'disabled' : ''} ${tip(`${def.name} · ${def.cost} gold|${def.text}${why ? `|${why}` : ''}`)}>${icon(BICON[id])}<span>${def.cost}</span></button>`;
     }).join('');
-    const others = canBuild ? s.settlements.filter((t) => t.owner === me.id && t.id !== st.id) : [];
+    const others = canRoad ? s.settlements.filter((t) => t.owner === me.id && t.id !== st.id) : [];
     const roads = others.map((t) => {
       const path = planRoad(s, me.id, st.id, t.id);
       if (!path) return '';
       const cost = roadCost(s, path);
       return cost ? `<option value="${t.id}">${esc(t.name)} · ${path.length - 1} · ${cost}⛁</option>` : '';
     }).join('');
-    return `<div class="sect">${icon('build')}<span>Buildings</span></div><div class="btiles">${tiles}</div>
+    if (!tiles && !roads) return '';
+    return `${tiles ? `<div class="sect">${icon('build')}<span>Buildings</span></div><div class="btiles">${tiles}</div>` : `<div class="sect">${icon('road')}<span>Roads</span></div>`}
       ${roads ? `<div class="road-row" ${tip('Road|Moving along it costs 1 on any land, and it bridges rivers')}>${icon('road')}<select id="road-to">${roads}</select>${ibtn(`road:${st.id}`, 'build', 'Build this road')}</div>` : ''}`;
   }
 
@@ -1137,7 +1138,7 @@ export class Controller {
         </select>
         <label>Rules</label>
         <select id="ng-rules">
-          <option value="extended" selected>Extended: adds settlement buildings, roads, castles and monster lairs</option>
+          <option value="extended" selected>Extended: adds settlement buildings, castles, gates and monster lairs</option>
           <option value="core">Classic: kept close to the original game</option>
         </select>
         <label>Seed</label>

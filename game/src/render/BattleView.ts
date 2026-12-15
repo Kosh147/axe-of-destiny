@@ -863,7 +863,7 @@ export class BattleView {
         case 'sally': {
           sound.play('horn');
           const b2 = this.battle;
-          if (b2?.wallX != null) this.float('The gates open: they sally out!', this.center(b2.wallX, 0).x, this.cell * 0.9, 0xffe0a0);
+          if (b2?.wallX != null) this.float(b2.gated ? 'The gates open: they sally out!' : 'They leave the walls and charge!', this.center(b2.wallX, 0).x, this.cell * 0.9, 0xffe0a0);
           await this.tween(500, () => {});
           break;
         }

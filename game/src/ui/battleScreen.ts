@@ -67,9 +67,13 @@ export class BattleScreen {
     window.addEventListener('keydown', this.keyHandler);
     const promise = new Promise<BattleResult>((resolve) => (this.done = resolve));
     this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, before ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
-    if (b.wallX !== null) this.say(b.humanSide === 1
-      ? 'Your gates open for you: march out if their archers outshoot yours.'
-      : 'The gates are shut: batter them down, or let your archers shoot over the wall.');
+    if (b.wallX !== null) this.say(b.gated
+      ? (b.humanSide === 1
+        ? 'Your gates open for you: march out if their archers outshoot yours.'
+        : 'The gates are shut: batter them down, or let your archers shoot over the wall.')
+      : (b.humanSide === 1
+        ? 'Man the walls: warriors on the battlements, archers shooting over them. Leave them and charge if their archers keep out of reach.'
+        : 'Shoot the defenders off their walls from out of reach, or climb them. They will not wait to be shot for ever.'));
     this.refresh();
     this.busy = true;
     void this.view.enter().then(() => this.continueAI());
@@ -195,7 +199,7 @@ export class BattleScreen {
         case 'round': this.say(`— Round ${e.round} —`); break;
         case 'bash': this.say(`${cap(this.name(e.id))} batters the gate.`); break;
         case 'breach': this.say('The gate gives way!'); break;
-        case 'sally': this.say('The defenders throw open their gates and march out!'); break;
+        case 'sally': this.say(this.b.gated ? 'The defenders throw open their gates and march out!' : 'The defenders leave their walls and charge!'); break;
       }
     }
   }

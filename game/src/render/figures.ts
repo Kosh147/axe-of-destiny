@@ -474,6 +474,7 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
     case 'farmer': return warrior(g, r, dir, color, { helmet: 'cap', tunic: homespun, weapon: 'fork', beard: 0x8a5a2b }, race);
     case 'slinger': return warrior(g, r, dir, color, { helmet: 'none', tunic: homespun, weapon: 'sling', hair: 0x6b4a2b }, race);
     case 'housecarl': return warrior(g, r, dir, color, { helmet: helm, tunic, shield: true, weapon: 'spear', beard: 0x6b4a2b, mail: true, cloak }, race);
+    case 'knight': return knight(g, r, dir, color, race);
     case 'troll': return troll(g, r, dir, color);
     case 'wolf': return wolf(g, r, dir);
     case 'draugr': return draugr(g, r, dir);
@@ -531,4 +532,37 @@ export function drawLongship(g: Graphics, cx: number, cy: number, color: number,
     .fill(0xf4efe2).stroke({ width: 0.8 * u, color: 0x2b1a0c });
   for (const sx of [-6, 1]) g.poly([X(sx), Y(-20), X(sx + 4), Y(-20), X(sx + 4.3), Y(-3), X(sx + 0.3), Y(-3)]).fill(color);
   g.restore();
+}
+
+/** A knight on his horse: the rider in mail with lance and shield above a horse in a caparison of his colours. */
+function knight(g: Graphics, r: number, dir: number, color: number, race: Race): void {
+  const ink = { width: 0.9, color: 0x1e1610, alpha: 0.9 };
+  const X = (x: number) => x * r * dir, Y = (y: number) => y * r;
+  const coat = 0x6b4a2b, dark = 0x3a2616;
+  // Far legs, then the rider (drawn smaller and higher, so the horse hides his legs), then the horse.
+  g.moveTo(X(-0.45), Y(0.45)).lineTo(X(-0.55), Y(0.98)).moveTo(X(0.42), Y(0.45)).lineTo(X(0.55), Y(0.98))
+    .stroke({ width: r * 0.11, color: shade(coat, -0.25), cap: 'round' });
+  g.save();
+  g.translateTransform(X(-0.05), Y(-0.42));
+  warrior(g, r * 0.78, dir, color, { helmet: race === 'elf' ? 'leaf' : race === 'giant' ? 'hide' : race === 'dwarf' ? 'horns' : 'nasal', tunic: color, shield: true, weapon: 'spear', mail: true, beard: 0x6b4a2b, cloak: shade(color, -0.4) }, race === 'giant' ? 'man' : race);
+  g.restore();
+  // Body, neck and head.
+  g.ellipse(X(0), Y(0.38), r * 0.72, r * 0.27).fill(coat).stroke(ink);
+  g.poly([X(0.45), Y(0.25), X(0.78), Y(-0.2), X(0.95), Y(-0.12), X(0.72), Y(0.38)]).fill(coat).stroke(ink);
+  g.poly([X(0.76), Y(-0.22), X(1.12), Y(-0.06), X(1.08), Y(0.06), X(0.86), Y(0.0)]).fill(coat).stroke(ink);
+  g.circle(X(0.9), Y(-0.12), r * 0.035).fill(0x111111);
+  g.poly([X(0.74), Y(-0.24), X(0.5), Y(0.12), X(0.6), Y(0.18), X(0.82), Y(-0.16)]).fill(dark);
+  // Tail.
+  g.moveTo(X(-0.7), Y(0.28)).quadraticCurveTo(X(-0.95), Y(0.45), X(-0.88), Y(0.8)).stroke({ width: r * 0.12, color: dark, cap: 'round' });
+  // Near legs with hooves.
+  for (const lx of [-0.32, 0.5]) {
+    g.moveTo(X(lx), Y(0.5)).lineTo(X(lx + 0.05), Y(1.0)).stroke({ width: r * 0.12, color: coat, cap: 'round' });
+    g.rect(X(lx + 0.05) - r * 0.07, Y(0.98), r * 0.14, r * 0.06).fill(0x1e1610);
+  }
+  // The caparison in his colours, with a trim and a hem of points.
+  const hem: number[] = [];
+  for (let k = 0; k <= 6; k++) hem.push(X(0.62 - k * 0.22), Y(0.68 + (k % 2) * 0.06));
+  g.poly([X(-0.68), Y(0.3), X(-0.3), Y(0.14), X(0.35), Y(0.14), X(0.66), Y(0.3), ...hem]).fill(color).stroke(ink);
+  g.moveTo(X(-0.62), Y(0.62)).lineTo(X(0.6), Y(0.62)).stroke({ width: r * 0.05, color: GOLD });
+  g.poly([X(0.66), Y(-0.06), X(0.95), Y(0.04), X(0.92), Y(-0.16)]).fill(shade(color, -0.2)).stroke(ink);
 }

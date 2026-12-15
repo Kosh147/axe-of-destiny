@@ -49,7 +49,7 @@ Everyone starts with the same human Viking troops. The Path only decides which q
 - **Rivers:** they spring in the hills and run downhill to the sea, joining where they meet. On foot, fording one costs +1, unless a road bridges it. Each river tile near a settlement gives +1 food, up to +3.
   - **Streams and great rivers:** a river is *great* once seven or more river tiles drain through it, the tile itself included (`riverFlow` in `src/core/world.ts`). Upper reaches are streams; lower reaches are great rivers.
   - **Longships:** they row along a great river at cost 1, as at sea, but must be carried across a stream (+1, as on land). This is the same in both rulesets.
-  - **Look:** streams are thin threads. Great rivers are broad and darker, with pale sandy banks and an inked edge, and only they spread into deltas. The hover hint and the panels name the kind of river.
+  - **Look:** streams are thin threads. Great rivers are broad and darker, with pale sandy banks and an inked edge, and both open into estuaries where they meet the sea (see section on map art). The hover hint and the panels name the kind of river.
 - **Monster lairs:** they are scattered in the wild, at least 7 tiles from any capital.
   - **Wolf packs** in forest and tundra.
   - **Barrows of draugar**, which regenerate.
@@ -87,7 +87,7 @@ Everyone starts with the same human Viking troops. The Path only decides which q
 - **Production** = sum of the 3×3 terrain yields around the settlement × size.
 - **Growth:** population grows with food, up to a cap.
 - **Storehouse (treasury):** goods fill it each turn up to a cap. The owner's tax income is proportional to **how full the storehouse is**, so raiding a city hurts its owner's income for several turns.
-- **Militia:** defenders grow by **1 unit per turn** up to a cap that depends on size. Farmers in hamlets, slingers from villages up, and housecarls in forts and larger.
+- **Militia:** defenders grow by **1 unit per turn** up to a cap that depends on size. Hamlets raise farmers and a shooter; villages add warriors (swordsmen). Forts and strongholds add **Knights** (mounted, melee 5, 5 hp, militia only) and sometimes a **Wizard**: every great town, about a third of strongholds and a few forts. About 40% of places are **archer towns**: their shooters are archers, elsewhere slingers. Even an archer town keeps at most two archers; slingers make up the rest. Which towns have bows or a wizard is fixed by their position on the map.
 - An **empty settlement** (population 0) is a rune-stone site that anyone can colonise.
 
 ### Victory at a settlement
@@ -114,7 +114,9 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 - **Monasteries** (from the year 793, of course): a few quiet places, mostly on the shore, are houses of monks. They hold much silver, are guarded by two old men and refill every year. They can be raided, sacked or burned, but never ruled.
 - **World sizes:** small 64×44, normal 96×64, large 136×88.
 - **Peace and war on the map:** foreign armies and settlements carry a dot, red at war with you, green at peace, amber otherwise.
-- **Rivers** fan into deltas where they meet the sea: a silt lobe, reed islets and two or three mouths.
+- **River mouths:** a river widens into an estuary over its last reach, its water fades into the colour of the shallows, and it runs a few strokes past the shore before vanishing into the sea. Its banks use the coast's own sand and dark edge, so the river and coast borders meet in one line. Reeds grow along the lower reaches.
+- **Coasts:** mountains, hills, trees, fields and landmarks are checked against the drawn coastline, not just the tile. A coastal peak shrinks towards the tile's heart until it stands wholly on land, or is left out. Trees keep clear of the widened mouths.
+- **Detail:** trees have shadows, inked outlines and a lit side. Open grassland has bushes and boulders, and towns of some size have a boat drawn up on the nearest beach.
 - **Lairs** each have their own name and trouble (Glám's howe, where the dead jarl rides the roofs). A quest to clear lairs names the nearest ones, gives their direction in days' march from your capital, and reveals them on your map when you accept it.
 
 ### Warriors and the look of battle
@@ -166,6 +168,7 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 | *Troll* | 6 | – | 5 | 9 | 60 | Jotnar special, regenerates 1 HP per round |
 | *Dwarf axeman* | 5 | – | 4 | 10 | 60 | Dvergar special, fast in hills and mountains |
 | Farmer / Slinger / Housecarl | 2 / 1 / 4 | – / 2 (2) / – | 1 / 1 / 3 | – | – | Militia |
+| Knight | 5 | – | 5 | – | – | Militia of forts and strongholds, mounted |
 
 **Quest-reward creatures (later):** dragons, drakes (fly on the world map), skeletons (walk underwater), ogres, fire and frost giants, water, fire and air mages, necromancers. Sea serpents roam open ocean as neutral monsters.
 
@@ -180,7 +183,8 @@ Battles are fought on a tactical screen (`src/core/battle.ts` for the rules, `sr
 - **Deployment:** attackers start on the left, with melee units in the front line and shooters behind. Defenders start on the right and are drawn up the same way.
 - **Turn order:** defenders act first. Each round, every unit does one thing: moves one square (8 ways), strikes an adjacent enemy, shoots, uses a charm, waits, or flees.
 - **Melee:** the attacker strikes 3 times and the defender twice, alternating until one falls. Magic weapons can add strikes.
-- **Walls and gates:** a settlement's wall stands between columns 8 and 9. It can only be crossed straight through a **gate**: a palisade has one gate (the middle row), stone walls have two. Warriors can still strike across the wall, and shooters fire over it. The battle AI finds its way to the gates.
+- **Classic walls (no gates):** in Classic the wall is a line to be **climbed**, not a gate to batter. The defenders' warriors stand on the wall (column 8) with +1 footing and cover from missiles. Their archers stand just behind and shoot over them. Any attacker can step onto an empty stretch of wall. Defenders never sit still to be shot: after a few volleys from archers they cannot match, or about eight volleys of any kind, they **leave the walls and charge** if they are strong enough to close.
+- **Walls and gates (Extended):** a settlement's wall stands between columns 8 and 9. It can only be crossed straight through a **gate**: a palisade has one gate (the middle row), stone walls have two. Warriors can still strike across the wall, and shooters fire over it. The battle AI finds its way to the gates.
 - **Range display:** selecting or hovering a shooter shades the squares it can reach.
 - **Ranged:** range comes from the unit type. A shot needs line of sight, and any unit standing in between blocks it. **Wooden walls** reduce the chance to hit defenders by 15% and **stone walls** by 30%.
 - **Flee:** attacking units standing on the left edge can flee and survive. Defenders cannot flee.
@@ -300,8 +304,8 @@ They see only what they have explored and play by the same rules.
 - **After a victory:** they choose by temperament and quest. The Jotnar burn, the Vanir settle, the Aesir and Dvergar plunder.
 
 ## 10b. Rulesets
-- **Classic** (`'core'` in saves): kept as close as we can to the 1994 game's features. That means exploring, raiding, settling, diplomacy, quests to Odin, a hero for each people, wizards, flying ships and the map of Europe. There are no settlement buildings, roads, walled independent towns or monster lairs, and quests that need lairs are left out of the trees.
-- **Extended** (default): everything in Classic, plus our own additions: settlement buildings, roads, castles, walled and road-joined independent towns, and monster lairs with their lore and hunting directions.
+- **Classic** (`'core'` in saves): kept as close as we can to the 1994 game's features. That means exploring, raiding, settling, diplomacy, quests to Odin, a hero for each people, wizards, flying ships and the map of Europe. Walls have no gates: they are climbed, and defenders come down to fight. Roads can be built, as in the original. There are no settlement buildings, walled independent towns or monster lairs, and quests that need lairs are left out of the trees.
+- **Extended** (default): everything in Classic, plus our own additions: settlement buildings, gates in walls, castles, walled and road-joined independent towns, and monster lairs with their lore and hunting directions.
 - **New features:** anything new that the original did not have goes into Extended only. Interface and look (grouping armies, peace and war dots, figures and battle effects) are the same in both.
 
 ### From the original (both rulesets)
@@ -359,7 +363,7 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **Armies:** longships with shields in the owner's colour and a striped sail at sea; a banner under each army shows a tiny figure for each kind of warrior in it.
 - **Gods (0.10, `src/ui/portraits.ts`):** every god is carved and painted on a picture stone in the manner of the Gotland stones: a mushroom-shaped slab, a red rune band with Urnes-style serpent heads spelling the god's name in the elder futhark, and a dark painted ground per Path. Figures wear Viking-age dress (spectacle helms, ring-pins, oval brooches and bead strings, tablet-woven trim), painted in code from a small description (hair, beard, headgear, what they hold, eyes, companions). No haloes or crowns. Each god stands before their own realm (Thor's storm, Ægir's sea, Odin's starry night under the World Tree, Freyr's sun and barley, Surt's fire, Hel's mists, dwarven forges and crystal caves) and wears a god's finery: mail with gilt edges, fur collars, embroidered cloak edges and hems, gold torcs and arm rings, and a glowing attribute in hand. Some keep companions: Odin's wolves, Thor's goats, Freyr's golden boar.
 - **Movement (0.10):** armies walk their route on the map with a marching bounce, ships rock on the swell and sail their course, new armies appear with a small flourish. In battle, warriors stride with dust at their feet, wind up and lunge with a slash, flinch and shake when hit, topple when they fall, and breathe while waiting; arrows fly as arrows, spells trail sparks.
-- **Walls (0.10):** a wall fills a whole column of the battlefield: dressed stone with merlons, a walkway and round slate-roofed towers, or a double row of sharpened logs with wooden towers. Arrows fly over it (shots at those behind it miss more often); feet pass only through the gates. Gates are shut to the attackers and must be battered down (palisade gate 5, stone gate 9; each blow lands with melee / (melee + 3)); they crack as they weaken and lie in splinters when broken. Defenders pass their own gates freely and fight from the gateway with +1 melee. The computer's defenders line the wall with archers and guard the gates with warriors, and sally out when the enemy's archers clearly outshoot their own and they are strong enough to close.
+- **Walls (0.10):** a wall fills a whole column of the battlefield: dressed stone with merlons, a walkway and round slate-roofed towers, or a double row of sharpened logs with wooden towers. Arrows fly over it (shots at those behind it miss more often); feet pass only through the gates. Gates are shut to the attackers and must be battered down (palisade gate 5, stone gate 9; each blow lands with melee / (melee + 3)); they crack as they weaken and lie in splinters when broken. Defenders pass their own gates freely and fight from the gateway with +1 melee. The computer's defenders line the wall with archers and guard the gates with warriors, and sally out when the enemy's archers clearly outshoot their own and they are strong enough to close. They also sally after being pelted for a while from beyond their reach.
 - **Harder fights (0.10):** both sides now get three blows in a melee exchange (the attacker strikes first); militias are larger (4/6/9/12/15 by size) with housecarls from towns up, farmers and slingers are sturdier. With the starting army, an unwalled village is won with light losses, a palisaded town about two times in three at heavy cost, and stone walls need a real host.
 - **Battlefield life (0.10):** grass tufts, flowers, stones, snow patches or fallen needles; trodden ways to the gates; flags waving on the towers and torches at the gates; drifting cloud shadows; crows crossing; falling snow, leaves or seeds. Fallen warriors leave their shields, missed arrows stay in the ground, battered gates throw splinters and shake the field. Auto plays the battle out at speed (Faster, Skip).
 - **Icons (0.10):** two-tone icons with a tinted body, solid accents and fine inner lines.

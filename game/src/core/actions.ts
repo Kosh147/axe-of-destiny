@@ -9,7 +9,7 @@ import { onAttack, tradeIncome, yearlyDiplomacy } from './diplomacy';
 import { lairName } from './lairs';
 import { dropItemsOfDead, pickUpItems } from './items';
 import { difficultyOf } from '../data/difficulty';
-import { checkQuest } from './quests';
+import { checkQuest, extendedRules } from './quests';
 import type { PathStep } from './path';
 import { rand } from './rng';
 import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
@@ -182,6 +182,7 @@ export function prepareBattle(s: GameState, armyId: number, x: number, y: number
     terrain: s.terrain[idx(s, x, y)],
     wall: d.wall,
     humanSide,
+    gates: extendedRules(s),
   });
 }
 
@@ -419,7 +420,7 @@ function growSettlement(s: GameState, st: Settlement): number {
   const e2 = economy(s, st);
   st.treasury = Math.min(e2.storeCap, st.treasury + e2.production);
   if (st.sacked > 0) st.sacked--;
-  else if (st.militia.length < e2.militiaCap) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(st.militia.length, e2.size)));
+  else if (st.militia.length < e2.militiaCap) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(st.militia.length, e2.size, st)));
   return economy(s, st).income;
 }
 
