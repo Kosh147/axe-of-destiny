@@ -47,6 +47,8 @@ export function hostileAt(s: GameState, owner: number, x: number, y: number): bo
 export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   const i = idx(s, x, y);
   const t = s.terrain[i];
+  // A flying ship passes over everything, sea or mountain, at the speed of a ship at sea.
+  if (a.sky) return TERRAIN.ocean.cost;
   if (!s.players[a.owner].explored[i]) return t === 'ocean' && !a.ship ? Infinity : UNEXPLORED_COST;
   if (t === 'ocean') return a.ship ? TERRAIN.ocean.cost : Infinity;
   const river = !!s.rivers[i], road = !!s.roads[i];

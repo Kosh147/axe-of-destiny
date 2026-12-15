@@ -17,10 +17,10 @@ import type { Army, Castle, GameState, Lair, Settlement, Unit, UnitType } from '
 import {
   armiesAt, armyById, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
 } from './world';
-import { ARMY_MAX, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
+import { ARMY_MAX, HERO_OF_PATH, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
 
 export const recruitableFor = (s: GameState, player: number): UnitType[] =>
-  [...RECRUITABLE, ...s.players[player].unlocked.filter((t) => !RECRUITABLE.includes(t))];
+  [...RECRUITABLE.map((t) => ownKind(s.players[player].path, t)), ...s.players[player].unlocked.filter((t) => !RECRUITABLE.includes(t))];
 
 const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
 
@@ -52,6 +52,7 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
       if (friend.units.length + a.units.length > ARMY_MAX) break;
       friend.units.push(...a.units);
       friend.ship ||= a.ship;
+      friend.sky ||= a.sky;
       friend.moves = Math.min(friend.moves, a.moves - cost);
       s.armies = s.armies.filter((o) => o !== a);
       reveal(s, a.owner);
@@ -114,6 +115,7 @@ export function joinAll(s: GameState, owner: number, x: number, y: number): numb
     if (!into) { keep.push(a); continue; }
     into.units.push(...a.units);
     into.ship ||= a.ship;
+    into.sky ||= a.sky;
     into.moves = Math.min(into.moves, a.moves);
     if (into.dest && !a.dest) into.dest = undefined;
     s.armies = s.armies.filter((o) => o !== a);
@@ -433,8 +435,13 @@ function gainVolunteers(s: GameState, playerId: number): void {
   };
   add('swordsman', 0.7, 6);
   add('archer', 0.4, 4);
-  add('hero', 0.06, 2);
-  for (const t of p.unlocked) add(t, 0.45, 4);
+  add(HERO_OF_PATH[p.path], 0.06, 2);
+  // Wizards are few: one comes now and then, and never more than two wait at a time.
+  for (const t of p.unlocked) {
+    if (t !== 'wizard') add(t, 0.45, 4);
+    // Fame and a wide realm do not make more of them.
+    else if (rand(s) < 0.1) p.volunteers.wizard = Math.min(2, (p.volunteers.wizard ?? 0) + 1);
+  }
 }
 
 /** Begin `player`'s turn: economy, volunteers, refreshed movement. */
@@ -480,7 +487,7 @@ function seaHazards(s: GameState, player: number): void {
   const chance = difficultyOf(s).storm;
   if (!chance) return;
   for (const a of s.armies.filter((x) => x.owner === player)) {
-    if (!isOpenSea(s, a.x, a.y) || rand(s) >= chance) continue;
+    if (a.sky || !isOpenSea(s, a.x, a.y) || rand(s) >= chance) continue;
     const serpent = s.settings.difficulty === 'mythic' && rand(s) < 0.4;
     const lost = Math.min(a.units.length, serpent ? 2 : 1);
     const victims = a.units.splice(Math.floor(rand(s) * (a.units.length - lost + 1)), lost);

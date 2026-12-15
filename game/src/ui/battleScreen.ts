@@ -184,7 +184,11 @@ export class BattleScreen {
     for (const e of ev) {
       switch (e.t) {
         case 'melee': this.say(`${cap(this.name(e.id))} attacks ${this.name(e.target)}.`); break;
-        case 'shoot': this.say(`${cap(this.name(e.id))} shoots at ${this.name(e.target)}.`); break;
+        case 'shoot': {
+          const caster = unitById(this.b, e.id);
+          this.say(`${cap(this.name(e.id))} ${caster && UNITS[caster.type].magic ? 'hurls witch-fire at' : 'shoots at'} ${this.name(e.target)}.`);
+          break;
+        }
         case 'spell': this.say(`${cap(this.name(e.id))} calls on ${SPELLS[e.spell].name}!`); break;
         case 'die': this.say(`${cap(this.name(e.id))} falls.`); break;
         case 'flee': this.say(`${cap(this.name(e.id))} flees the field.`); break;

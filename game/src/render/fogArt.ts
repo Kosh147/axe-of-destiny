@@ -38,7 +38,7 @@ export class FogArt {
   reset(): void { this.chartFor = ''; this.key = ''; }
 
   draw(s: GameState, viewer: number, explored: number[], vis: Uint8Array): void {
-    const chartKey = `${s.settings.seed}:${s.width}x${s.height}`;
+    const chartKey = `${s.settings.seed}:${s.settings.world ?? 'random'}:${s.width}x${s.height}`;
     if (chartKey !== this.chartFor) { this.buildChart(s); this.chartFor = chartKey; this.key = ''; }
     let a = 0, b = 0;
     for (let i = 0; i < explored.length; i++) {
@@ -64,11 +64,17 @@ export class FogArt {
 
     // Phantom islands, and lands that are missing.
     const phantoms: [number, number, number, number][] = [];
-    const nPh = Math.max(3, Math.round((W * H) / 400));
-    for (let k = 0; k < nPh; k++) phantoms.push([rng() * W, rng() * H, 1.2 + rng() * 2.6, rng() < 0.75 ? 1 : -1]);
+    // Europe was known in outline: the chart is truer there, and its only rumours are islands at sea.
+    const known = s.settings.world === 'europe';
+    const nPh = known ? 3 : Math.max(3, Math.round((W * H) / 400));
+    for (let k = 0; k < nPh; k++) {
+      const p: [number, number, number, number] = [rng() * W, rng() * H, 1.2 + rng() * 2.6, known || rng() < 0.75 ? 1 : -1];
+      if (known && isLand(Math.floor(p[0]), Math.floor(p[1]))) continue;
+      phantoms.push(p);
+    }
 
     // The cartographer's idea of land: the truth, bent by a slow warp, plus rumour.
-    const warp = 2.4;
+    const warp = known ? 0.9 : 2.4;
     const field = (u: number, v: number) => {
       const wu = u + (smoothNoise(u, v, 7, 401) - 0.5) * warp * 2;
       const wv = v + (smoothNoise(u, v, 7, 409) - 0.5) * warp * 2;

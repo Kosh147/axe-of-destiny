@@ -5,9 +5,9 @@ import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from 
 import { disc, idx } from './grid';
 import { artefactCount, describeItem, pickUpItems } from './items';
 import { rand } from './rng';
-import type { GameState, Player, StatKey } from './types';
+import type { GameState, PathId, Player, StatKey } from './types';
 import { armiesAt, makeUnit, newId, reveal, settlementById } from './world';
-import { ARMY_MAX, UNITS } from '../data/units';
+import { ARMY_MAX, isHero, ownKind, UNITS } from '../data/units';
 
 export type QuestStatus = 'locked' | 'available' | 'active' | 'completed';
 
@@ -60,7 +60,7 @@ export function progress(s: GameState, player: number, o: Objective): { value: n
     case 'population': return { value: owned.reduce((n, t) => n + t.pop, 0), target: o.count };
     case 'gold': return { value: p.gold, target: o.count };
     case 'warriors': return { value: units.length, target: o.count };
-    case 'heroes': return { value: units.filter((u) => u.type === 'hero').length, target: o.count };
+    case 'heroes': return { value: units.filter((u) => isHero(u.type)).length, target: o.count };
     case 'artefacts': return { value: artefactCount(s, player), target: o.count };
     case 'explored': {
       const pct = Math.floor((p.explored.reduce((n, v) => n + v, 0) / p.explored.length) * 100);
@@ -99,11 +99,13 @@ export function describeObjective(o: Objective): string {
   }
 }
 
-export function describeReward(r: Reward): string {
+export function describeReward(r: Reward, path?: PathId): string {
+  const kind = (t: Reward & { unit: unknown }) => (path ? ownKind(path, t.unit as never) : (t.unit as never));
   switch (r.type) {
     case 'item': return `${r.item.name} (${describeItem(r.item)})`;
-    case 'units': return `${r.count} ${r.count === 1 ? UNITS[r.unit].name : UNITS[r.unit].plural}`;
-    case 'unlock': return `${UNITS[r.unit].plural} may be recruited`;
+    case 'units': return `${r.count} ${r.count === 1 ? UNITS[kind(r)].name : UNITS[kind(r)].plural}`;
+    case 'unlock': return `${UNITS[kind(r)].plural} may be recruited`;
+    case 'skyship': return 'A flying ship';
     case 'gold': return `${r.amount} gold`;
     case 'blessing': return `${r.blessing.name} (+1 ${r.blessing.yield} on ${r.blessing.terrain === 'grass' ? 'grassland' : r.blessing.terrain})`;
     case 'reveal': return 'Knowledge of distant lands';
@@ -164,8 +166,16 @@ function grant(s: GameState, player: number, r: Reward): void {
           army = { id: newId(s), owner: player, x: cap.x, y: cap.y, units: [], ship: false, moves: 0 };
           s.armies.push(army);
         }
-        army.units.push(makeUnit(s, r.unit));
+        army.units.push(makeUnit(s, ownKind(p.path, r.unit)));
       }
+      break;
+    }
+    case 'skyship': {
+      // The biggest army at the capital (or, failing that, anywhere) takes to the air.
+      const mine = s.armies.filter((a) => a.owner === player && a.units.length);
+      const atCap = cap ? mine.filter((a) => a.x === cap.x && a.y === cap.y) : [];
+      const army = [...(atCap.length ? atCap : mine)].sort((a, b) => b.units.length - a.units.length)[0];
+      if (army) { army.ship = true; army.sky = true; }
       break;
     }
     case 'reveal':
@@ -197,7 +207,7 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   for (const r of q.rewards) grant(s, player, r);
   reveal(s, player);
 
-  const gifts = q.rewards.map(describeReward);
+  const gifts = q.rewards.map((r) => describeReward(r, p.path));
   (s.reports[player] ??= []).push(`${q.god} ${q.epithet} is pleased: “${q.title}” is complete.${gifts.length ? ` Gifts: ${gifts.join('; ')}.` : ''}`);
   for (const o of s.players) if (o.id !== player && o.alive)
     (s.reports[o.id] ??= []).push(`The skalds say ${p.name} has won the favour of ${q.god}.`);

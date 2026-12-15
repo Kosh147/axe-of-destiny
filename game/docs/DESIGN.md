@@ -282,8 +282,35 @@ They see only what they have explored and play by the same rules.
 - **After a victory:** they choose by temperament and quest. The Jotnar burn, the Vanir settle, the Aesir and Dvergar plunder.
 
 ## 10b. Rulesets
-- **Extended** (default): everything in this document.
-- **Core:** the lean game of exploring, raiding, settling, diplomacy and quests. There are no settlement buildings, roads, castles or monster lairs, and quests that need lairs are left out of the trees.
+- **Classic** (`'core'` in saves): kept as close as we can to the 1994 game's features. That means exploring, raiding, settling, diplomacy, quests to Odin, a hero for each people, wizards, flying ships and the map of Europe. There are no settlement buildings, roads, walled independent towns or monster lairs, and quests that need lairs are left out of the trees.
+- **Extended** (default): everything in Classic, plus our own additions: settlement buildings, roads, castles, walled and road-joined independent towns, and monster lairs with their lore and hunting directions.
+- **New features:** anything new that the original did not have goes into Extended only. Interface and look (grouping armies, peace and war dots, figures and battle effects) are the same in both.
+
+### From the original (both rulesets)
+- **The map of Europe in 793:** chosen as a world in the new-game form, the same in every game.
+  - It covers Ireland to the Volga lands and the North Cape to Africa, on 96×64 tiles.
+  - Coasts, ranges and some 28 rivers follow the real ones, and about 120 towns stand where they stood: Hedeby, Jorvik, Paris, Aachen, Córdoba, Rome, Miklagard, Kænugard and others.
+  - Monasteries are the real ones: Lindisfarne, Iona, Clonmacnoise, Mont-Saint-Michel, Monte Cassino and others.
+  - The seats are Birka for Men, Áth Cliath for the Elves, Útgard in Bjarmaland for the Giants and Nidavellir in the Norwegian mountains for the Dwarves.
+  - The old chart over unexplored land is truer here, because Europe was known in outline.
+- **A hero for each people** (stats are ours):
+
+  | Hero | People | Melee | Missile | HP | Move | Notes |
+  |---|---|---|---|---|---|---|
+  | Jarl | Men | 6 | – | 6 | 12 | |
+  | Elf-lord | Elves | 5 | 4 (range 4) | 5 | 13 | Swift in forest |
+  | Jotun | Giants | 8 | – | 8 | 10 | |
+  | Dwarf Thane | Dwarves | 7 | – | 7 | 11 | Swift in hills and mountains |
+
+  Quests, recruiting and the starting army give your own people's hero. Old saves convert their heroes.
+- **Wizards:** melee 1, missile 5 at range 4, HP 3, cost 90.
+  - Their bolts are not stopped by anyone in the way, and walls give no cover against them.
+  - They are unlocked by Gróa the Seeress (Aesir), Heid the Völva (Vanir), Angrboda (Jotnar) and Völund (Dvergar).
+  - Volunteers are rare: a 10% chance a year, at most two waiting.
+- **Flying ships:** the reward of Ægir (Aesir), Freyr and Skíðblaðnir (Vanir), Loki and Naglfar (Jotnar), and the Sons of Ivaldi (Dvergar).
+  - The biggest army at the capital takes to the air.
+  - It crosses land, sea and mountain alike at the speed of a ship at sea, and storms cannot reach it.
+- **Not done:** play over a network, by e-mail or by modem. The game runs in one browser; several humans can share a screen, and a save file can be passed on by hand.
 
 These are our own rules. Axe of Destiny does not try to reproduce another game's exact rules or statistics.
 

@@ -99,10 +99,10 @@ describe('core rules', () => {
     const s = newGame({ mapSize: 'normal', seed: 77, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
     expect(s.lairs).toHaveLength(0);
     const cap = s.settlements.find((t) => t.id === s.players[0].capitalId)!;
-    expect(cannotBuild(s, 0, cap, 'palisade')).toMatch(/Core/);
+    expect(cannotBuild(s, 0, cap, 'palisade')).toMatch(/Classic/);
     const other = s.settlements.find((t) => t.owner === 0 && t.id !== cap.id) ?? s.settlements[1];
     expect(planRoad(s, 0, cap.id, other.id)).toBeNull();
-    expect(cannotBuildCastle(s, s.armies.find((a) => a.owner === 0)!)).toMatch(/Core/);
+    expect(cannotBuildCastle(s, s.armies.find((a) => a.owner === 0)!)).toMatch(/Classic/);
     for (const p of s.players)
       expect(questsForPath(p, s).some((q) => q.objective.type === 'stat' && q.objective.stat === 'lairsCleared')).toBe(false);
   });

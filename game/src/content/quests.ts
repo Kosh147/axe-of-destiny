@@ -27,6 +27,8 @@ export type Reward =
   | { type: 'item'; item: ItemTemplate }
   | { type: 'units'; unit: UnitType; count: number }
   | { type: 'unlock'; unit: UnitType }
+  /** A flying ship for the army at the capital. */
+  | { type: 'skyship' }
   | { type: 'gold'; amount: number }
   | { type: 'blessing'; blessing: Blessing }
   | { type: 'reveal'; areas: number };
@@ -82,7 +84,7 @@ const AESIR: QuestDef[] = [
     title: 'Silver for the Spae-wife',
     text: 'Gróa sang charms over Thor’s wounded head. Her songs are not free. Lay silver on her stone, and a champion who has heard her prophecy will seek your hall.',
     objective: { type: 'stat', stat: 'offerings', count: 120 },
-    rewards: [{ type: 'units', unit: 'hero', count: 1 }, charm('Gróa\u2019s Healing Charm', 'heal', 3)],
+    rewards: [{ type: 'units', unit: 'hero', count: 1 }, charm('Gróa\u2019s Healing Charm', 'heal', 3), { type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'wizard', count: 1 }],
   },
   {
     id: 'aesir.nanna', path: 'aesir', god: 'Nanna', epithet: 'the Faithful', tier: 2, requires: ['aesir.volund', 'aesir.tjalfi'],
@@ -157,9 +159,9 @@ const AESIR: QuestDef[] = [
   {
     id: 'aesir.aegir', path: 'aesir', god: 'Ægir', epithet: 'the Sea-brewer', tier: 4, requires: ['aesir.idunn', 'aesir.forseti'],
     title: 'A Feast for the Sea',
-    text: 'Ægir brews ale for the gods in a kettle a mile deep. His feasts are for great lords: rule seven settlements.',
+    text: 'Ægir brews ale for the gods in a kettle a mile deep. His feasts are for great lords: rule seven settlements, and he will lend you a ship that rides the clouds.',
     objective: { type: 'settlements', count: 7 },
-    rewards: [{ type: 'gold', amount: 300 }, { type: 'reveal', areas: 4 }],
+    rewards: [{ type: 'gold', amount: 300 }, { type: 'reveal', areas: 4 }, { type: 'skyship' }],
   },
   {
     id: 'aesir.loki', path: 'aesir', god: 'Loki', epithet: 'the Sly One', tier: 4, requires: ['aesir.hermod', 'aesir.bragi'],
@@ -255,9 +257,9 @@ const VANIR: QuestDef[] = [
   {
     id: 'vanir.freyr', path: 'vanir', god: 'Freyr', epithet: 'Lord of Harvests', tier: 3, requires: ['vanir.freya'],
     title: 'The Elf-home',
-    text: 'Freyr was given Alfheim, the home of the light elves, as a tooth-gift. Rule five settlements, and the elves will march for you.',
+    text: 'Freyr was given Alfheim, the home of the light elves, as a tooth-gift. Rule five settlements, and the elves will march for you, and Skíðblaðnir, the ship that sails the sky, will carry your army.',
     objective: { type: 'settlements', count: 5 },
-    rewards: [{ type: 'unlock', unit: 'elfArcher' }, { type: 'units', unit: 'elfArcher', count: 2 }],
+    rewards: [{ type: 'unlock', unit: 'elfArcher' }, { type: 'units', unit: 'elfArcher', count: 2 }, { type: 'skyship' }],
   },
   {
     id: 'vanir.sjofn', path: 'vanir', god: 'Sjöfn', epithet: 'the Kindly', tier: 3, requires: ['vanir.ullr', 'vanir.freya'],
@@ -285,7 +287,7 @@ const VANIR: QuestDef[] = [
     title: 'Seidr',
     text: 'The wandering seeress sings spells over the high seat. She will teach your warriors her craft if they first prove they can win: six battles.',
     objective: { type: 'stat', stat: 'battlesWon', count: 6 },
-    rewards: [art({ name: 'Staff of the Völva', slot: 'charm', melee: 1, hp: 1 }), charm('Seidr-song of Dread', 'fear', 3)],
+    rewards: [art({ name: 'Staff of the Völva', slot: 'charm', melee: 1, hp: 1 }), charm('Seidr-song of Dread', 'fear', 3), { type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'wizard', count: 1 }],
   },
   {
     id: 'vanir.gullveig', path: 'vanir', god: 'Gullveig', epithet: 'Gold-thirst', tier: 4, requires: ['vanir.sjofn'],
@@ -348,7 +350,7 @@ const JOTNAR: QuestDef[] = [
     title: 'A Brood of Monsters',
     text: 'Angrboda bore the wolf, the serpent and the queen of the dead. She asks for a horde: twelve warriors.',
     objective: { type: 'warriors', count: 12 },
-    rewards: [art({ name: 'Iron-wood Club', slot: 'weapon', melee: 2 }), charm('Witch-bone of Dread', 'fear', 2)],
+    rewards: [art({ name: 'Iron-wood Club', slot: 'weapon', melee: 2 }), charm('Witch-bone of Dread', 'fear', 2), { type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'wizard', count: 1 }],
   },
   {
     id: 'jotnar.thrym', path: 'jotnar', god: 'Thrym', epithet: 'Lord of Thursar', tier: 2, requires: ['jotnar.hodur', 'jotnar.hrungnir'],
@@ -395,9 +397,9 @@ const JOTNAR: QuestDef[] = [
   {
     id: 'jotnar.loki', path: 'jotnar', god: 'Loki', epithet: 'the Sly One', tier: 4, requires: ['jotnar.skrymir', 'jotnar.hreidmar'],
     title: 'Shape-changer',
-    text: 'Loki was born of giants and never forgot it. He walks every road in a hundred shapes. Follow him: explore a third of the world.',
+    text: 'Loki was born of giants and never forgot it. He walks every road in a hundred shapes. Follow him: explore a third of the world, and he will give you Naglfar, the ship of the dead, which sails the wind.',
     objective: { type: 'explored', percent: 30 },
-    rewards: [{ type: 'reveal', areas: 4 }, { type: 'units', unit: 'hero', count: 1 }],
+    rewards: [{ type: 'reveal', areas: 4 }, { type: 'units', unit: 'hero', count: 1 }, { type: 'skyship' }],
   },
   {
     id: 'jotnar.hel', path: 'jotnar', god: 'Hel', epithet: 'Half-dead', tier: 4, requires: ['jotnar.thiazi'],
@@ -481,7 +483,7 @@ const DVERGAR: QuestDef[] = [
     title: 'Deep Roots',
     text: 'Völund, lord of the elves, was the only smith whose work the dwarves ever envied. He forged in exile, far from home. Before he shares his secrets he wants to see you rooted in the land: hold three settlements.',
     objective: { type: 'settlements', count: 3 },
-    rewards: [{ type: 'blessing', blessing: { terrain: 'hills', yield: 'goods', name: 'Moon-miner’s Blessing' } }],
+    rewards: [{ type: 'blessing', blessing: { terrain: 'hills', yield: 'goods', name: 'Moon-miner’s Blessing' } }, { type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'wizard', count: 1 }],
   },
   {
     id: 'dvergar.dvalin', path: 'dvergar', god: 'Dvalin', epithet: 'the Sleeper', tier: 3, requires: ['dvergar.sindri'],
@@ -507,9 +509,9 @@ const DVERGAR: QuestDef[] = [
   {
     id: 'dvergar.ivaldi', path: 'dvergar', god: 'The Sons of Ivaldi', epithet: 'Makers of Treasures', tier: 4, requires: ['dvergar.eitri'],
     title: 'Golden Hair',
-    text: 'Ivaldi’s sons made Sif’s golden hair, the ship Skidbladnir and Odin’s spear. Keep three artefacts to show them you value fine work.',
+    text: 'Ivaldi’s sons made Sif’s golden hair, the ship Skidbladnir and Odin’s spear. Keep three artefacts to show them you value fine work, and a ship of their making will fly for you.',
     objective: { type: 'artefacts', count: 3 },
-    rewards: [charm('Skidbladnir’s Lantern', 'fireball', 4), { type: 'gold', amount: 200 }],
+    rewards: [charm('Skidbladnir’s Lantern', 'fireball', 4), { type: 'gold', amount: 200 }, { type: 'skyship' }],
   },
   {
     id: 'dvergar.durin', path: 'dvergar', god: 'Durin', epithet: 'the Second', tier: 4, requires: ['dvergar.dvalin', 'dvergar.volund'],

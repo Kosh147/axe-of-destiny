@@ -10,7 +10,8 @@ import type { GameState, Point } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
 import { FogArt } from './fogArt';
 import { drawTerrainArt } from './terrainArt';
-import { drawFigure, drawLongship } from './figures';
+import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
+import { isHero } from '../data/units';
 
 export const TILE = 40;
 
@@ -392,6 +393,7 @@ export class MapView {
       stackIndex.set(key, k + 1);
       const onSite = s.settlements.some((st) => st.x === a.x && st.y === a.y);
       const color = s.players[a.owner].color;
+      const race = RACE_OF_PATH[s.players[a.owner].path];
       let cx = a.x * TILE + TILE / 2 + k * 5, cy = a.y * TILE + TILE / 2 - k * 5;
       if (onSite) { cx += 9; cy += 9; }
       const atSea = s.terrain[idx(s, a.x, a.y)] === 'ocean';
@@ -413,13 +415,23 @@ export class MapView {
       const f = sp.fig, b = sp.banner;
       f.clear();
       b.clear();
-      if (atSea) {
+      if (a.sky) {
+        // A flying ship: its shadow on the ground below, the hull riding the air on spread wings.
+        f.ellipse(0, 12, 14, 3.5).fill({ color: 0x000000, alpha: 0.28 });
+        const flap = Math.sin(performance.now() / 300 + a.id) * 2;
+        for (const sd of [-1, 1]) {
+          f.poly([sd * 4, -6, sd * 22, -14 - flap, sd * 26, -8 - flap, sd * 18, -4, sd * 22, -2 - flap * 0.5, sd * 8, 0]).fill({ color: 0xf4efe2, alpha: 0.92 }).stroke({ width: 1, color: 0x6a6050 });
+          f.moveTo(sd * 6, -4).lineTo(sd * 20, -10 - flap).stroke({ width: 0.8, color: 0xc8bca0 });
+        }
+        drawLongship(f, 0, -2, tired ? shade(color, -0.4) : color, 0.75, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
+        f.circle(0, -2, 20).fill({ color: 0xbfe8ff, alpha: 0.08 });
+      } else if (atSea) {
         drawLongship(f, 0, 4, tired ? shade(color, -0.4) : color, 0.8, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
       } else {
         // The army's leader (a hero if it has one) on a ring in the owner's colour.
         f.ellipse(0, 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
-        const lead = a.units.find((u) => u.type === 'hero') ?? a.units[0];
-        if (lead) drawFigure(f, lead.type, tired ? shade(color, -0.4) : color, 11, 1, 0, -2);
+        const lead = a.units.find((u) => isHero(u.type)) ?? a.units[0];
+        if (lead) drawFigure(f, lead.type, tired ? shade(color, -0.4) : color, 11, 1, 0, -2, race);
         if (a.ship) f.poly([-9, 14, 9, 14, 5, 18, -5, 18]).fill(0x6b4423);
       }
       // Who is in the group: one tiny figure per kind of warrior, on a little banner.
@@ -427,12 +439,12 @@ export class MapView {
       if (kinds.length) {
         const w = kinds.length * 8 + 4, bx = -w / 2, by = onSite && !atSea ? -30 : 15;
         b.roundRect(bx, by, w, 11, 3).fill({ color: 0x1e150c, alpha: 0.8 }).stroke({ width: 1, color: color });
-        kinds.forEach((t, k) => drawFigure(b, t, color, 4.2, 1, bx + 6 + k * 8, by + 5.5));
+        kinds.forEach((t, k) => drawFigure(b, t, color, 4.2, 1, bx + 6 + k * 8, by + 5.5, race));
       }
       sp.count.text = String(a.units.length);
-      sp.count.position.set(atSea ? 17 : 12, -12);
+      sp.count.position.set(atSea || a.sky ? 17 : 12, -12);
       // A foreign army carries a dot: red at war with you, green at peace, amber otherwise.
-      if (a.owner !== v.viewer) relationDot(b, atSea ? -17 : -13, -13, relationColor(s, v.viewer, a.owner));
+      if (a.owner !== v.viewer) relationDot(b, atSea || a.sky ? -17 : -13, -13, relationColor(s, v.viewer, a.owner));
 
       // Movement: walk along the route we were told about, or glide from where it was last drawn.
       const hint = this.moveHints.get(a.id);

@@ -1,12 +1,12 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
 export type UnitType =
-  | 'hero' | 'swordsman' | 'archer'
+  | 'hero' | 'elfLord' | 'jotun' | 'thane' | 'swordsman' | 'archer' | 'wizard'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
   | 'farmer' | 'slinger' | 'housecarl'
   | 'wolf' | 'draugr' | 'wyrm';
@@ -28,6 +28,8 @@ export interface Army {
   y: number;
   units: Unit[];
   ship: boolean;
+  /** A ship that flies: it crosses land and sea alike, and no storm can reach it. */
+  sky?: boolean;
   moves: number;
   /** Multi-turn move order, if any. */
   dest?: Point;
@@ -184,7 +186,11 @@ export interface GameSettings {
   difficulty: Difficulty;
   /** 'core': the lean ruleset (no buildings, roads, castles or monster lairs). 'extended': everything. */
   rules: Rules;
+  /** 'random': a new world from the seed. 'europe': the Viking-age map of Europe (fixed). */
+  world?: World;
 }
+
+export type World = 'random' | 'europe';
 
 export type Rules = 'core' | 'extended';
 

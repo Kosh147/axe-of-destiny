@@ -6,6 +6,7 @@ import type { UnitType } from '../core/types';
 import { tileHash } from '../core/rng';
 import { TERRAIN } from '../data/terrain';
 import { drawFigure, type Race } from './figures';
+import { UNITS } from '../data/units';
 import { sound } from '../audio/sound';
 
 export interface Highlights {
@@ -748,7 +749,14 @@ export class BattleView {
         case 'shoot': {
           const tgt = unitById(b, e.target);
           this.lastShotAt = tgt ? { x: tgt.x, y: tgt.y } : null;
-          if (u && tgt) {
+          if (u && tgt && UNITS[u.type].magic) {
+            // A wizard: the staff flares, and a bolt of witch-fire curls to its mark.
+            sound.play('spell');
+            this.lastBlow = null;
+            const z = this.center(u.x, u.y);
+            this.burst(z.x + (u.side === 0 ? 1 : -1) * this.cell * 0.15, z.y - this.cell * 0.45, 0xd8b8ff, 8);
+            await this.projectile(u, tgt, 0xb07cff, 6);
+          } else if (u && tgt) {
             sound.play('arrow');
             if (tok) { tok.busy = true; await this.tween(90, (k) => { tok.body.scale.set(1 - 0.08 * k, 1 + 0.04 * k); }); tok.body.scale.set(1); tok.busy = false; }
             this.lastBlow = null;

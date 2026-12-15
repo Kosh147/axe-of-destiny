@@ -34,8 +34,8 @@ function mix(a: number, b: number, t: number): number {
   return (m(16) << 16) | (m(8) << 8) | m(0);
 }
 
-type Helmet = 'nasal' | 'hood' | 'none' | 'horns' | 'cap' | 'crown' | 'bear' | 'leaf' | 'hide';
-type Weapon = 'sword' | 'axe' | 'bow' | 'spear' | 'club' | 'sling' | 'fork' | 'bigaxe';
+type Helmet = 'nasal' | 'hood' | 'none' | 'horns' | 'cap' | 'crown' | 'bear' | 'leaf' | 'hide' | 'circlet' | 'wizhat';
+type Weapon = 'sword' | 'axe' | 'bow' | 'spear' | 'club' | 'sling' | 'fork' | 'bigaxe' | 'staff';
 
 interface Kit {
   helmet?: Helmet;
@@ -52,6 +52,8 @@ interface Kit {
   bare?: boolean;
   quiver?: boolean;
   trim?: number;
+  /** A long robe to the feet instead of tunic and trousers. */
+  robe?: boolean;
 }
 
 interface Look {
@@ -100,6 +102,7 @@ function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, rac
   }
   // Legs: trousers bound with leg-wraps, and leather shoes. One foot forward.
   const trousers = k.bare ? 0x5b4a3a : mix(k.tunic, 0x3a3128, 0.7);
+  if (!k.robe) {
   g.poly(poly([[-4.5 * b, 8], [-0.5 * b, 8], [-1.5, 15], [-5.5, 15]])).fill(shade(trousers, -0.15)).stroke(ink(0.8));
   g.poly(poly([[0.5 * b, 8], [4.5 * b, 8], [6, 15], [2, 15]])).fill(trousers).stroke(ink(0.8));
   g.beginPath();
@@ -107,6 +110,7 @@ function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, rac
   g.stroke({ width: 0.7 * u, color: CREAM, alpha: 0.45 });
   g.poly(poly([[-6.5, 14.5], [-1.2, 14.5], [-1.2, 16.4], [-7, 16.4]])).fill(LEATHER).stroke(ink(0.7));
   g.poly(poly([[1.5, 14.5], [6.2, 14.5], [8.4, 16.4], [1.5, 16.4]])).fill(LEATHER).stroke(ink(0.7));
+  }
 
   // Body: mail skirt, then the tunic, lit from the front.
   if (k.mail) {
@@ -116,7 +120,18 @@ function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, rac
     g.fill({ color: 0xdfe3e8, alpha: 0.7 });
   }
   const top = k.bare ? -4 : -5;
-  if (k.bare) {
+  if (k.robe) {
+    // A robe falling to the feet, its hem stitched with runes.
+    g.poly(poly([[-6.5 * b, top], [6.5 * b, top], [10 * b, 16], [-10 * b, 16]])).fill(k.tunic).stroke(ink());
+    g.poly(poly([[-6.5 * b, top], [-2.5 * b, top], [-4 * b, 16], [-10 * b, 16]])).fill({ color: 0x000000, alpha: 0.22 });
+    g.poly(poly([[2.5 * b, top], [5.5 * b, top], [8 * b, 15.4], [4 * b, 15.4]])).fill({ color: 0xffffff, alpha: 0.12 });
+    g.moveTo(...P(-9.8 * b, 15)).lineTo(...P(9.8 * b, 15)).stroke({ width: 1.4 * u, color: trim });
+    g.beginPath();
+    for (let i = -3; i <= 3; i++) g.moveTo(...P(i * 2.4 * b, 14.2)).lineTo(...P(i * 2.4 * b + 0.8, 15.8));
+    g.stroke({ width: 0.6 * u, color: shade(trim, -0.4) });
+    g.poly(poly([[-3, 16], [0.5, 16], [0.5, 16.8], [-3.5, 16.8]])).fill(LEATHER);
+    g.poly(poly([[2, 16], [6, 16], [7, 16.8], [2, 16.8]])).fill(LEATHER);
+  } else if (k.bare) {
     g.poly(poly([[-7 * b, top], [7 * b, top], [8 * b, 9], [-8 * b, 9]])).fill(skin).stroke(ink());
     // Woad: blue swirls on the chest.
     g.beginPath();
@@ -226,6 +241,20 @@ function helmet(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, k: Kit
       for (const x of [6.4, 8]) g.poly(poly([[x, -10.6], [x + 0.6, -9], [x + 1.2, -10.6]])).fill(CREAM);
       break;
     }
+    case 'circlet':
+      // A lord's circlet of gold, a gem on the brow.
+      g.moveTo(...P(-5, -11.4)).lineTo(...P(6, -11.4)).stroke({ width: 1.5 * u, color: GOLD });
+      g.circle(...P(5, -11.6), 1 * u).fill(0x4ad0c0).stroke(ink(0.4));
+      break;
+    case 'wizhat': {
+      // A tall pointed hat with a wide brim, bent at the tip.
+      const hat = shade(k.tunic, -0.3);
+      g.poly(poly([[-8, -10], [9, -10.2], [7.6, -11.8], [-6.6, -11.6]])).fill(hat).stroke(ink(0.8));
+      g.poly(poly([[-4.6, -11.6], [5.4, -11.8], [2.6, -19], [-1.8, -24.5], [-0.4, -19]])).fill(hat).stroke(ink(0.9));
+      g.moveTo(...P(-4.2, -12.6)).lineTo(...P(5, -12.8)).stroke({ width: 1 * u, color: GOLD });
+      g.star(...P(0.8, -16.4), 5, 1.4 * u, 0.6 * u).fill(GOLD);
+      break;
+    }
     case 'cap':
       g.poly(poly([[-5.8, -10.2], [-4.4, -14.8], [3, -15.6], [6.4, -11.8], [6.8, -10.2]])).fill(0x8a6a3a).stroke(ink(0.8));
       g.moveTo(...P(-5.8, -10.4)).lineTo(...P(6.8, -10.4)).stroke({ width: 1.2 * u, color: 0x5e4a2a });
@@ -310,6 +339,16 @@ function weapon(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, w: Wea
       g.poly(poly([[wx + 9, wy - 2.4], [wx + 11.6, wy - 1], [wx + 9, wy + 0.4]])).fill(STEEL);
       g.poly(poly([[wx - 1.5, wy - 1], [wx - 3.2, wy - 2.8], [wx + 0.2, wy - 1.2]])).fill(color);
       break;
+    case 'staff': {
+      // A crooked staff with a glowing stone held in its head.
+      g.moveTo(...P(wx - 0.6, wy + 15)).lineTo(...P(wx + 1.4, wy - 17)).stroke({ width: 2.4 * u, color: INK, cap: 'round' });
+      g.moveTo(...P(wx - 0.6, wy + 15)).lineTo(...P(wx + 1.4, wy - 17)).stroke({ width: 1.5 * u, color: 0x6b4c2c, cap: 'round' });
+      g.moveTo(...P(wx + 1.4, wy - 17)).quadraticCurveTo(...P(wx + 4.5, wy - 21), ...P(wx + 2.2, wy - 22.5)).stroke({ width: 1.4 * u, color: 0x6b4c2c });
+      const glow = mix(color, 0xb07cff, 0.6);
+      g.circle(...P(wx + 2, wy - 19.6), 4.2 * u).fill({ color: glow, alpha: 0.3 });
+      g.circle(...P(wx + 2, wy - 19.6), 2 * u).fill(mix(glow, 0xffffff, 0.45)).stroke(ink(0.5));
+      break;
+    }
     case 'sling':
       g.moveTo(...P(wx, wy)).quadraticCurveTo(...P(wx + 3, wy - 6), ...P(wx + 5, wy - 9)).stroke({ width: 0.8 * u, color: 0xd8c3a0 });
       g.circle(...P(wx + 5, wy - 9.4), 2 * u).fill(0x8f8c86).stroke(ink(0.5));
@@ -419,15 +458,21 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
   const helm: Helmet = race === 'elf' ? 'leaf' : race === 'giant' ? 'hide' : race === 'dwarf' ? 'horns' : 'nasal';
   const hood: Helmet = race === 'giant' ? 'hide' : 'hood';
   const cloak = shade(color, -0.4);
+  const homespun = mix(color, 0x8a7050, 0.35);
   switch (type) {
-    case 'hero': return warrior(g, r, dir, color, { helmet: 'crown', tunic, shield: true, weapon: 'sword', beard: 0xb5651d, bulk: 1.1, mail: true, cloak: 0x8a1c1c, trim: GOLD }, race);
+    // The heroes of the four peoples: a jarl, an elf-lord, a jotun and a dwarf thane.
+    case 'hero': return warrior(g, r, dir, color, { helmet: 'crown', tunic, shield: true, weapon: 'sword', beard: 0xb5651d, bulk: 1.1, mail: true, cloak, trim: GOLD }, race);
+    case 'elfLord': return warrior(g, r * 1.04, dir, color, { helmet: 'circlet', tunic, weapon: 'sword', mail: true, quiver: true, cloak: 0x3c6a3a, trim: GOLD }, 'elf');
+    case 'jotun': return warrior(g, r * 1.14, dir, color, { helmet: 'hide', tunic, weapon: 'club', bulk: 1.3, cloak: 0x5b4a36, trim: GOLD, mail: true }, 'giant');
+    case 'thane': return warrior(g, r, dir, color, { helmet: 'crown', tunic, shield: true, weapon: 'bigaxe', beard: 0xc9c2b4, bulk: 1.15, mail: true, cloak, trim: GOLD }, 'dwarf');
+    case 'wizard': return warrior(g, r, dir, color, { helmet: 'wizhat', tunic: shade(color, -0.15), weapon: 'staff', beard: race === 'elf' ? undefined : 0xe8e4da, robe: true, trim: GOLD }, race);
     case 'swordsman': return warrior(g, r, dir, color, { helmet: helm, tunic, shield: true, weapon: race === 'dwarf' ? 'axe' : 'sword', beard: 0x8a5a2b, mail: true }, race);
     case 'archer': return warrior(g, r, dir, color, { helmet: hood, tunic, weapon: 'bow', quiver: true, beard: race === 'man' ? 0x9a6a3a : undefined }, race);
-    case 'berserker': return warrior(g, r, dir, color, { helmet: 'bear', tunic: 0x4a3a2a, weapon: 'bigaxe', beard: 0xc0392b, bulk: 1.15, bare: true }, race === 'elf' ? 'man' : race);
-    case 'elfArcher': return warrior(g, r, dir, color, { helmet: 'hood', tunic: 0x4f7d4a, weapon: 'bow', quiver: true, cloak: 0x3c6a3a, trim: GOLD }, 'elf');
+    case 'berserker': return warrior(g, r, dir, color, { helmet: 'bear', tunic: shade(color, -0.2), weapon: 'bigaxe', beard: 0xc0392b, bulk: 1.15, bare: true }, race === 'elf' ? 'man' : race);
+    case 'elfArcher': return warrior(g, r, dir, color, { helmet: 'hood', tunic, weapon: 'bow', quiver: true, cloak: 0x3c6a3a, trim: GOLD }, 'elf');
     case 'dwarf': return warrior(g, r, dir, color, { helmet: 'horns', tunic, shield: true, weapon: 'axe', beard: 0xd9a35a, bulk: 1.1, mail: true }, 'dwarf');
-    case 'farmer': return warrior(g, r, dir, color, { helmet: 'cap', tunic: mix(color, 0x8a7050, 0.55), weapon: 'fork', beard: 0x8a5a2b }, race);
-    case 'slinger': return warrior(g, r, dir, color, { helmet: 'none', tunic: mix(color, 0x8a7050, 0.55), weapon: 'sling', hair: 0x6b4a2b }, race);
+    case 'farmer': return warrior(g, r, dir, color, { helmet: 'cap', tunic: homespun, weapon: 'fork', beard: 0x8a5a2b }, race);
+    case 'slinger': return warrior(g, r, dir, color, { helmet: 'none', tunic: homespun, weapon: 'sling', hair: 0x6b4a2b }, race);
     case 'housecarl': return warrior(g, r, dir, color, { helmet: helm, tunic, shield: true, weapon: 'spear', beard: 0x6b4a2b, mail: true, cloak }, race);
     case 'troll': return troll(g, r, dir, color);
     case 'wolf': return wolf(g, r, dir);

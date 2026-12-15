@@ -160,3 +160,17 @@ describe('walls and gates', () => {
     expect(ev).toContain('sally');
   });
 });
+
+describe('wizards', () => {
+  it('cast over the front rank and through the wall’s cover', async () => {
+    const { lineOfSight } = await import('./battle');
+    const st = { melee: 1, missile: 5, hp: 3, strikes: 0 };
+    const wiz = { id: 1, type: 'wizard' as const, side: 0 as const, x: 2, y: 3, hp: 3, st, range: 4, state: 'ready' as const };
+    const arch = { ...wiz, id: 2, type: 'archer' as const };
+    const guard = { ...wiz, id: 3, type: 'swordsman' as const, side: 1 as const, x: 3, y: 3 };
+    const foe = { ...wiz, id: 4, type: 'archer' as const, side: 1 as const, x: 5, y: 3 };
+    const b = { units: [wiz, guard, foe] } as never;
+    expect(lineOfSight(b, wiz, foe)).toBe(true);
+    expect(lineOfSight(b, arch, foe)).toBe(false);
+  });
+});

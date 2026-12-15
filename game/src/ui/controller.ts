@@ -570,7 +570,7 @@ export class Controller {
       <div class="ph">${shieldSvg(hex(this.me.color), this.me.path)}<div class="ph-t"><h3>Army of ${esc(this.me.name)}</h3>
         <div class="chips">
           ${chip('boot', `${a.moves}/${maxMoves(a)}`, 'Movement|Left this year')}
-          ${a.ship ? chip('ship', t === 'ocean' ? 'at sea' : 'carried', t === 'ocean' ? 'Longship|Sailing' : 'Longship|Carried overland: +1 per step') : ''}
+          ${a.sky ? chip('ship', 'flying', 'Flying ship|Sails over land and sea alike, fast as a ship at sea|No storm can reach it') : a.ship ? chip('ship', t === 'ocean' ? 'at sea' : 'carried', t === 'ocean' ? 'Longship|Sailing' : 'Longship|Carried overland: +1 per step') : ''}
           ${chip('terrain', TERRAIN[t].name, `Here|${TERRAIN[t].name}${st ? ` · ${st.name}` : ''}`)}
         </div></div>
         <span class="help" ${tip('Orders|Click a tile to plan a route, click again to march|Click your own army to march there and join it|Out of movement? Orders still count for next year|Click warriors to choose a group|Right-click an army to select it')}>${icon('help')}</span></div>
@@ -953,6 +953,7 @@ export class Controller {
         <label>World</label>
         <select id="ng-size">${(Object.keys(MAP_SIZES) as MapSize[]).map((k) =>
           `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${MAP_SIZES[k].width}×${MAP_SIZES[k].height})</option>`).join('')}
+          <option value="europe">Europe in 793: the same map every game</option>
         </select>
 
         <label>Victory</label>
@@ -966,8 +967,8 @@ export class Controller {
         </select>
         <label>Rules</label>
         <select id="ng-rules">
-          <option value="extended" selected>Extended: settlement buildings, roads, castles, monster lairs</option>
-          <option value="core">Core: the lean game of raiding, settling and quests</option>
+          <option value="extended" selected>Extended: adds settlement buildings, roads, castles and monster lairs</option>
+          <option value="core">Classic: kept close to the original game</option>
         </select>
         <label>Seed</label>
         <input id="ng-seed" value="${randomSeed()}" title="The same seed always creates the same world" />
@@ -983,7 +984,8 @@ export class Controller {
           const kinds = PATHS.map((_, i) => (box.querySelector(`.who[data-i="${i}"] .on`) as HTMLElement | null)?.dataset.k === 'human' ? 'human' as const : 'ai' as const);
           if (!kinds.includes('human')) { this.toast('At least one Path must be led by a human.'); return false; }
           this.showIntro(newGame({
-            mapSize: val('ng-size') as MapSize,
+            mapSize: (val('ng-size') === 'europe' ? 'normal' : val('ng-size')) as MapSize,
+            world: val('ng-size') === 'europe' ? 'europe' : 'random',
             humans: kinds.filter((k) => k === 'human').length,
             kinds,
             seed: Number.isFinite(seed) ? seed : randomSeed(),
@@ -1323,7 +1325,7 @@ export class Controller {
         <div class="kv">
           <span>Task</span><span>${esc(describeObjective(sel.objective))}</span>
           ${status === 'active' ? `<span>Progress</span><span>${Math.min(pr.value, pr.target)} / ${pr.target}</span>` : ''}
-          <span>Gifts</span><span>${sel.final ? 'Victory: you are named the Chosen of the Gods' : esc(sel.rewards.map(describeReward).join('; '))}</span>
+          <span>Gifts</span><span>${sel.final ? 'Victory: you are named the Chosen of the Gods' : esc(sel.rewards.map((r) => describeReward(r, this.me.path)).join('; '))}</span>
           <span>Glory</span><span>✦ ${victoryPointsFor(sel)}</span>
           ${status === 'locked' ? `<span>Requires</span><span>${esc(needs)}</span>` : ''}
           ${status === 'completed' ? '<span>Status</span><span class="good">Completed</span>' : ''}

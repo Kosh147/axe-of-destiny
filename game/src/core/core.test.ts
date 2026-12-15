@@ -233,7 +233,7 @@ describe('quests', () => {
     delete v1.settings.goal;
     for (const p of v1.players) { delete p.quest; delete p.stats; delete p.blessings; delete p.sons; }
     const m = migrate(v1);
-    expect(m.saveVersion).toBe(9);
+    expect(m.saveVersion).toBe(10);
     expect(m.lairs).toEqual([]);
     expect(m.settlements[0].built).toEqual([]);
     expect(m.settings.difficulty).toBe('normal');
@@ -288,5 +288,54 @@ describe('armies, peoples and the wider world', () => {
     const m = s.settlements.find((t) => t.monastery)!;
     expect(m).toBeTruthy();
     expect(m.militia.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('what the original had: Europe, heroes of each people, wizards, flying ships', () => {
+  const europe = (rules: 'core' | 'extended' = 'core') =>
+    newGame({ mapSize: 'normal', world: 'europe', seed: 5, humans: 1, names: [], goal: 'saga', shortGoal: 2, difficulty: 'normal', rules });
+
+  it('builds the map of Europe the same way every game, with each people at its seat', () => {
+    const a = europe(), b = europe();
+    expect(a.terrain).toEqual(newGame({ ...a.settings, seed: 99 }).terrain);
+    expect(a.width).toBe(96);
+    const seats = a.players.map((p) => settlementById(a, p.capitalId)!.name);
+    expect(seats).toEqual(['Birka', 'Áth Cliath', 'Útgard', 'Nidavellir']);
+    expect(b.settlements.find((t) => t.name === 'Lindisfarne')?.monastery).toBe(true);
+    expect(a.settlements.length).toBeGreaterThan(100);
+    expect(a.rivers.filter(Boolean).length).toBeGreaterThan(150);
+  });
+
+  it('gives every people its own hero, at the start and from quests and recruiting', async () => {
+    const { recruitableFor } = await import('./actions');
+    const s = europe();
+    const heroes = s.players.map((p) => s.armies.find((a) => a.owner === p.id)!.units[0].type);
+    expect(heroes).toEqual(['hero', 'elfLord', 'jotun', 'thane']);
+    expect(recruitableFor(s, 3)).toContain('thane');
+    expect(recruitableFor(s, 3)).not.toContain('hero');
+  });
+
+  it('a flying ship crosses mountains as fast as the sea', () => {
+    const s = game();
+    const a = s.armies.find((x) => x.owner === 0)!;
+    a.sky = true;
+    s.players[0].explored.fill(1);
+    s.terrain[idx(s, a.x + 1, a.y)] = 'mountains';
+    s.terrain[idx(s, a.x + 1, a.y)] = 'ocean';
+    const sea = stepCost(s, a, a.x + 1, a.y);
+    s.terrain[idx(s, a.x + 1, a.y)] = 'mountains';
+    expect(stepCost(s, a, a.x + 1, a.y)).toBe(sea);
+    expect(stepCost(s, { ...a, sky: false, ship: false }, a.x + 1, a.y)).toBeGreaterThan(sea);
+  });
+
+  it('migrates old heroes to their people', () => {
+    const s = game();
+    const old: any = JSON.parse(JSON.stringify(s));
+    old.saveVersion = 9;
+    delete old.settings.world;
+    for (const a of old.armies) for (const u of a.units) if (u.type !== 'swordsman' && u.type !== 'archer') u.type = 'hero';
+    const m = migrate(old);
+    expect(m.armies.find((a) => a.owner === 2)!.units[0].type).toBe('jotun');
+    expect(m.settings.world).toBe('random');
   });
 });

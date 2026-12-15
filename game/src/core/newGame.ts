@@ -2,12 +2,14 @@ import { startTurn } from './actions';
 import { newDiplomacy } from './diplomacy';
 import { placeLairs } from './lairs';
 import { generateMap, makeNames } from './mapgen';
+import { EUROPE, europeMap } from './europe';
 import { makeRng, type Rng } from './rng';
 import { economy, militiaTypeFor, sizeOf } from './settlement';
 import {
   SAVE_VERSION, type GameSettings, type GameState, type MapSize, type PathId, type Player, type Point, type Settlement,
 } from './types';
 import { makeUnit, newId, settlementById } from './world';
+import { HERO_OF_PATH } from '../data/units';
 import { disc, idx, neighbors } from './grid';
 
 export const MAP_SIZES: Record<MapSize, { width: number; height: number }> = {
@@ -28,9 +30,12 @@ export const START_YEAR = 793;
 
 export function newGame(settings: GameSettings): GameState {
   const r = makeRng(settings.seed);
-  const { width, height } = MAP_SIZES[settings.mapSize];
-  const map = generateMap(r, { width, height, ocean: 0.52, coldNorth: true });
-  const names = makeNames(r, map.sites.length);
+  const europe = settings.world === 'europe' ? europeMap() : null;
+  const { width, height } = europe ? EUROPE : MAP_SIZES[settings.mapSize];
+  const map = europe
+    ? { terrain: europe.terrain, rivers: europe.rivers, sites: europe.towns.map((t) => ({ x: t.x, y: t.y })) }
+    : generateMap(r, { width, height, ocean: 0.52, coldNorth: true });
+  const names = europe ? europe.towns.map((t) => t.name) : makeNames(r, map.sites.length);
 
   const s: GameState = {
     saveVersion: SAVE_VERSION,
@@ -59,10 +64,14 @@ export function newGame(settings: GameSettings): GameState {
   };
 
   s.settlements = map.sites.map((p, i): Settlement => {
-    // Mostly hamlets and villages, a few larger places.
+    // Mostly hamlets and villages, a few larger places. On the map of Europe, the great cities are great.
     const roll = r();
-    const pop = roll < 0.45 ? 2 + Math.floor(r() * 8) : roll < 0.85 ? 10 + Math.floor(r() * 15) : 25 + Math.floor(r() * 30);
-    return { id: newId(s), name: names[i], x: p.x, y: p.y, owner: null, pop, treasury: 0, militia: [], sacked: 0, built: [] };
+    const size = europe?.towns[i].size;
+    const pop = size === 3 ? 34 + Math.floor(r() * 20) : size === 2 ? 12 + Math.floor(r() * 14) : size === 1 ? 3 + Math.floor(r() * 8)
+      : roll < 0.45 ? 2 + Math.floor(r() * 8) : roll < 0.85 ? 10 + Math.floor(r() * 15) : 25 + Math.floor(r() * 30);
+    const st: Settlement = { id: newId(s), name: names[i], x: p.x, y: p.y, owner: null, pop, treasury: 0, militia: [], sacked: 0, built: [] };
+    if (europe?.towns[i].monastery) { st.monastery = true; st.pop = 6 + Math.floor(r() * 7); }
+    return st;
   });
 
   // Capitals: coastal sites spread as far apart as possible.
@@ -71,7 +80,9 @@ export function newGame(settings: GameSettings): GameState {
   const interior = (st: Settlement) =>
     st.x >= width * 0.12 && st.x < width * 0.88 && st.y >= height * 0.12 && st.y < height * 0.88;
   const pool = [coastal.filter(interior), coastal, s.settlements].find((p) => p.length >= 4)!;
-  const capitals: Settlement[] = [pool[Math.floor(r() * pool.length)]];
+  const capitals: Settlement[] = europe
+    ? PATHS.map((path) => s.settlements[europe.towns.findIndex((t) => t.capital === path.id)])
+    : [pool[Math.floor(r() * pool.length)]];
   while (capitals.length < 4) {
     let best = pool[0], bestD = -1;
     for (const c of pool) {
@@ -104,13 +115,13 @@ export function newGame(settings: GameSettings): GameState {
       owner: i,
       x: cap.x,
       y: cap.y,
-      units: [makeUnit(s, 'hero'), makeUnit(s, 'swordsman'), makeUnit(s, 'swordsman'), makeUnit(s, 'archer')],
+      units: [makeUnit(s, HERO_OF_PATH[PATHS[i].id]), makeUnit(s, 'swordsman'), makeUnit(s, 'swordsman'), makeUnit(s, 'archer')],
       ship: true,
       moves: 0,
     });
   });
 
-  makeMonasteries(s, r, capitals);
+  if (!europe) makeMonasteries(s, r, capitals);
   if (s.settings.rules !== 'core') fortifyAndJoin(s, r, capitals);
 
   // Fill storehouses halfway and muster full militias.

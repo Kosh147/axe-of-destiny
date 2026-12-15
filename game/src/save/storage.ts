@@ -96,6 +96,25 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
       })),
     };
   },
+  // v10: each people has its own hero; wizards and flying ships exist; the Europe map.
+  9: (s) => {
+    const heroOf: Record<string, string> = { aesir: 'hero', vanir: 'elfLord', jotnar: 'jotun', dvergar: 'thane' };
+    const pathOf = (owner: number) => s.players[owner]?.path ?? 'aesir';
+    return {
+      ...s,
+      saveVersion: 10,
+      settings: { ...s.settings, world: s.settings.world ?? 'random' },
+      armies: s.armies.map((a: any) => ({
+        ...a,
+        units: a.units.map((u: any) => (u.type === 'hero' ? { ...u, type: heroOf[pathOf(a.owner)] } : u)),
+      })),
+      players: s.players.map((p: any) => {
+        const v = { ...p.volunteers };
+        if (v.hero && p.path !== 'aesir') { v[heroOf[p.path]] = v.hero; delete v.hero; }
+        return { ...p, volunteers: v };
+      }),
+    };
+  },
 };
 
 const QUEST_RENAMES_V9: Record<string, string> = {

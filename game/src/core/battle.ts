@@ -222,6 +222,8 @@ function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
  * line between cover it: a front rank shields the second line behind it.
  */
 export function lineOfSight(b: Battle, a: BUnit, t: BUnit): boolean {
+  // A wizard's bolt bends around anyone in the way.
+  if (UNITS[a.type].magic) return true;
   const n = dist(a, t);
   for (let k = 1; k < n; k++) {
     const x = Math.round(a.x + ((t.x - a.x) * k) / n);
@@ -326,7 +328,8 @@ function melee(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): 
 function shoot(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): void {
   ev.push({ t: 'shoot', id: a.id, target: t.id });
   let p = 0.3 + a.st.missile * 0.08;
-  if (b.wallX !== null && a.x < b.wallX && t.x >= b.wallX) p *= 1 - b.wall;
+  // Walls turn arrows, not sorcery.
+  if (b.wallX !== null && a.x < b.wallX && t.x >= b.wallX && !UNITS[a.type].magic) p *= 1 - b.wall;
   if (rand(s) < p) damage(b, t, 1, ev);
   else ev.push({ t: 'miss', id: t.id });
 }
