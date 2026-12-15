@@ -352,6 +352,11 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **Faction looks:** portraits follow the god's people. Elves are slender with long swept ears, tilted green eyes, no beards, leaf circlets and glowing marks, with fireflies about them. Giants are broad, with heavy brows, crooked noses, tusks, horns, glowing eyes, pelts and tooth necklaces. Dwarves are stocky, with low heads, round red noses, bushy brows, huge beards braided and ringed with gold, and rune-cut iron helms.
 - **Fits the screen:** the saga intro and the Gods screen size themselves to the window, so neither needs scrolling.
 
+### Logo
+- **Design:** a round shield-medallion: the northern lights over dark mountains, Odin's two ravens, a braided gold ring with four studs, and a bearded axe with a gold-bound socket and a Tiwaz rune (ᛏ) etched on the blade. Below it, AXE OF DESTINY in carved gold letters, with the name in elder-futhark runes underneath.
+- **Where it appears:** the title screen, the top bar (the medallion alone) and the browser tab (a bolder, simpler medallion).
+- **Code and files:** drawn in `src/ui/logo.ts`. Standalone copies are in `docs/logo/`: `logo.svg`, `emblem.svg`, `icon.svg`, and `logo-card.svg` (1200×630, for sharing).
+
 ### Sound (milestone 0.7)
 Everything is synthesised live with the Web Audio API, so there are no audio files to license or download.
 - **Effects:** sword clash, arrow, hit, death, spells, coins, building, march, sail, and horn calls for attacks, victory and defeat.

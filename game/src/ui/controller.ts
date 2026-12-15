@@ -3,6 +3,7 @@
 
 import { eventScene, godEmblem, icon, shieldSvg, titleScene, worldTreeSvg } from './art';
 import { figureImg } from './figureIcons';
+import { logoSvg } from './logo';
 import { RACE_OF_PATH, type Race } from '../render/figures';
 
 /** Independent folk in battle: homespun ochre, so they read as people and not as ghosts. */
@@ -841,9 +842,8 @@ export class Controller {
     if (!this.s) for (const id of ['topbar', 'panel', 'bottombar']) $(id).classList.add('hidden');
     const box = this.modal(`
       <div class="title-screen">
-        <div class="rune">ᚱ</div>
-        <h1>AXE OF DESTINY</h1>
-        <div class="muted">A saga of chieftains and gods</div>
+        <h1 class="logo-h">${logoSvg('title')}<span class="sr">Axe of Destiny</span></h1>
+        <div class="muted tagline">A saga of chieftains and gods</div>
         <div class="menu">
           ${inGame ? `<button data-t="resume" class="primary">${icon('next')}Resume</button>` : ''}
           <button data-t="new" ${inGame ? '' : 'class="primary"'}>${icon('ship')}New game</button>

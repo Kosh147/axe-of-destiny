@@ -496,3 +496,11 @@ button[data-action="end"].ready {
 #modal button.ucard { color: inherit; }
 #modal button.ucard b { color: #f2e2bf; font-weight: normal; margin-top: 2px; }
 #modal:has(.tree) .quest-detail:has(.hunt) .god-portrait svg.portrait.big { height: clamp(80px, 16vh, 130px); }
+
+/* The logo. */
+.title-screen .logo-h { margin: -8px 0 0; line-height: 0; }
+.title-screen .logo { width: min(440px, 80vw); height: auto; filter: drop-shadow(0 3px 6px rgba(40, 20, 0, 0.35)); }
+.title-screen .tagline { margin-top: -2px; font-style: italic; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+#topbar .brand { display: flex; align-items: center; gap: 7px; }
+#topbar .brand .emblem { width: 30px; height: 30px; flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
