@@ -4,6 +4,7 @@
 import { eventScene, godEmblem, icon, shieldSvg, titleScene, worldTreeSvg } from './art';
 import { figureImg } from './figureIcons';
 import { logoSvg } from './logo';
+import { PATH_LORE } from '../content/lore';
 import { RACE_OF_PATH, type Race } from '../render/figures';
 
 /** Independent folk in battle: homespun ochre, so they read as people and not as ghosts. */
@@ -179,7 +180,9 @@ export class Controller {
     if (focus) this.view.centerOn(focus.x, focus.y);
     this.render();
     const humansAlive = s.players.filter((p) => p.kind === 'human' && p.alive).length;
-    sound.play(this.me.quest.justCompleted.length ? 'quest' : 'turn');
+    sound.setMood('map', this.me.path);
+    if (this.me.quest.justCompleted.length) sound.play('quest');
+    else sound.motif(this.me.path);
     if (announce && humansAlive > 1) this.showHandoff();
     else this.showReports();
   }
@@ -899,7 +902,7 @@ export class Controller {
       'In the halls of the North four chieftains drink to the same dream: that skalds will sing of them when the world is burnt and born again.',
       ...humans.map((p) => {
         const path = PATHS.find((x) => x.id === p.path)!;
-        return `${p.name} of the ${path.name}, ${path.title.toLowerCase()}, has sworn an oath at the high seat.`;
+        return `${p.name} of the ${path.name}, ${path.title.toLowerCase()}, has sworn an oath at the high seat. “${PATH_LORE[p.path].motto}”`;
       }),
       'Raid, trade, build and bargain. Win the favour of the gods, one quest at a time, and you may yet be named the Chosen of the Gods.',
     ];
@@ -940,15 +943,17 @@ export class Controller {
       <h2>New game</h2>
       ${dividerSvg()}
       <div class="path-cards">${PATHS.map((p, i) => `
-        <div class="path-card" ${tip(`${p.name} · ${p.title}|${PATH_BLURB[p.id]}`)}>
+        <div class="path-card" data-path="${p.id}" ${tip(`${p.name} · ${p.title}|${PATH_BLURB[p.id]}`)}>
           ${shieldSvg(hex(p.color), p.id, 'shield lg')}
           <b>${p.name}</b><span class="small muted">${p.title}</span>
+          <span class="motto">“${esc(PATH_LORE[p.id].motto)}”</span>
           <input id="ng-name-${i}" maxlength="16" value="${DEFAULT_NAMES[i]}" />
           <div class="who" data-i="${i}">
             <button type="button" data-k="human" class="${i === 0 ? 'on' : ''}" ${tip('Human|Played at this computer, in turn (hot-seat)')}>${icon('son', 'mi')}Human</button>
             <button type="button" data-k="ai" class="${i === 0 ? '' : 'on'}" ${tip('Computer|Led by the computer, with its Path\'s temperament')}>${icon('auto', 'mi')}AI</button>
           </div></div>`).join('')}
       </div>
+      <div class="path-lore" aria-live="polite"></div>
       <div class="form">
         <label>World</label>
         <select id="ng-size">${(Object.keys(MAP_SIZES) as MapSize[]).map((k) =>
@@ -1005,6 +1010,20 @@ export class Controller {
       w.closest('.path-card')!.classList.toggle('cpu', b.dataset.k === 'ai');
     }));
     box.querySelectorAll<HTMLElement>('.path-card').forEach((c, i) => c.classList.toggle('cpu', i !== 0));
+    // The lore of the Path under the pointer; a click on its shield plays its theme.
+    const lore = box.querySelector<HTMLElement>('.path-lore')!;
+    const showLore = (id: PathId) => {
+      const p = PATHS.find((x) => x.id === id)!;
+      lore.style.setProperty('--path', hex(p.color));
+      lore.innerHTML = `<b>${p.name} · ${p.title}</b> ${esc(PATH_LORE[id].lore)} <span class="muted">${icon('sound', 'mi')}${esc(PATH_LORE[id].music)}</span>`;
+    };
+    showLore('aesir');
+    box.querySelectorAll<HTMLElement>('.path-card').forEach((c) => {
+      const id = c.dataset.path as PathId;
+      c.addEventListener('mouseenter', () => showLore(id));
+      c.addEventListener('focusin', () => showLore(id));
+      c.querySelector('svg.shield')?.addEventListener('click', () => { showLore(id); sound.motif(id); });
+    });
   }
 
   private showHandoff(): void {
@@ -1034,6 +1053,8 @@ export class Controller {
     };
     if (!msgs.length) { if (next()) this.closeModal(); return; }
     const questDone = this.me.quest.justCompleted.length > 0;
+    if (msgs.some((m) => /declared war on you/.test(m))) sound.play('war');
+    else if (!questDone && msgs.some((m) => /accepts peace/.test(m))) sound.play('peace');
     this.modal(`${questDone ? eventScene('quest', hex(this.me.color)) : ''}<h2>News from the year ${s.year}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
       [{ label: 'Close', cls: 'primary', onClick: next }]);
   }
@@ -1079,7 +1100,7 @@ export class Controller {
     const b = prepareBattle(s, armyId, x, y, 0);
     this.closeModal();
     this.modalOpen = true; // block map input while the battle screen is up
-    sound.setMood('battle');
+    sound.setMood('battle', this.me.path);
     const result = await this.battleScreen.run(s, b, {
       attackerName: this.me.name,
       attackerColor: this.me.color,
@@ -1089,7 +1110,7 @@ export class Controller {
       defenderRace: defOwner != null ? RACE_OF_PATH[s.players[defOwner].path] : 'man',
     });
     this.modalOpen = false;
-    sound.setMood('map');
+    sound.setMood('map', this.me.path);
     this.showBattleOutcome(armyId, finishAttack(s, armyId, x, y, result));
   }
 
@@ -1139,7 +1160,7 @@ export class Controller {
       </div>`, []);
     const finish = (choice: VictoryChoice, colonistId?: number) => {
       const msg = applyVictory(s, armyId, settlementId, choice, colonistId);
-      sound.play(choice === 'settle' ? 'build' : 'coins');
+      sound.play(choice === 'settle' ? 'conquest' : choice === 'burn' ? 'thunder' : 'coins');
       if (!armyById(s, armyId)) this.selectedArmyId = null;
       this.render();
       this.modal(`${eventScene(choice, hex(this.me.color))}<h2>${esc(st.name)}</h2><p>${esc(msg)}</p>`, [{ label: 'Close', cls: 'primary' }]);
@@ -1305,6 +1326,7 @@ export class Controller {
     const box = this.modal(`
       <h2 class="gods-title">The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span>
         <span class="help" ${tip('Quests|Click a god to hear their task|Quests are judged at the end of your turn|One quest at a time')}>${icon('help')}</span></h2>
+      <details class="path-lore gods-lore" style="--path:${hex(pathInfo.color)}"><summary><i>“${esc(PATH_LORE[p.path].motto)}”</i></summary>${esc(PATH_LORE[p.path].lore)}</details>
       <div class="gods-layout"><div class="tree" style="--path:${hex(pathInfo.color)}">${worldTreeSvg()}
         <div class="tier peoples">
           <div class="side l">${left ? `<span style="color:${peopleColor(left)}">${PEOPLE[left].plural}</span>` : ''}</div>
@@ -1446,6 +1468,8 @@ export class Controller {
 
     box.querySelectorAll<HTMLButtonElement>('[data-who]').forEach((b) => b.addEventListener('click', () => this.showDiplomacy(Number(b.dataset.who))));
     const run = (msg: string | null, ok: string) => {
+      if (/accepts peace/.test(msg ?? '')) sound.play('peace');
+      if (!msg && ok.startsWith('You are at war')) sound.play('war');
       this.toast(msg ?? ok);
       this.render();
       this.showDiplomacy(sel.id);
@@ -1471,6 +1495,8 @@ export class Controller {
   private showGameOver(): void {
     const s = this.game;
     const w = s.winner != null ? s.players[s.winner] : null;
+    sound.setMood('none');
+    sound.play(w && w.kind === 'human' ? 'fanfare' : 'dirge');
     this.modal(`
       <div class="title-screen">
         ${eventScene(w ? 'victory' : 'defeat', w ? hex(w.color) : '#888')}

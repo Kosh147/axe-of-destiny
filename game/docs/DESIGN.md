@@ -360,9 +360,25 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 ### Sound (milestone 0.7)
 Everything is synthesised live with the Web Audio API, so there are no audio files to license or download.
 - **Effects:** sword clash, arrow, hit, death, spells, coins, building, march, sail, and horn calls for attacks, victory and defeat.
-- **Music changes with the mood:**
-  - **Title and map:** a low drone with a wandering lyre melody in D dorian.
-  - **Battle:** a frame drum with horn calls.
+- **Title theme:** "The Axe of Destiny", a fixed 32-beat melody in D minor. It plays first on the lyre over hummed chords, then on horns with full voices and drum, and repeats.
+- **A theme for each people.** The map music follows the chieftain whose turn it is, and that people's motif sounds as the turn begins. A click on a shield in the New game screen plays it.
+
+  | People | Mode | Lead | Beneath | Battle |
+  |---|---|---|---|---|
+  | Men (Aesir) | D dorian | Lyre | Frame-drum heartbeat, a far horn | Frame drum, horn calls |
+  | Elves (Vanir) | G lydian | Flute | Bells, soft "oo" voices; no drums | Quick light drums in six, flute runs |
+  | Giants (Jotnar) | E phrygian, with a tritone | Low horn | A great slow drum, throat-singing | Huge slow drums, groaning horns |
+  | Dwarves (Dvergar) | A aeolian | Hummed voices | Hammer on anvil, a low hum | Drum and anvil, sung chords |
+
+  Each map theme alternates its motif with phrases that wander in its mode, so the music never quite repeats.
+- **Event cues:** war declared (gathering drums, two low horns), peace accepted (lyre and voices), a town taken (horn call), a town burnt (thunder), a quest done, victory and defeat in battle, and at the end of the game a fanfare for a human winner or a dirge.
+
+### Path lore
+- **Each people has** a saying, a short lore and a line about its music, in `src/content/lore.ts`.
+- **Where it shows:**
+  - The New game cards carry the saying, and the panel below them tells the lore of the card under the pointer.
+  - The Gods screen opens the lore from the saying under its title.
+  - The intro quotes the saying after each chieftain's oath.
 - **Settings:** volumes are saved in localStorage. Press **M** to mute.
 
 ## 13. Technical architecture
