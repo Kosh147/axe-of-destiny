@@ -114,6 +114,18 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 - **Rivers** fan into deltas where they meet the sea: a silt lobe, reed islets and two or three mouths.
 - **Lairs** each have their own name and trouble (Glám's howe, where the dead jarl rides the roofs). A quest to clear lairs names the nearest ones, gives their direction in days' march from your capital, and reveals them on your map when you accept it.
 
+### Warriors and the look of battle
+- **Figures:** every warrior is a small inked figure, lit from the front. The armoured wear mail, shields are painted boards with an iron rim and boss, and weapons have a glint.
+- **Peoples:** a player's Path decides how their warriors look. Men have halved shields and spangenhelms. Elves are slim, fair and long-haired, with leaf helms and a leaf on the shield. Giant-kin are big and grey-green, with tusks, hide caps and a jagged band on the shield. Dwarves are short and broad, with beards to the belt, horned helms and quartered shields. Independents wear homespun ochre.
+- **Specials:** berserkers fight bare-chested and painted with woad under a bear's head. Archers carry quivers and an arrow on the string.
+- **On the field:**
+  - The armies march in from their own edges.
+  - Archers loose a small volley, and the spare arrows stick in the ground.
+  - Blows spray blood in the direction they were struck and leave spatters behind. A parried blow strikes sparks instead.
+  - Heavy hitters shake the field.
+  - The fallen stay where they fell.
+  - The winners leap under a *Victory!* banner.
+
 ## 6. Units and armies
 
 - An **army** holds 1–8 warriors and optionally one **longship**. Several armies can share a tile.

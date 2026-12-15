@@ -3,6 +3,10 @@
 
 import { eventScene, godEmblem, icon, shieldSvg, titleScene, worldTreeSvg } from './art';
 import { figureImg } from './figureIcons';
+import { RACE_OF_PATH, type Race } from '../render/figures';
+
+/** Independent folk in battle: homespun ochre, so they read as people and not as ghosts. */
+const INDEPENDENT_COLOR = 0xb08a52;
 import { applyTheme, dividerSvg } from './ornaments';
 import { portrait } from './portraits';
 import { tip } from './tooltip';
@@ -375,7 +379,7 @@ export class Controller {
     if (picked.length === 1) return done(picked[0].id);
     if (new Set(able.map((u) => u.type)).size <= 1 && !able.some((u) => itemsOf(this.game, u).length)) return done(able[0]?.id);
     const box = this.modal(`<h2>Who will settle?</h2><p class="muted">The colonist becomes 3 families and leaves the army.</p>
-      <div class="ucards pickable">${able.map((u) => `<button class="ucard" data-col="${u.id}" ${tip(`${UNITS[u.type].name}${itemsOf(this.game, u).map((it) => `|★ ${it.name}`).join('')}`)}>${figureImg(u.type, this.me.color)}<b class="small">${UNITS[u.type].name}</b></button>`).join('')}</div>`,
+      <div class="ucards pickable">${able.map((u) => `<button class="ucard" data-col="${u.id}" ${tip(`${UNITS[u.type].name}${itemsOf(this.game, u).map((it) => `|★ ${it.name}`).join('')}`)}>${figureImg(u.type, this.me.color, 'fig', this.raceOf(this.me.color))}<b class="small">${UNITS[u.type].name}</b></button>`).join('')}</div>`,
     [{ label: 'Cancel', onClick: () => { if (onCancel) { onCancel(); return false; } } }]);
     box.querySelectorAll<HTMLButtonElement>('[data-col]').forEach((b) => b.addEventListener('click', () => { this.closeModal(); done(Number(b.dataset.col)); }));
   }
@@ -512,6 +516,12 @@ export class Controller {
     return armyById(this.game, r) ?? null;
   }
 
+  /** The people whose warriors wear this colour: a player's Path decides it; independents are Men. */
+  private raceOf(color: number): Race {
+    const p = this.game?.players.find((q) => q.color === color);
+    return p ? RACE_OF_PATH[p.path] : 'man';
+  }
+
   /** Warriors as little figure cards; details on hover. */
   private unitCards(units: Unit[], color: number, pickable = false): string {
     const s = this.game;
@@ -521,7 +531,7 @@ export class Controller {
       const items = itemsOf(s, u);
       const up = (base: number, v: number) => (v > base ? ' up' : '');
       const tipText = `${d.name}|Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
-      return `<div class="ucard${items.length ? ' magic' : ''}${pickable && this.picked.has(u.id) ? ' picked' : ''}" ${pickable ? `data-uid="${u.id}"` : ''} ${tip(pickable ? `${tipText}|Click to choose; chosen warriors move or split off as a group` : tipText)}>${figureImg(u.type, color)}
+      return `<div class="ucard${items.length ? ' magic' : ''}${pickable && this.picked.has(u.id) ? ' picked' : ''}" ${pickable ? `data-uid="${u.id}"` : ''} ${tip(pickable ? `${tipText}|Click to choose; chosen warriors move or split off as a group` : tipText)}>${figureImg(u.type, color, 'fig', this.raceOf(color))}
         <div class="ustats"><span class="${up(d.melee, st.melee)}">${icon('sword', 'mi')}${st.melee}</span>${st.missile ? `<span class="${up(d.missile, st.missile)}">${icon('bow', 'mi')}${st.missile}</span>` : ''}<span class="${up(d.hp, st.hp)}">${icon('heart', 'mi')}${st.hp}</span></div>
         ${items.length ? '<span class="star">★</span>' : ''}</div>`;
     }).join('')}</div>`;
@@ -535,7 +545,7 @@ export class Controller {
     const entries = Object.entries(counts).filter(([, n]) => n) as [UnitType, number][];
     if (!entries.length) return '<span class="muted small">none</span>';
     return `<div class="frow">${entries.map(([t, n]) =>
-      `<span class="fcount" ${tip(`${n} ${n === 1 ? UNITS[t].name : UNITS[t].plural}`)}>${figureImg(t, color, 'fig sm')}<b>${n}</b></span>`).join('')}</div>`;
+      `<span class="fcount" ${tip(`${n} ${n === 1 ? UNITS[t].name : UNITS[t].plural}`)}>${figureImg(t, color, 'fig sm', this.raceOf(color))}<b>${n}</b></span>`).join('')}</div>`;
   }
 
   private groundItems(x: number, y: number): string {
@@ -613,7 +623,7 @@ export class Controller {
           ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : 'No walls')}
         </div>
         <div class="sect">${icon('shield')}<span>Militia</span>${st.sacked ? `<span class="chip bad" ${tip(`Scattered|After a sack, for ${st.sacked} more years`)}>${icon('hourglass', 'mi')}${st.sacked}</span>` : ''}</div>
-        ${visible || mine ? this.figureRow(st.militia, owner ? owner.color : 0xd8d2c4) : '<span class="muted small">Not in sight</span>'}`;
+        ${visible || mine ? this.figureRow(st.militia, owner ? owner.color : INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
       if (e.size === 0) html += `<div class="chips"><span class="chip" ${tip('Empty site|Bring a swordsman or archer here to colonise it')}>${icon('flag', 'mi')} Rune-stone site</span></div>`;
       if (st.built.length || (mine && e.size > 0 && extendedRules(s))) html += this.buildPanel(st, mine && e.size > 0 && extendedRules(s));
     } else {
@@ -1034,7 +1044,7 @@ export class Controller {
     const target = targetNameAt(s, a.owner, x, y);
     const wall = d.wall;
     const defOwner = d.armies[0]?.owner ?? d.settlement?.owner ?? null;
-    const defenderColor = defOwner != null ? s.players[defOwner].color : 0xd8d2c4;
+    const defenderColor = defOwner != null ? s.players[defOwner].color : INDEPENDENT_COLOR;
     const defenderHex = hex(defenderColor);
     const defenderPath = defOwner != null ? s.players[defOwner].path : '';
     sound.play('horn');
@@ -1072,7 +1082,9 @@ export class Controller {
       attackerName: this.me.name,
       attackerColor: this.me.color,
       defenderName: targetNameAt(s, a.owner, x, y),
-      defenderColor: d.lair ? 0x7a2a22 : defOwner != null ? s.players[defOwner].color : 0xd8d2c4,
+      defenderColor: d.lair ? 0x7a2a22 : defOwner != null ? s.players[defOwner].color : INDEPENDENT_COLOR,
+      attackerRace: RACE_OF_PATH[this.me.path],
+      defenderRace: defOwner != null ? RACE_OF_PATH[s.players[defOwner].path] : 'man',
     });
     this.modalOpen = false;
     sound.setMood('map');
@@ -1148,7 +1160,7 @@ export class Controller {
       const d = UNITS[t];
       const avail = p.volunteers[t] ?? 0;
       return `<div class="rcard${avail <= 0 ? ' none' : ''}" ${tip(`${d.name}|Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}|${avail} waiting in ${cap.name}`)}>
-        <span class="waiting">${avail}</span>${figureImg(t, p.color, 'fig lg')}<b>${d.name}</b>
+        <span class="waiting">${avail}</span>${figureImg(t, p.color, 'fig lg', this.raceOf(p.color))}<b>${d.name}</b>
         <div class="ustats">${icon('sword', 'mi')}${d.melee}${d.missile ? ` ${icon('bow', 'mi')}${d.missile}` : ''} ${icon('heart', 'mi')}${d.hp}</div>
         <button data-recruit="${t}" ${avail <= 0 || p.gold < d.cost ? 'disabled' : ''}>${icon('gold')}${d.cost}</button></div>`;
     }).join('');
@@ -1160,7 +1172,7 @@ export class Controller {
       const d = UNITS[t];
       const done = p.quest.completed.includes(q.id), active = p.quest.active === q.id;
       return `<div class="rcard locked" ${tip(`${d.name}|Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}|Will serve you after ${q.god}’s quest “${q.title}” (tier ${q.tier})${active ? '|You are on this quest now' : done ? '' : '|Choose it on the Gods screen when it opens'}`)}>
-        <span class="waiting">${icon('quest', 'mi')}</span>${figureImg(t, p.color, 'fig lg')}<b>${d.name}</b>
+        <span class="waiting">${icon('quest', 'mi')}</span>${figureImg(t, p.color, 'fig lg', this.raceOf(p.color))}<b>${d.name}</b>
         <div class="ustats">${icon('sword', 'mi')}${d.melee}${d.missile ? ` ${icon('bow', 'mi')}${d.missile}` : ''} ${icon('heart', 'mi')}${d.hp}</div>
         <button data-quest-id="${q.id}" class="unlock">${portrait(q.god, p.path, 'portrait mini')}${esc(q.god)}</button></div>`;
     }).join('');

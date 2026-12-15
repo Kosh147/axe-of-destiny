@@ -12,6 +12,7 @@ import { UNITS } from '../data/units';
 import { BattleView } from '../render/BattleView';
 import { icon } from './art';
 import { figureImg } from './figureIcons';
+import type { Race } from '../render/figures';
 import { tip } from './tooltip';
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -24,6 +25,8 @@ export interface BattleInfo {
   attackerColor: number;
   defenderName: string;
   defenderColor: number;
+  attackerRace?: Race;
+  defenderRace?: Race;
 }
 
 /** A shooter's reach, to shade on the field. */
@@ -60,7 +63,7 @@ export class BattleScreen {
     this.view.speed = 1;
     $('battle').classList.remove('hidden');
     await this.view.init($('battle-field'));
-    this.view.show(b, [info.attackerColor, info.defenderColor]);
+    this.view.show(b, [info.attackerColor, info.defenderColor], [info.attackerRace ?? 'man', info.defenderRace ?? 'man']);
     window.addEventListener('keydown', this.keyHandler);
     const promise = new Promise<BattleResult>((resolve) => (this.done = resolve));
     this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, before ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
@@ -68,7 +71,8 @@ export class BattleScreen {
       ? 'Your gates open for you: march out if their archers outshoot yours.'
       : 'The gates are shut: batter them down, or let your archers shoot over the wall.');
     this.refresh();
-    void this.continueAI();
+    this.busy = true;
+    void this.view.enter().then(() => this.continueAI());
     return promise;
   }
 
@@ -121,7 +125,8 @@ export class BattleScreen {
     const won = this.b.winner === 0;
     this.say(won ? 'The field is yours!' : 'The attack has failed.');
     this.refresh();
-    await new Promise((r) => setTimeout(r, 900));
+    await this.view.celebrate(this.b.winner, won ? 'Victory!' : this.b.humanSide === null && this.b.winner === null ? 'The field is held' : 'Defeat');
+    await new Promise((r) => setTimeout(r, 500));
     window.removeEventListener('keydown', this.keyHandler);
     $('battle').classList.add('hidden');
     this.done(battleResult(this.b));
@@ -196,7 +201,7 @@ export class BattleScreen {
     const items = itemsOf(this.s, { id: u.id, type: u.type, hp: u.hp });
     const color = u.side === 0 ? this.info.attackerColor : this.info.defenderColor;
     const hpPct = Math.round((u.hp / u.st.hp) * 100);
-    return `<div class="bunit">${figureImg(u.type, color, 'fig lg')}<div>
+    return `<div class="bunit">${figureImg(u.type, color, 'fig lg', (u.side === 0 ? this.info.attackerRace : this.info.defenderRace) ?? 'man')}<div>
       <div><b>${d.name}</b> <span class="muted small">${u.side === 0 ? esc(this.info.attackerName) : esc(this.info.defenderName)}</span></div>
       <div class="chips">
         <span class="chip" ${tip('Melee|Strength in close combat')}>${icon('sword', 'mi')}<b>${u.st.melee}</b></span>

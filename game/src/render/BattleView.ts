@@ -2,9 +2,10 @@
 
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import { BH, BW, type Battle, type BattleEvent, type BUnit, unitById } from '../core/battle';
+import type { UnitType } from '../core/types';
 import { tileHash } from '../core/rng';
 import { TERRAIN } from '../data/terrain';
-import { drawFigure } from './figures';
+import { drawFigure, type Race } from './figures';
 import { sound } from '../audio/sound';
 
 export interface Highlights {
@@ -38,6 +39,8 @@ export class BattleView {
   private field = new Container();
   private ground = new Graphics();
   private decals = new Graphics();
+  /** The fallen, lying where they fell. */
+  private bodies = new Container();
   private wallG = new Graphics();
   private flagsG = new Graphics();
   private hl = new Graphics();
@@ -50,9 +53,12 @@ export class BattleView {
   private birds: { x: number; y: number; vx: number; t0: number }[] = [];
   private nextBird = 0;
   private lastShotAt: { x: number; y: number } | null = null;
+  /** Where the last sword-stroke landed, to strike sparks if it was parried. */
+  private lastBlow: { x: number; y: number; dir: number } | null = null;
   private tokens = new Map<number, Token>();
   private cell = 56;
   private colors: [number, number] = [0x3d7fe0, 0xd8d2c4];
+  private races: [Race, Race] = ['man', 'man'];
   private ready = false;
   private battle: Battle | null = null;
   /** Animation speed multiplier (higher = faster). */
@@ -65,7 +71,7 @@ export class BattleView {
     if (this.ready) return;
     await this.app.init({ resizeTo: parent, backgroundAlpha: 0, antialias: true, resolution: window.devicePixelRatio || 1, autoDensity: true });
     parent.appendChild(this.app.canvas);
-    this.field.addChild(this.ground, this.decals, this.wallG, this.hl, this.tokensLayer, this.flagsG, this.fx, this.ambient);
+    this.field.addChild(this.ground, this.decals, this.bodies, this.wallG, this.hl, this.tokensLayer, this.flagsG, this.fx, this.ambient);
     this.app.stage.addChild(this.field);
     const canvas = this.app.canvas;
     const cellAt = (e: PointerEvent) => {
@@ -89,13 +95,15 @@ export class BattleView {
   }
 
   /** Start showing a battle. colors: [attacker, defender]. */
-  show(b: Battle, colors: [number, number]): void {
+  show(b: Battle, colors: [number, number], races: [Race, Race] = ['man', 'man']): void {
     this.battle = b;
     this.colors = colors;
+    this.races = races;
     for (const t of this.tokens.values()) t.root.destroy({ children: true });
     this.tokens.clear();
     this.fx.removeChildren().forEach((c) => c.destroy());
     this.decals.clear();
+    this.bodies.removeChildren().forEach((c) => c.destroy());
     this.motes = [];
     this.birds = [];
     this.layout(b);
@@ -359,19 +367,117 @@ export class BattleView {
   }
 
   /** Something left on the ground: a fallen warrior's shield and weapon, or a spent arrow. */
-  private decal(kind: 'fallen' | 'arrow', x: number, y: number, color = 0x888888): void {
+  private decal(kind: 'fallen' | 'arrow', x: number, y: number, color = 0x888888, who?: { type: UnitType; side: 0 | 1 }): void {
     const g = this.decals, c = this.cell;
     const a = Math.random() * Math.PI * 2;
     if (kind === 'fallen') {
-      g.ellipse(x, y + c * 0.2, c * 0.26, c * 0.1).fill({ color: 0x5a1a10, alpha: 0.35 });
-      g.circle(x - c * 0.08, y + c * 0.16, c * 0.13).fill(shade(color, -0.35)).stroke({ width: 1.2, color: 0x2b1a0c });
-      g.circle(x - c * 0.08, y + c * 0.16, c * 0.04).fill(0x9a9a9a);
-      g.moveTo(x - Math.cos(a) * c * 0.22, y + c * 0.2 - Math.sin(a) * c * 0.1).lineTo(x + Math.cos(a) * c * 0.22, y + c * 0.2 + Math.sin(a) * c * 0.1).stroke({ width: 2, color: 0x6b4423 });
-    } else {
+      // A dark pool, then the warrior lying where they fell, greyed by death.
+      g.ellipse(x, y + c * 0.22, c * 0.36, c * 0.13).fill({ color: 0x4a0e08, alpha: 0.4 });
+      g.ellipse(x + c * 0.1, y + c * 0.25, c * 0.16, c * 0.06).fill({ color: 0x6a1208, alpha: 0.35 });
+      if (who) {
+        const fall = who.side === 1 ? 1 : -1;
+        const body = new Graphics();
+        drawFigure(body, who.type, shade(color, -0.45), c * 0.36 * 1.05, who.side === 0 ? 1 : -1, 0, -c * 0.26, this.races[who.side]);
+        body.position.set(x, y + c * 0.2);
+        body.rotation = fall * 1.5;
+        body.scale.set(1, 0.85);
+        body.alpha = 0.92;
+        this.bodies.addChild(body);
+      } else {
+        g.circle(x - c * 0.08, y + c * 0.16, c * 0.13).fill(shade(color, -0.35)).stroke({ width: 1.2, color: 0x2b1a0c });
+        g.moveTo(x - Math.cos(a) * c * 0.22, y + c * 0.2 - Math.sin(a) * c * 0.1).lineTo(x + Math.cos(a) * c * 0.22, y + c * 0.2 + Math.sin(a) * c * 0.1).stroke({ width: 2, color: 0x6b4423 });
+      }
+    } else if (kind === 'arrow') {
       const ax = x + (Math.random() - 0.5) * c * 0.7, ay = y + (Math.random() - 0.5) * c * 0.6;
       g.moveTo(ax, ay).lineTo(ax + Math.cos(a) * 9, ay + Math.sin(a) * 4).stroke({ width: 1.4, color: 0x6b4423 });
       g.circle(ax + Math.cos(a) * 9, ay + Math.sin(a) * 4, 1.6).fill(0xe8e0d0);
     }
+  }
+
+  /** Spatters of blood on the ground under a wounded warrior. */
+  private bloodDecal(x: number, y: number, n: number): void {
+    const g = this.decals, c = this.cell;
+    for (let i = 0; i < n; i++)
+      g.circle(x + (Math.random() - 0.5) * c * 0.6, y + c * 0.2 + (Math.random() - 0.5) * c * 0.18, 1 + Math.random() * 2.2).fill({ color: 0x6a1208, alpha: 0.5 });
+  }
+
+  /** Blood flying away from a blow, in the direction it was struck. */
+  private spray(x: number, y: number, dir: number, n: number): void {
+    for (let i = 0; i < n; i++) {
+      const p = new Graphics().circle(0, 0, 1.2 + Math.random() * 2).fill(i % 3 ? 0xa01810 : 0xd0302a);
+      p.position.set(x, y);
+      this.fx.addChild(p);
+      const vx = dir * this.cell * (0.15 + Math.random() * 0.45), vy = -this.cell * (0.1 + Math.random() * 0.3);
+      void this.tween(380, (k) => { p.position.set(x + vx * k, y + vy * k + k * k * this.cell * 0.5); p.alpha = 1 - k * 0.6; }).then(() => p.destroy());
+    }
+  }
+
+  /** Sparks from steel on steel: a blow turned by a shield or a helm. */
+  private sparks(x: number, y: number, dir: number): void {
+    for (let i = 0; i < 9; i++) {
+      const a = (dir > 0 ? Math.PI : 0) + (Math.random() - 0.5) * 2.2, v = this.cell * (0.2 + Math.random() * 0.35);
+      const p = new Graphics().moveTo(0, 0).lineTo(5, 0).stroke({ width: 1.6, color: i % 2 ? 0xffe08a : 0xffffff });
+      p.position.set(x, y);
+      p.rotation = a;
+      this.fx.addChild(p);
+      void this.tween(260, (k) => { p.position.set(x + Math.cos(a) * v * k, y + Math.sin(a) * v * k + k * k * 10); p.alpha = 1 - k; p.scale.x = 1 - k * 0.6; }).then(() => p.destroy());
+    }
+    const flash = new Graphics().circle(0, 0, this.cell * 0.16).fill({ color: 0xffffff, alpha: 0.9 });
+    flash.position.set(x, y);
+    this.fx.addChild(flash);
+    void this.tween(140, (k) => { flash.scale.set(1 + k * 1.5); flash.alpha = 0.9 * (1 - k); }).then(() => flash.destroy());
+  }
+
+  /** The armies march onto the field from their own edges, rank by rank. */
+  async enter(): Promise<void> {
+    const b = this.battle;
+    if (!b) return;
+    const moves: Promise<void>[] = [];
+    for (const u of b.units) {
+      const t = this.tokens.get(u.id);
+      if (!t) continue;
+      const home = { x: t.root.x, y: t.root.y };
+      const from = u.side === 0 ? -this.cell * (1.2 + u.x) : (BW + 1.2) * this.cell + (BW - u.x) * 0;
+      const delay = (u.side === 0 ? 1 - u.x : u.x - 9) * 60 + u.y * 25;
+      t.busy = true;
+      t.root.x = from;
+      t.root.alpha = 0;
+      const walk = async () => {
+        await this.tween(Math.max(0, delay), () => {});
+        await this.tween(620, (k) => {
+          const m = 1 - (1 - k) ** 2;
+          t.root.x = from + (home.x - from) * m;
+          t.root.alpha = Math.min(1, k * 3);
+          t.body.y = t.foot - Math.abs(Math.sin(k * Math.PI * 4)) * this.cell * 0.07;
+        });
+        t.root.x = home.x;
+        t.body.y = t.foot;
+        t.busy = false;
+      };
+      moves.push(walk());
+    }
+    sound.play('horn');
+    await Promise.all(moves);
+  }
+
+  /** The winners raise their weapons and leap; a word across the field. */
+  async celebrate(winner: 0 | 1 | null, word: string): Promise<void> {
+    const b = this.battle;
+    if (!b) return;
+    const W = BW * this.cell, H = BH * this.cell;
+    const banner = new Text({ text: word, style: { fontFamily: 'Georgia, serif', fontSize: Math.round(this.cell * 0.9), fontWeight: 'bold', fill: winner === 0 ? 0xffe08a : 0xe8d8c8, stroke: { color: 0x1a0f08, width: 6 }, letterSpacing: 4 } });
+    banner.anchor.set(0.5);
+    banner.position.set(W / 2, H / 2);
+    banner.alpha = 0;
+    this.fx.addChild(banner);
+    const jumpers = b.units.filter((u) => u.side === winner && u.state !== 'dead' && u.state !== 'fled').map((u) => this.tokens.get(u.id)).filter((t): t is Token => !!t);
+    for (const t of jumpers) t.busy = true;
+    await this.tween(900, (k) => {
+      banner.alpha = Math.min(1, k * 4);
+      banner.scale.set(0.7 + 0.3 * Math.min(1, k * 3));
+      jumpers.forEach((t, i) => { t.body.y = t.foot - Math.abs(Math.sin(k * Math.PI * 3 + i)) * this.cell * 0.14; });
+    });
+    for (const t of jumpers) { t.body.y = t.foot; t.busy = false; }
   }
 
   private makeToken(u: BUnit): Token {
@@ -398,7 +504,7 @@ export class BattleView {
     t.body.ellipse(0, r * 0.78, r * 0.95, r * 0.32).fill({ color: 0x000000, alpha: 0.3 });
     if (active) t.body.ellipse(0, r * 0.72, r * 1.08, r * 0.42).stroke({ width: 3, color: 0xffd34d });
     t.body.ellipse(0, r * 0.72, r * 0.9, r * 0.3).stroke({ width: 2.5, color: done ? shade(color, -0.4) : color });
-    drawFigure(t.body, u.type, done ? shade(color, -0.35) : color, r * 1.2, dir, 0, -r * 0.12);
+    drawFigure(t.body, u.type, done ? shade(color, -0.35) : color, r * 1.2, dir, 0, -r * 0.12, this.races[u.side]);
     t.body.alpha = done ? 0.75 : 1;
     if (star) t.body.star(r * 0.75, -r * 0.75, 5, 6, 3).fill(0xffd34d).stroke({ width: 1, color: 0x5a3a00 });
     t.hpBar.clear();
@@ -620,6 +726,7 @@ export class BattleView {
         }
         case 'melee': {
           this.lastShotAt = null;
+          this.lastBlow = null;
           const tgt = unitById(b, e.target);
           if (!tok || !tgt) break;
           const home = { x: tok.root.x, y: tok.root.y }, z = this.center(tgt.x, tgt.y);
@@ -630,7 +737,8 @@ export class BattleView {
           sound.play('clash');
           await this.tween(90, (k) => { tok.body.rotation = -dir * 0.22 + dir * 0.5 * k; tok.root.position.set(home.x + (z.x - home.x) * 0.42 * k, home.y + (z.y - home.y) * 0.42 * k); });
           this.slash(z.x, z.y, dir);
-          this.burst((home.x + z.x) / 2 + (z.x - home.x) * 0.3, (home.y + z.y) / 2, 0xffe08a, 6);
+          this.lastBlow = { x: (home.x + z.x) / 2 + (z.x - home.x) * 0.3, y: (home.y + z.y) / 2 - this.cell * 0.1, dir };
+          if (u && ['berserker', 'troll', 'wyrm', 'dwarf'].includes(u.type)) void this.shake(3, 140);
           await this.tween(150, (k) => { tok.body.rotation = dir * 0.28 * (1 - k); tok.root.position.set(home.x + (z.x - home.x) * 0.42 * (1 - k), home.y + (z.y - home.y) * 0.42 * (1 - k)); });
           tok.root.position.set(home.x, home.y);
           tok.body.rotation = 0;
@@ -643,7 +751,12 @@ export class BattleView {
           if (u && tgt) {
             sound.play('arrow');
             if (tok) { tok.busy = true; await this.tween(90, (k) => { tok.body.scale.set(1 - 0.08 * k, 1 + 0.04 * k); }); tok.body.scale.set(1); tok.busy = false; }
-            await this.projectile(u, tgt, this.colors[u.side], 3, true);
+            this.lastBlow = null;
+            const decoys = [0, 1].map((i) => {
+              const off = { ...tgt, x: tgt.x + (Math.random() - 0.5) * 0.9, y: tgt.y + (i ? 0.35 : -0.35) };
+              return this.tween(70 + i * 70, () => {}).then(() => this.projectile(u, off, this.colors[u.side], 3, true)).then(() => this.decal('arrow', this.center(off.x, off.y).x, this.center(off.x, off.y).y));
+            });
+            await Promise.all([this.projectile(u, tgt, this.colors[u.side], 3, true), ...decoys]);
           }
           break;
         }
@@ -657,13 +770,15 @@ export class BattleView {
           if (tok) {
             sound.play('hit');
             this.float(`-${e.dmg}`, tok.root.x, tok.root.y, 0xff7a6a);
-            this.burst(tok.root.x, tok.root.y - this.cell * 0.1, 0xc0302a, 5);
+            const away = u ? (u.side === 1 ? 1 : -1) : 1;
+            this.spray(tok.root.x, tok.root.y - this.cell * 0.15, away, 6 + e.dmg * 2);
+            this.bloodDecal(tok.root.x, tok.root.y, 2 + e.dmg);
             const hx = tok.root.x;
             tok.busy = true;
             // Flinch: a red flash and a shake.
             await this.tween(200, (k) => {
               tok.body.tint = k < 0.45 ? 0xff6050 : 0xffffff;
-              tok.root.x = hx + Math.sin(k * Math.PI * 6) * (1 - k) * this.cell * 0.07;
+              tok.root.x = hx + away * Math.sin(k * Math.PI) * this.cell * 0.1 + Math.sin(k * Math.PI * 6) * (1 - k) * this.cell * 0.04;
               tok.body.rotation = Math.sin(k * Math.PI * 3) * (1 - k) * 0.12;
             });
             tok.root.x = hx;
@@ -674,7 +789,8 @@ export class BattleView {
           }
           break;
         case 'miss':
-          if (tok) this.float('miss', tok.root.x, tok.root.y, 0xdddddd);
+          if (tok && this.lastBlow) { this.sparks(this.lastBlow.x, this.lastBlow.y, this.lastBlow.dir); sound.play('clash'); }
+          if (tok) this.float(this.lastBlow ? 'parried' : 'miss', tok.root.x, tok.root.y, 0xdddddd);
           if (tok && this.lastShotAt) this.decal('arrow', tok.root.x, tok.root.y);
           await this.tween(60, () => {});
           break;
@@ -683,7 +799,6 @@ export class BattleView {
           break;
         case 'die':
           sound.play('death');
-          if (u) { const z = this.center(u.x, u.y); this.decal('fallen', z.x, z.y, this.colors[u.side]); }
           if (tok) {
             tok.busy = true;
             const fall = u?.side === 1 ? 1 : -1;
@@ -691,8 +806,9 @@ export class BattleView {
             // Topple over backwards, then fade into the ground.
             await this.tween(300, (k) => { const e2 = k * k; tok.body.rotation = fall * e2 * 1.45; tok.root.y = y0 + e2 * this.cell * 0.12; });
             this.dust(tok.root.x, tok.root.y + this.cell * 0.2, 4);
-            await this.tween(260, (k) => { tok.root.alpha = 1 - k; });
-          }
+            if (u) { const z = this.center(u.x, u.y); this.decal('fallen', z.x, z.y, this.colors[u.side], { type: u.type, side: u.side }); }
+            await this.tween(160, (k) => { tok.root.alpha = 1 - k; });
+          } else if (u) { const z = this.center(u.x, u.y); this.decal('fallen', z.x, z.y, this.colors[u.side], { type: u.type, side: u.side }); }
           break;
         case 'flee':
           if (tok) {
