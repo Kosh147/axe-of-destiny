@@ -5,7 +5,7 @@ import type { Graphics } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
 import { RIVER_DIRS } from '../core/mapgen';
 import { tileHash } from '../core/rng';
-import type { GameState, TerrainId } from '../core/types';
+import type { GameState, Point, TerrainId } from '../core/types';
 import { TERRAIN } from '../data/terrain';
 
 export const TILE = 40;
@@ -85,10 +85,13 @@ export function drawTerrainArt(g: Graphics, s: GameState): Float32Array {
     const cx = Math.max(0, Math.min(W - 1, x)), cy = Math.max(0, Math.min(H - 1, y));
     return isSea(cx, cy) === sea ? colors[idx(s, cx, cy)] : fallback;
   };
+  // The sea's ornaments go first, so the land covers them.
+  drawSeaOrnaments(g, s, depth);
   const C = TILE / 4;
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const own = colors[idx(s, x, y)], sea = isSea(x, y);
+      if (sea) continue; // the sea is a smooth texture beneath (seaCanvas)
       // Tiles whose neighbours are nearly the same colour need only one rectangle.
       let flat = true;
       for (let dy = -1; dy <= 1 && flat; dy++)
@@ -155,8 +158,13 @@ export function drawTerrainArt(g: Graphics, s: GameState): Float32Array {
   };
 
   // 5. Decorations, on top of the rivers but never in them.
+  const farmed = farmland(s);
   for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) decorate(g, s, s.terrain[idx(s, x, y)], x, y, depth, wet);
+    for (let x = 0; x < W; x++) {
+      if (farmed[idx(s, x, y)]) fields(g, x, y, wet);
+      decorate(g, s, s.terrain[idx(s, x, y)], x, y, depth, wet);
+      landmark(g, s, s.terrain[idx(s, x, y)], x, y, wet, !!farmed[idx(s, x, y)]);
+    }
 
   // 6. A faint board grid, so the squares can still be counted.
   g.beginPath();
@@ -429,10 +437,19 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
     }
     case 'hills':
       for (let k = 0; k < 2; k++) {
-        const cx = px + 10 + k * 14 + h(k) * 6, cy = py + 16 + k * 9 + h(k + 4) * 4;
-        if (wet(cx, cy, 12)) continue;
-        g.ellipse(cx, cy, 10 + h(k + 6) * 3, 6).fill(shade(0x9d9b63, 0.18));
-        g.ellipse(cx + 2, cy + 2.5, 8, 3).fill(shade(0x9d9b63, -0.18));
+        const cx = px + 10 + k * 14 + h(k) * 6, cy = py + 20 + k * 8 + h(k + 4) * 3;
+        if (wet(cx, cy - 4, 12)) continue;
+        const w = 9 + h(k + 6) * 3, ht = 7 + h(k + 8) * 3;
+        g.moveTo(cx - w, cy).bezierCurveTo(cx - w * 0.6, cy - ht * 1.3, cx + w * 0.6, cy - ht * 1.3, cx + w, cy).closePath()
+          .fill(shade(0xa9a46a, 0.12)).stroke({ width: 1, color: 0x5b4a2b, alpha: 0.75 });
+        // Hatching on the shadowed side.
+        g.beginPath();
+        for (let j = 0; j < 3; j++) {
+          const sx = cx + w * (0.15 + j * 0.22);
+          g.moveTo(sx, cy - ht * (0.85 - j * 0.25)).lineTo(sx - 2, cy - 0.5);
+        }
+        g.stroke({ width: 0.9, color: 0x5b4a2b, alpha: 0.55 });
+        g.beginPath();
       }
       if (h(12) < 0.4) g.ellipse(px + 8 + h(13) * 24, py + 30, 2.5, 1.8).fill(0x8f8c86);
       break;
@@ -446,6 +463,14 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
         g.poly([cx - w, base, cx, top, cx + w, base]).fill(shade(0x7d7873, (h(k + 7) - 0.5) * 0.2));
         g.poly([cx, top, cx + w, base, cx + w * 0.2, base]).fill({ color: 0x000000, alpha: 0.15 });
         g.poly([cx, top, cx - w * 0.35, top + (base - top) * 0.3, cx - w * 0.05, top + (base - top) * 0.25, cx + w * 0.3, top + (base - top) * 0.32]).fill(0xf2f2f2);
+        g.beginPath();
+        for (let j = 1; j <= 4; j++) {
+          const f = j / 5;
+          g.moveTo(cx + w * f * 0.9, top + (base - top) * f).lineTo(cx + w * f * 0.35, base - 1);
+        }
+        g.stroke({ width: 0.8, color: 0x2e2a26, alpha: 0.35 });
+        g.beginPath();
+        g.poly([cx - w, base, cx, top, cx + w, base], false).stroke({ width: 1.1, color: 0x2e2a26, alpha: 0.7, join: 'round' });
       }
       break;
     }
@@ -487,5 +512,243 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
       }
       break;
     }
+  }
+}
+
+// ─── The sea, as the old charts drew it ────────────────────────────────────
+
+/** The sea's colour, one pixel per tile: scaled up with smoothing it lies beneath the map without blocks. */
+export function seaCanvas(s: GameState, depth: Float32Array): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = s.width;
+  c.height = s.height;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(s.width, s.height);
+  for (let y = 0; y < s.height; y++)
+    for (let x = 0; x < s.width; x++) {
+      const i = idx(s, x, y);
+      // Land takes the colour of the shallows, so the sea shades smoothly up to the shore.
+      const col = s.terrain[i] === 'ocean' ? tileColor(s, x, y, depth) : 0x5a9cc0;
+      img.data[i * 4] = (col >> 16) & 255;
+      img.data[i * 4 + 1] = (col >> 8) & 255;
+      img.data[i * 4 + 2] = col & 255;
+      img.data[i * 4 + 3] = 255;
+    }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+/** Segments of the line where f = level, traced on a grid of `sub` samples per tile, only in tiles `want` allows. */
+function contour(s: GameState, f: (u: number, v: number) => number, level: number, sub: number,
+  want: (x: number, y: number) => boolean): number[][] {
+  const segs: number[][] = [];
+  const st = 1 / sub, P = TILE / sub;
+  for (let y = 0; y < s.height; y++)
+    for (let x = 0; x < s.width; x++) {
+      if (!want(x, y)) continue;
+      for (let j = 0; j < sub; j++)
+        for (let i = 0; i < sub; i++) {
+          const u = x + i * st, v = y + j * st;
+          const c = [f(u, v), f(u + st, v), f(u + st, v + st), f(u, v + st)].map((q) => q - level);
+          const px = x * TILE + i * P, py = y * TILE + j * P;
+          const k4: [number, number][] = [[px, py], [px + P, py], [px + P, py + P], [px, py + P]];
+          const pts: [number, number][] = [];
+          for (let k = 0; k < 4; k++) {
+            const n = (k + 1) % 4;
+            if ((c[k] > 0) === (c[n] > 0)) continue;
+            const a = c[k] / (c[k] - c[n]);
+            pts.push([k4[k][0] + (k4[n][0] - k4[k][0]) * a, k4[k][1] + (k4[n][1] - k4[k][1]) * a]);
+          }
+          if (pts.length >= 2) segs.push([...pts[0], ...pts[1]]);
+          if (pts.length === 4) segs.push([...pts[2], ...pts[3]]);
+        }
+    }
+  return segs;
+}
+
+/** Compass roses with their rhumb lines, lines along the coast, and inked waves. */
+function drawSeaOrnaments(g: Graphics, s: GameState, depth: Float32Array): void {
+  const W = s.width, H = s.height;
+  const sea = (x: number, y: number) => inBounds(s, x, y) && s.terrain[idx(s, x, y)] === 'ocean';
+
+  // Rhumb lines: the 32 winds from each rose, black for the eight winds, green for the half-winds,
+  // red for the quarter-winds, as on the portolan charts.
+  const roses: Point[] = [];
+  const want = Math.max(1, Math.round((W * H) / 2600));
+  const deep: Point[] = [];
+  for (let y = 4; y < H - 4; y++) for (let x = 4; x < W - 4; x++) if (depth[idx(s, x, y)] >= 5) deep.push({ x, y });
+  deep.sort((a, b) => tileHash(a.x, a.y, 501) - tileHash(b.x, b.y, 501));
+  for (const p of deep) {
+    if (roses.length >= want) break;
+    if (roses.every((r) => Math.hypot(r.x - p.x, r.y - p.y) > 24)) roses.push(p);
+  }
+  for (const r of roses) {
+    const cx = r.x * TILE + TILE / 2, cy = r.y * TILE + TILE / 2;
+    const len = 34 * TILE;
+    for (let k = 0; k < 32; k++) {
+      const a = (k / 32) * Math.PI * 2;
+      const color = k % 4 === 0 ? 0x2a241c : k % 2 === 0 ? 0x2f7a4a : 0xa8322a;
+      g.moveTo(cx, cy).lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len)
+        .stroke({ width: k % 4 === 0 ? 1.1 : 0.8, color, alpha: k % 4 === 0 ? 0.16 : 0.13 });
+    }
+    compassRose(g, cx, cy, TILE * 1.25);
+  }
+
+  // Two lines follow each shore out to sea, traced on a softened distance from land.
+  let soft = Float32Array.from(depth, (d) => Math.min(d, 4));
+  for (let pass = 0; pass < 2; pass++) {
+    const next = new Float32Array(soft.length);
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        let sum = 0, n = 0;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if (!inBounds(s, xx, yy)) continue;
+            const w = dx || dy ? 1 : 2;
+            sum += soft[idx(s, xx, yy)] * w; n += w;
+          }
+        next[idx(s, x, y)] = sum / n;
+      }
+    soft = next;
+  }
+  const df = (u: number, v: number) => {
+    const fx = u - 0.5, fy = v - 0.5;
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    const d = (x: number, y: number) => soft[idx(s, Math.max(0, Math.min(W - 1, x)), Math.max(0, Math.min(H - 1, y)))];
+    const a = d(x0, y0) + (d(x0 + 1, y0) - d(x0, y0)) * tx;
+    const b = d(x0, y0 + 1) + (d(x0 + 1, y0 + 1) - d(x0, y0 + 1)) * tx;
+    return a + (b - a) * ty + (smoothNoise(u, v, 1.3, 611) - 0.5) * 0.25;
+  };
+  const nearShore = (x: number, y: number) => sea(x, y) && depth[idx(s, x, y)] <= 3;
+  for (const [level, alpha] of [[1.25, 0.32], [1.8, 0.2]] as const) {
+    g.beginPath();
+    for (const [ax, ay, bx, by] of contour(s, df, level, 3, nearShore)) g.moveTo(ax, ay).lineTo(bx, by);
+    g.stroke({ width: 1, color: 0x1d3f5a, alpha, cap: 'round' });
+  }
+  g.beginPath();
+
+  // Waves in ink on the open sea: little crests in rows.
+  g.beginPath();
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (!sea(x, y) || depth[idx(s, x, y)] < 2 || tileHash(x, y, 521) > 0.55) continue;
+      const n = 1 + Math.floor(tileHash(x, y, 523) * 2);
+      for (let k = 0; k < n; k++) {
+        const wx = x * TILE + 6 + tileHash(x, y, 530 + k) * 24, wy = y * TILE + 8 + tileHash(x, y, 540 + k) * 24;
+        if (roses.some((r) => Math.hypot(r.x * TILE + TILE / 2 - wx, r.y * TILE + TILE / 2 - wy) < TILE * 1.6)) continue;
+        const w = 4 + tileHash(x, y, 550 + k) * 3;
+        g.moveTo(wx - w, wy + 1).quadraticCurveTo(wx - w / 2, wy - 2.5, wx, wy).quadraticCurveTo(wx + w / 2, wy - 2.5, wx + w, wy + 1);
+      }
+    }
+  g.stroke({ width: 1, color: 0x14324a, alpha: 0.28, cap: 'round' });
+  g.beginPath();
+}
+
+/** A sixteen-pointed rose in ink, gold and red, with a spearhead for north. */
+function compassRose(g: Graphics, cx: number, cy: number, r: number): void {
+  g.circle(cx, cy, r * 1.08).fill({ color: 0xf2e6c4, alpha: 0.55 }).stroke({ width: 1.2, color: 0x2a241c, alpha: 0.7 });
+  g.circle(cx, cy, r * 0.98).stroke({ width: 0.8, color: 0x2a241c, alpha: 0.5 });
+  const pt = (a: number, d: number) => [cx + Math.cos(a) * d, cy + Math.sin(a) * d];
+  for (const [n, len, wid, light, dark] of [[16, 0.62, 0.07, 0xc9a24a, 0x8a6a22], [8, 0.82, 0.11, 0x2f7a4a, 0x1d5032], [4, 1.0, 0.15, 0xf6efe0, 0x2a241c]] as const) {
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 - Math.PI / 2 + (n === 16 ? Math.PI / 16 : n === 8 ? Math.PI / 8 : 0);
+      const tip = pt(a, r * len), l = pt(a - Math.PI / 2, r * wid * 2), rr = pt(a + Math.PI / 2, r * wid * 2);
+      g.poly([cx, cy, ...tip, ...l]).fill(light).stroke({ width: 0.6, color: 0x2a241c, alpha: 0.8 });
+      g.poly([cx, cy, ...tip, ...rr]).fill(dark).stroke({ width: 0.6, color: 0x2a241c, alpha: 0.8 });
+    }
+  }
+  g.circle(cx, cy, r * 0.12).fill(0xa8322a).stroke({ width: 0.8, color: 0x2a241c });
+  // North: a spearhead above the rose.
+  g.poly([cx, cy - r * 1.42, cx - r * 0.13, cy - r * 1.08, cx + r * 0.13, cy - r * 1.08]).fill(0xa8322a).stroke({ width: 0.8, color: 0x2a241c });
+}
+
+// ─── Life on the land ──────────────────────────────────────────────────────
+
+/** Tiles worked by a settlement's farmers: dry, open land within two steps of a settlement with people. */
+function farmland(s: GameState): Uint8Array {
+  const f = new Uint8Array(s.width * s.height);
+  for (const st of s.settlements) {
+    if (st.pop < 3 || st.monastery) continue;
+    const reach = st.pop >= 12 ? 2 : 1;
+    for (let dy = -reach; dy <= reach; dy++)
+      for (let dx = -reach; dx <= reach; dx++) {
+        const x = st.x + dx, y = st.y + dy;
+        if ((!dx && !dy) || !inBounds(s, x, y)) continue;
+        const t = s.terrain[idx(s, x, y)];
+        if ((t === 'grass' || t === 'hills') && tileHash(x, y, 701) < (Math.max(Math.abs(dx), Math.abs(dy)) === 1 ? 0.8 : 0.4)) f[idx(s, x, y)] = 1;
+      }
+  }
+  return f;
+}
+
+/** Strip fields, ploughed and green, in a patch with a hedge. */
+function fields(g: Graphics, x: number, y: number, wet: (px: number, py: number, r: number) => boolean): void {
+  const h = (k: number) => tileHash(x, y, 710 + k);
+  const cx = x * TILE + 8 + h(0) * 24, cy = y * TILE + 8 + h(1) * 24;
+  if (wet(cx, cy, 13)) return;
+  const ang = (h(2) - 0.5) * 1.2, w = 9 + h(3) * 4, d = 7 + h(4) * 3;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const P = (u: number, v: number) => [cx + u * ca - v * sa, cy + u * sa + v * ca];
+  const strips = 4;
+  for (let k = 0; k < strips; k++) {
+    const v0 = -d + (2 * d * k) / strips, v1 = -d + (2 * d * (k + 1)) / strips;
+    const col = [0xb89b5a, 0x8fa055, 0xc8b06a, 0x7d9a4c][(k + Math.floor(h(5) * 4)) % 4];
+    g.poly([...P(-w, v0), ...P(w, v0), ...P(w, v1), ...P(-w, v1)]).fill({ color: col, alpha: 0.75 });
+  }
+  g.poly([...P(-w, -d), ...P(w, -d), ...P(w, d), ...P(-w, d)]).stroke({ width: 1, color: 0x4f5a2a, alpha: 0.55 });
+}
+
+/** Now and then something to look at: a farmstead, sheep, a burial mound, standing stones, a cairn, reindeer. */
+function landmark(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
+  wet: (px: number, py: number, r: number) => boolean, farmed: boolean): void {
+  if (s.settlements.some((st) => st.x === x && st.y === y)) return;
+  const h = (k: number) => tileHash(x, y, 800 + k);
+  const roll = h(0);
+  const cx = x * TILE + 10 + h(1) * 20, cy = y * TILE + 12 + h(2) * 18;
+  if (wet(cx, cy, 9)) return;
+  const ink = 0x2e2a26;
+  if (t === 'grass' || t === 'hills') {
+    if (farmed && roll < 0.35) {
+      // A farmstead: a longhouse with a turf roof and a byre.
+      g.rect(cx - 7, cy - 2, 11, 5).fill(0x9a7448).stroke({ width: 0.8, color: ink });
+      g.poly([cx - 8, cy - 2, cx - 1.5, cy - 7, cx + 5, cy - 2]).fill(0x6f7a3a).stroke({ width: 0.8, color: ink });
+      g.rect(cx + 6, cy, 5, 3).fill(0x8a6a40).stroke({ width: 0.7, color: ink });
+    } else if (roll < 0.06) {
+      // A burial mound with a stone on top.
+      g.moveTo(cx - 8, cy + 2).bezierCurveTo(cx - 5, cy - 6, cx + 5, cy - 6, cx + 8, cy + 2).closePath()
+        .fill(shade(0x7d9a4c, -0.08)).stroke({ width: 0.9, color: ink, alpha: 0.7 });
+      g.rect(cx - 1, cy - 7, 2, 3).fill(0x8f8c86);
+    } else if (roll < 0.09) {
+      // Standing stones in a ring, or set like a ship.
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const sx = cx + Math.cos(a) * 7, sy = cy + Math.sin(a) * 3.5;
+        g.rect(sx - 1.2, sy - 4, 2.4, 4.5).fill(0x9a968e).stroke({ width: 0.6, color: ink });
+      }
+    } else if (roll < (farmed ? 0.6 : 0.16)) {
+      // Sheep.
+      for (let k = 0; k < 3; k++) {
+        const sx = cx + (h(10 + k) - 0.5) * 14, sy = cy + (h(13 + k) - 0.5) * 8;
+        g.ellipse(sx, sy, 2.4, 1.6).fill(0xf4f0e4).stroke({ width: 0.5, color: ink, alpha: 0.6 });
+        g.circle(sx + 2.3, sy - 0.6, 0.9).fill(0x2a2622);
+      }
+    } else if (t === 'hills' && roll < 0.22) {
+      // A cairn.
+      g.poly([cx - 4, cy + 2, cx, cy - 6, cx + 4, cy + 2]).fill(0x9a968e).stroke({ width: 0.8, color: ink });
+    }
+  } else if (t === 'tundra' && roll < 0.12) {
+    // Reindeer.
+    for (let k = 0; k < 2; k++) {
+      const rx = cx + k * 7, ry = cy + k * 2;
+      g.ellipse(rx, ry, 3, 1.6).fill(0x7a6248);
+      g.moveTo(rx + 2.5, ry - 1).lineTo(rx + 3.5, ry - 4).moveTo(rx + 3.5, ry - 4).lineTo(rx + 2, ry - 6).moveTo(rx + 3.5, ry - 4).lineTo(rx + 5, ry - 6)
+        .moveTo(rx - 2, ry + 1).lineTo(rx - 2, ry + 3.5).moveTo(rx + 2, ry + 1).lineTo(rx + 2, ry + 3.5)
+        .stroke({ width: 0.8, color: 0x4a3828 });
+    }
+  } else if (t === 'forest' && roll < 0.05) {
+    // A woodcutter's clearing.
+    g.ellipse(cx, cy, 6, 3).fill({ color: 0x8a7a4a, alpha: 0.8 });
+    g.rect(cx - 3, cy - 1, 6, 1.6).fill(0x6a4a2a);
   }
 }

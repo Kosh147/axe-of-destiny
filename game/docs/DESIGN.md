@@ -130,8 +130,19 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 
 - An **army** holds 1–8 warriors and optionally one **longship**. Several armies can share a tile.
 - The army's movement points = the lowest of its members'.
-- **Standing orders:** a route longer than one year's march is kept. At the start of each year the army marches on along it by itself. It halts before foes, which never attack on their own, and its orders end if the way is shut. The routes of other armies show on the map as gold dashes.
-- **End turn** glows when none of your armies can take another step.
+- **Standing orders:** a route longer than one year's march is kept, but the army does not march on by itself. At the start of each year the news says how many armies have routes. Select one and press **Go (O)** to march on. Orders end if the way is shut. The routes of other armies show on the map as gold dashes.
+- **Army controls** (in the army panel, and as keys):
+
+  | Control | Key | What it does |
+  |---|---|---|
+  | Go | O | Marches along the planned route, or continues the standing route |
+  | Wait | W | Jumps to the next army; this one comes round again after the others |
+  | Skip | Space | Nothing more for this army this turn |
+  | Hold | H | Keeps watch: passed over by Next army in later turns until you select it again, or until foes come next to it |
+  | × (deselect) | Esc | Deselects the army |
+
+  Next army (N) visits armies that can still move and are neither skipped nor on watch, with waiting armies last.
+- **End turn** glows when no army is still waiting for orders (skipped and watching armies count as done).
 - Hit points are restored after every battle.
 
 - **Forming armies:** click warriors' cards to choose them. Chosen warriors march off as a group of their own, or split off where they stand. *Ungroup all* makes every warrior an army of one, and *Group all here* joins the armies on a tile. Clicking a tile with your own army on it marches there and merges, as do the arrow keys. Warriors cannot leave the ship at sea.
@@ -332,6 +343,11 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **Palette:** cold northern blues, greys and greens. Each player has a strong banner colour.
 - **UI:** carved wood and runic frames in HTML/CSS. The god screen is drawn as Yggdrasil.
 - **World map (0.8, `src/render/terrainArt.ts`):** colours blend softly between tiles, with noise patches and varied trees, peaks and flowers. Coastlines are traced with marching squares over a noisy land field, with sand, shallows and skerries. Fjords are carved into high cold coasts at map generation. Rivers meander and widen downstream. Fish leap and, rarely, a sea serpent surfaces.
+- **Map detail after the old charts (0.10):** the sea is drawn as the portolan charts and the *Carta Marina* drew it.
+  - **Sea:** smooth colour from the shallows to the deep, compass roses with rhumb lines for the 32 winds (black for the eight winds, green for the half-winds, red for the quarter-winds), two lines following each shore, and inked wave crests.
+  - **Towns:** small vignettes. Villages are two houses; towns have a church spire; cities have towers and a crowd of red roofs.
+  - **Land:** strip fields and farmsteads around settlements, sheep, burial mounds, standing stones, cairns, reindeer on the tundra and woodcutters' clearings. Hills are inked molehills with hatching, and mountains have ink outlines and hatched shadows.
+  - **Out of sight:** the veil over explored land you cannot see is smooth instead of tiled.
 - **Unexplored lands (0.9, `src/render/fogArt.ts`):** a medieval chart of the world drawn from rumour. Coastlines follow the truth but are bent by a slow warp, with phantom islands and missing ones; mountains and woods sit roughly where tales put them. Rhumb lines run from wind roses, sea monsters, whales and ships fill the waters, wind heads blow from the edges, towns that do not exist carry names from the sagas, and Latin legends (*Terra incognita*, *Hic sunt dracones*) mark the unknown. A cartouche names the chart. It is drawn once per game and revealed through a mask as you explore.
 - **Armies:** longships with shields in the owner's colour and a striped sail at sea; a banner under each army shows a tiny figure for each kind of warrior in it.
 - **Gods (0.10, `src/ui/portraits.ts`):** every god is carved and painted on a picture stone in the manner of the Gotland stones: a mushroom-shaped slab, a red rune band with Urnes-style serpent heads spelling the god's name in the elder futhark, and a dark painted ground per Path. Figures wear Viking-age dress (spectacle helms, ring-pins, oval brooches and bead strings, tablet-woven trim), painted in code from a small description (hair, beard, headgear, what they hold, eyes, companions). No haloes or crowns. Each god stands before their own realm (Thor's storm, Ægir's sea, Odin's starry night under the World Tree, Freyr's sun and barley, Surt's fire, Hel's mists, dwarven forges and crystal caves) and wears a god's finery: mail with gilt edges, fur collars, embroidered cloak edges and hems, gold torcs and arm rings, and a glowing attribute in hand. Some keep companions: Odin's wolves, Thor's goats, Freyr's golden boar.

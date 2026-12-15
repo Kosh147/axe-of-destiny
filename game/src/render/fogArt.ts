@@ -3,7 +3,7 @@
 // rhumb lines, sea monsters, wind heads, towns that are only rumour, Latin legends.
 // The chart is drawn once per game; only the mask of what is unexplored changes.
 
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
 import { makeRng, tileHash } from '../core/rng';
 import type { GameState } from '../core/types';
@@ -26,13 +26,15 @@ export class FogArt {
   private chartG = new Graphics();
   private maskG = new Graphics();
   private edgeG = new Graphics();
+  /** The dusky veil over land explored but out of sight: one pixel per tile, smoothed as it is scaled up. */
+  private veil = new Sprite();
   private chartFor = '';
   private key = '';
 
   constructor() {
     this.chart.addChild(this.chartG);
     this.chart.mask = this.maskG;
-    this.root.addChild(this.chart, this.maskG, this.edgeG);
+    this.root.addChild(this.veil, this.chart, this.maskG, this.edgeG);
   }
 
   reset(): void { this.chartFor = ''; this.key = ''; }
@@ -309,27 +311,23 @@ export class FogArt {
     g.beginPath();
 
     // Explored but out of sight: a dusky veil that fades in softly at the edge of sight.
-    const veil = (x: number, y: number) => {
-      const cx = Math.max(0, Math.min(W - 1, x)), cy = Math.max(0, Math.min(H - 1, y));
-      const i = idx(s, cx, cy);
-      return vis[i] || !explored[i] ? 0 : 1;
-    };
-    const C = TILE / 4;
-    for (let y = 0; y < H; y++)
-      for (let x = 0; x < W; x++) {
-        if (!explored[idx(s, x, y)]) continue;
-        const own = veil(x, y);
-        let same = true;
-        for (let dy = -1; dy <= 1 && same; dy++) for (let dx = -1; dx <= 1; dx++) if (veil(x + dx, y + dy) !== own) { same = false; break; }
-        if (same) { if (own) g.rect(x * TILE, y * TILE, TILE, TILE).fill({ color: 0x1b1a22, alpha: 0.33 }); continue; }
-        for (let j = 0; j < 4; j++)
-          for (let k = 0; k < 4; k++) {
-            const fx = (k + 0.5) / 4 - 0.5, fy = (j + 0.5) / 4 - 0.5;
-            const nx = x + Math.sign(fx), ny = y + Math.sign(fy), ax = Math.abs(fx), ay = Math.abs(fy);
-            const v = (own * (1 - ax) + veil(nx, y) * ax) * (1 - ay) + (veil(x, ny) * (1 - ax) + veil(nx, ny) * ax) * ay;
-            if (v > 0.02) g.rect(x * TILE + k * C, y * TILE + j * C, C, C).fill({ color: 0x1b1a22, alpha: 0.33 * v });
-          }
-      }
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext('2d')!;
+    const img = ctx.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) {
+      img.data[i * 4] = 0x1b; img.data[i * 4 + 1] = 0x1a; img.data[i * 4 + 2] = 0x22;
+      img.data[i * 4 + 3] = explored[i] && !vis[i] ? Math.round(255 * 0.33) : 0;
+    }
+    ctx.putImageData(img, 0, 0);
+    const old = this.veil.texture;
+    const tex = Texture.from(c, true);
+    tex.source.scaleMode = 'linear';
+    this.veil.texture = tex;
+    this.veil.width = W * TILE;
+    this.veil.height = H * TILE;
+    if (old && old !== Texture.EMPTY) old.destroy(true);
   }
 }
 

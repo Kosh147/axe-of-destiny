@@ -33,6 +33,8 @@ export interface Army {
   moves: number;
   /** Multi-turn move order, if any. */
   dest?: Point;
+  /** On watch: passed over by "next army" until the player selects it or foes come near. */
+  hold?: boolean;
 }
 
 export interface Settlement {

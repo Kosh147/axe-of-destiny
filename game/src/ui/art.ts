@@ -248,6 +248,8 @@ const ICONS: Record<string, string> = {
   menu: `<path d="M5 6 H20 M5 12 H20 M5 18 H20"/><circle ${S} cx="2.6" cy="6" r="1.2"/><circle ${S} cx="2.6" cy="12" r="1.2"/><circle ${S} cx="2.6" cy="18" r="1.2"/>`,
   gold: `<ellipse ${T} cx="12" cy="16" rx="8" ry="3"/><ellipse ${T} cx="12" cy="12" rx="8" ry="3"/><ellipse ${T} cx="12" cy="8" rx="8" ry="3"/><path ${L} d="M10 7.5 L12 6.5 L14 7.5 L12 8.8Z"/>`,
   glory: `<path ${T} d="M12 2 L14.5 9.5 L22 12 L14.5 14.5 L12 22 L9.5 14.5 L2 12 L9.5 9.5Z"/><path d="M12 2 L14.5 9.5 L22 12 L14.5 14.5 L12 22 L9.5 14.5 L2 12 L9.5 9.5Z"/><path ${L} d="M5 5 L8 8 M19 5 L16 8 M5 19 L8 16 M19 19 L16 16"/>`,
+  go: `<path ${L} d="M3 18 Q6 17 7 15 M5 13 Q8 12 9 10"/><path ${T} d="M10 7 H15 V3 L22 10 L15 17 V13 H10Z"/><path d="M10 7 H15 V3 L22 10 L15 17 V13 H10Z"/>`,
+  skip: `<path ${T} d="M4 5 L13 12 L4 19Z"/><path d="M4 5 L13 12 L4 19Z"/><path d="M16 5 V19 M19 5 V19"/>`,
   next: `<path ${T} d="M5 5 L13 12 L5 19Z M12 5 L20 12 L12 19Z"/><path d="M5 5 L13 12 L5 19 M12 5 L20 12 L12 19"/>`,
   end: `<path d="M4 20 Q8 4 20 4"/><path d="M15 4 H20 V9"/><circle ${S} cx="4" cy="20" r="1.8"/><path ${L} d="M7 13 L9 14 M10 8 L12 9.5 M14 5.5 L15 7.5"/>`,
   build: `<path ${T} d="M6 20 V10 L12 5 L18 10 V20Z"/><path d="M3 20 H21 M6 20 V10 L12 5 L18 10 V20"/><rect x="10" y="13" width="4" height="7"/><path ${L} d="M6 14 H10 M14 14 H18 M6 17 H10 M14 17 H18 M12 5 V3"/>`,

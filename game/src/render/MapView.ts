@@ -1,7 +1,7 @@
 // Draws the GameState with PixiJS. It only reads state, never changes it.
 // v0.1 draws everything procedurally; sprites can replace these shapes later.
 
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
 import { tileHash } from '../core/rng';
 import { sizeOf, wallFactor } from '../core/settlement';
@@ -9,7 +9,7 @@ import { relation } from '../core/diplomacy';
 import type { GameState, Point } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
 import { FogArt } from './fogArt';
-import { drawTerrainArt } from './terrainArt';
+import { drawTerrainArt, seaCanvas } from './terrainArt';
 import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
 import { isHero } from '../data/units';
 
@@ -49,6 +49,7 @@ export class MapView {
   readonly app = new Application();
   private world = new Container();
   private terrainG = new Graphics();
+  private seaSprite = new Sprite();
   private roadG = new Graphics();
   private waveG = new Graphics();
   private waveTiles: number[] = [];
@@ -83,7 +84,7 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
+    this.world.addChild(this.seaSprite, this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     this.app.ticker.add(() => {
@@ -227,6 +228,15 @@ export class MapView {
 
   private drawTerrain(s: GameState): void {
     this.depth = drawTerrainArt(this.terrainG, s);
+    // The sea beneath, one pixel per tile, smoothed as it is scaled up.
+    const old = this.seaSprite.texture;
+    const tex = Texture.from(seaCanvas(s, this.depth));
+    tex.source.scaleMode = 'linear';
+    this.seaSprite.texture = tex;
+    this.seaSprite.position.set(0, 0);
+    this.seaSprite.width = s.width * TILE;
+    this.seaSprite.height = s.height * TILE;
+    if (old && old !== Texture.EMPTY) old.destroy(true);
     this.fog.reset();
   }
 
@@ -265,7 +275,7 @@ export class MapView {
         g.circle(cx + 8, cy - 6, 1.2).fill(0x2a241c);
         continue;
       }
-      g.circle(cx, cy, r).fill({ color: 0x3b2f22, alpha: 0.55 }).stroke({ width: 3, color: ownerColor });
+      g.circle(cx, cy, r).fill({ color: 0x5a4a30, alpha: 0.45 }).stroke({ width: 3, color: ownerColor });
       // Walls: a stone ring with towers, or a ring of stakes.
       const wall = wallFactor(st);
       if (wall >= 0.3) {
@@ -284,14 +294,7 @@ export class MapView {
         }
         g.stroke({ width: 2, color: 0x7a5530 });
       }
-      const houses = size + 1;
-      for (let k = 0; k < houses; k++) {
-        const ang = (k / houses) * Math.PI * 2 + 0.4;
-        const hx = houses === 1 ? cx : cx + Math.cos(ang) * (r - 7);
-        const hy = houses === 1 ? cy : cy + Math.sin(ang) * (r - 7);
-        g.rect(hx - 4, hy - 1, 8, 6).fill(0xa47a4e);
-        g.poly([hx - 5, hy - 1, hx, hy - 6, hx + 5, hy - 1]).fill(0x5d3a20);
-      }
+      townVignette(g, cx, cy + 3, size, st.id);
       if (st.owner != null && st.owner !== this.viewer) relationDot(g, cx - r - 2, cy - r - 2, relationColor(s, this.viewer, st.owner));
       const isCapital = st.owner != null && s.players[st.owner].capitalId === st.id;
       if (isCapital) {
@@ -634,4 +637,49 @@ function relationColor(s: GameState, viewer: number, other: number): number {
 function relationDot(g: Graphics, x: number, y: number, color: number): void {
   g.circle(x, y, 4.2).fill(color).stroke({ width: 1.4, color: 0x000000, alpha: 0.8 });
   g.circle(x - 1.2, y - 1.2, 1.2).fill({ color: 0xffffff, alpha: 0.6 });
+}
+
+/** A town as the old maps drew one: a huddle of houses with red and turf roofs, a hall, and in bigger
+ * places a church with a spire and towers. Back to front, inked. */
+function townVignette(g: Graphics, cx: number, cy: number, size: number, seed: number): void {
+  const ink = 0x2a2018;
+  const wallC = 0xeadfc4, wallS = 0xc9b994;
+  const h = (k: number) => tileHash(seed, k, 913);
+  const roof = (k: number) => (size >= 2 && h(k) < 0.7 ? 0xb5482e : h(k) < 0.5 ? 0x7a6a3a : 0x8a5a2e);
+  const house = (x: number, y: number, w: number, ht: number, k: number) => {
+    g.rect(x - w / 2, y - ht, w, ht).fill(wallC).stroke({ width: 0.8, color: ink });
+    g.rect(x + w / 2 - w * 0.3, y - ht, w * 0.3, ht).fill(wallS);
+    g.poly([x - w / 2 - 1, y - ht, x, y - ht - w * 0.55, x + w / 2 + 1, y - ht]).fill(roof(k)).stroke({ width: 0.8, color: ink });
+    g.rect(x - 0.8, y - ht * 0.55, 1.6, ht * 0.55).fill(0x3a2a1a);
+  };
+  const tower = (x: number, y: number, w: number, ht: number, spire: boolean) => {
+    g.rect(x - w / 2, y - ht, w, ht).fill(wallC).stroke({ width: 0.8, color: ink });
+    g.rect(x + w / 2 - w * 0.35, y - ht, w * 0.35, ht).fill(wallS);
+    if (spire) g.poly([x - w / 2 - 0.5, y - ht, x, y - ht - w * 1.6, x + w / 2 + 0.5, y - ht]).fill(0xb5482e).stroke({ width: 0.8, color: ink });
+    else {
+      for (let k = 0; k < 3; k++) g.rect(x - w / 2 + k * (w / 2.5), y - ht - 2, w / 5, 2).fill(wallC).stroke({ width: 0.6, color: ink });
+    }
+    g.rect(x - 0.7, y - ht * 0.7, 1.4, 2.2).fill(0x3a2a1a);
+  };
+  const parts: [number, () => void][] = [];
+  const add = (y: number, f: () => void) => parts.push([y, f]);
+  if (size <= 1) {
+    add(cy, () => house(cx - 4, cy + 2, 8, 5, 1));
+    add(cy - 2, () => house(cx + 4, cy, 7, 5, 2));
+  } else if (size === 2) {
+    add(cy - 3, () => tower(cx + 2, cy - 1, 5, 11, true));
+    add(cy, () => house(cx - 6, cy + 2, 8, 5, 1));
+    add(cy + 1, () => house(cx + 6, cy + 3, 7, 5, 3));
+    add(cy + 4, () => house(cx, cy + 6, 9, 5, 4));
+  } else {
+    add(cy - 6, () => tower(cx - 8, cy - 2, 5, 10, false));
+    add(cy - 6, () => tower(cx + 8, cy - 2, 5, 10, false));
+    add(cy - 4, () => tower(cx, cy - 2, 6, 14, true));
+    add(cy - 1, () => house(cx - 5, cy + 2, 8, 6, 1));
+    add(cy, () => house(cx + 6, cy + 3, 8, 5, 2));
+    add(cy + 3, () => house(cx - 9, cy + 6, 7, 5, 3));
+    add(cy + 4, () => house(cx + 1, cy + 7, 9, 5, 4));
+    add(cy + 5, () => house(cx + 10, cy + 7, 6, 4, 5));
+  }
+  parts.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
 }

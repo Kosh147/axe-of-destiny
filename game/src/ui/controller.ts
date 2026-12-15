@@ -38,7 +38,7 @@ import {
   activeQuest, availableQuests, chooseQuest, describeObjective, describeReward, giveDaughter, makeOffering,
   extendedRules, progress, questInPlay, questsForPath, questStatus, victoryPointsFor,
 } from '../core/quests';
-import { idx, inBounds } from '../core/grid';
+import { idx, inBounds, neighbors } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
 import { findPath, type PathStep } from '../core/path';
 import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
@@ -120,6 +120,10 @@ export class Controller {
   private routes: Point[][] = [];
   /** Warriors chosen in the selected army (by clicking their cards), to split off or move apart. */
   private picked = new Set<number>();
+  /** Armies told to stand down for the rest of this turn (Space). */
+  private skipped = new Set<number>();
+  /** Armies told to wait: they come round again after the others (W). */
+  private waited: number[] = [];
   private pickedFor: number | null = null;
   private info: Point | null = null;
   private hover: Point | null = null;
@@ -174,7 +178,9 @@ export class Controller {
     this.selectedArmyId = null;
     this.pending = null;
     this.info = null;
-    this.marchOrders();
+    this.skipped.clear();
+    this.waited = [];
+    this.checkOrders();
     this.selectNextArmy(false);
     const focus = this.selected ?? settlementById(s, this.me.capitalId) ?? s.armies.find((a) => a.owner === s.current);
     if (focus) this.view.centerOn(focus.x, focus.y);
@@ -187,28 +193,25 @@ export class Controller {
     else this.showReports();
   }
 
-  /** Armies with a multi-year order carry on along their route when the year begins. */
-  private marchOrders(): void {
+  /** At the start of a turn: orders that lead nowhere are dropped, and armies on watch wake if foes come near.
+   * Armies with orders do not march by themselves: select one and press Go. */
+  private checkOrders(): void {
     const s = this.game;
     const msgs = (s.reports[s.current] ??= []);
-    for (const a of s.armies.filter((o) => o.owner === s.current && o.dest)) {
-      if (!s.armies.includes(a) || !a.dest) continue;
-      const dest = a.dest;
-      const path = findPath(s, a, dest.x, dest.y);
-      if (!path) {
-        a.dest = undefined;
-        msgs.push(`An army bound for ${this.placeName(dest)} finds no way on; its orders are cancelled.`);
-        continue;
+    let routes = 0;
+    for (const a of s.armies.filter((o) => o.owner === s.current)) {
+      if (a.dest) {
+        if (!findPath(s, a, a.dest.x, a.dest.y)) {
+          msgs.push(`An army bound for ${this.placeName(a.dest)} finds no way on; its orders are cancelled.`);
+          a.dest = undefined;
+        } else routes++;
       }
-      const start = { x: a.x, y: a.y }, id = a.id;
-      const r = moveArmy(s, a.id, path);
-      if (r.steps > 0 && r.armyId === id) this.view.hintMove(id, [start, ...path.slice(0, r.steps)]);
-      if (r.kind === 'attack') {
-        msgs.push(r.x === dest.x && r.y === dest.y
-          ? `An army stands before ${this.placeName(dest)} and awaits your order to attack.`
-          : `An army marching on ${this.placeName(dest)} halts: foes bar the way. It awaits your command.`);
+      if (a.hold && [...neighbors(s, a.x, a.y)].some((n) => armiesAt(s, n.x, n.y).some((o) => o.owner !== a.owner) || !!lairAt(s, n.x, n.y))) {
+        a.hold = false;
+        msgs.push(`An army on watch sights foes near ${this.placeName(a)} and awaits your command.`);
       }
     }
+    if (routes) msgs.push(`${routes === 1 ? 'An army has its' : `${routes} armies have their`} marching orders. Select ${routes === 1 ? 'it' : 'each'} and press Go to march on.`);
   }
 
   private placeName(p: Point): string {
@@ -320,6 +323,10 @@ export class Controller {
     switch (e.key.toLowerCase()) {
       case 'enter': return void this.endTurnClicked();
       case 'n': this.selectNextArmy(true); return this.render();
+      case ' ': e.preventDefault(); return this.skipArmy();
+      case 'w': return this.waitArmy();
+      case 'h': return this.holdArmy();
+      case 'o': return this.goArmy();
       case 'c': {
         const a = this.selected;
         if (a) this.view.centerOn(a.x, a.y);
@@ -331,7 +338,7 @@ export class Controller {
       case 'm':
         sound.setVolumes({ muted: !sound.settings.muted });
         return this.toast(sound.settings.muted ? 'Sound off' : 'Sound on');
-      case 'escape': this.selectedArmyId = null; this.pending = null; this.info = null; return this.render();
+      case 'escape': return this.deselect();
     }
   }
 
@@ -355,6 +362,8 @@ export class Controller {
     if (!a) return;
     const mover = this.detachPicked();
     if (!mover) return;
+    a.hold = mover.hold = false;
+    this.skipped.delete(mover.id);
     const start = { x: mover.x, y: mover.y }, id = mover.id;
     const r = moveArmy(s, mover.id, path);
     if (r.steps > 0 && r.armyId === id) this.view.hintMove(id, [start, ...path.slice(0, r.steps)]);
@@ -390,7 +399,10 @@ export class Controller {
 
   private selectAt(mine: Army[]): void {
     const i = mine.findIndex((a) => a.id === this.selectedArmyId);
-    this.selectedArmyId = mine[(i + 1) % mine.length].id;
+    const a = mine[(i + 1) % mine.length];
+    this.selectedArmyId = a.id;
+    if (a.hold) { a.hold = false; this.toast('The army leaves its watch.'); }
+    this.skipped.delete(a.id);
     this.info = null;
     this.previewDest();
   }
@@ -405,19 +417,80 @@ export class Controller {
     else a.dest = undefined;
   }
 
-  private selectNextArmy(wrap: boolean): void {
+  /** Own armies that still want orders this turn: those that can move, are not on watch and not skipped.
+   * Armies told to wait come last, in the order they were told. */
+  private readyArmies(): Army[] {
     const s = this.game;
-    const mine = s.armies.filter((a) => a.owner === s.current && canStillMove(s, a));
-    if (!mine.length) {
-      if (wrap) this.toast('All armies have moved. End the turn when ready.');
+    const ready = s.armies.filter((a) => a.owner === s.current && canStillMove(s, a) && !a.hold && !this.skipped.has(a.id));
+    const w = (a: Army) => this.waited.indexOf(a.id);
+    return [...ready.filter((a) => w(a) < 0), ...ready.filter((a) => w(a) >= 0).sort((a, b) => w(a) - w(b))];
+  }
+
+  private selectNextArmy(wrap: boolean): void {
+    const mine = this.readyArmies();
+    const others = mine.filter((a) => a.id !== this.selectedArmyId);
+    if (!others.length) {
+      if (wrap) this.toast(mine.length ? 'No other army awaits orders.' : 'All armies have their orders. End the turn when ready.');
+      if (!mine.length && wrap) { this.selectedArmyId = null; this.pending = null; }
       return;
     }
     const i = mine.findIndex((a) => a.id === this.selectedArmyId);
-    const next = mine[(i + 1) % mine.length];
+    const next = i < 0 ? mine[0] : mine[(i + 1) % mine.length];
     this.selectedArmyId = next.id;
     this.info = null;
+    this.picked.clear();
     this.previewDest();
     if (wrap) this.view.centerOn(next.x, next.y);
+  }
+
+  /** Space: this army does nothing more this turn. */
+  private skipArmy(): void {
+    const a = this.selected;
+    if (!a) return this.toast('Select an army first.');
+    this.skipped.add(a.id);
+    this.waited = this.waited.filter((id) => id !== a.id);
+    this.selectNextArmy(true);
+    if (this.selectedArmyId === a.id) { this.selectedArmyId = null; this.pending = null; }
+    this.render();
+  }
+
+  /** W: come back to this army after the others. */
+  private waitArmy(): void {
+    const a = this.selected;
+    if (!a) return this.toast('Select an army first.');
+    this.waited = [...this.waited.filter((id) => id !== a.id), a.id];
+    this.selectNextArmy(true);
+    this.render();
+  }
+
+  /** H: on watch until selected again, or until foes come near. */
+  private holdArmy(): void {
+    const a = this.selected;
+    if (!a) return this.toast('Select an army first.');
+    a.hold = !a.hold;
+    if (!a.hold) { this.toast('The army stands ready.'); return this.render(); }
+    this.toast('The army keeps watch until you call it.');
+    this.selectNextArmy(true);
+    if (this.selectedArmyId === a.id) { this.selectedArmyId = null; this.pending = null; }
+    this.render();
+  }
+
+  /** Go: march along the planned route, or carry on with standing orders. */
+  private goArmy(): void {
+    const a = this.selected;
+    if (!a) return this.toast('Select an army first.');
+    if (!this.pending) this.previewDest();
+    if (!this.pending) return this.toast('No route planned. Click a tile to plan one.');
+    if (a.moves <= 0) return this.toast('No movement left this turn; the march goes on next year.');
+    this.execute(this.pending.path);
+  }
+
+  private deselect(): void {
+    this.selectedArmyId = null;
+    this.pending = null;
+    this.info = null;
+    this.picked.clear();
+    this.render();
   }
 
   // ─── Rendering ─────────────────────────────────────────────────────────
@@ -429,7 +502,7 @@ export class Controller {
     this.renderPanel();
     this.updateHint();
     this.routes = this.standingRoutes();
-    const idle = !this.game.armies.some((a) => a.owner === this.game.current && canStillMove(this.game, a));
+    const idle = !this.readyArmies().length;
     document.querySelector('[data-action="end"]')?.classList.toggle('ready', idle);
     this.refreshView();
   }
@@ -576,12 +649,21 @@ export class Controller {
           ${chip('boot', `${a.moves}/${maxMoves(a)}`, 'Movement|Left this year')}
           ${a.sky ? chip('ship', 'flying', 'Flying ship|Sails over land and sea alike, fast as a ship at sea|No storm can reach it') : a.ship ? chip('ship', t === 'ocean' ? 'at sea' : 'carried', t === 'ocean' ? 'Longship|Sailing' : 'Longship|Carried overland: +1 per step') : ''}
           ${chip('terrain', TERRAIN[t].name, `Here|${TERRAIN[t].name}${st ? ` · ${st.name}` : ''}`)}
+          ${a.hold ? chip('eye', 'on watch', 'On watch|Passed over until you select it or foes come near') : ''}
+          ${this.skipped.has(a.id) ? chip('next', 'done', 'Done this turn|Skipped with Space') : ''}
         </div></div>
-        <span class="help" ${tip('Orders|Click a tile to plan a route, click again to march|Click your own army to march there and join it|Out of movement? Orders still count for next year|Click warriors to choose a group|Right-click an army to select it')}>${icon('help')}</span></div>
+        <span class="help" ${tip('Orders|Click a tile to plan a route, then Go (O) or click it again|Armies keep their route between years: press Go to march on|Click your own army to march there and join it|Click warriors to choose a group|Right-click an army to select it')}>${icon('help')}</span>
+        <button class="ph-close" data-panel="deselect" ${tip('Deselect (Esc)')}>×</button></div>
       ${dividerSvg()}
       ${this.unitCards(a.units, this.me.color, true)}
       <div class="small muted cnt">${a.units.length} / 8 warriors${picked.length ? ` · <b>${picked.length} chosen</b>` : ''}</div>
       ${this.groundItems(a.x, a.y)}
+      <div class="iconbar orders">
+        ${ibtn('go', 'go', this.pending ? `Go (O)|March along the route${a.dest && !this.pending.path.every((p) => p.cost <= a.moves) ? '|It goes on next year if the way is long' : ''}` : 'Go (O)|Plan a route first: click a tile', !this.pending || a.moves <= 0)}
+        ${ibtn('wait', 'wait', 'Wait (W)|Jump to the next army; this one comes round again later')}
+        ${ibtn('skip', 'skip', 'Skip (Space)|Nothing more for this army this turn')}
+        ${ibtn('hold', a.hold ? 'eye' : 'shield', a.hold ? 'Wake|Stand ready again' : 'Hold (H)|Keep watch: passed over until you select it or foes come near')}
+      </div>
       <div class="iconbar">
         ${canColonizeHere(s, a) ? ibtn('colonize', 'flag', 'Colonise|Turn a swordsman or archer into 3 families|Choose who settles') : ''}
         ${a.units.length > 1 ? ibtn('split', 'son', picked.length && picked.length < a.units.length
@@ -757,6 +839,11 @@ export class Controller {
         if (a) a.dest = undefined;
         this.pending = null;
         break;
+      case 'deselect': return this.deselect();
+      case 'go': return this.goArmy();
+      case 'wait': return this.waitArmy();
+      case 'skip': return this.skipArmy();
+      case 'hold': return this.holdArmy();
       case 'recruit':
         return this.showRecruit();
       case 'site':
