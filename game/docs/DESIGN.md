@@ -46,7 +46,10 @@ Everyone starts with the same human Viking troops. The Path only decides which q
 - **Grid:** square tiles with **8-way movement**, as in the original. This keeps the "board game" look and works for both the world map and the battle map.
 - **Sizes:** small 48×32, normal 64×40, large 96×64.
 - **Generation:** seeded random terrain (height, moisture and latitude noise) with controls for ocean %, terrain mix, scatter, and whether north or south is cold. The same seed always produces the same map, which matters for multiplayer.
-- **Rivers:** they spring in the hills and run downhill to the sea, joining where they meet. A longship rows along a river at cost 1. On foot, fording one costs +1, unless a road bridges it. Each river tile near a settlement gives +1 food, up to +3.
+- **Rivers:** they spring in the hills and run downhill to the sea, joining where they meet. On foot, fording one costs +1, unless a road bridges it. Each river tile near a settlement gives +1 food, up to +3.
+  - **Streams and great rivers:** a river is *great* once seven or more river tiles drain through it, the tile itself included (`riverFlow` in `src/core/world.ts`). Upper reaches are streams; lower reaches are great rivers.
+  - **Longships:** they row along a great river at cost 1, as at sea, but must be carried across a stream (+1, as on land). This is the same in both rulesets.
+  - **Look:** streams are thin threads. Great rivers are broad and darker, with pale sandy banks and an inked edge, and only they spread into deltas. The hover hint and the panels name the kind of river.
 - **Monster lairs:** they are scattered in the wild, at least 7 tiles from any capital.
   - **Wolf packs** in forest and tundra.
   - **Barrows of draugar**, which regenerate.
@@ -181,6 +184,10 @@ Battles are fought on a tactical screen (`src/core/battle.ts` for the rules, `sr
 - **Range display:** selecting or hovering a shooter shades the squares it can reach.
 - **Ranged:** range comes from the unit type. A shot needs line of sight, and any unit standing in between blocks it. **Wooden walls** reduce the chance to hit defenders by 15% and **stone walls** by 30%.
 - **Flee:** attacking units standing on the left edge can flee and survive. Defenders cannot flee.
+- **Treasures of the gods and the hall:**
+  - **Where gifts go:** an item won from a quest is laid in the hall of your capital (or your largest settlement, or with an army if you hold none), and the news says so. A chest marks the hall on the map, and the chieftain's panel lists the treasures in your halls; click one to go there.
+  - **No automatic pickup at home:** treasures kept in your own settlements are not picked up by passing heroes. Loot lying anywhere else still is, by any hero with a free hand.
+- **Heroes' gear:** the chest button in the army panel opens the gear of every hero in the army. Each hero has four slots (weapon, bow, armour, charm). Items lying on the tile or in the hall can be taken up by any hero there; an item already held can be given to another hero in the army, or laid down (into the hall, in your own settlement). Taking an item into a full slot swaps the two. Computer heroes take what they have a free hand for from their own halls.
 - **Charms:** items with charges. *Thunderbolt* does 2 damage, *Healing* restores an ally, and *Dread* makes an enemy flee. A charm crumbles when its charges run out.
 - **AI:** defenders behind walls hold position until the enemy comes close. Shooters keep their distance, and charms are used on the most dangerous enemies.
 - **End:** a side loses when no units remain on the field. After 60 rounds the attackers withdraw.

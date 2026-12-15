@@ -33,7 +33,7 @@ import {
 } from '../core/diplomacy';
 import { QUESTS, QUEST_BY_ID, type QuestDef } from '../content/quests';
 import { godHome, PEOPLE } from '../content/gods';
-import { artefactCount, describeItem, itemsOf, itemsOnTile } from '../core/items';
+import { artefactCount, describeItem, equipItem, itemsOf, itemsOnTile, unequipItem } from '../core/items';
 import {
   activeQuest, availableQuests, chooseQuest, describeObjective, describeReward, giveDaughter, makeOffering,
   extendedRules, progress, questInPlay, questsForPath, questStatus, victoryPointsFor,
@@ -43,9 +43,9 @@ import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/ne
 import { findPath, type PathStep } from '../core/path';
 import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
 import { unitStats } from '../core/items';
-import type { Army, BuildingId, GameState, MapSize, PathId, Point, Settlement, Unit, UnitType } from '../core/types';
+import type { Army, BuildingId, GameState, Item, ItemSlot, MapSize, PathId, Point, Settlement, Unit, UnitType } from '../core/types';
 import {
-  armiesAt, armyById, canStillMove, castleAt, hostileAt, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
+  armiesAt, armyById, canStillMove, castleAt, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
 import { SHIP_COST, UNITS } from '../data/units';
@@ -628,8 +628,75 @@ export class Controller {
   private groundItems(x: number, y: number): string {
     const items = itemsOnTile(this.game, x, y);
     if (!items.length) return '';
-    return `<div class="sect">${icon('gem')}<span>Treasure here</span></div><div class="chips">${items.map((it) =>
-      `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}|A hero with a free hand picks it up`)}>★ ${esc(it.name)}</span>`).join('')}</div>`;
+    const st = settlementAt(this.game, x, y);
+    const hall = st && st.owner === this.game.current;
+    return `<div class="sect">${icon('chest')}<span>${hall ? `In the hall of ${esc(st.name)}` : 'Treasure here'}</span></div><div class="chips">${items.map((it) =>
+      `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}|${hall ? 'Kept here until a hero takes it up: open his gear' : 'A hero with a free hand picks it up'}`)}>★ ${esc(it.name)}</span>`).join('')}</div>`;
+  }
+
+  /** Treasures kept in the halls of your settlements, for the chieftain's panel. */
+  private hallTreasures(): string {
+    const s = this.game;
+    const rows = s.settlements.filter((st) => st.owner === s.current).map((st) => [st, itemsOnTile(s, st.x, st.y)] as const).filter(([, its]) => its.length);
+    if (!rows.length) return '';
+    return `<div class="sect">${icon('chest')}<span>Treasures in your halls</span></div><div class="chips">${rows.flatMap(([st, its]) => its.map((it) =>
+      `<span class="chip gold" data-panel="goto:${st.x}:${st.y}" ${tip(`${it.name}|${describeItem(it)}|Kept at ${st.name}|Bring a hero there and open his gear to take it up`)}>★ ${esc(it.name)} <span class="muted">· ${esc(st.name)}</span></span>`)).join('')}</div>`;
+  }
+
+  /** The gear of the heroes in an army: what each carries, and what lies here to be taken up. */
+  private showGear(armyId: number): void {
+    const s = this.game;
+    const a = armyById(s, armyId);
+    if (!a) return;
+    const heroes = a.units.filter((u) => UNITS[u.type].carriesMagic);
+    const st = settlementAt(s, a.x, a.y);
+    const hall = st && st.owner === a.owner;
+    const here = itemsOnTile(s, a.x, a.y);
+    const SLOTS: [ItemSlot, string, string][] = [['weapon', 'sword', 'Weapon'], ['bow', 'bow', 'Bow'], ['armour', 'shield', 'Armour'], ['charm', 'gem', 'Charm']];
+    const itemTip = (it: Item) => `${it.name}|${describeItem(it)}${it.artefact ? '|An artefact of the gods' : ''}`;
+    const others = (uid: number) => heroes.filter((h) => h.id !== uid);
+    // Heroes of the same kind are told apart by number.
+    const heroLabel = (h: Unit) => {
+      const same = heroes.filter((o) => o.type === h.type);
+      return same.length > 1 ? `${UNITS[h.type].short} ${same.indexOf(h) + 1}` : UNITS[h.type].short;
+    };
+    const heroRow = (h: Unit) => `
+      <div class="gear-hero">
+        <div class="gh-fig">${figureImg(h.type, this.me.color, 'fig', this.raceOf(this.me.color))}<b>${UNITS[h.type].name}${heroes.filter((o) => o.type === h.type).length > 1 ? ` ${heroes.filter((o) => o.type === h.type).indexOf(h) + 1}` : ''}</b>
+          <span class="small muted">${icon('sword', 'mi')}${unitStats(s, h).melee} ${unitStats(s, h).missile ? `${icon('bow', 'mi')}${unitStats(s, h).missile} ` : ''}${icon('heart', 'mi')}${unitStats(s, h).hp}</span></div>
+        <div class="slots">${SLOTS.map(([slot, ic, label]) => {
+          const it = itemsOf(s, h).find((o) => o.slot === slot);
+          if (!it) return `<div class="slot empty">${icon(ic)}<span class="small muted">${label}</span></div>`;
+          return `<div class="slot full" ${tip(itemTip(it))}>${icon(ic)}<b class="small">${esc(it.name)}</b><span class="small muted">${esc(describeItem(it))}</span>
+            <div class="slot-acts"><button data-drop="${it.id}" ${tip(hall ? `Keep in the hall|Lay it in the hall of ${st!.name}` : 'Lay down|Leave it on this tile')}>${hall ? 'To hall' : 'Lay down'}</button>
+            ${others(h.id).map((o) => `<button data-give="${it.id}:${o.id}" ${tip(`Give to the ${UNITS[o.type].name}|Swaps if he already holds one`)}>→ ${heroLabel(o)}</button>`).join('')}</div></div>`;
+        }).join('')}</div>
+      </div>`;
+    const box = this.modal(`
+      <h2>${icon('chest')} Heroes’ gear</h2>
+      ${heroes.length ? heroes.map(heroRow).join('') : '<p class="muted">No hero marches in this army. Only heroes can bear the treasures of the gods.</p>'}
+      ${dividerSvg()}
+      <div class="sect">${icon('chest')}<span>${hall ? `In the hall of ${esc(st!.name)}` : 'Lying here'}</span></div>
+      ${here.length ? `<div class="gear-here">${here.map((it) => `
+        <div class="slot full" ${tip(itemTip(it))}>${icon(SLOTS.find(([k]) => k === it.slot)![1])}<b class="small">${esc(it.name)}</b><span class="small muted">${esc(describeItem(it))}</span>
+          <div class="slot-acts">${heroes.map((h) => `<button class="primary" data-take="${it.id}:${h.id}" ${tip(`The ${UNITS[h.type].name} takes it up|Swaps with what he holds in that hand`)}>Take · ${heroLabel(h)}</button>`).join('') || '<span class="small muted">No hero here</span>'}</div></div>`).join('')}</div>`
+        : '<p class="small muted">Nothing here.</p>'}`,
+    [{ label: 'Close', cls: 'primary' }]);
+    const again = (msg: string | null) => {
+      if (msg) this.toast(msg);
+      else sound.play('coins');
+      this.render();
+      this.showGear(armyId);
+    };
+    box.querySelectorAll<HTMLButtonElement>('[data-take]').forEach((b) => b.addEventListener('click', () => {
+      const [it, u] = b.dataset.take!.split(':').map(Number);
+      again(equipItem(s, u, it));
+    }));
+    box.querySelectorAll<HTMLButtonElement>('[data-give]').forEach((b) => b.addEventListener('click', () => {
+      const [it, u] = b.dataset.give!.split(':').map(Number);
+      again(equipItem(s, u, it));
+    }));
+    box.querySelectorAll<HTMLButtonElement>('[data-drop]').forEach((b) => b.addEventListener('click', () => again(unequipItem(s, Number(b.dataset.drop)))));
   }
 
   private armyPanel(a: Army): string {
@@ -647,7 +714,9 @@ export class Controller {
       <div class="ph">${shieldSvg(hex(this.me.color), this.me.path)}<div class="ph-t"><h3>Army of ${esc(this.me.name)}</h3>
         <div class="chips">
           ${chip('boot', `${a.moves}/${maxMoves(a)}`, 'Movement|Left this year')}
-          ${a.sky ? chip('ship', 'flying', 'Flying ship|Sails over land and sea alike, fast as a ship at sea|No storm can reach it') : a.ship ? chip('ship', t === 'ocean' ? 'at sea' : 'carried', t === 'ocean' ? 'Longship|Sailing' : 'Longship|Carried overland: +1 per step') : ''}
+          ${a.sky ? chip('ship', 'flying', 'Flying ship|Sails over land and sea alike, fast as a ship at sea|No storm can reach it') : a.ship ? (t === 'ocean' ? chip('ship', 'at sea', 'Longship|Sailing')
+            : isGreatRiver(s, idx(s, a.x, a.y)) ? chip('ship', 'on the river', 'Longship|Rowing up a great river, as fast as at sea')
+            : chip('ship', 'carried', 'Longship|Carried overland: +1 per step|Great rivers can be sailed')) : ''}
           ${chip('terrain', TERRAIN[t].name, `Here|${TERRAIN[t].name}${st ? ` · ${st.name}` : ''}`)}
           ${a.hold ? chip('eye', 'on watch', 'On watch|Passed over until you select it or foes come near') : ''}
           ${this.skipped.has(a.id) ? chip('next', 'done', 'Done this turn|Skipped with Space') : ''}
@@ -665,6 +734,7 @@ export class Controller {
         ${ibtn('hold', a.hold ? 'eye' : 'shield', a.hold ? 'Wake|Stand ready again' : 'Hold (H)|Keep watch: passed over until you select it or foes come near')}
       </div>
       <div class="iconbar">
+        ${a.units.some((u) => UNITS[u.type].carriesMagic) || itemsOnTile(s, a.x, a.y).length ? ibtn('gear', 'chest', `Heroes’ gear|What each hero carries, and treasures here to take up${itemsOnTile(s, a.x, a.y).length ? '|★ Treasure lies here' : ''}`) : ''}
         ${canColonizeHere(s, a) ? ibtn('colonize', 'flag', 'Colonise|Turn a swordsman or archer into 3 families|Choose who settles') : ''}
         ${a.units.length > 1 ? ibtn('split', 'son', picked.length && picked.length < a.units.length
           ? `Split off ${picked.length} chosen|They form a new army here`
@@ -724,13 +794,13 @@ export class Controller {
         ${visible ? this.figureRow(lair.units, 0x7a2a22) : '<span class="muted small">Not in sight</span>'}`;
       else html += `<div class="ph"><div class="ph-t"><h3>${t.name}</h3></div></div>`;
     }
-    const river = !!s.rivers[i], road = !!s.roads[i];
+    const river = !!s.rivers[i], road = !!s.roads[i], great = river && isGreatRiver(s, i);
     const moveText = s.terrain[i] === 'ocean' ? '1 by ship' : road ? '1' : river ? `${t.cost}+1` : String(t.cost);
     html += `<div class="sect">${icon('terrain')}<span>${t.name}</span></div><div class="chips">
       ${chip('food', String(t.food + (river ? 1 : 0)), 'Food|What a settlement gets from this land')}
       ${chip('goods', String(t.goods), 'Goods|Crafts from this land')}
-      ${chip('boot', moveText, `Move cost|${s.terrain[i] === 'ocean' ? 'Only by longship' : road ? 'Road: 1 on any land' : river ? 'Ford the river: +1, or sail it by longship' : 'Movement points to enter'}`)}
-      ${river ? chip('river', 'river', 'River|+1 food · longships can sail it') : ''}
+      ${chip('boot', moveText, `Move cost|${s.terrain[i] === 'ocean' ? 'Only by longship' : road ? 'Road: 1 on any land' : great ? 'Ford the river: +1, or sail it by longship' : river ? 'Ford the stream: +1|Too shallow to sail: longships are carried' : 'Movement points to enter'}`)}
+      ${great ? chip('river', 'great river', 'Great river|+1 food · longships sail it as fast as the sea') : river ? chip('river', 'stream', 'Stream|+1 food · too shallow for longships, which must be carried') : ''}
       ${road ? chip('road', 'road', 'Road|Moving along it costs 1') : ''}</div>`;
     html += this.groundItems(p.x, p.y);
     for (const a of foreign) {
@@ -784,6 +854,7 @@ export class Controller {
       </div>
       <div class="sect">${icon('recruit')}<span>Volunteers in your capital</span></div>
       ${this.figureRow(p.volunteers, p.color)}
+      ${this.hallTreasures()}
       ${this.questSummary()}
       ${p.blessings.length ? `<div class="sect">${icon('blessing')}<span>Blessings</span></div><div class="chips">${p.blessings.map((b) =>
         `<span class="chip" ${tip(`${b.name}|+1 ${b.yield} on ${b.terrain === 'grass' ? 'grassland' : b.terrain}`)}>${icon('blessing', 'mi')}${esc(b.name)}</span>`).join('')}</div>` : ''}`;
@@ -840,6 +911,7 @@ export class Controller {
         this.pending = null;
         break;
       case 'deselect': return this.deselect();
+      case 'gear': if (a) this.showGear(a.id); return;
       case 'go': return this.goArmy();
       case 'wait': return this.waitArmy();
       case 'skip': return this.skipArmy();
@@ -867,6 +939,11 @@ export class Controller {
           const msg = buildRoad(s, s.current, Number(x), to);
           if (!msg) sound.play('build');
           this.toast(msg ?? 'The road is laid.');
+        } else if (kind === 'goto') {
+          this.view.centerOn(Number(x), Number(y));
+          this.info = { x: Number(x), y: Number(y) };
+          this.selectedArmyId = null;
+          this.pending = null;
         }
       }
     }
@@ -883,7 +960,8 @@ export class Controller {
     const st = settlementAt(s, x, y);
     const a = this.selected;
     const cost = a ? stepCost(s, a, x, y) : TERRAIN[t].cost;
-    el.textContent = `(${x}, ${y}) ${TERRAIN[t].name}${st ? ` · ${st.name}` : ''}${a && isFinite(cost) ? ` · move cost ${cost}` : ''}`;
+    const river = s.rivers[i] && t !== 'ocean' ? (isGreatRiver(s, i) ? ' · great river (longships)' : ' · stream') : '';
+    el.textContent = `(${x}, ${y}) ${TERRAIN[t].name}${river}${st ? ` · ${st.name}` : ''}${a && isFinite(cost) ? ` · move cost ${cost}` : ''}`;
   }
 
   // ─── Dialogs ───────────────────────────────────────────────────────────

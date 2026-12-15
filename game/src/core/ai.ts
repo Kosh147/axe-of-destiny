@@ -8,7 +8,7 @@ import {
 import { BUILDINGS, build, buildRoad, cannotBuild, planRoad, roadCost } from './building';
 import { answerProposal, aiAccepts, declareWar, propose, relation, strength } from './diplomacy';
 import { idx } from './grid';
-import { unitStats } from './items';
+import { takeFromHall, unitStats } from './items';
 import { findPath, type PathStep } from './path';
 import { activeQuest, availableQuests, chooseQuest, giveDaughter, makeOffering, progress } from './quests';
 import { rand } from './rng';
@@ -36,7 +36,9 @@ export function playAiTurn(s: GameState): void {
   recruiting(s, me);
   building(s, me);
   for (const a of s.armies.filter((x) => x.owner === me)) {
+    takeFromHall(s, a);
     for (let k = 0; k < 4 && !s.over; k++) if (!armyStep(s, me, a.id)) break;
+    if (s.armies.includes(a)) takeFromHall(s, a);
   }
 }
 

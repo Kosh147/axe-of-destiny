@@ -521,3 +521,18 @@ button[data-action="end"].ready {
 .ph:has(.ph-close) .help { margin-right: 20px; }
 .iconbar.orders { margin-bottom: 4px; }
 .iconbar.orders .ibtn[data-panel="go"]:not(:disabled) { background: #6a4a22; color: #fff3d6; border-color: #3a2410; }
+
+/* Heroes' gear. */
+.gear-hero { display: flex; gap: 10px; align-items: stretch; margin: 6px 0; }
+.gear-hero .gh-fig { display: flex; flex-direction: column; align-items: center; width: 86px; flex: none; text-align: center; }
+.gear-hero .gh-fig img.fig { width: 54px; height: 54px; }
+.gear-hero .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; flex: 1; }
+.slot { border: 1px solid rgba(90, 60, 30, 0.35); border-radius: 6px; padding: 5px; display: flex; flex-direction: column; align-items: center;
+  gap: 2px; text-align: center; min-height: 74px; background: rgba(255, 250, 235, 0.35); }
+.slot.empty { opacity: 0.55; border-style: dashed; justify-content: center; }
+.slot.full { background: rgba(232, 200, 110, 0.22); border-color: #b08d57; }
+.slot .ico { width: 20px; height: 20px; }
+.slot-acts { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin-top: auto; }
+.slot-acts button { font-size: 11px; padding: 1px 6px; }
+.gear-here { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+#modal:has(.gear-hero) { max-width: 720px; }

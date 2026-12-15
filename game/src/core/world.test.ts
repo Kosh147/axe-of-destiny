@@ -5,7 +5,7 @@ import { idx, neighbors } from './grid';
 import { newGame } from './newGame';
 import { economy, wallFactor } from './settlement';
 import type { GameState } from './types';
-import { castleAt, makeUnit, settlementById, stepCost } from './world';
+import { castleAt, GREAT_RIVER_FLOW, isGreatRiver, makeUnit, riverFlow, settlementById, stepCost } from './world';
 
 const game = (seed = 7): GameState =>
   newGame({ mapSize: 'normal', seed, humans: 4, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'extended' });
@@ -24,9 +24,17 @@ describe('the world', () => {
     for (const l of s.lairs) expect(l.units.length).toBeGreaterThan(0);
   });
 
-  it('roads speed travel, rivers carry longships and slow walkers', () => {
+  it('great rivers carry longships, streams must be portaged; rivers slow walkers', () => {
     const s = game();
-    const i = s.rivers.findIndex((r, k) => r && s.terrain[k] !== 'ocean');
+    const flow = riverFlow(s);
+    const small = s.rivers.findIndex((r, k) => r && s.terrain[k] !== 'ocean' && flow[k] < GREAT_RIVER_FLOW);
+    expect(small).toBeGreaterThanOrEqual(0);
+    {
+      const army = { ...s.armies[0], units: [makeUnit(s, 'swordsman')] };
+      s.players[army.owner].explored[small] = 1;
+      expect(stepCost(s, { ...army, ship: true }, small % s.width, Math.floor(small / s.width))).toBeGreaterThan(1);
+    }
+    const i = s.rivers.findIndex((r, k) => r && s.terrain[k] !== 'ocean' && isGreatRiver(s, k));
     const x = i % s.width, y = Math.floor(i / s.width);
     const army = { ...s.armies[0], units: [makeUnit(s, 'swordsman')] };
     s.players[army.owner].explored[i] = 1;

@@ -39,10 +39,12 @@ export function describeItem(it: Pick<Item, 'melee' | 'missile' | 'hp' | 'strike
   return parts.join(', ');
 }
 
-/** Heroes in the army pick up items on their tile, one per slot each. Returns names picked up. */
+/** Heroes in the army pick up loot on their tile, one per slot each. Treasures kept in the hall of one of the
+ * army's own settlements stay there until a hero takes them on the gear screen. Returns names picked up. */
 export function pickUpItems(s: GameState, a: Army): string[] {
   const heroes = a.units.filter((u) => UNITS[u.type].carriesMagic);
   const got: string[] = [];
+  if (settlementAt(s, a.x, a.y)?.owner === a.owner) return got;
   for (const it of itemsOnTile(s, a.x, a.y)) {
     const taker = heroes.find((h) => !itemsOf(s, h).some((o) => o.slot === it.slot));
     if (!taker) continue;
@@ -71,4 +73,60 @@ export function artefactCount(s: GameState, player: number): number {
     if (it.holder !== null) return myUnits.has(it.holder);
     return settlementAt(s, it.x, it.y)?.owner === player;
   }).length;
+}
+
+/** The army a unit marches in. */
+export const armyOfUnit = (s: GameState, unitId: number): Army | undefined =>
+  s.armies.find((a) => a.units.some((u) => u.id === unitId));
+
+/** Where an item is: its holder's tile, or where it lies. */
+export function itemPlace(s: GameState, it: Item): { x: number; y: number } | null {
+  if (it.holder === null) return { x: it.x, y: it.y };
+  const a = armyOfUnit(s, it.holder);
+  return a ? { x: a.x, y: a.y } : null;
+}
+
+/** A hero takes up an item lying on his tile, or carried by another of his lord's heroes there.
+ * Whatever he held in that slot goes where the new item came from. */
+export function equipItem(s: GameState, unitId: number, itemId: number): string | null {
+  const a = armyOfUnit(s, unitId);
+  const it = s.items.find((o) => o.id === itemId);
+  if (!a || !it) return 'Nothing to take.';
+  const u = a.units.find((o) => o.id === unitId)!;
+  if (!UNITS[u.type].carriesMagic) return 'Only heroes can bear treasures of the gods.';
+  if (it.holder === unitId) return null;
+  const at = itemPlace(s, it);
+  if (!at || at.x !== a.x || at.y !== a.y) return 'The treasure is not here.';
+  if (it.holder !== null && armyOfUnit(s, it.holder)?.owner !== a.owner) return 'That is not yours to take.';
+  const old = s.items.find((o) => o.holder === unitId && o.slot === it.slot);
+  if (old) {
+    old.holder = it.holder;
+    old.x = a.x;
+    old.y = a.y;
+  }
+  it.holder = unitId;
+  it.x = a.x;
+  it.y = a.y;
+  return null;
+}
+
+/** A hero lays an item down where he stands: in a hall of his own, it is kept there. */
+export function unequipItem(s: GameState, itemId: number): string | null {
+  const it = s.items.find((o) => o.id === itemId);
+  if (!it || it.holder === null) return 'Nobody carries that.';
+  const at = itemPlace(s, it);
+  if (!at) return 'Nobody carries that.';
+  it.holder = null;
+  it.x = at.x;
+  it.y = at.y;
+  return null;
+}
+
+/** Heroes in the army take up whatever they have a free hand for from the hall they stand in (the computer's way). */
+export function takeFromHall(s: GameState, a: Army): void {
+  if (settlementAt(s, a.x, a.y)?.owner !== a.owner) return;
+  for (const it of itemsOnTile(s, a.x, a.y)) {
+    const h = a.units.find((u) => UNITS[u.type].carriesMagic && !itemsOf(s, u).some((o) => o.slot === it.slot));
+    if (h) equipItem(s, h.id, it.id);
+  }
 }

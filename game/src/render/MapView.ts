@@ -295,6 +295,8 @@ export class MapView {
         g.stroke({ width: 2, color: 0x7a5530 });
       }
       townVignette(g, cx, cy + 3, size, st.id);
+      // A treasure chest by the hall, when gifts of the gods wait there for a hero.
+      if (st.owner === this.viewer && s.items.some((it) => it.holder === null && it.x === st.x && it.y === st.y)) treasureChest(g, cx + r - 1, cy + r - 4);
       if (st.owner != null && st.owner !== this.viewer) relationDot(g, cx - r - 2, cy - r - 2, relationColor(s, this.viewer, st.owner));
       const isCapital = st.owner != null && s.players[st.owner].capitalId === st.id;
       if (isCapital) {
@@ -682,4 +684,14 @@ function townVignette(g: Graphics, cx: number, cy: number, size: number, seed: n
     add(cy + 5, () => house(cx + 10, cy + 7, 6, 4, 5));
   }
   parts.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
+}
+
+/** A small iron-bound chest with a glint of gold. */
+function treasureChest(g: Graphics, x: number, y: number): void {
+  g.circle(x, y, 8).fill({ color: 0xffe08a, alpha: 0.35 });
+  g.rect(x - 6, y - 2, 12, 7).fill(0x8a5a2a).stroke({ width: 1, color: 0x2a1a0c });
+  g.moveTo(x - 6, y - 2).quadraticCurveTo(x, y - 8, x + 6, y - 2).closePath().fill(0xa06a32).stroke({ width: 1, color: 0x2a1a0c });
+  g.rect(x - 1.2, y - 3, 2.4, 4).fill(0xf2c94c).stroke({ width: 0.6, color: 0x2a1a0c });
+  g.moveTo(x - 6, y + 2).lineTo(x + 6, y + 2).stroke({ width: 1, color: 0x3a3a3a });
+  g.circle(x + 4, y - 6, 1.3).fill(0xfff6c8);
 }

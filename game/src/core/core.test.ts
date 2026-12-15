@@ -8,7 +8,7 @@ import type { GameState } from './types';
 import { makeUnit, settlementById, stepCost } from './world';
 import { migrate } from '../save/storage';
 import { QUESTS } from '../content/quests';
-import { artefactCount, unitStats } from './items';
+import { artefactCount, equipItem, itemsOnTile, pickUpItems, unequipItem, unitStats } from './items';
 import { availableQuests, checkQuest, chooseQuest, giveDaughter, makeOffering, progress } from './quests';
 
 const game = (seed = 42, goal: 'saga' | 'short' = 'saga'): GameState =>
@@ -178,10 +178,23 @@ describe('quests', () => {
     // Next year's check no longer announces it.
     checkQuest(s, 0);
     expect(p.quest.justCompleted).toEqual([]);
-    // The starting hero is in the capital, so the sword is picked up at once.
-    const hero = s.armies.find((a) => a.owner === 0)!.units.find((u) => u.type === 'hero')!;
+    // The sword is laid in the hall of the capital, and the news says so.
+    const cap = settlementById(s, p.capitalId)!;
+    const sword = itemsOnTile(s, cap.x, cap.y)[0];
+    expect(sword?.artefact).toBe(true);
+    expect(s.reports[0].some((m) => /laid in your hall/.test(m))).toBe(true);
+    expect(artefactCount(s, 0)).toBe(1);
+    // The starting hero stands in the capital; he takes it up from his gear, and can lay it down again.
+    const army = s.armies.find((a) => a.owner === 0 && a.x === cap.x && a.y === cap.y)!;
+    pickUpItems(s, army);
+    expect(sword.holder).toBeNull();
+    const hero = army.units.find((u) => u.type === 'hero')!;
+    expect(equipItem(s, army.units.find((u) => u.type !== 'hero')!.id, sword.id)).toMatch(/heroes/);
+    expect(equipItem(s, hero.id, sword.id)).toBeNull();
     expect(unitStats(s, hero).melee).toBe(7);
     expect(artefactCount(s, 0)).toBe(1);
+    expect(unequipItem(s, sword.id)).toBeNull();
+    expect(itemsOnTile(s, cap.x, cap.y)).toContain(sword);
     // Next tier opens up.
     expect(availableQuests(p).map((q) => q.id)).toContain('aesir.groa');
   });

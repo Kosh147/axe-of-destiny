@@ -5,6 +5,7 @@ import type { Graphics } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
 import { RIVER_DIRS } from '../core/mapgen';
 import { tileHash } from '../core/rng';
+import { GREAT_RIVER_FLOW, riverFlow } from '../core/world';
 import type { GameState, Point, TerrainId } from '../core/types';
 import { TERRAIN } from '../data/terrain';
 
@@ -285,13 +286,16 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
     const x = i % W, y = Math.floor(i / W);
     return [x * TILE + TILE / 2 + (tileHash(x, y, 501) - 0.5) * TILE * 0.5, y * TILE + TILE / 2 + (tileHash(x, y, 502) - 0.5) * TILE * 0.5];
   };
-  const paths: { pts: [number, number][]; w0: number; w1: number; sea: boolean }[] = [];
+  const flowOf = riverFlow(s);
+  const paths: { pts: [number, number][]; flow: number[]; w1: number; sea: boolean }[] = [];
   r.forEach((v, i) => {
     if (!v || hasUp[i]) return;
     const pts: [number, number][] = [];
+    const tiles: number[] = [];
     let cur = i, len = 0, sea = false;
     for (let guard = 0; guard < 200; guard++) {
       pts.push(jitter(cur));
+      tiles.push(cur);
       len++;
       flow[cur] = Math.max(flow[cur], len);
       const n = down(cur);
@@ -301,10 +305,11 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
         // Into the sea: end a little past the edge of the tile.
         const [ax, ay] = jitter(cur);
         pts.push([ax + (nx - (cur % W)) * TILE * 0.7, ay + (ny - Math.floor(cur / W)) * TILE * 0.7]);
+        tiles.push(cur);
         sea = true;
         break;
       }
-      if (flow[n] > 0) { pts.push(jitter(n)); break; } // joins a river already drawn
+      if (flow[n] > 0) { pts.push(jitter(n)); tiles.push(cur); break; } // joins a river already drawn
       cur = n;
     }
     // Meander: a bend between every pair of points, swinging to alternate sides.
@@ -319,26 +324,50 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
     const smooth = chaikin(chaikin(bent));
     const cut = smooth.findIndex(([px, py]) => field(px / TILE, py / TILE) <= 0.02);
     const kept = cut < 0 ? smooth : smooth.slice(0, Math.max(2, cut + 1));
-    paths.push({ pts: kept, w0: 2, w1: Math.min(7, 3 + len * 0.25), sea: sea && cut >= 0 });
+    // How much water each drawn point carries, from the tile it was traced through.
+    const per = (smooth.length - 1) / Math.max(1, pts.length - 1);
+    const fl = kept.map((_, k) => flowOf[tiles[Math.min(tiles.length - 1, Math.round(k / per))]] || 1);
+    paths.push({ pts: kept, flow: fl, w1: riverWidth(fl[fl.length - 1]), sea: sea && cut >= 0 });
   });
-  // Banks then water, widening downstream (drawn in a few width bands).
-  for (const [extra, color] of [[3, 0x2b5878], [0, 0x5aa3cc]] as const)
+  // A bank line in ink along the great rivers, as the old maps outlined them.
+  for (const p of paths) {
+    if (p.flow[p.flow.length - 1] < GREAT_RIVER_FLOW) continue;
+    const start = p.flow.findIndex((f) => f >= GREAT_RIVER_FLOW);
+    if (start < 0 || start >= p.pts.length - 1) continue;
+    g.beginPath();
+    g.moveTo(...p.pts[start]);
+    for (let k = start + 1; k < p.pts.length; k++) g.lineTo(...p.pts[k]);
+    g.stroke({ width: riverWidth(p.flow[p.flow.length - 1]) + 6, color: 0x3a2e1c, alpha: 0.18, cap: 'round', join: 'round' });
+  }
+  // Streams are thin threads; great rivers, wide enough for a longship, are broad and darker with pale
+  // banks. Drawn in runs of nearly equal width, banks first, then water.
+  for (const pass of ['bank', 'water', 'sheen'] as const)
     for (const p of paths) {
       const n = p.pts.length;
-      const bands = 4;
-      for (let b = 0; b < bands; b++) {
-        const from = Math.floor((b * (n - 1)) / bands), to = Math.floor(((b + 1) * (n - 1)) / bands);
-        if (to <= from) continue;
+      let from = 0;
+      while (from < n - 1) {
+        const w = riverWidth(p.flow[from]);
+        let to = from + 1;
+        while (to < n - 1 && Math.abs(riverWidth(p.flow[to]) - w) < 0.6) to++;
+        const great = p.flow[from] >= GREAT_RIVER_FLOW;
         g.beginPath();
         g.moveTo(...p.pts[from]);
         for (let k = from + 1; k <= to; k++) g.lineTo(...p.pts[k]);
-        g.stroke({ width: p.w0 + ((p.w1 - p.w0) * (b + 0.5)) / bands + extra, color, cap: 'round', join: 'round' });
+        if (pass === 'bank') g.stroke({ width: w + (great ? 4.5 : 2.2), color: great ? 0xcbb98a : 0x2b5878, alpha: great ? 0.9 : 1, cap: 'round', join: 'round' });
+        else if (pass === 'water') g.stroke({ width: w, color: great ? 0x3d84b4 : 0x5aa3cc, cap: 'round', join: 'round' });
+        else if (great) g.stroke({ width: Math.max(1, w * 0.25), color: 0xbfe2f2, alpha: 0.35, cap: 'round', join: 'round' });
+        from = to;
       }
     }
   // Where a river meets the sea it spreads into a delta: silt banks, reedy islets and several mouths.
-  for (const p of paths) if (p.sea && p.pts.length >= 6) drawDelta(g, p.pts, p.w1, field);
+  for (const p of paths) if (p.sea && p.pts.length >= 6 && p.flow[p.flow.length - 1] >= GREAT_RIVER_FLOW) drawDelta(g, p.pts, p.w1, field);
   g.beginPath();
   return paths.flatMap((p) => p.pts);
+}
+
+/** Drawn width of a river carrying `flow` tiles of water. */
+function riverWidth(flow: number): number {
+  return flow < GREAT_RIVER_FLOW ? 1.6 + Math.min(1.4, flow * 0.22) : Math.min(9, 5 + (flow - GREAT_RIVER_FLOW) * 0.12);
 }
 
 function drawDelta(g: Graphics, pts: [number, number][], width: number, field: (u: number, v: number) => number): void {

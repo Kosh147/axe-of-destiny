@@ -3,7 +3,7 @@
 
 import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from '../content/quests';
 import { disc, idx } from './grid';
-import { artefactCount, describeItem, pickUpItems } from './items';
+import { artefactCount, describeItem } from './items';
 import { rand } from './rng';
 import type { GameState, PathId, Player, StatKey } from './types';
 import { armiesAt, makeUnit, newId, reveal, settlementById } from './world';
@@ -154,10 +154,17 @@ function grant(s: GameState, player: number, r: Reward): void {
     case 'blessing':
       p.blessings.push(r.blessing);
       break;
-    case 'item':
-      if (!cap) break;
-      s.items.push({ ...r.item, id: newId(s), holder: null, x: cap.x, y: cap.y });
+    case 'item': {
+      // The gift is laid in the chieftain's hall; with no capital, in their largest settlement, or with an army.
+      const hall = cap ?? s.settlements.filter((t) => t.owner === player).sort((a, b) => b.pop - a.pop)[0];
+      const place = hall ?? s.armies.find((a) => a.owner === player);
+      if (!place) break;
+      s.items.push({ ...r.item, id: newId(s), holder: null, x: place.x, y: place.y });
+      (s.reports[player] ??= []).push(hall
+        ? `${r.item.name} has been laid in your hall at ${hall.name}. Bring a hero there and open his gear to take it up.`
+        : `${r.item.name} lies with your army. Open a hero's gear to take it up.`);
       break;
+    }
     case 'units': {
       if (!cap) break;
       for (let i = 0; i < r.count; i++) {
@@ -187,7 +194,6 @@ function grant(s: GameState, player: number, r: Reward): void {
       }
       break;
   }
-  if (cap) for (const a of armiesAt(s, cap.x, cap.y)) if (a.owner === player) pickUpItems(s, a);
 }
 
 /** End-of-turn check of the active quest. */
