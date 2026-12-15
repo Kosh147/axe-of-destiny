@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -48,6 +48,8 @@ export interface Settlement {
   sacked: number;
   /** Buildings raised here by the owner. Burned settlements lose them all. */
   built: BuildingId[];
+  /** A house of monks: rich and poorly guarded; it can be plundered but never ruled. */
+  monastery?: boolean;
 }
 
 export type BuildingId = 'palisade' | 'stoneWalls' | 'market' | 'meadHall';

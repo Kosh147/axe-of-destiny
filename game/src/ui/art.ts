@@ -52,7 +52,7 @@ const GOD_EMBLEM: Record<string, string> = {
   'Hermod': 'runner', 'Ægir': 'wave', 'Loki': 'flame', 'Tyr': 'hand', 'Thor': 'hammer', 'Frigg': 'key', 'Odin': 'eye',
   'Gersemi': 'jewel', 'Fjölnir': 'wheat', 'Kvasir': 'cup', 'Freya': 'bird', 'Gná': 'runner', 'Skadi': 'mountain',
   'Skírnir': 'sword', 'Freyr': 'boar', 'Sjöfn': 'ring', 'Byggvir': 'wheat', 'Idunn': 'apple', 'Heid': 'eye',
-  'Gullveig': 'coins', 'Gefjon': 'earth', 'Hnoss': 'jewel', 'Njörd': 'ship', 'Suttung': 'cup', 'Höd': 'spear',
+  'Gullveig': 'coins', 'Gefjon': 'earth', 'Gerd': 'jewel', 'Hnoss': 'jewel', 'Njörd': 'ship', 'Suttung': 'cup', 'Höd': 'spear',
   'Hrungnir': 'mountain', 'Angrboda': 'wolf', 'Thrym': 'hammer', 'Garm': 'wolf', 'Hyrrokkin': 'serpent', 'Skrýmir': 'mountain',
   'Thiazi': 'bird', 'Geirröd': 'spear', 'Útgarda-Loki': 'flame', 'Hel': 'skull', 'Gymir': 'frost', 'Fenrir': 'wolf',
   'Jörmungand': 'serpent', 'Surt': 'flame', 'Fjalar': 'cup', 'Galar': 'harp', 'Alvíss': 'moon', 'Sindri': 'flame',

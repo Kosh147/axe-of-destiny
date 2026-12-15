@@ -83,4 +83,61 @@ export function placeLairs(s: GameState, r: Rng): void {
   }
 }
 
-export const lairName = (l: Lair) => LAIRS[l.kind].title;
+// ─── Lore ──────────────────────────────────────────────────────────────────
+
+/** Each lair has its own name and its own trouble, told by the people who live near it. */
+const LORE: Record<LairKind, { names: string[]; woes: string[] }> = {
+  wolves: {
+    names: ['the Grey Pack of Járnvid', 'Sköll’s brood', 'the wolves of the Iron Wood', 'the Moon-howlers', 'the pack of Old One-ear', 'the Hel-hounds of the fells'],
+    woes: [
+      'They have learned to take children from the summer pastures.',
+      'A she-wolf as big as a horse leads them; folk say she is Angrboda’s get.',
+      'No herd is safe within a day’s walk of their den, and the shepherds no longer go out alone.',
+      'They howl under the walls at night, and the dogs whine and will not answer.',
+    ],
+  },
+  barrow: {
+    names: ['the howe of Kár the Old', 'Glám’s howe', 'the mound of Thráin the Restless', 'the howe of the Nine Brothers', 'Hrapp’s grave', 'the barrow of the Drowned Jarl'],
+    woes: [
+      'The dead jarl walks at night, and cattle die of fright in their byres.',
+      'Lights burn on the mound at midwinter; those who go to look are found frozen in the morning.',
+      'He was buried with his gold and will not let it go. He rides the roofs of the farms and breaks their beams.',
+      'The draugar were not given their grave-goods, and now they come to take them.',
+    ],
+  },
+  trollDen: {
+    names: ['Grýla’s cave', 'the den of Skrám Stone-hand', 'the Troll-wives’ hollow', 'the cave under the Hanging Jaw', 'Bergbúi’s hall', 'the Trolls of Kjölr'],
+    woes: [
+      'Trolls come down at dusk and carry off sheep and shepherds alike.',
+      'They have dammed the river with boulders, and the valley farms go thirsty.',
+      'They turn to stone in daylight, so they raid only in the long nights, and the nights are long now.',
+      'The troll-wife calls men by name from the rocks, and those who answer are never seen again.',
+    ],
+  },
+  wyrm: {
+    names: ['Fáfnir’s get', 'the wyrm Grafvitnir', 'Orm the Gold-sleeper', 'Nidhogg’s whelp'],
+    woes: [
+      'It sleeps coiled on the gold of drowned kings and poisons the springs.',
+      'Its breath has blackened the high pastures for three winters.',
+      'It ate a whole ship’s crew who went to steal from its hoard, and it still wears their rings on its claws.',
+    ],
+  },
+};
+
+const pickBy = <T>(list: T[], n: number) => list[Math.abs(n) % list.length];
+
+/** The lair's own name: "Glám’s howe". */
+export const lairName = (l: Lair) => pickBy(LORE[l.kind].names, l.id * 7 + l.x);
+
+/** What is wrong there, as the locals tell it. */
+export const lairWoe = (l: Lair) => pickBy(LORE[l.kind].woes, l.id * 3 + l.y);
+
+const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+
+/** "9 days' march north-east of Hrafnsey" (y grows southwards on the map). */
+export function directionFrom(from: { x: number; y: number; name: string }, to: { x: number; y: number }): string {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const d = Math.max(1, Math.round(Math.hypot(dx, dy) / 3));
+  const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+  return `${d} day${d === 1 ? '' : 's'}’ march ${COMPASS[(sector + 8) % 8]} of ${from.name}`;
+}

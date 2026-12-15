@@ -1,4 +1,4 @@
-import { area, idx, neighbors } from './grid';
+import { disc, idx, neighbors } from './grid';
 import type { Army, GameState, Settlement, Unit, UnitType } from './types';
 import { PORTAGE_COST, RIVER_FORD_COST, ROAD_COST, TERRAIN, UNEXPLORED_COST } from '../data/terrain';
 import { UNITS } from '../data/units';
@@ -78,13 +78,13 @@ const SIGHT = 3;
 export function visibleSet(s: GameState, player: number): Uint8Array {
   const vis = new Uint8Array(s.width * s.height);
   const mark = (x: number, y: number) => {
-    for (const p of area(s, x, y, SIGHT)) vis[idx(s, p.x, p.y)] = 1;
+    for (const p of disc(s, x, y, SIGHT)) vis[idx(s, p.x, p.y)] = 1;
   };
   for (const a of s.armies) if (a.owner === player) mark(a.x, a.y);
   for (const st of s.settlements) if (st.owner === player) mark(st.x, st.y);
   // A castle tower sees far.
   for (const c of s.castles) if (c.owner === player)
-    for (const p of area(s, c.x, c.y, SIGHT + 2)) vis[idx(s, p.x, p.y)] = 1;
+    for (const p of disc(s, c.x, c.y, SIGHT + 2)) vis[idx(s, p.x, p.y)] = 1;
   return vis;
 }
 

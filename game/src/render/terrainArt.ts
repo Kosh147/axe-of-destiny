@@ -277,11 +277,11 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
     const x = i % W, y = Math.floor(i / W);
     return [x * TILE + TILE / 2 + (tileHash(x, y, 501) - 0.5) * TILE * 0.5, y * TILE + TILE / 2 + (tileHash(x, y, 502) - 0.5) * TILE * 0.5];
   };
-  const paths: { pts: [number, number][]; w0: number; w1: number }[] = [];
+  const paths: { pts: [number, number][]; w0: number; w1: number; sea: boolean }[] = [];
   r.forEach((v, i) => {
     if (!v || hasUp[i]) return;
     const pts: [number, number][] = [];
-    let cur = i, len = 0;
+    let cur = i, len = 0, sea = false;
     for (let guard = 0; guard < 200; guard++) {
       pts.push(jitter(cur));
       len++;
@@ -293,6 +293,7 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
         // Into the sea: end a little past the edge of the tile.
         const [ax, ay] = jitter(cur);
         pts.push([ax + (nx - (cur % W)) * TILE * 0.7, ay + (ny - Math.floor(cur / W)) * TILE * 0.7]);
+        sea = true;
         break;
       }
       if (flow[n] > 0) { pts.push(jitter(n)); break; } // joins a river already drawn
@@ -310,7 +311,7 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
     const smooth = chaikin(chaikin(bent));
     const cut = smooth.findIndex(([px, py]) => field(px / TILE, py / TILE) <= 0.02);
     const kept = cut < 0 ? smooth : smooth.slice(0, Math.max(2, cut + 1));
-    paths.push({ pts: kept, w0: 2, w1: Math.min(7, 3 + len * 0.25) });
+    paths.push({ pts: kept, w0: 2, w1: Math.min(7, 3 + len * 0.25), sea: sea && cut >= 0 });
   });
   // Banks then water, widening downstream (drawn in a few width bands).
   for (const [extra, color] of [[3, 0x2b5878], [0, 0x5aa3cc]] as const)
@@ -326,8 +327,61 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
         g.stroke({ width: p.w0 + ((p.w1 - p.w0) * (b + 0.5)) / bands + extra, color, cap: 'round', join: 'round' });
       }
     }
+  // Where a river meets the sea it spreads into a delta: silt banks, reedy islets and several mouths.
+  for (const p of paths) if (p.sea && p.pts.length >= 6) drawDelta(g, p.pts, p.w1, field);
   g.beginPath();
   return paths.flatMap((p) => p.pts);
+}
+
+function drawDelta(g: Graphics, pts: [number, number][], width: number, field: (u: number, v: number) => number): void {
+  const n = pts.length;
+  const [mx, my] = pts[n - 1];
+  // Seaward is down the slope of the land field, which is truer than the river's last wiggle.
+  const e = 0.25;
+  const fu = (u: number, v: number) => field(u / TILE, v / TILE);
+  let dx = -(fu(mx + e * TILE, my) - fu(mx - e * TILE, my)), dy = -(fu(mx, my + e * TILE) - fu(mx, my - e * TILE));
+  const [bx, by] = pts[Math.max(0, n - 6)];
+  if (Math.hypot(dx, dy) < 1e-4) { dx = mx - bx; dy = my - by; }
+  const L0 = Math.hypot(dx, dy) || 1;
+  dx /= L0; dy /= L0;
+  const px = -dy, py = dx;
+  const reach = TILE * (0.5 + Math.min(0.35, width * 0.05));
+  const spread = TILE * (0.28 + Math.min(0.22, width * 0.03));
+  const at = (a: number, b: number): [number, number] => [mx + dx * a + px * b, my + dy * a + py * b];
+  const lobe = (a0: number, ra: number, rb: number): number[] => {
+    const out: number[] = [];
+    for (let k = 0; k < 28; k++) {
+      const th = (k / 28) * Math.PI * 2;
+      out.push(...at(a0 + Math.cos(th) * ra, Math.sin(th) * rb));
+    }
+    return out;
+  };
+  // Shallows, then a rounded lobe of silt pushed out into the sea.
+  g.poly(lobe(reach * 0.55, reach * 1.05, spread * 2.1)).fill({ color: 0x8fd0d0, alpha: 0.14 });
+  g.poly(lobe(reach * 0.5, reach * 0.8, spread * 1.6)).fill({ color: 0x9fd8d0, alpha: 0.12 });
+  g.poly(lobe(reach * 0.35, reach * 0.55, spread * 1.15)).fill({ color: 0xcdbf8c, alpha: 0.75 });
+  g.poly(lobe(reach * 0.3, reach * 0.42, spread * 0.95)).fill({ color: 0x9aa868, alpha: 0.55 });
+  // The river splits into arms that bow outwards, then run to the sea.
+  const arms = width >= 4.5 ? [-1, 0, 1] : [-1, 1];
+  const fork = at(-reach * 0.15, 0);
+  for (const [extra, color] of [[2.4, 0x2b5878], [0, 0x5aa3cc]] as const) {
+    for (const j of arms) {
+      const c1 = at(reach * 0.15, spread * j * 0.9);
+      const c2 = at(reach * 0.55, spread * j * 1.25);
+      const end = at(reach * (j ? 0.95 : 1.1), spread * j * 1.15);
+      g.moveTo(...fork).bezierCurveTo(...c1, ...c2, ...end)
+        .stroke({ width: Math.max(1.4, width * (j ? 0.5 : 0.65)) + extra, color, cap: 'round' });
+    }
+  }
+  // Reeds on the islets between the arms.
+  for (let i = 0; i < arms.length - 1; i++) {
+    const [ix, iy] = at(reach * 0.45, spread * (arms[i] + arms[i + 1]) * 0.5 * 1.1);
+    for (let k = 0; k < 5; k++) {
+      const rx = ix + (tileHash(Math.round(ix), k, 611) - 0.5) * spread * 0.6, ry = iy + (tileHash(Math.round(iy), k, 612) - 0.5) * spread * 0.4;
+      g.moveTo(rx, ry).lineTo(rx - 1, ry - 4).moveTo(rx, ry).lineTo(rx + 1.2, ry - 3.6);
+    }
+    g.stroke({ width: 0.9, color: 0x3e5a2a, alpha: 0.9 });
+  }
 }
 
 function chaikin(pts: [number, number][]): [number, number][] {

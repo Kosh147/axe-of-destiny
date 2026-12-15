@@ -83,6 +83,23 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
       })),
     };
   },
+  // v9: two gods of each neighbouring people in every tree.
+  8: (s) => {
+    const ren = (id: string) => QUEST_RENAMES_V9[id] ?? id;
+    return {
+      ...s,
+      saveVersion: 9,
+      players: s.players.map((p: any) => ({
+        ...p,
+        quest: { ...p.quest, active: p.quest.active ? ren(p.quest.active) : p.quest.active,
+          completed: p.quest.completed.map(ren), justCompleted: (p.quest.justCompleted ?? []).map(ren) },
+      })),
+    };
+  },
+};
+
+const QUEST_RENAMES_V9: Record<string, string> = {
+  'aesir.jord': 'aesir.idunn', 'vanir.tyr': 'vanir.gerd', 'jotnar.geirrod': 'jotnar.hreidmar', 'dvergar.nyi': 'dvergar.volund',
 };
 
 const QUEST_RENAMES: Record<string, string> = {

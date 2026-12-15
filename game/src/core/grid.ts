@@ -26,3 +26,14 @@ export function* area(s: Dims, x: number, y: number, r: number): Generator<Point
       if (inBounds(s, nx, ny)) yield { x: nx, y: ny };
     }
 }
+
+/** Tiles within a round radius: what an eye on the ground sees, not a square. */
+export function* disc(s: Dims, x: number, y: number, r: number): Generator<Point> {
+  const r2 = r * r + r; // r² + r gives a rounder disc on a grid than r² alone
+  for (let dy = -r; dy <= r; dy++)
+    for (let dx = -r; dx <= r; dx++) {
+      if (dx * dx + dy * dy > r2) continue;
+      const nx = x + dx, ny = y + dy;
+      if (inBounds(s, nx, ny)) yield { x: nx, y: ny };
+    }
+}

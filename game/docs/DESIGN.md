@@ -105,6 +105,15 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 - add population to a settlement you own,
 - take over a neutral settlement peacefully if your colonists outnumber its families.
 
+### Growth, monasteries and the independent lands
+- **Growth:** settlements grow every year, fast while they have room and slowly near the limit their land can feed. Most become forts or strongholds; only rich land and a market make a town. You hear when one of yours grows a size.
+- **Independent towns:** some have raised a palisade or stone walls and a mead-hall, and old roads join the larger ones. Walls now show on the map.
+- **Monasteries** (from the year 793, of course): a few quiet places, mostly on the shore, are houses of monks. They hold much silver, are guarded by two old men and refill every year. They can be raided, sacked or burned, but never ruled.
+- **World sizes:** small 64×44, normal 96×64, large 136×88.
+- **Peace and war on the map:** foreign armies and settlements carry a dot, red at war with you, green at peace, amber otherwise.
+- **Rivers** fan into deltas where they meet the sea: a silt lobe, reed islets and two or three mouths.
+- **Lairs** each have their own name and trouble (Glám's howe, where the dead jarl rides the roofs). A quest to clear lairs names the nearest ones, gives their direction in days' march from your capital, and reveals them on your map when you accept it.
+
 ## 6. Units and armies
 
 - An **army** holds 1–8 warriors and optionally one **longship**. Several armies can share a tile.
@@ -112,6 +121,11 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 - **Standing orders:** a route longer than one year's march is kept. At the start of each year the army marches on along it by itself. It halts before foes, which never attack on their own, and its orders end if the way is shut. The routes of other armies show on the map as gold dashes.
 - **End turn** glows when none of your armies can take another step.
 - Hit points are restored after every battle.
+
+- **Forming armies:** click warriors' cards to choose them. Chosen warriors march off as a group of their own, or split off where they stand. *Ungroup all* makes every warrior an army of one, and *Group all here* joins the armies on a tile. Clicking a tile with your own army on it marches there and merges, as do the arrow keys. Warriors cannot leave the ship at sea.
+- **Orders with no movement left:** a route can be planned even when an army has no movement left this year; it sets out next year.
+- **Colonists:** when there is a real choice, you pick which warrior settles.
+- **Sight** is round, not square.
 
 ### Base roster (our stats, tuned in `src/data/units.ts`)
 

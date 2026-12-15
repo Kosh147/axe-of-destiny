@@ -47,8 +47,10 @@ export interface Economy {
 export function economy(s: GameState, st: Settlement): Economy {
   const size = sizeOf(st.pop);
   const y = yields(s, st);
-  const production = y.goods * size;
-  const storeCap = Math.max(1, production * 6);
+  // Monasteries gather tithes and gifts far beyond what their few monks produce.
+  const holy = !!st.monastery;
+  const production = y.goods * size * (holy ? 2 : 1);
+  const storeCap = Math.max(1, production * (holy ? 9 : 6));
   const fullness = Math.min(1, st.treasury / storeCap);
   return {
     size,
@@ -57,8 +59,9 @@ export function economy(s: GameState, st: Settlement): Economy {
     production,
     storeCap,
     income: Math.round((production / 2) * fullness * (st.built?.includes('market') ? 1.3 : 1)),
-    popCap: Math.max(6, y.food * 5),
-    militiaCap: Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0),
+    // Land feeds only so many: most places become forts or strongholds; only rich land and trade make towns.
+    popCap: holy ? 14 : Math.max(8, Math.round(y.food * 3.4)) + (st.built?.includes('market') ? 20 : 0),
+    militiaCap: holy ? 2 : Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0),
   };
 }
 
@@ -75,7 +78,7 @@ export function militiaTypeFor(index: number, size: number): UnitType {
 
 export function wallFactor(st: Settlement): number {
   const size = sizeOf(st.pop);
-  if (size === 0) return 0;
+  if (size === 0 || st.monastery) return 0;
   if (size >= 3 || st.built?.includes('stoneWalls')) return 0.3; // stone walls
   if (size === 2 || st.built?.includes('palisade')) return 0.15; // wooden palisade
   return 0;

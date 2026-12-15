@@ -233,7 +233,7 @@ describe('quests', () => {
     delete v1.settings.goal;
     for (const p of v1.players) { delete p.quest; delete p.stats; delete p.blessings; delete p.sons; }
     const m = migrate(v1);
-    expect(m.saveVersion).toBe(8);
+    expect(m.saveVersion).toBe(9);
     expect(m.lairs).toEqual([]);
     expect(m.settlements[0].built).toEqual([]);
     expect(m.settings.difficulty).toBe('normal');
@@ -243,5 +243,50 @@ describe('quests', () => {
     expect(m.settings.goal).toBe('saga');
     expect(m.players[0].quest.completed).toEqual([]);
     expect(m.players[0].stats.raids).toBe(0);
+  });
+});
+
+describe('armies, peoples and the wider world', () => {
+  it('every Path tree has two gods from each of two neighbouring peoples', async () => {
+    const { godHome } = await import('../content/gods');
+    for (const path of ['aesir', 'vanir', 'jotnar', 'dvergar'] as const) {
+      const outside = QUESTS.filter((q) => q.path === path).map((q) => godHome(q.god, q.path)).filter((h) => h !== path);
+      const counts = Object.values(outside.reduce<Record<string, number>>((m, h) => ({ ...m, [h]: (m[h] ?? 0) + 1 }), {}));
+      expect(counts, path).toEqual([2, 2]);
+    }
+  });
+
+  it('splits chosen warriors off, ungroups and regroups an army on land', async () => {
+    const { joinAll, splitAll, splitArmy } = await import('./actions');
+    const s = game();
+    const a = s.armies.find((x) => x.owner === 0)!;
+    a.ship = false;
+    s.terrain[idx(s, a.x, a.y)] = 'grass';
+    const [u1, u2] = a.units;
+    const id = splitArmy(s, a.id, [u1.id, u2.id]);
+    expect(typeof id).toBe('number');
+    expect(a.units).toHaveLength(2);
+    expect(s.armies.find((x) => x.id === id)!.units.map((u) => u.id)).toEqual([u1.id, u2.id]);
+    expect(splitAll(s, a.id)).toBeNull();
+    expect(s.armies.filter((x) => x.owner === 0 && x.x === a.x && x.y === a.y)).toHaveLength(3);
+    joinAll(s, 0, a.x, a.y);
+    const here = s.armies.filter((x) => x.owner === 0 && x.x === a.x && x.y === a.y);
+    expect(here).toHaveLength(1);
+    expect(here[0].units).toHaveLength(4);
+  });
+
+  it('sees in a circle, not a square', async () => {
+    const { disc } = await import('./grid');
+    const s = game();
+    const pts = [...disc(s, 20, 20, 3)];
+    expect(pts.some((p) => p.x === 23 && p.y === 23)).toBe(false);
+    expect(pts.some((p) => p.x === 23 && p.y === 20)).toBe(true);
+  });
+
+  it('has monasteries that cannot be settled', () => {
+    const s = game();
+    const m = s.settlements.find((t) => t.monastery)!;
+    expect(m).toBeTruthy();
+    expect(m.militia.length).toBeLessThanOrEqual(2);
   });
 });

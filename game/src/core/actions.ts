@@ -72,6 +72,64 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
   return { kind: 'moved', steps, armyId: a.id, arrived };
 }
 
+// ─── Forming armies ────────────────────────────────────────────────────────
+
+/** Can units leave this army here? Not at sea: those not on the longship would drown. */
+const canRegroup = (s: GameState, a: Army) => s.terrain[idx(s, a.x, a.y)] !== 'ocean';
+
+/** Move the chosen warriors out into a new army on the same tile. Returns its id, or an error. */
+export function splitArmy(s: GameState, armyId: number, unitIds: number[]): number | string {
+  const a = armyById(s, armyId);
+  if (!a) return 'No such army.';
+  if (!canRegroup(s, a)) return 'Warriors cannot leave the ship at sea.';
+  const ids = new Set(unitIds);
+  const leaving = a.units.filter((u) => ids.has(u.id));
+  if (!leaving.length) return 'Choose the warriors who should go.';
+  if (leaving.length === a.units.length) return a.id;
+  a.units = a.units.filter((u) => !ids.has(u.id));
+  const b: Army = { id: newId(s), owner: a.owner, x: a.x, y: a.y, units: leaving, ship: false, moves: a.moves };
+  s.armies.push(b);
+  return b.id;
+}
+
+/** Every warrior of the army becomes an army of one. */
+export function splitAll(s: GameState, armyId: number): string | null {
+  const a = armyById(s, armyId);
+  if (!a) return 'No such army.';
+  if (!canRegroup(s, a)) return 'Warriors cannot leave the ship at sea.';
+  for (const u of a.units.slice(1)) {
+    const r = splitArmy(s, a.id, [u.id]);
+    if (typeof r === 'string') return r;
+  }
+  return null;
+}
+
+/** Gather all of the owner's armies on this tile into as few armies as will hold them. Returns the first. */
+export function joinAll(s: GameState, owner: number, x: number, y: number): number | null {
+  const here = armiesAt(s, x, y).filter((a) => a.owner === owner).sort((p, q) => q.units.length - p.units.length);
+  if (!here.length) return null;
+  const keep: Army[] = [];
+  for (const a of here) {
+    const into = keep.find((k) => k.units.length + a.units.length <= ARMY_MAX);
+    if (!into) { keep.push(a); continue; }
+    into.units.push(...a.units);
+    into.ship ||= a.ship;
+    into.moves = Math.min(into.moves, a.moves);
+    if (into.dest && !a.dest) into.dest = undefined;
+    s.armies = s.armies.filter((o) => o !== a);
+  }
+  // Fill the first army from the others where whole armies would not fit.
+  for (let i = 1; i < keep.length; i++) {
+    while (keep[0].units.length < ARMY_MAX && keep[i].units.length) {
+      keep[0].units.push(keep[i].units.pop()!);
+      keep[0].moves = Math.min(keep[0].moves, keep[i].moves);
+    }
+  }
+  s.armies = s.armies.filter((o) => o.units.length > 0);
+  for (const a of keep) if (s.armies.includes(a)) pickUpItems(s, a);
+  return keep[0].id;
+}
+
 // ─── Battles ───────────────────────────────────────────────────────────────
 
 export interface Defenders {
@@ -199,9 +257,11 @@ export const VICTORY_INFO: Record<VictoryChoice, { label: string; loot: number; 
 
 export const canColonize = (a: Army) => a.units.some((u) => UNITS[u.type].colonist);
 
-export function applyVictory(s: GameState, armyId: number, settlementId: number, choice: VictoryChoice): string {
+export function applyVictory(s: GameState, armyId: number, settlementId: number, choice: VictoryChoice, colonistId?: number): string {
   const a = armyById(s, armyId)!;
   const st = settlementById(s, settlementId)!;
+  // Monks own no land worth ruling: a monastery can be plundered or burned, never settled.
+  if (st.monastery && choice === 'settle') choice = 'sack';
   const p = s.players[a.owner];
   const info = VICTORY_INFO[choice];
   const prevOwner = st.owner;
@@ -228,6 +288,7 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
       st.built = [];
       st.pop = 0;
       st.owner = null;
+      st.monastery = false;
       a.moves = 0;
       recruits = rand(s) < 0.7 ? 1 + (rand(s) < 0.3 ? 1 : 0) : 0;
       break;
@@ -235,7 +296,7 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
       st.militia = [];
       st.pop = 0;
       st.owner = null;
-      takeColonist(s, a, st);
+      takeColonist(s, a, st, colonistId);
       a.moves = 0;
       break;
     }
@@ -259,10 +320,11 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
   return parts.join('. ') + '.';
 }
 
-/** Turn one swordsman (or archer) into 3 families at the settlement. */
-function takeColonist(s: GameState, a: Army, st: Settlement): boolean {
+/** Turn one warrior who can farm (the chosen one, or a swordsman by default) into 3 families. */
+function takeColonist(s: GameState, a: Army, st: Settlement, unitId?: number): boolean {
   const pickType = (t: UnitType) => a.units.findIndex((u) => u.type === t);
-  let i = pickType('swordsman');
+  let i = unitId != null ? a.units.findIndex((u) => u.id === unitId && UNITS[u.type].colonist) : -1;
+  if (i < 0) i = pickType('swordsman');
   if (i < 0) i = a.units.findIndex((u) => UNITS[u.type].colonist);
   if (i < 0) return false;
   a.units.splice(i, 1);
@@ -273,13 +335,13 @@ function takeColonist(s: GameState, a: Army, st: Settlement): boolean {
 }
 
 /** Colonise the empty site, or add families to your own settlement, that the army stands on. */
-export function colonize(s: GameState, armyId: number): string | null {
+export function colonize(s: GameState, armyId: number, unitId?: number): string | null {
   const a = armyById(s, armyId);
   if (!a) return null;
   const st = settlementAt(s, a.x, a.y);
   if (!st || !(st.owner === a.owner || (st.owner === null && st.pop === 0 && st.militia.length === 0))) return null;
   const isNew = st.owner === null;
-  if (!takeColonist(s, a, st)) return null;
+  if (!takeColonist(s, a, st, unitId)) return null;
   if (isNew) s.players[a.owner].stats.colonies++;
   fixCapitals(s);
   return `A warrior beats his sword into a ploughshare: ${st.name} grows to ${st.pop} families.`;
@@ -343,11 +405,19 @@ export function fixCapitals(s: GameState): void {
 function growSettlement(s: GameState, st: Settlement): number {
   if (st.pop <= 0) return 0;
   const e = economy(s, st);
-  if (st.pop < e.popCap) st.pop = Math.min(e.popCap, st.pop + Math.max(1, Math.round(e.food / 8)));
+  const before = sizeOf(st.pop);
+  if (st.pop < e.popCap) {
+    // Families have children and newcomers settle: faster while there is room, slower near the limit.
+    const room = 1 - st.pop / e.popCap;
+    const grow = Math.round(st.pop * 0.045 * room + rand(s) * 0.9);
+    st.pop = Math.min(e.popCap, st.pop + grow);
+  }
+  if (st.owner != null && sizeOf(st.pop) > before)
+    report(s, st.owner, `${st.name} has grown into a ${SIZE_NAMES[sizeOf(st.pop)].toLowerCase()}.`);
   const e2 = economy(s, st);
   st.treasury = Math.min(e2.storeCap, st.treasury + e2.production);
   if (st.sacked > 0) st.sacked--;
-  else if (st.militia.length < e2.militiaCap) st.militia.push(makeUnit(s, militiaTypeFor(st.militia.length, e2.size)));
+  else if (st.militia.length < e2.militiaCap) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(st.militia.length, e2.size)));
   return economy(s, st).income;
 }
 

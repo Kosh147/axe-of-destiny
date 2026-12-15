@@ -2,7 +2,7 @@
 // The quests themselves are data in content/quests.ts.
 
 import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from '../content/quests';
-import { area, idx } from './grid';
+import { disc, idx } from './grid';
 import { artefactCount, describeItem, pickUpItems } from './items';
 import { rand } from './rng';
 import type { GameState, Player, StatKey } from './types';
@@ -38,6 +38,12 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
   if (questStatus(p, q) !== 'available') return 'That god will not speak with you yet.';
   p.quest.active = id;
   p.quest.baseline = { ...p.stats };
+  // A god who asks for monsters slain shows where they lair.
+  if (q.objective.type === 'stat' && q.objective.stat === 'lairsCleared') {
+    const home = settlementById(s, p.capitalId);
+    if (home) for (const l of [...s.lairs].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, q.objective.count + 1))
+      for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
+  }
   return null;
 }
 
@@ -167,7 +173,7 @@ function grant(s: GameState, player: number, r: Reward): void {
         const unseen = p.explored.flatMap((v, i) => (v ? [] : [i]));
         if (!unseen.length) break;
         const c = unseen[Math.floor(rand(s) * unseen.length)];
-        for (const t of area(s, c % s.width, Math.floor(c / s.width), 5)) p.explored[idx(s, t.x, t.y)] = 1;
+        for (const t of disc(s, c % s.width, Math.floor(c / s.width), 5)) p.explored[idx(s, t.x, t.y)] = 1;
       }
       break;
   }

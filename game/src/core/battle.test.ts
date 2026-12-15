@@ -46,6 +46,18 @@ describe('tactical battle', () => {
     expect(canShoot(b, archer, f2)).toBe(false);
   });
 
+  it('archers shoot over their friends, but not through the foe\'s front rank', () => {
+    const s = game();
+    const b = open(s, ['archer', 'swordsman'], ['farmer']);
+    const [archer, sword] = fighters(b, 0).sort((p, q) => (p.type === 'archer' ? -1 : 1) - (q.type === 'archer' ? -1 : 1));
+    const [foe] = fighters(b, 1);
+    archer.x = 2; archer.y = 3;
+    sword.x = 3; sword.y = 3;
+    foe.x = 5; foe.y = 3;
+    expect(archer.type).toBe('archer');
+    expect(canShoot(b, archer, foe)).toBe(true);
+  });
+
   it('attackers can flee from the left edge and survive', () => {
     const s = game();
     const b = open(s, ['archer', 'swordsman'], ['housecarl']);

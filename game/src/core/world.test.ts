@@ -47,7 +47,7 @@ describe('the world', () => {
     expect(build(s, 0, cap.id, 'market')).toBeNull();
     expect(economy(s, cap).income).toBeGreaterThanOrEqual(before);
     // A hamlet with a palisade gets walls it would not have by size.
-    const hamlet = s.settlements.find((t) => t.owner === null && t.pop > 0 && t.pop < 10)!;
+    const hamlet = s.settlements.find((t) => t.owner === null && t.pop > 0 && t.pop < 10 && !t.monastery && !t.built.length)!;
     hamlet.owner = 0;
     expect(wallFactor(hamlet)).toBe(0);
     build(s, 0, hamlet.id, 'palisade');

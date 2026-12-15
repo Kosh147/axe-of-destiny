@@ -4,7 +4,8 @@
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
 import { tileHash } from '../core/rng';
-import { sizeOf } from '../core/settlement';
+import { sizeOf, wallFactor } from '../core/settlement';
+import { relation } from '../core/diplomacy';
 import type { GameState, Point } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
 import { FogArt } from './fogArt';
@@ -251,7 +252,37 @@ export class MapView {
         continue;
       }
       const r = 9 + size * 2;
+      if (st.monastery) {
+        // A stone church with a bell tower inside a low wall, and a little cross on the gable.
+        g.circle(cx, cy, 13).fill({ color: 0x3b3a33, alpha: 0.45 }).stroke({ width: 2, color: 0xcfc8b8, alpha: 0.8 });
+        g.rect(cx - 9, cy - 3, 14, 9).fill(0xd8d0bc).stroke({ width: 1, color: 0x3a3428 });
+        g.poly([cx - 10, cy - 3, cx - 2, cy - 9, cx + 6, cy - 3]).fill(0x5a4e44).stroke({ width: 1, color: 0x2a241c });
+        g.rect(cx + 5, cy - 11, 6, 17).fill(0xcfc6b0).stroke({ width: 1, color: 0x3a3428 });
+        g.poly([cx + 4, cy - 11, cx + 8, cy - 16, cx + 12, cy - 11]).fill(0x5a4e44);
+        g.moveTo(cx + 8, cy - 20).lineTo(cx + 8, cy - 15).moveTo(cx + 6.2, cy - 18.5).lineTo(cx + 9.8, cy - 18.5).stroke({ width: 1.2, color: 0xe8d070 });
+        g.rect(cx - 4, cy + 1, 3, 5).fill(0x3a2a1a);
+        g.circle(cx + 8, cy - 6, 1.2).fill(0x2a241c);
+        continue;
+      }
       g.circle(cx, cy, r).fill({ color: 0x3b2f22, alpha: 0.55 }).stroke({ width: 3, color: ownerColor });
+      // Walls: a stone ring with towers, or a ring of stakes.
+      const wall = wallFactor(st);
+      if (wall >= 0.3) {
+        g.circle(cx, cy, r + 3).stroke({ width: 3, color: 0x8d8a82 });
+        g.circle(cx, cy, r + 3).stroke({ width: 1, color: 0x4a4640, alpha: 0.8 });
+        for (let k = 0; k < 4; k++) {
+          const a = Math.PI / 4 + (k * Math.PI) / 2;
+          const tx = cx + Math.cos(a) * (r + 3), ty = cy + Math.sin(a) * (r + 3);
+          g.rect(tx - 3, ty - 3, 6, 6).fill(0xa09c92).stroke({ width: 1, color: 0x3a3833 });
+        }
+      } else if (wall > 0) {
+        const n = 18 + size * 4;
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2;
+          g.moveTo(cx + Math.cos(a) * (r + 1), cy + Math.sin(a) * (r + 1)).lineTo(cx + Math.cos(a) * (r + 5), cy + Math.sin(a) * (r + 5));
+        }
+        g.stroke({ width: 2, color: 0x7a5530 });
+      }
       const houses = size + 1;
       for (let k = 0; k < houses; k++) {
         const ang = (k / houses) * Math.PI * 2 + 0.4;
@@ -260,6 +291,7 @@ export class MapView {
         g.rect(hx - 4, hy - 1, 8, 6).fill(0xa47a4e);
         g.poly([hx - 5, hy - 1, hx, hy - 6, hx + 5, hy - 1]).fill(0x5d3a20);
       }
+      if (st.owner != null && st.owner !== this.viewer) relationDot(g, cx - r - 2, cy - r - 2, relationColor(s, this.viewer, st.owner));
       const isCapital = st.owner != null && s.players[st.owner].capitalId === st.id;
       if (isCapital) {
         g.rect(cx - 1, cy - r - 12, 2, 14).fill(0x2a2a2a);
@@ -399,6 +431,8 @@ export class MapView {
       }
       sp.count.text = String(a.units.length);
       sp.count.position.set(atSea ? 17 : 12, -12);
+      // A foreign army carries a dot: red at war with you, green at peace, amber otherwise.
+      if (a.owner !== v.viewer) relationDot(b, atSea ? -17 : -13, -13, relationColor(s, v.viewer, a.owner));
 
       // Movement: walk along the route we were told about, or glide from where it was last drawn.
       const hint = this.moveHints.get(a.id);
@@ -577,4 +611,15 @@ export class MapView {
   pan(dx: number, dy: number): void {
     this.world.position.set(this.world.x + dx, this.world.y + dy);
   }
+}
+
+/** Red at war, green at peace, amber when neither. */
+function relationColor(s: GameState, viewer: number, other: number): number {
+  const r = relation(s, viewer, other);
+  return r === 'war' ? 0xe03a2a : r === 'peace' ? 0x4ad04a : 0xe0b030;
+}
+
+function relationDot(g: Graphics, x: number, y: number, color: number): void {
+  g.circle(x, y, 4.2).fill(color).stroke({ width: 1.4, color: 0x000000, alpha: 0.8 });
+  g.circle(x - 1.2, y - 1.2, 1.2).fill({ color: 0xffffff, alpha: 0.6 });
 }

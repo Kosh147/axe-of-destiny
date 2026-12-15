@@ -481,3 +481,18 @@ button[data-action="end"].ready {
 #modal:has(.tree) .god-portrait svg.portrait.big { height: clamp(96px, 24vh, 180px); width: auto; }
 #modal:has(.tree) { max-height: 96vh; }
 #modal:has(.tree) .gods-title { margin-bottom: 6px; }
+.ph .lore, .hunt i { font-style: italic; }
+.ph .lore { margin: 4px 0; font-size: 12.5px; line-height: 1.35; }
+.hunt { font-size: 12px; margin: 4px 0; }
+.hunt ul { margin: 4px 0; padding-left: 18px; }
+.hunt li { margin-bottom: 4px; line-height: 1.35; }
+
+/* Choosing warriors in an army: click their cards. */
+.ucards.pickable .ucard { cursor: pointer; transition: transform 0.1s, box-shadow 0.1s; }
+.ucards.pickable .ucard:hover { transform: translateY(-1px); border-color: #c9a457; }
+.ucard.picked { border-color: #7ee07e; box-shadow: 0 0 0 1px #7ee07e, 0 0 10px #7ee07e88; background: radial-gradient(circle at 50% 35%, #3e5a2e, #17200f 75%); }
+.ucard.picked::after { content: '✓'; position: absolute; top: 1px; left: 4px; color: #a8f0a0; font-size: 11px; font-weight: bold; }
+#modal .ucards.pickable { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); }
+#modal button.ucard { color: inherit; }
+#modal button.ucard b { color: #f2e2bf; font-weight: normal; margin-top: 2px; }
+#modal:has(.tree) .quest-detail:has(.hunt) .god-portrait svg.portrait.big { height: clamp(80px, 16vh, 130px); }

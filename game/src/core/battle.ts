@@ -217,13 +217,17 @@ function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
   return d;
 }
 
-/** Another unit standing on the line between the two blocks the shot. */
+/**
+ * Shooters loose over the heads of their own side, but the target's comrades standing on the
+ * line between cover it: a front rank shields the second line behind it.
+ */
 export function lineOfSight(b: Battle, a: BUnit, t: BUnit): boolean {
   const n = dist(a, t);
   for (let k = 1; k < n; k++) {
     const x = Math.round(a.x + ((t.x - a.x) * k) / n);
     const y = Math.round(a.y + ((t.y - a.y) * k) / n);
-    if (unitAt(b, x, y)) return false;
+    const o = unitAt(b, x, y);
+    if (o && o.side !== a.side) return false;
   }
   return true;
 }

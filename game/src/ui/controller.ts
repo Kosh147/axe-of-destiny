@@ -10,7 +10,7 @@ import { sayingFor } from '../content/sayings';
 import { playSagaFilm } from './sagaFilm';
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
-  finishAttack, prepareBattle, recruit, recruitableFor, targetNameAt, VICTORY_INFO, type VictoryChoice,
+  finishAttack, joinAll, prepareBattle, recruit, recruitableFor, splitAll, splitArmy, targetNameAt, VICTORY_INFO, type VictoryChoice,
 } from '../core/actions';
 import { BattleScreen } from './battleScreen';
 import { DIFFICULTIES } from '../data/difficulty';
@@ -20,7 +20,7 @@ import { sound } from '../audio/sound';
 import {
   BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_COST, cannotBuild, cannotBuildCastle, planRoad, roadCost,
 } from '../core/building';
-import { LAIRS } from '../core/lairs';
+import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import {
   answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
   relation, returnHostage, strength, TRADE_MULT, TRADE_NAMES, tradeLevel,
@@ -112,6 +112,9 @@ export class Controller {
   private selectedArmyId: number | null = null;
   private pending: { target: Point; path: PathStep[] } | null = null;
   private routes: Point[][] = [];
+  /** Warriors chosen in the selected army (by clicking their cards), to split off or move apart. */
+  private picked = new Set<number>();
+  private pickedFor: number | null = null;
   private info: Point | null = null;
   private hover: Point | null = null;
   private modalOpen = false;
@@ -268,7 +271,9 @@ export class Controller {
       return this.render();
     }
 
-    if (sel && sel.moves > 0 && (!mine.length || shift)) {
+    // With an army selected, a click elsewhere plans a march (merging if friends stand there).
+    // Out of movement, orders are still taken for next year; then a click on another army selects it.
+    if (sel && (!mine.length || sel.moves > 0 || shift)) {
       if (this.pending && this.pending.target.x === x && this.pending.target.y === y) return this.execute(this.pending.path);
       const path = findPath(s, sel, x, y);
       if (!path) {
@@ -340,8 +345,10 @@ export class Controller {
     const s = this.game;
     const a = this.selected;
     if (!a) return;
-    const start = { x: a.x, y: a.y }, id = a.id;
-    const r = moveArmy(s, a.id, path);
+    const mover = this.detachPicked();
+    if (!mover) return;
+    const start = { x: mover.x, y: mover.y }, id = mover.id;
+    const r = moveArmy(s, mover.id, path);
     if (r.steps > 0 && r.armyId === id) this.view.hintMove(id, [start, ...path.slice(0, r.steps)]);
     this.selectedArmyId = r.armyId;
     this.pending = null;
@@ -353,9 +360,24 @@ export class Controller {
       this.render();
       return this.confirmAttack(r.armyId, r.x, r.y);
     }
-    if (r.steps === 0) this.toast('Not enough movement left this turn.');
+    if (r.steps === 0) {
+      const after = armyById(s, r.armyId);
+      this.toast(after?.dest ? 'Orders given: the march goes on next year.' : 'Not enough movement left this turn.');
+    } else if (r.armyId !== id) this.toast('The armies join.');
     this.previewDest();
     this.render();
+  }
+
+  /** Ask which warrior should put down his weapons and farm, unless there is no real choice. */
+  private chooseColonist(a: Army, done: (unitId?: number) => void, onCancel?: () => void): void {
+    const able = a.units.filter((u) => UNITS[u.type].colonist);
+    const picked = this.pickedUnits(a).filter((u) => UNITS[u.type].colonist);
+    if (picked.length === 1) return done(picked[0].id);
+    if (new Set(able.map((u) => u.type)).size <= 1 && !able.some((u) => itemsOf(this.game, u).length)) return done(able[0]?.id);
+    const box = this.modal(`<h2>Who will settle?</h2><p class="muted">The colonist becomes 3 families and leaves the army.</p>
+      <div class="ucards pickable">${able.map((u) => `<button class="ucard" data-col="${u.id}" ${tip(`${UNITS[u.type].name}${itemsOf(this.game, u).map((it) => `|★ ${it.name}`).join('')}`)}>${figureImg(u.type, this.me.color)}<b class="small">${UNITS[u.type].name}</b></button>`).join('')}</div>`,
+    [{ label: 'Cancel', onClick: () => { if (onCancel) { onCancel(); return false; } } }]);
+    box.querySelectorAll<HTMLButtonElement>('[data-col]').forEach((b) => b.addEventListener('click', () => { this.closeModal(); done(Number(b.dataset.col)); }));
   }
 
   private selectAt(mine: Army[]): void {
@@ -462,18 +484,44 @@ export class Controller {
     el.innerHTML = html;
     el.querySelectorAll<HTMLButtonElement>('[data-panel]').forEach((b) =>
       b.addEventListener('click', () => this.onPanelAction(b.dataset.panel!)));
+    el.querySelectorAll<HTMLElement>('.ucard[data-uid]').forEach((c) =>
+      c.addEventListener('click', () => {
+        const id = Number(c.dataset.uid);
+        if (this.picked.has(id)) this.picked.delete(id); else this.picked.add(id);
+        this.render();
+      }));
+  }
+
+  /** The chosen warriors of the selected army, kept only while that army stays selected. */
+  private pickedUnits(a: Army): Unit[] {
+    if (this.pickedFor !== a.id) { this.picked.clear(); this.pickedFor = a.id; }
+    return a.units.filter((u) => this.picked.has(u.id));
+  }
+
+  /** If only some warriors are chosen, they leave as a new army, which becomes the selected one. */
+  private detachPicked(): Army | null {
+    const a = this.selected;
+    if (!a) return null;
+    const chosen = this.pickedUnits(a);
+    if (!chosen.length || chosen.length === a.units.length) return a;
+    const r = splitArmy(this.game, a.id, chosen.map((u) => u.id));
+    if (typeof r === 'string') { this.toast(r); return null; }
+    this.picked.clear();
+    this.selectedArmyId = r;
+    this.pickedFor = r;
+    return armyById(this.game, r) ?? null;
   }
 
   /** Warriors as little figure cards; details on hover. */
-  private unitCards(units: Unit[], color: number): string {
+  private unitCards(units: Unit[], color: number, pickable = false): string {
     const s = this.game;
-    return `<div class="ucards">${units.map((u) => {
+    return `<div class="ucards${pickable ? ' pickable' : ''}">${units.map((u) => {
       const d = UNITS[u.type];
       const st = unitStats(s, u);
       const items = itemsOf(s, u);
       const up = (base: number, v: number) => (v > base ? ' up' : '');
       const tipText = `${d.name}|Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
-      return `<div class="ucard${items.length ? ' magic' : ''}" ${tip(tipText)}>${figureImg(u.type, color)}
+      return `<div class="ucard${items.length ? ' magic' : ''}${pickable && this.picked.has(u.id) ? ' picked' : ''}" ${pickable ? `data-uid="${u.id}"` : ''} ${tip(pickable ? `${tipText}|Click to choose; chosen warriors move or split off as a group` : tipText)}>${figureImg(u.type, color)}
         <div class="ustats"><span class="${up(d.melee, st.melee)}">${icon('sword', 'mi')}${st.melee}</span>${st.missile ? `<span class="${up(d.missile, st.missile)}">${icon('bow', 'mi')}${st.missile}</span>` : ''}<span class="${up(d.hp, st.hp)}">${icon('heart', 'mi')}${st.hp}</span></div>
         ${items.length ? '<span class="star">★</span>' : ''}</div>`;
     }).join('')}</div>`;
@@ -503,6 +551,9 @@ export class Controller {
     const st = settlementAt(s, a.x, a.y);
     const isCap = st && st.id === this.me.capitalId;
     const castleWhy = cannotBuildCastle(s, a);
+    const picked = this.pickedUnits(a);
+    const friends = armiesAt(s, a.x, a.y).filter((o) => o.owner === a.owner && o !== a);
+    const atSea = t === 'ocean';
     const castleBtn = castleWhy && /settlement|ocean|land|castle already|Core/i.test(castleWhy) ? ''
       : ibtn('castle', 'castle', castleWhy ? `Build castle (${CASTLE_COST})|${castleWhy}` : `Build castle (${CASTLE_COST} gold)|A stone keep: −30% to hit for armies inside. Takes the rest of the year.`, !!castleWhy);
     return `
@@ -514,11 +565,16 @@ export class Controller {
         </div></div>
         <span class="help" ${tip('Orders|Click a tile to plan a route, click again to march|Arrows or numpad: one step|Right-click your armies to select')}>${icon('help')}</span></div>
       ${dividerSvg()}
-      ${this.unitCards(a.units, this.me.color)}
-      <div class="small muted cnt">${a.units.length} / 8 warriors</div>
+      ${this.unitCards(a.units, this.me.color, true)}
+      <div class="small muted cnt">${a.units.length} / 8 warriors${picked.length ? ` · <b>${picked.length} chosen</b>` : ''}</div>
       ${this.groundItems(a.x, a.y)}
       <div class="iconbar">
-        ${canColonizeHere(s, a) ? ibtn('colonize', 'flag', 'Colonise|Turn a swordsman or archer into 3 families') : ''}
+        ${canColonizeHere(s, a) ? ibtn('colonize', 'flag', 'Colonise|Turn a swordsman or archer into 3 families|Choose who settles') : ''}
+        ${a.units.length > 1 ? ibtn('split', 'son', picked.length && picked.length < a.units.length
+          ? `Split off ${picked.length} chosen|They form a new army here`
+          : 'Split off chosen|Click warriors in the list to choose them first', atSea || !picked.length || picked.length === a.units.length) : ''}
+        ${a.units.length > 1 ? ibtn('splitall', 'family', atSea ? 'Ungroup all|Not at sea' : 'Ungroup all|Every warrior becomes an army of one', atSea) : ''}
+        ${friends.length ? ibtn('joinall', 'army', `Group all here|Join the ${friends.length + 1} armies on this tile (up to 8 warriors each)`) : ''}
         ${a.dest ? ibtn('clear', 'cross', 'Cancel orders') : ''}
         ${isCap ? ibtn('recruit', 'recruit', 'Recruit (R)') : ''}
         ${st ? ibtn('site', 'info', `About ${st.name}`) : ''}
@@ -543,7 +599,10 @@ export class Controller {
       const huts = Array.from({ length: Math.max(1, e.size) }, () => icon('hut', 'mi')).join('');
       html += `
         <div class="ph">${owner ? shieldSvg(hex(owner.color), owner.path) : shieldSvg('#9a9286')}<div class="ph-t"><h3>${esc(st.name)}</h3>
-          <div class="chips"><span class="chip" ${tip(`${SIZE_NAMES[e.size]}|${owner ? `Ruled by ${owner.name}` : 'Independent'}`)}>${e.size ? huts : icon('flag', 'mi')} ${SIZE_NAMES[e.size]}</span></div></div></div>
+          <div class="chips">${st.monastery
+            ? `<span class="chip" ${tip('Monastery|A house of monks: rich, poorly guarded|It can be raided, sacked or burned, but never ruled')}>${icon('scroll', 'mi')} Monastery</span>`
+            : `<span class="chip" ${tip(`${SIZE_NAMES[e.size]}|${owner ? `Ruled by ${owner.name}` : 'Independent'}`)}>${e.size ? huts : icon('flag', 'mi')} ${SIZE_NAMES[e.size]}</span>`}</div></div></div>
+        ${st.monastery ? '<p class="lore">Monks keep silver altar plate, gilded books and the gifts of kings here, behind nothing stronger than a prayer. Their storehouse fills again year after year.</p>' : ''}
         ${dividerSvg()}
         <div class="chips">
           ${chip('family', `${st.pop}/${e.popCap}`, 'Families|People living here, and room for more')}
@@ -562,7 +621,9 @@ export class Controller {
       const lair = lairAt(s, p.x, p.y);
       if (c) html += `<div class="ph">${shieldSvg(hex(s.players[c.owner].color), s.players[c.owner].path)}<div class="ph-t"><h3>Castle</h3>
         <div class="chips">${chip('castle', s.players[c.owner].name, 'Castle|Armies inside fight behind stone walls (−30% to hit)|Its tower sees far|Walk into an empty castle to take it')}</div></div></div>`;
-      else if (lair) html += `<div class="ph"><div class="ph-t"><h3>${esc(LAIRS[lair.kind].name)}</h3>
+      else if (lair) html += `<div class="ph"><div class="ph-t"><h3>${esc(lairName(lair).replace(/^the /, 'The '))}</h3>
+        <div class="muted small">${esc(LAIRS[lair.kind].name)}</div>
+        <p class="lore">${esc(lairWoe(lair))}</p>
         <div class="chips">${chip('chest', lair.treasure ? 'gold & more' : 'gold', 'Hoard|Defeat the monsters to take it|Monsters never leave their lairs', 'gold')}</div></div></div>
         ${visible ? this.figureRow(lair.units, 0x7a2a22) : '<span class="muted small">Not in sight</span>'}`;
       else html += `<div class="ph"><div class="ph-t"><h3>${t.name}</h3></div></div>`;
@@ -651,9 +712,30 @@ export class Controller {
     switch (action) {
       case 'colonize': {
         if (!a) return;
-        const msg = colonize(s, a.id);
-        if (msg) this.toast(msg);
-        if (!armyById(s, a.id)) this.selectedArmyId = null;
+        return this.chooseColonist(a, (unitId) => {
+          const msg = colonize(s, a.id, unitId);
+          if (msg) this.toast(msg);
+          if (!armyById(s, a.id)) this.selectedArmyId = null;
+          this.render();
+        });
+      }
+      case 'split': {
+        if (this.detachPicked()) this.toast('The chosen warriors form a new army.');
+        break;
+      }
+      case 'splitall': {
+        if (!a) return;
+        const err = splitAll(s, a.id);
+        this.toast(err ?? 'Every warrior now marches alone.');
+        this.picked.clear();
+        break;
+      }
+      case 'joinall': {
+        if (!a) return;
+        const id = joinAll(s, a.owner, a.x, a.y);
+        if (id != null) this.selectedArmyId = id;
+        this.picked.clear();
+        this.toast('The warriors gather under one banner.');
         break;
       }
       case 'gods': return this.showGods();
@@ -1035,19 +1117,25 @@ export class Controller {
       <div class="choices">
         ${(Object.keys(VICTORY_INFO) as VictoryChoice[]).map((c) => {
           const info = VICTORY_INFO[c];
-          const disabled = c === 'settle' && !canColonize(a);
-          return `<button class="choice card" data-choice="${c}" ${disabled ? 'disabled' : ''} ${tip(`${info.label}|${info.text}${disabled ? '|Needs a swordsman or archer' : ''}`)}>
+          const disabled = c === 'settle' && (!canColonize(a) || !!st.monastery);
+          return `<button class="choice card" data-choice="${c}" ${disabled ? 'disabled' : ''} ${tip(`${info.label}|${info.text}${disabled ? (st.monastery ? '|A monastery cannot be ruled, only plundered' : '|Needs a swordsman or archer') : ''}`)}>
             ${eventScene(c, hex(this.me.color))}
             <span class="clabel">${icon(CHOICE_ICON[c])}<b>${info.label}</b><span class="gold">${icon('gold', 'mi')}~${Math.floor(st.treasury * info.loot)}</span></span></button>`;
         }).join('')}
       </div>`, []);
+    const finish = (choice: VictoryChoice, colonistId?: number) => {
+      const msg = applyVictory(s, armyId, settlementId, choice, colonistId);
+      sound.play(choice === 'settle' ? 'build' : 'coins');
+      if (!armyById(s, armyId)) this.selectedArmyId = null;
+      this.render();
+      this.modal(`${eventScene(choice, hex(this.me.color))}<h2>${esc(st.name)}</h2><p>${esc(msg)}</p>`, [{ label: 'Close', cls: 'primary' }]);
+    };
     box.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((btn) =>
       btn.addEventListener('click', () => {
-        const msg = applyVictory(s, armyId, settlementId, btn.dataset.choice as VictoryChoice);
-        sound.play(btn.dataset.choice === 'settle' ? 'build' : 'coins');
-        if (!armyById(s, armyId)) this.selectedArmyId = null;
-        this.render();
-        this.modal(`${eventScene(btn.dataset.choice as VictoryChoice, hex(this.me.color))}<h2>${esc(st.name)}</h2><p>${esc(msg)}</p>`, [{ label: 'Close', cls: 'primary' }]);
+        const choice = btn.dataset.choice as VictoryChoice;
+        if (choice !== 'settle') return finish(choice);
+        // Who stays behind to hold the place? Asked again if the choice is cancelled.
+        this.chooseColonist(a, (uid) => finish('settle', uid), () => this.showVictoryChoice(armyId, settlementId));
       }));
   }
 
@@ -1219,6 +1307,7 @@ export class Controller {
         <div class="god-portrait ${status}">${portrait(sel.god, sel.path, 'portrait big')}<div class="emblem-badge">${godEmblem(sel.god)}</div></div>
         <h3>${esc(sel.god)} <span class="muted">${esc(sel.epithet)}</span> · <i>${esc(sel.title)}</i></h3>
         <p>${esc(sel.text)}</p>
+        ${this.huntingGrounds(sel)}
         <div class="kv">
           <span>Task</span><span>${esc(describeObjective(sel.objective))}</span>
           ${status === 'active' ? `<span>Progress</span><span>${Math.min(pr.value, pr.target)} / ${pr.target}</span>` : ''}
@@ -1253,6 +1342,20 @@ export class Controller {
       this.render();
       this.showGods(sel.id);
     });
+  }
+
+  /** For a quest to clear lairs: the nearest ones, what they are called, where, and what is wrong there. */
+  private huntingGrounds(q: QuestDef): string {
+    if (q.objective.type !== 'stat' || q.objective.stat !== 'lairsCleared') return '';
+    const s = this.game, p = this.me;
+    const home = settlementById(s, p.capitalId) ?? s.settlements.find((t) => t.owner === p.id);
+    if (!home || !s.lairs.length) return '<p class="muted small">No lairs remain in the world.</p>';
+    const near = [...s.lairs].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, 2);
+    return `<div class="hunt"><b>Where the skalds say to hunt:</b><ul>${near.map((l) => {
+      const seen = p.explored[idx(s, l.x, l.y)];
+      const land = TERRAIN[s.terrain[idx(s, l.x, l.y)]].name.toLowerCase();
+      return `<li><b>${esc(lairName(l).replace(/^the /, 'The '))}</b> <span class="muted">(${esc(LAIRS[l.kind].name.toLowerCase())})</span>: ${esc(directionFrom(home, l))}, in the ${esc(land)}${seen ? '' : ', beyond your maps'}. <i>${esc(lairWoe(l))}</i></li>`;
+    }).join('')}</ul></div>`;
   }
 
   private showProposal(): void {
