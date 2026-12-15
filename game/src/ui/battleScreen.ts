@@ -69,11 +69,11 @@ export class BattleScreen {
     this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, before ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
     if (b.wallX !== null) this.say(b.gated
       ? (b.humanSide === 1
-        ? 'Your gates open for you: march out if their archers outshoot yours.'
-        : 'The gates are shut: batter them down, or let your archers shoot over the wall.')
+        ? 'Your gates open for you: march out if their archers outshoot yours. Throw down any who climb the wall.'
+        : 'The gates are shut: batter them down, scale the wall with ladders, or let your archers shoot over it.')
       : (b.humanSide === 1
-        ? 'Man the walls: warriors on the battlements, archers shooting over them. Leave them and charge if their archers keep out of reach.'
-        : 'Shoot the defenders off their walls from out of reach, or climb them. They will not wait to be shot for ever.'));
+        ? 'Hold the gateways with your warriors while your archers shoot over the wall. March out if theirs keep out of reach.'
+        : 'Force your way through the open gateways, or shoot the defenders from out of reach. They will not wait to be shot for ever.'));
     this.refresh();
     this.busy = true;
     void this.view.enter().then(() => this.continueAI());
@@ -199,7 +199,8 @@ export class BattleScreen {
         case 'round': this.say(`— Round ${e.round} —`); break;
         case 'bash': this.say(`${cap(this.name(e.id))} batters the gate.`); break;
         case 'breach': this.say('The gate gives way!'); break;
-        case 'sally': this.say(this.b.gated ? 'The defenders throw open their gates and march out!' : 'The defenders leave their walls and charge!'); break;
+        case 'sally': this.say(this.b.gated ? 'The defenders throw open their gates and march out!' : 'The defenders leave their walls and charge out through the gateways!'); break;
+        case 'climb': this.say(e.ok ? `${cap(this.name(e.id))} scales the wall!` : `${cap(this.name(e.id))} is thrown down from the ladder.`); break;
       }
     }
   }

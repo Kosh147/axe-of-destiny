@@ -275,6 +275,7 @@ export class BattleView {
     g.rect(x0, py, c, c * 0.14).fill(post).stroke({ width: 1, color: 0x3d2a17 });
     g.rect(x0, py + c * 0.86, c, c * 0.14).fill(post).stroke({ width: 1, color: 0x3d2a17 });
     const dx = x0 + c * 0.42;
+    if (!b.gated) return; // Classic: an open gap in the wall, guarded by men rather than doors.
     if (hp > 0) {
       const dmg = 1 - hp / max;
       const wood = shade(0x6b4423, -dmg * 0.35);
@@ -706,6 +707,31 @@ export class BattleView {
       const tok = 'id' in e ? this.tokens.get(e.id) : undefined;
       const u = 'id' in e ? unitById(b, e.id) : undefined;
       switch (e.t) {
+        case 'climb': {
+          if (!tok || !this.battle || this.battle.wallX === null) break;
+          // A ladder against the wall; a failed climber slides back down it.
+          const home = { x: tok.root.x, y: tok.root.y }, top = this.center(this.battle.wallX, unitById(b, e.id)?.y ?? 0);
+          const lad = new Graphics();
+          const lx = top.x - this.cell * 0.5, ly0 = top.y + this.cell * 0.35, ly1 = top.y - this.cell * 0.45;
+          lad.moveTo(lx - 4, ly0).lineTo(lx - 2, ly1).moveTo(lx + 4, ly0).lineTo(lx + 6, ly1);
+          for (let k = 1; k < 6; k++) { const yy = ly0 + (ly1 - ly0) * (k / 6); lad.moveTo(lx - 4 + k * 0.3, yy).lineTo(lx + 4 + k * 0.3, yy); }
+          lad.stroke({ width: 2, color: 0x6b4a2b });
+          this.fx.addChild(lad);
+          if (e.ok) {
+            await this.tween(160, () => {});
+          } else {
+            tok.busy = true;
+            await this.tween(220, (k) => tok.root.position.set(home.x + (lx - home.x) * k * 0.6, home.y - this.cell * 0.35 * k));
+            sound.play('hit');
+            this.float('thrown down!', lx, top.y - this.cell * 0.3, 0xffc070);
+            await this.tween(200, (k) => tok.root.position.set(home.x + (lx - home.x) * 0.6 * (1 - k), home.y - this.cell * 0.35 * (1 - k)));
+            tok.root.position.set(home.x, home.y);
+            this.dust(home.x, home.y + this.cell * 0.3, 5);
+            tok.busy = false;
+          }
+          lad.destroy();
+          break;
+        }
         case 'move': {
           if (!tok) break;
           const from = { x: tok.root.x, y: tok.root.y }, to = this.center(e.x, e.y);
@@ -863,7 +889,7 @@ export class BattleView {
         case 'sally': {
           sound.play('horn');
           const b2 = this.battle;
-          if (b2?.wallX != null) this.float(b2.gated ? 'The gates open: they sally out!' : 'They leave the walls and charge!', this.center(b2.wallX, 0).x, this.cell * 0.9, 0xffe0a0);
+          if (b2?.wallX != null) this.float(b2.gated ? 'The gates open: they sally out!' : 'They charge out of the gateways!', this.center(b2.wallX, 0).x, this.cell * 0.9, 0xffe0a0);
           await this.tween(500, () => {});
           break;
         }

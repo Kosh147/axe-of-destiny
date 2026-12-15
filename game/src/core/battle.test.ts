@@ -107,24 +107,52 @@ describe('tactical battle', () => {
 });
 
 describe('walls and gates', () => {
-  it('the wall fills a column: attackers pass only through a broken gate, defenders through their own', () => {
+  it('Extended: gates are shut to the attackers until broken, defenders pass their own, warriors may climb', () => {
     const s = game();
     const b = open(s, ['swordsman'], ['farmer'], 0.3);
     expect(b.gates).toHaveLength(2);
     const u = b.units.find((x) => x.side === 0)!;
-    u.x = 7; u.y = 0; // before the wall, not at a gate
-    expect(legalMoves(b, u).some((m) => m.x === 8)).toBe(false);
-    u.y = b.gates[0];
+    u.x = 7; u.y = b.gates[0];
     // The gate is shut to the attackers, but can be battered.
-    expect(legalMoves(b, u).some((m) => m.x === 8)).toBe(false);
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === b.gates[0])).toBe(false);
     expect(canBash(b, u, b.gates[0])).toBe(true);
     b.gateHp[0] = 0;
     expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === b.gates[0])).toBe(true);
-    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y !== b.gates[0])).toBe(false);
     // Defenders walk through their own gates.
     const d = b.units.find((x) => x.side === 1)!;
     d.x = 9; d.y = b.gates[1];
     expect(legalMoves(b, d).some((m) => m.x === 8 && m.y === b.gates[1])).toBe(true);
+    // Elsewhere the wall is scaled by ladder, and the climber may be thrown down.
+    u.y = 0;
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === 0)).toBe(true);
+    const climbs: boolean[] = [];
+    for (let k = 0; k < 40; k++) {
+      const c = createBattle(s, units(s, ['swordsman']), units(s, ['farmer']), { terrain: 'grass', wall: 0.3, humanSide: 0 });
+      const cu = c.units.find((x) => x.side === 0)!;
+      cu.x = 7; cu.y = 0;
+      c.side = 0; c.activeId = cu.id;
+      const ev = act(c, s, { kind: 'move', x: 8, y: 0 }) ?? [];
+      const e = ev.find((x) => x.t === 'climb') as { ok: boolean } | undefined;
+      expect(e).toBeDefined();
+      climbs.push(e!.ok);
+      expect(cu.x).toBe(e!.ok ? 8 : 7);
+    }
+    expect(climbs).toContain(true);
+    expect(climbs).toContain(false);
+  });
+
+  it('Classic: the gateways are open gaps, with nothing to batter and no climbing', () => {
+    const s = game();
+    const b = createBattle(s, units(s, ['swordsman']), units(s, ['archer', 'farmer']), { terrain: 'grass', wall: 0.3, humanSide: 0, gates: false });
+    expect(b.gated).toBe(false);
+    expect(b.gates).toHaveLength(2);
+    const u = fighters(b, 0)[0];
+    u.x = 7; u.y = 0;
+    expect(legalMoves(b, u).some((m) => m.x === 8)).toBe(false);
+    u.y = b.gates[0];
+    expect(canBash(b, u, b.gates[0])).toBe(false);
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === b.gates[0])).toBe(true);
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y !== b.gates[0])).toBe(false);
   });
 
   it('battering wears a gate down until it breaks', () => {
@@ -150,20 +178,6 @@ describe('walls and gates', () => {
     for (const f of b.units.filter((x) => x.side === 1)) f.x = 11;
     autoResolve(b, s);
     expect(b.winner).toBe(0);
-  });
-
-  it('Classic walls have no gates: fighters man them, bowmen shoot from behind, attackers climb', () => {
-    const s = game();
-    const b = createBattle(s, units(s, ['swordsman']), units(s, ['archer', 'farmer']), { terrain: 'grass', wall: 0.3, humanSide: 0, gates: false });
-    expect(b.gates).toEqual([]);
-    expect(b.gated).toBe(false);
-    const [archer, farmer] = [fighters(b, 1).find((u) => u.type === 'archer')!, fighters(b, 1).find((u) => u.type === 'farmer')!];
-    expect(farmer.x).toBe(b.wallX);
-    expect(archer.x).toBe(b.wallX! + 1);
-    // Nothing but the defenders themselves stops an attacker from stepping onto the wall.
-    const sw = fighters(b, 0)[0];
-    sw.x = b.wallX! - 1; sw.y = (farmer.y + 3) % 8;
-    expect(legalMoves(b, sw).some((m) => m.x === b.wallX)).toBe(true);
   });
 
   it('defenders pelted from a safe distance leave the walls and charge', () => {

@@ -5,10 +5,11 @@
 // move one square (8 ways), strike an adjacent enemy, shoot an enemy in range and
 // in sight, use a charm, wait, or flee (attackers only, from the left edge).
 // A walled place fills one column of the field with its wall. Arrows fly over it.
-// Extended rules: feet pass only through the gates, which stay shut to the attackers until
-// they are battered down. Classic rules: there are no gates; defenders man the battlements
-// and attackers climb them. Either way the defenders do not wait to be shot like ducks: when
-// the enemy pelts them from a safe distance they leave the walls and close to melee.
+// Feet pass only through the gateways. Classic rules: a gateway is an open gap in the wall, held by
+// the defenders' warriors; nothing needs battering. Extended rules: the gateways have gates, shut to
+// the attackers until battered down, and attackers may also try to scale the wall on ladders. Either
+// way the defenders do not wait to be shot like ducks: when the enemy pelts them from a safe distance
+// they leave the walls and close to melee.
 // Every action returns a list of events so the view can animate it.
 // The same engine with AI on both sides is the "auto-resolve".
 
@@ -48,7 +49,8 @@ export interface Battle {
   gateMax: number;
   /** The defenders have opened their gates and marched out. */
   sally: boolean;
-  /** Extended rules: the wall can be passed only at gates. Classic: no gates, the wall can be climbed. */
+  /** Extended rules: the gateways have gates that must be battered, and the wall can be scaled.
+   * Classic: the gateways are open gaps and the wall cannot be climbed. */
   gated: boolean;
   /** Shots the attackers have loosed at defenders on or behind the wall. */
   pelted: number;
@@ -80,6 +82,7 @@ export type BattleEvent =
   | { t: 'gate'; y: number; hp: number }
   | { t: 'breach'; y: number }
   | { t: 'sally' }
+  | { t: 'climb'; id: number; ok: boolean }
   | { t: 'round'; round: number };
 
 export type BattleAction =
@@ -106,7 +109,7 @@ export interface BattleOptions {
   terrain: TerrainId;
   wall: number;
   humanSide: Side | null;
-  /** Gates in the wall (Extended rules); without them the wall is climbed. */
+  /** Gates that shut, and ladders (Extended rules); without them the gateways are open gaps. */
   gates?: boolean;
 }
 
@@ -130,10 +133,7 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
       return col.map((u, k) => mk(u, side, cols[c], top + k));
     });
   };
-  // A gateless (Classic) wall is manned: fighters stand on it, bowmen shoot over them from just behind.
-  const climbable = o.gates === false && o.wall > 0;
-  const units = [...deploy(attackers.slice(0, BH * 2), 0, [1, 0]),
-    ...deploy(defenders.slice(0, BH * 3), 1, climbable ? [8, 9, 10] : [9, 10, 11])];
+  const units = [...deploy(attackers.slice(0, BH * 2), 0, [1, 0]), ...deploy(defenders.slice(0, BH * 3), 1, [9, 10, 11])];
   const reserves = [
     ...attackers.slice(BH * 2).map((u) => ({ id: u.id, side: 0 as Side })),
     ...defenders.slice(BH * 3).map((u) => ({ id: u.id, side: 1 as Side })),
@@ -147,9 +147,9 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
     if (!obstacles.includes(i)) obstacles.push(i);
   }
 
-  // A palisade has one gate, stone walls two (Extended rules only).
+  // A palisade has one gateway, stone walls two. Only in Extended do they have gates that shut.
   const gated = o.gates !== false && o.wall > 0;
-  const gates = !gated ? [] : o.wall >= 0.3 ? [2, BH - 3] : [Math.floor(BH / 2)];
+  const gates = o.wall <= 0 ? [] : o.wall >= 0.3 ? [2, BH - 3] : [Math.floor(BH / 2)];
   const gateMax = o.wall >= 0.3 ? 9 : 5;
   const b: Battle = {
     terrain: o.terrain, wall: o.wall, wallX: o.wall > 0 ? 8 : null,
@@ -175,15 +175,20 @@ export function isFree(b: Battle, x: number, y: number): boolean {
   return inField(x, y) && !b.obstacles.includes(y * BW + x) && !unitAt(b, x, y);
 }
 
-/** A square of wall that cannot be walked through (with gates, everywhere but the gates; without, nowhere: it is climbed). */
-export const isWallSquare = (b: Battle, x: number, y: number) => b.gated && b.wallX === x && !b.gates.includes(y);
-/** A gate still standing (shut to the attackers). */
-export const gateShut = (b: Battle, y: number) => { const i = b.gates.indexOf(y); return i >= 0 && b.gateHp[i] > 0; };
+/** A square of wall, not a gateway. */
+export const isWallSquare = (b: Battle, x: number, y: number) => b.wallX === x && !b.gates.includes(y);
+/** A gate still standing (shut to the attackers). Classic gateways are open gaps and never shut. */
+export const gateShut = (b: Battle, y: number) => { const i = b.gates.indexOf(y); return b.gated && i >= 0 && b.gateHp[i] > 0; };
+/** Extended rules: an attacking warrior may set a ladder against the wall and try to scale it. */
+export const canClimb = (b: Battle, u: BUnit, x: number, y: number) =>
+  b.gated && !b.sally && u.side === 0 && u.st.melee > 0 && u.x < (b.wallX ?? -1) && isWallSquare(b, x, y);
+/** Chance that a climb fails: harder up stone than up logs. */
+export const climbFail = (b: Battle) => 0.35 + b.wall;
 
-/** The wall fills column wallX; a side may step onto it only at a gate that is open to it. */
-export function wallBlocks(b: Battle, side: Side, nx: number, ny: number): boolean {
-  if (b.wallX === null || nx !== b.wallX || !b.gated) return false;
-  if (!b.gates.includes(ny)) return true;
+/** The wall fills column wallX; a side may step onto it only at a gateway that is open to it, or by ladder. */
+export function wallBlocks(b: Battle, side: Side, nx: number, ny: number, u?: BUnit): boolean {
+  if (b.wallX === null || nx !== b.wallX) return false;
+  if (!b.gates.includes(ny)) return !(u && canClimb(b, u, nx, ny));
   return side === 0 && gateShut(b, ny);
 }
 
@@ -191,7 +196,7 @@ export function legalMoves(b: Battle, u: BUnit): { x: number; y: number }[] {
   const out = [];
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++)
-      if ((dx || dy) && isFree(b, u.x + dx, u.y + dy) && !wallBlocks(b, u.side, u.x + dx, u.y + dy))
+      if ((dx || dy) && isFree(b, u.x + dx, u.y + dy) && !wallBlocks(b, u.side, u.x + dx, u.y + dy, u))
         out.push({ x: u.x + dx, y: u.y + dy });
   return out;
 }
@@ -204,11 +209,14 @@ export const canBash = (b: Battle, u: BUnit, y: number) =>
 function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
   const d = new Array(BW * BH).fill(Infinity);
   const queue: number[] = [];
+  // Warriors with ladders (Extended) may go over the wall, at the price of a slow, risky climb.
+  const ladder = b.gated && !b.sally && u.side === 0 && u.st.melee > 0;
+  const barred = (x: number, y: number) => isWallSquare(b, x, y) && !ladder;
   for (const f of foes)
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
         const x = f.x + dx, y = f.y + dy;
-        if (!inField(x, y) || b.obstacles.includes(y * BW + x) || isWallSquare(b, x, y)) continue;
+        if (!inField(x, y) || b.obstacles.includes(y * BW + x) || barred(x, y)) continue;
         const start = wallBlocks(b, u.side, x, y) ? 4 : 0;
         if (d[y * BW + x] > start) { d[y * BW + x] = start; queue.push(y * BW + x); }
       }
@@ -218,7 +226,7 @@ function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, ny = y + dy, ni = ny * BW + nx;
-        if (!inField(nx, ny) || b.obstacles.includes(ni) || d[ni] <= d[i] + 1 || isWallSquare(b, nx, ny)) continue;
+        if (!inField(nx, ny) || b.obstacles.includes(ni) || d[ni] <= d[i] + 1 || barred(nx, ny)) continue;
         // Squares held by other units cost extra (they may move), so paths flow around them.
         // A shut gate can be battered down, which takes a while.
         const occupied = unitAt(b, nx, ny);
@@ -377,6 +385,12 @@ export function act(b: Battle, s: GameState, action: BattleAction): BattleEvent[
   switch (action.kind) {
     case 'move':
       if (!legalMoves(b, u).some((m) => m.x === action.x && m.y === action.y)) return null;
+      if (canClimb(b, u, action.x, action.y)) {
+        // Up the ladder, under the defenders' spears: it may be thrown down.
+        const ok = rand(s) >= climbFail(b);
+        ev.push({ t: 'climb', id: u.id, ok });
+        if (!ok) break;
+      }
       u.x = action.x;
       u.y = action.y;
       ev.push({ t: 'move', id: u.id, x: u.x, y: u.y });
@@ -461,14 +475,6 @@ export function chooseAction(b: Battle, s: GameState, u: BUnit): BattleAction {
  * Without gates, archers stand on the battlements and warriors just behind, to throw down climbers. */
 function holdTheWall(b: Battle, u: BUnit): BattleAction {
   const wx = b.wallX!;
-  if (!b.gated) {
-    const col = u.st.missile > 0 ? wx + 1 : wx;
-    const spots = Array.from({ length: BH }, (_, y) => ({ x: col, y })).filter((p) => isFree(b, p.x, p.y) || (p.x === u.x && p.y === u.y));
-    if (!spots.length || spots.some((p) => p.x === u.x && p.y === u.y)) return { kind: 'wait' };
-    const goal = spots.reduce((best, p) => (dist(u, p) < dist(u, best) ? p : best));
-    const step = legalMoves(b, u).filter((m) => m.x >= wx).sort((p, q) => dist(p, goal) - dist(q, goal))[0];
-    return step && dist(step, goal) < dist(u, goal) ? { kind: 'move', x: step.x, y: step.y } : { kind: 'wait' };
-  }
   const want: { x: number; y: number }[] = u.st.missile > 0
     ? Array.from({ length: BH }, (_, y) => ({ x: wx + 1, y })).filter((p) => !b.gates.includes(p.y))
     : b.gates.flatMap((g) => [{ x: wx, y: g }, { x: wx + 1, y: g }, { x: wx + 1, y: g - 1 }, { x: wx + 1, y: g + 1 }]);
@@ -484,7 +490,7 @@ function holdTheWall(b: Battle, u: BUnit): BattleAction {
  * can still hope to win hand to hand, or when a gate is broken. Climbers are fought where they stand. */
 function shouldSally(b: Battle): boolean {
   if (b.wallX === null || b.sally) return false;
-  if (b.gateHp.some((h) => h <= 0)) return true;
+  if (b.gated && b.gateHp.some((h) => h <= 0)) return true;
   const att = fighters(b, 0), def = fighters(b, 1);
   const shots = (us: BUnit[]) => us.reduce((n, u) => n + u.st.missile, 0);
   const might = (us: BUnit[]) => us.reduce((n, u) => n + u.st.melee * u.hp, 0);
