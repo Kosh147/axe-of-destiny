@@ -1,20 +1,21 @@
-import { difficultyOf } from '../data/difficulty';
 import { startTurn } from './actions';
 import { newDiplomacy } from './diplomacy';
 import { placeLairs } from './lairs';
 import { generateMap, makeNames } from './mapgen';
-import { makeRng } from './rng';
-import { economy, militiaCap, militiaTypeFor, sizeOf } from './settlement';
+import { EUROPE, europeMap } from './europe';
+import { makeRng, type Rng } from './rng';
+import { economy, militiaTypeFor, sizeOf } from './settlement';
 import {
-  SAVE_VERSION, type GameSettings, type GameState, type MapSize, type PathId, type Player, type Settlement,
+  SAVE_VERSION, type GameSettings, type GameState, type MapSize, type PathId, type Player, type Point, type Settlement,
 } from './types';
 import { makeUnit, newId, settlementById } from './world';
-import { area, idx, neighbors } from './grid';
+import { HERO_OF_PATH } from '../data/units';
+import { disc, idx, neighbors } from './grid';
 
 export const MAP_SIZES: Record<MapSize, { width: number; height: number }> = {
-  small: { width: 48, height: 32 },
-  normal: { width: 64, height: 40 },
-  large: { width: 96, height: 64 },
+  small: { width: 64, height: 44 },
+  normal: { width: 96, height: 64 },
+  large: { width: 136, height: 88 },
 };
 
 export const PATHS: { id: PathId; name: string; title: string; color: number }[] = [
@@ -29,9 +30,12 @@ export const START_YEAR = 793;
 
 export function newGame(settings: GameSettings): GameState {
   const r = makeRng(settings.seed);
-  const { width, height } = MAP_SIZES[settings.mapSize];
-  const map = generateMap(r, { width, height, ocean: 0.52, coldNorth: true });
-  const names = makeNames(r, map.sites.length);
+  const europe = settings.world === 'europe' ? europeMap() : null;
+  const { width, height } = europe ? EUROPE : MAP_SIZES[settings.mapSize];
+  const map = europe
+    ? { terrain: europe.terrain, rivers: europe.rivers, sites: europe.towns.map((t) => ({ x: t.x, y: t.y })) }
+    : generateMap(r, { width, height, ocean: 0.52, coldNorth: true });
+  const names = europe ? europe.towns.map((t) => t.name) : makeNames(r, map.sites.length);
 
   const s: GameState = {
     saveVersion: SAVE_VERSION,
@@ -60,10 +64,14 @@ export function newGame(settings: GameSettings): GameState {
   };
 
   s.settlements = map.sites.map((p, i): Settlement => {
-    // Mostly hamlets and villages, a few larger places.
+    // Mostly hamlets and villages, a few larger places. On the map of Europe, the great cities are great.
     const roll = r();
-    const pop = roll < 0.45 ? 2 + Math.floor(r() * 8) : roll < 0.85 ? 10 + Math.floor(r() * 15) : 25 + Math.floor(r() * 30);
-    return { id: newId(s), name: names[i], x: p.x, y: p.y, owner: null, pop, treasury: 0, militia: [], sacked: 0, built: [] };
+    const size = europe?.towns[i].size;
+    const pop = size === 3 ? 34 + Math.floor(r() * 20) : size === 2 ? 12 + Math.floor(r() * 14) : size === 1 ? 3 + Math.floor(r() * 8)
+      : roll < 0.45 ? 2 + Math.floor(r() * 8) : roll < 0.85 ? 10 + Math.floor(r() * 15) : 25 + Math.floor(r() * 30);
+    const st: Settlement = { id: newId(s), name: names[i], x: p.x, y: p.y, owner: null, pop, treasury: 0, militia: [], sacked: 0, built: [] };
+    if (europe?.towns[i].monastery) { st.monastery = true; st.pop = 6 + Math.floor(r() * 7); }
+    return st;
   });
 
   // Capitals: coastal sites spread as far apart as possible.
@@ -72,7 +80,9 @@ export function newGame(settings: GameSettings): GameState {
   const interior = (st: Settlement) =>
     st.x >= width * 0.12 && st.x < width * 0.88 && st.y >= height * 0.12 && st.y < height * 0.88;
   const pool = [coastal.filter(interior), coastal, s.settlements].find((p) => p.length >= 4)!;
-  const capitals: Settlement[] = [pool[Math.floor(r() * pool.length)]];
+  const capitals: Settlement[] = europe
+    ? PATHS.map((path) => s.settlements[europe.towns.findIndex((t) => t.capital === path.id)])
+    : [pool[Math.floor(r() * pool.length)]];
   while (capitals.length < 4) {
     let best = pool[0], bestD = -1;
     for (const c of pool) {
@@ -88,7 +98,7 @@ export function newGame(settings: GameSettings): GameState {
     name: settings.names[i]?.trim() || DEFAULT_NAMES[i],
     path: path.id,
     color: path.color,
-    kind: i < settings.humans ? 'human' : 'ai',
+    kind: settings.kinds?.[i] ?? (i < settings.humans ? 'human' : 'ai'),
     alive: true,
     gold: 300,
     capitalId: capitals[i].id,
@@ -105,18 +115,21 @@ export function newGame(settings: GameSettings): GameState {
       owner: i,
       x: cap.x,
       y: cap.y,
-      units: [makeUnit(s, 'hero'), makeUnit(s, 'swordsman'), makeUnit(s, 'swordsman'), makeUnit(s, 'archer')],
+      units: [makeUnit(s, HERO_OF_PATH[PATHS[i].id]), makeUnit(s, 'swordsman'), makeUnit(s, 'swordsman'), makeUnit(s, 'archer')],
       ship: true,
       moves: 0,
     });
   });
+
+  if (!europe) makeMonasteries(s, r, capitals);
+  if (s.settings.rules !== 'core') fortifyAndJoin(s, r, capitals);
 
   // Fill storehouses halfway and muster full militias.
   for (const st of s.settlements) {
     const e = economy(s, st);
     st.treasury = Math.floor(e.storeCap / 2);
     const size = sizeOf(st.pop);
-    for (let k = 0; k < Math.round(militiaCap(size) * difficultyOf(s).militia); k++) st.militia.push(makeUnit(s, militiaTypeFor(k, size)));
+    for (let k = 0; k < e.militiaCap; k++) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(k, size, st)));
   }
 
   if (s.settings.rules !== 'core') placeLairs(s, r);
@@ -124,7 +137,7 @@ export function newGame(settings: GameSettings): GameState {
   // Each chieftain knows the lands around their hall.
   for (const p of s.players) {
     const cap = settlementById(s, p.capitalId)!;
-    for (const t of area(s, cap.x, cap.y, 5)) p.explored[idx(s, t.x, t.y)] = 1;
+    for (const t of disc(s, cap.x, cap.y, 5)) p.explored[idx(s, t.x, t.y)] = 1;
     startTurn(s, p.id);
   }
   s.reports = {};
@@ -147,4 +160,70 @@ export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked
 
 export function randomSeed(): number {
   return Math.floor(Math.random() * 2 ** 31);
+}
+
+const MONASTERY_NAMES = ['Lindisfarne', 'Iona', 'Jarrow', 'Wearmouth', 'Kells', 'Clonmacnoise', 'Noirmoutier', 'Skellig',
+  'Inishmurray', 'Portmahomack', 'Whitby', 'Lismore'];
+
+/**
+ * A few quiet places are houses of monks, the first prey of the longships: few people and
+ * two old guards, but storehouses full of silver, altar plate and gifts. Mostly on the shore.
+ */
+function makeMonasteries(s: GameState, r: Rng, capitals: Settlement[]): void {
+  const want = Math.max(2, Math.round(s.settlements.length / 12));
+  const shore = (st: Settlement) => [...neighbors(s, st.x, st.y)].some((n) => s.terrain[idx(s, n.x, n.y)] === 'ocean');
+  const far = (st: Settlement) => capitals.every((c) => Math.hypot(c.x - st.x, c.y - st.y) >= 5);
+  const pool = s.settlements.filter((st) => !capitals.includes(st) && far(st)).sort((a, b) => Number(shore(b)) - Number(shore(a)) || r() - 0.5);
+  const names = [...MONASTERY_NAMES];
+  for (const st of pool.slice(0, want)) {
+    st.monastery = true;
+    st.pop = 6 + Math.floor(r() * 7);
+    st.name = names.splice(Math.floor(r() * names.length), 1)[0] ?? st.name;
+  }
+}
+
+/** Independent towns are not defenceless: some raised walls and a mead-hall, and old roads join neighbours. */
+function fortifyAndJoin(s: GameState, r: Rng, capitals: Settlement[]): void {
+  const towns = s.settlements.filter((st) => !capitals.includes(st) && !st.monastery);
+  for (const st of towns) {
+    const size = sizeOf(st.pop);
+    if (size >= 1 && r() < 0.3) st.built.push('palisade');
+    if (size >= 2 && r() < 0.3) { if (!st.built.includes('palisade')) st.built.push('palisade'); st.built.push('stoneWalls'); }
+    if (size >= 2 && r() < 0.25) st.built.push('meadHall');
+  }
+  // Roads between nearby towns of some size.
+  const big = towns.filter((st) => sizeOf(st.pop) >= 2);
+  for (const a of big) {
+    if (r() > 0.55) continue;
+    const near = big.filter((b) => b !== a).sort((p, q) => Math.hypot(p.x - a.x, p.y - a.y) - Math.hypot(q.x - a.x, q.y - a.y))[0];
+    if (!near || Math.hypot(near.x - a.x, near.y - a.y) > 11) continue;
+    const path = landRoute(s, a, near);
+    if (path) for (const p of path) s.roads[idx(s, p.x, p.y)] = 1;
+  }
+}
+
+/** Cheapest way over land between two places (mountains are hard going), or null. */
+function landRoute(s: GameState, a: Point, b: Point): Point[] | null {
+  const start = idx(s, a.x, a.y), goal = idx(s, b.x, b.y);
+  const dist = new Map<number, number>([[start, 0]]);
+  const prev = new Map<number, number>();
+  const open: [number, number][] = [[0, start]];
+  while (open.length) {
+    open.sort((p, q) => p[0] - q[0]);
+    const [d, cur] = open.shift()!;
+    if (cur === goal) break;
+    if (d > (dist.get(cur) ?? Infinity) || d > 30) continue;
+    const cx = cur % s.width, cy = Math.floor(cur / s.width);
+    for (const n of neighbors(s, cx, cy)) {
+      const ni = idx(s, n.x, n.y);
+      const t = s.terrain[ni];
+      if (t === 'ocean') continue;
+      const nd = d + (s.roads[ni] ? 0.2 : t === 'mountains' ? 3 : t === 'forest' || t === 'hills' ? 1.5 : 1);
+      if (nd < (dist.get(ni) ?? Infinity)) { dist.set(ni, nd); prev.set(ni, cur); open.push([nd, ni]); }
+    }
+  }
+  if (!prev.has(goal)) return null;
+  const out: Point[] = [];
+  for (let c = prev.get(goal)!; c !== start; c = prev.get(c)!) out.push({ x: c % s.width, y: Math.floor(c / s.width) });
+  return out;
 }

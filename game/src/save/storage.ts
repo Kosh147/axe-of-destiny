@@ -5,6 +5,7 @@ import { newDiplomacy } from '../core/diplomacy';
 import { newPlayerExtras } from '../core/newGame';
 import { SAVE_VERSION, type GameState } from '../core/types';
 
+// The game's working title was Oathbound; the storage names stay so that old saves keep loading.
 const DB_NAME = 'oathbound';
 const STORE = 'saves';
 export const AUTOSAVE = 'Autosave';
@@ -56,12 +57,79 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
   }),
   // v6 (milestone 0.8): rulesets. Older games used everything.
   5: (s) => ({ ...s, saveVersion: 6, settings: { rules: 'extended', ...s.settings } }),
+  // v7 (milestone 0.10): the great gods are shared between Paths; some quests were renamed.
+  6: (s) => {
+    const ren = (id: string) => QUEST_RENAMES[id] ?? id;
+    return {
+      ...s,
+      saveVersion: 7,
+      players: s.players.map((p: any) => ({
+        ...p,
+        quest: { ...p.quest, active: p.quest.active ? ren(p.quest.active) : p.quest.active,
+          completed: p.quest.completed.map(ren), justCompleted: (p.quest.justCompleted ?? []).map(ren) },
+      })),
+    };
+  },
+  // v8: each Path's tree takes gods from two neighbouring peoples; Garm's quest went to Andvari.
+  7: (s) => {
+    const ren = (id: string) => (id === 'jotnar.garm' ? 'jotnar.andvari' : id);
+    return {
+      ...s,
+      saveVersion: 8,
+      players: s.players.map((p: any) => ({
+        ...p,
+        quest: { ...p.quest, active: p.quest.active ? ren(p.quest.active) : p.quest.active,
+          completed: p.quest.completed.map(ren), justCompleted: (p.quest.justCompleted ?? []).map(ren) },
+      })),
+    };
+  },
+  // v9: two gods of each neighbouring people in every tree.
+  8: (s) => {
+    const ren = (id: string) => QUEST_RENAMES_V9[id] ?? id;
+    return {
+      ...s,
+      saveVersion: 9,
+      players: s.players.map((p: any) => ({
+        ...p,
+        quest: { ...p.quest, active: p.quest.active ? ren(p.quest.active) : p.quest.active,
+          completed: p.quest.completed.map(ren), justCompleted: (p.quest.justCompleted ?? []).map(ren) },
+      })),
+    };
+  },
+  // v10: each people has its own hero; wizards and flying ships exist; the Europe map.
+  9: (s) => {
+    const heroOf: Record<string, string> = { aesir: 'hero', vanir: 'elfLord', jotnar: 'jotun', dvergar: 'thane' };
+    const pathOf = (owner: number) => s.players[owner]?.path ?? 'aesir';
+    return {
+      ...s,
+      saveVersion: 10,
+      settings: { ...s.settings, world: s.settings.world ?? 'random' },
+      armies: s.armies.map((a: any) => ({
+        ...a,
+        units: a.units.map((u: any) => (u.type === 'hero' ? { ...u, type: heroOf[pathOf(a.owner)] } : u)),
+      })),
+      players: s.players.map((p: any) => {
+        const v = { ...p.volunteers };
+        if (v.hero && p.path !== 'aesir') { v[heroOf[p.path]] = v.hero; delete v.hero; }
+        return { ...p, volunteers: v };
+      }),
+    };
+  },
+};
+
+const QUEST_RENAMES_V9: Record<string, string> = {
+  'aesir.jord': 'aesir.idunn', 'vanir.tyr': 'vanir.gerd', 'jotnar.geirrod': 'jotnar.hreidmar', 'dvergar.nyi': 'dvergar.volund',
+};
+
+const QUEST_RENAMES: Record<string, string> = {
+  'vanir.gna': 'vanir.ullr', 'vanir.gefjon': 'vanir.tyr', 'vanir.hnoss': 'vanir.thor', 'dvergar.lit': 'dvergar.idunn',
+  'jotnar.utgard': 'jotnar.loki', 'jotnar.gymir': 'jotnar.hermod', 'dvergar.andvari': 'dvergar.tyr', 'dvergar.hreidmar': 'dvergar.thor',
 };
 
 export function migrate(raw: unknown): GameState {
   let s = raw as any;
   if (!s || typeof s !== 'object' || typeof s.saveVersion !== 'number' || !Array.isArray(s.terrain))
-    throw new Error('This file is not an Oathbound save.');
+    throw new Error('This file is not an Axe of Destiny save.');
   if (s.saveVersion > SAVE_VERSION) throw new Error('This save comes from a newer version of the game.');
   while (s.saveVersion < SAVE_VERSION) {
     const step = MIGRATIONS[s.saveVersion];
@@ -125,7 +193,7 @@ export function exportToFile(name: string, state: GameState): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `oathbound-${name.replace(/[^\w-]+/g, '_')}.json`;
+  link.download = `axe-of-destiny-${name.replace(/[^\w-]+/g, '_')}.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

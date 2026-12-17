@@ -1,5 +1,6 @@
 import { difficultyOf } from '../data/difficulty';
 import { area, idx } from './grid';
+import { tileHash } from './rng';
 import type { GameState, Settlement, UnitType } from './types';
 import { TERRAIN } from '../data/terrain';
 
@@ -47,8 +48,10 @@ export interface Economy {
 export function economy(s: GameState, st: Settlement): Economy {
   const size = sizeOf(st.pop);
   const y = yields(s, st);
-  const production = y.goods * size;
-  const storeCap = Math.max(1, production * 6);
+  // Monasteries gather tithes and gifts far beyond what their few monks produce.
+  const holy = !!st.monastery;
+  const production = y.goods * size * (holy ? 2 : 1);
+  const storeCap = Math.max(1, production * (holy ? 9 : 6));
   const fullness = Math.min(1, st.treasury / storeCap);
   return {
     size,
@@ -57,25 +60,40 @@ export function economy(s: GameState, st: Settlement): Economy {
     production,
     storeCap,
     income: Math.round((production / 2) * fullness * (st.built?.includes('market') ? 1.3 : 1)),
-    popCap: Math.max(6, y.food * 5),
-    militiaCap: Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0),
+    // Land feeds only so many: most places become forts or strongholds; only rich land and trade make towns.
+    popCap: holy ? 14 : Math.max(8, Math.round(y.food * 3.4)) + (st.built?.includes('market') ? 20 : 0),
+    militiaCap: holy ? 2 : Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0),
   };
 }
 
 export function militiaCap(size: number): number {
-  return [0, 3, 5, 7, 9, 12][size] ?? 12;
+  return [0, 4, 6, 9, 12, 15][size] ?? 15;
 }
 
-/** Composition of the militia: mostly farmers, some slingers, housecarls in bigger places. */
-export function militiaTypeFor(index: number, size: number): UnitType {
-  if (size >= 3 && index % 4 === 3) return 'housecarl';
-  if (index % 3 === 2) return 'slinger';
-  return 'farmer';
+/** Some towns are famed for their bowmen; only those keep archers. */
+export const archerTown = (st: Pick<Settlement, 'x' | 'y'>) => tileHash(st.x, st.y, 37) < 0.4;
+/** Some of the great places keep a wizard. */
+export const wizardTown = (st: Pick<Settlement, 'x' | 'y'>, size: number) =>
+  size >= 5 || (size === 4 && tileHash(st.x, st.y, 41) < 0.3) || (size === 3 && tileHash(st.x, st.y, 41) < 0.1);
+
+/** Who defends a settlement, by place in the muster: farmers in hamlets; warriors in villages; knights and
+ * warriors in forts, strongholds and towns, with a wizard in some of the greatest. Archers only in archer towns. */
+export function militiaTypeFor(index: number, size: number, st?: Pick<Settlement, 'x' | 'y'>): UnitType {
+  const bows = !!st && archerTown(st);
+  const shot: UnitType = bows ? 'archer' : 'slinger';
+  if (size <= 1) return (['farmer', 'farmer', shot, 'farmer'] as UnitType[])[index % 4];
+  if (size === 2) return (['swordsman', 'farmer', shot, 'farmer', 'farmer', shot] as UnitType[])[index % 6];
+  const wiz: UnitType = st && wizardTown(st, size) ? 'wizard' : 'farmer';
+  // Bowmen are few and precious: two at most, slingers fill the rest.
+  const muster: UnitType[] = ['knight', 'swordsman', shot, 'farmer', 'farmer', 'slinger', wiz, 'farmer', 'farmer', shot, 'farmer', 'knight', 'swordsman', 'knight', 'slinger'];
+  // Only one wizard to a town.
+  const t = muster[index % muster.length];
+  return t === 'wizard' && index >= muster.length ? 'swordsman' : t;
 }
 
 export function wallFactor(st: Settlement): number {
   const size = sizeOf(st.pop);
-  if (size === 0) return 0;
+  if (size === 0 || st.monastery) return 0;
   if (size >= 3 || st.built?.includes('stoneWalls')) return 0.3; // stone walls
   if (size === 2 || st.built?.includes('palisade')) return 0.15; // wooden palisade
   return 0;

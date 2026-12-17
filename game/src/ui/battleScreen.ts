@@ -1,7 +1,7 @@
 // The tactical battle screen: input, HUD and the AI's turns, on top of BattleView.
 
 import {
-  act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canShoot, charmsOf, fighters, isAiTurn,
+  canBash, act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canShoot, charmsOf, fighters, isAiTurn,
   legalMoves, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
 } from '../core/battle';
 import { describeItem, itemsOf } from '../core/items';
@@ -10,6 +10,10 @@ import { SPELLS } from '../data/spells';
 import { TERRAIN } from '../data/terrain';
 import { UNITS } from '../data/units';
 import { BattleView } from '../render/BattleView';
+import { icon } from './art';
+import { figureImg } from './figureIcons';
+import type { Race } from '../render/figures';
+import { tip } from './tooltip';
 
 const $ = (id: string) => document.getElementById(id)!;
 const esc = (v: unknown) =>
@@ -21,6 +25,8 @@ export interface BattleInfo {
   attackerColor: number;
   defenderName: string;
   defenderColor: number;
+  attackerRace?: Race;
+  defenderRace?: Race;
 }
 
 /** A shooter's reach, to shade on the field. */
@@ -35,6 +41,7 @@ export class BattleScreen {
   private spellItem: number | null = null;
   private hover: { x: number; y: number } | null = null;
   private log: string[] = [];
+  private skipping = false;
   private done: (r: BattleResult) => void = () => {};
   private keyHandler = (e: KeyboardEvent) => this.onKey(e);
 
@@ -52,15 +59,24 @@ export class BattleScreen {
     this.info = info;
     this.log = [];
     this.spellItem = null;
+    this.skipping = false;
     this.view.speed = 1;
     $('battle').classList.remove('hidden');
     await this.view.init($('battle-field'));
-    this.view.show(b, [info.attackerColor, info.defenderColor]);
+    this.view.show(b, [info.attackerColor, info.defenderColor], [info.attackerRace ?? 'man', info.defenderRace ?? 'man']);
     window.addEventListener('keydown', this.keyHandler);
     const promise = new Promise<BattleResult>((resolve) => (this.done = resolve));
-    this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, behind ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
+    this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, before ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
+    if (b.wallX !== null) this.say(b.gated
+      ? (b.humanSide === 1
+        ? 'Your gates open for you: march out if their archers outshoot yours. Throw down any who climb the wall.'
+        : 'The gates are shut: batter them down, scale the wall with ladders, or let your archers shoot over it.')
+      : (b.humanSide === 1
+        ? 'Hold the gateways with your warriors while your archers shoot over the wall. March out if theirs keep out of reach.'
+        : 'Force your way through the open gateways, or shoot the defenders from out of reach. They will not wait to be shot for ever.'));
     this.refresh();
-    void this.continueAI();
+    this.busy = true;
+    void this.view.enter().then(() => this.continueAI());
     return promise;
   }
 
@@ -69,6 +85,11 @@ export class BattleScreen {
   private async continueAI(): Promise<void> {
     this.busy = true;
     while (isAiTurn(this.b)) {
+      if (this.skipping) {
+        autoResolve(this.b, this.s);
+        this.view.sync(this.b, this.starred());
+        break;
+      }
       const ev = aiStep(this.b, this.s);
       await this.animate(ev);
     }
@@ -95,22 +116,21 @@ export class BattleScreen {
     await this.continueAI();
   }
 
+  /** Hand your side to the AI too, and watch it play out at a brisk pace. */
   private async auto(): Promise<void> {
     if (this.busy || this.b.over) return;
-    this.busy = true;
-    autoResolve(this.b, this.s);
-    this.view.sync(this.b, this.starred());
+    this.b.humanSide = null;
+    this.view.speed = 2.5;
     this.say('You let the battle run its course…');
-    this.busy = false;
-    this.refresh();
-    await this.finish();
+    await this.continueAI();
   }
 
   private async finish(): Promise<void> {
     const won = this.b.winner === 0;
     this.say(won ? 'The field is yours!' : 'The attack has failed.');
     this.refresh();
-    await new Promise((r) => setTimeout(r, 900));
+    await this.view.celebrate(this.b.winner, won ? 'Victory!' : this.b.humanSide === null && this.b.winner === null ? 'The field is held' : 'Defeat');
+    await new Promise((r) => setTimeout(r, 500));
     window.removeEventListener('keydown', this.keyHandler);
     $('battle').classList.add('hidden');
     this.done(battleResult(this.b));
@@ -138,6 +158,7 @@ export class BattleScreen {
     if (t && canMelee(u, t)) return this.perform({ kind: 'melee', target: t.id });
     if (t && canShoot(this.b, u, t)) return this.perform({ kind: 'shoot', target: t.id });
     if (!t && legalMoves(this.b, u).some((m) => m.x === x && m.y === y)) return this.perform({ kind: 'move', x, y });
+    if (!t && x === this.b.wallX && canBash(this.b, u, y)) return this.perform({ kind: 'bash', y });
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -167,11 +188,19 @@ export class BattleScreen {
     for (const e of ev) {
       switch (e.t) {
         case 'melee': this.say(`${cap(this.name(e.id))} attacks ${this.name(e.target)}.`); break;
-        case 'shoot': this.say(`${cap(this.name(e.id))} shoots at ${this.name(e.target)}.`); break;
+        case 'shoot': {
+          const caster = unitById(this.b, e.id);
+          this.say(`${cap(this.name(e.id))} ${caster && UNITS[caster.type].magic ? 'hurls witch-fire at' : 'shoots at'} ${this.name(e.target)}.`);
+          break;
+        }
         case 'spell': this.say(`${cap(this.name(e.id))} calls on ${SPELLS[e.spell].name}!`); break;
         case 'die': this.say(`${cap(this.name(e.id))} falls.`); break;
         case 'flee': this.say(`${cap(this.name(e.id))} flees the field.`); break;
         case 'round': this.say(`— Round ${e.round} —`); break;
+        case 'bash': this.say(`${cap(this.name(e.id))} batters the gate.`); break;
+        case 'breach': this.say('The gate gives way!'); break;
+        case 'sally': this.say(this.b.gated ? 'The defenders throw open their gates and march out!' : 'The defenders leave their walls and charge out through the gateways!'); break;
+        case 'climb': this.say(e.ok ? `${cap(this.name(e.id))} scales the wall!` : `${cap(this.name(e.id))} is thrown down from the ladder.`); break;
       }
     }
   }
@@ -179,10 +208,18 @@ export class BattleScreen {
   private unitInfo(u: BUnit): string {
     const d = UNITS[u.type];
     const items = itemsOf(this.s, { id: u.id, type: u.type, hp: u.hp });
-    return `<div><span class="banner" style="background:${hex(u.side === 0 ? this.info.attackerColor : this.info.defenderColor)}"></span>
-      <b>${d.name}</b> <span class="muted small">${u.side === 0 ? esc(this.info.attackerName) : esc(this.info.defenderName)}</span></div>
-      <div class="small">Melee ${u.st.melee} · Missile ${u.st.missile || '–'}${u.st.missile ? ` (range ${u.range})` : ''} · HP ${u.hp}/${u.st.hp}${u.st.strikes ? ` · +${u.st.strikes} strike` : ''}</div>
-      ${items.map((it) => `<div class="small"><span class="gold">★</span> ${esc(it.name)} <span class="muted">(${describeItem(it)})</span></div>`).join('')}`;
+    const color = u.side === 0 ? this.info.attackerColor : this.info.defenderColor;
+    const hpPct = Math.round((u.hp / u.st.hp) * 100);
+    return `<div class="bunit">${figureImg(u.type, color, 'fig lg', (u.side === 0 ? this.info.attackerRace : this.info.defenderRace) ?? 'man')}<div>
+      <div><b>${d.name}</b> <span class="muted small">${u.side === 0 ? esc(this.info.attackerName) : esc(this.info.defenderName)}</span></div>
+      <div class="chips">
+        <span class="chip" ${tip('Melee|Strength in close combat')}>${icon('sword', 'mi')}<b>${u.st.melee}</b></span>
+        ${u.st.missile ? `<span class="chip" ${tip(`Missile|Shoots up to ${u.range} squares`)}>${icon('bow', 'mi')}<b>${u.st.missile} · ${u.range}</b></span>` : ''}
+        <span class="chip" ${tip('Health')}>${icon('heart', 'mi')}<b>${u.hp}/${u.st.hp}</b></span>
+        ${u.st.strikes ? `<span class="chip gold" ${tip('Extra strikes in melee')}>+${u.st.strikes}</span>` : ''}
+        ${items.map((it) => `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}`)}>★</span>`).join('')}
+      </div>
+      <div class="hpbar"><span style="width:${hpPct}%"></span></div></div></div>`;
   }
 
   private refresh(): void {
@@ -201,6 +238,7 @@ export class BattleScreen {
           melee: foes.filter((t) => canMelee(u, t)).map((t) => t.id),
           shoot: foes.filter((t) => canShoot(b, u, t)).map((t) => t.id),
           spell: [],
+          bash: b.gates.filter((y) => canBash(b, u, y)),
           range: rangeOf(hovered ?? u),
         }, this.hover);
     } else if (hovered) {
@@ -219,22 +257,25 @@ export class BattleScreen {
 
     const btns = $('b-buttons');
     if (!u || b.over) {
-      btns.innerHTML = b.over ? '' : '<button data-b="fast">Faster</button>';
+      btns.innerHTML = b.over ? '' : `<button class="ibtn" data-b="fast" ${tip('Faster|Speed up the fighting')}>${icon('next')}</button>
+        <button class="ibtn" data-b="skip" ${tip('Skip|Settle the battle at once')}>${icon('end')}</button>`;
     } else {
       const charms = charmsOf(this.s, u);
       btns.innerHTML = `
-        <div class="muted small" style="width:100%">${this.spellItem !== null ? 'Choose a target for the spell (Esc to cancel).' : 'Click a green square to move, a red ring to strike, a gold ring to shoot. Click another of your warriors to command it instead.'}</div>
-        <button data-b="wait" title="Space">Wait</button>
-        ${canFlee(u) ? '<button data-b="flee" title="F">Flee</button>' : ''}
-        ${charms.map((c) => `<button data-b="spell" data-item="${c.id}" class="${this.spellItem === c.id ? 'primary' : ''}" title="${esc(SPELLS[c.spell!].text)}">${esc(SPELLS[c.spell!].name)} (${c.charges})</button>`).join('')}
-        <button data-b="auto" title="Let the battle resolve itself">Auto</button>`;
+        ${this.spellItem !== null ? '<span class="chip gold">Choose a target · Esc to cancel</span>' : ''}
+        <span class="help" ${tip('Orders|Green square: move|Red ring: strike|Gold ring: shoot|Orange: batter the gate|Archers shoot over walls|Click another warrior to command it')}>${icon('help')}</span>
+        <button class="ibtn" data-b="wait" ${tip('Wait (Space)')}>${icon('wait')}</button>
+        ${canFlee(u) ? `<button class="ibtn" data-b="flee" ${tip('Flee (F)|Leave the field and survive')}>${icon('boot')}</button>` : ''}
+        ${charms.map((c) => `<button data-b="spell" data-item="${c.id}" class="${this.spellItem === c.id ? 'primary' : ''}" ${tip(`${SPELLS[c.spell!].name}|${SPELLS[c.spell!].text}|${c.charges} charges left`)}>${icon('blessing')}${c.charges}</button>`).join('')}
+        <button class="ibtn" data-b="auto" ${tip('Auto|Let the battle resolve itself')}>${icon('auto')}</button>`;
     }
     btns.querySelectorAll<HTMLButtonElement>('[data-b]').forEach((el) => el.addEventListener('click', () => {
       switch (el.dataset.b) {
         case 'wait': return void this.perform({ kind: 'wait' });
         case 'flee': return void this.perform({ kind: 'flee' });
         case 'auto': return void this.auto();
-        case 'fast': this.view.speed = 3; return;
+        case 'fast': this.view.speed = Math.min(6, this.view.speed * 2); return;
+        case 'skip': this.skipping = true; return;
         case 'spell': this.spellItem = Number(el.dataset.item); return this.refresh();
       }
     }));

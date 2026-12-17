@@ -2,12 +2,12 @@
 // The quests themselves are data in content/quests.ts.
 
 import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from '../content/quests';
-import { area, idx } from './grid';
-import { artefactCount, describeItem, pickUpItems } from './items';
+import { disc, idx } from './grid';
+import { artefactCount, describeItem } from './items';
 import { rand } from './rng';
-import type { GameState, Player, StatKey } from './types';
+import type { GameState, PathId, Player, StatKey } from './types';
 import { armiesAt, makeUnit, newId, reveal, settlementById } from './world';
-import { ARMY_MAX, UNITS } from '../data/units';
+import { ARMY_MAX, isHero, ownKind, UNITS } from '../data/units';
 
 export type QuestStatus = 'locked' | 'available' | 'active' | 'completed';
 
@@ -38,6 +38,12 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
   if (questStatus(p, q) !== 'available') return 'That god will not speak with you yet.';
   p.quest.active = id;
   p.quest.baseline = { ...p.stats };
+  // A god who asks for monsters slain shows where they lair.
+  if (q.objective.type === 'stat' && q.objective.stat === 'lairsCleared') {
+    const home = settlementById(s, p.capitalId);
+    if (home) for (const l of [...s.lairs].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, q.objective.count + 1))
+      for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
+  }
   return null;
 }
 
@@ -54,7 +60,7 @@ export function progress(s: GameState, player: number, o: Objective): { value: n
     case 'population': return { value: owned.reduce((n, t) => n + t.pop, 0), target: o.count };
     case 'gold': return { value: p.gold, target: o.count };
     case 'warriors': return { value: units.length, target: o.count };
-    case 'heroes': return { value: units.filter((u) => u.type === 'hero').length, target: o.count };
+    case 'heroes': return { value: units.filter((u) => isHero(u.type)).length, target: o.count };
     case 'artefacts': return { value: artefactCount(s, player), target: o.count };
     case 'explored': {
       const pct = Math.floor((p.explored.reduce((n, v) => n + v, 0) / p.explored.length) * 100);
@@ -93,11 +99,13 @@ export function describeObjective(o: Objective): string {
   }
 }
 
-export function describeReward(r: Reward): string {
+export function describeReward(r: Reward, path?: PathId): string {
+  const kind = (t: Reward & { unit: unknown }) => (path ? ownKind(path, t.unit as never) : (t.unit as never));
   switch (r.type) {
     case 'item': return `${r.item.name} (${describeItem(r.item)})`;
-    case 'units': return `${r.count} ${r.count === 1 ? UNITS[r.unit].name : UNITS[r.unit].plural}`;
-    case 'unlock': return `${UNITS[r.unit].plural} may be recruited`;
+    case 'units': return `${r.count} ${r.count === 1 ? UNITS[kind(r)].name : UNITS[kind(r)].plural}`;
+    case 'unlock': return `${UNITS[kind(r)].plural} may be recruited`;
+    case 'skyship': return 'A flying ship';
     case 'gold': return `${r.amount} gold`;
     case 'blessing': return `${r.blessing.name} (+1 ${r.blessing.yield} on ${r.blessing.terrain === 'grass' ? 'grassland' : r.blessing.terrain})`;
     case 'reveal': return 'Knowledge of distant lands';
@@ -140,15 +148,23 @@ function grant(s: GameState, player: number, r: Reward): void {
       break;
     case 'unlock':
       if (!p.unlocked.includes(r.unit)) p.unlocked.push(r.unit);
-      p.volunteers[r.unit] = (p.volunteers[r.unit] ?? 0) + 1;
+      // A first band comes at once, so the new warriors can be hired this very year.
+      p.volunteers[r.unit] = Math.max(2, (p.volunteers[r.unit] ?? 0) + 1);
       break;
     case 'blessing':
       p.blessings.push(r.blessing);
       break;
-    case 'item':
-      if (!cap) break;
-      s.items.push({ ...r.item, id: newId(s), holder: null, x: cap.x, y: cap.y });
+    case 'item': {
+      // The gift is laid in the chieftain's hall; with no capital, in their largest settlement, or with an army.
+      const hall = cap ?? s.settlements.filter((t) => t.owner === player).sort((a, b) => b.pop - a.pop)[0];
+      const place = hall ?? s.armies.find((a) => a.owner === player);
+      if (!place) break;
+      s.items.push({ ...r.item, id: newId(s), holder: null, x: place.x, y: place.y });
+      (s.reports[player] ??= []).push(hall
+        ? `${r.item.name} has been laid in your hall at ${hall.name}. Bring a hero there and open his gear to take it up.`
+        : `${r.item.name} lies with your army. Open a hero's gear to take it up.`);
       break;
+    }
     case 'units': {
       if (!cap) break;
       for (let i = 0; i < r.count; i++) {
@@ -157,8 +173,16 @@ function grant(s: GameState, player: number, r: Reward): void {
           army = { id: newId(s), owner: player, x: cap.x, y: cap.y, units: [], ship: false, moves: 0 };
           s.armies.push(army);
         }
-        army.units.push(makeUnit(s, r.unit));
+        army.units.push(makeUnit(s, ownKind(p.path, r.unit)));
       }
+      break;
+    }
+    case 'skyship': {
+      // The biggest army at the capital (or, failing that, anywhere) takes to the air.
+      const mine = s.armies.filter((a) => a.owner === player && a.units.length);
+      const atCap = cap ? mine.filter((a) => a.x === cap.x && a.y === cap.y) : [];
+      const army = [...(atCap.length ? atCap : mine)].sort((a, b) => b.units.length - a.units.length)[0];
+      if (army) { army.ship = true; army.sky = true; }
       break;
     }
     case 'reveal':
@@ -166,16 +190,17 @@ function grant(s: GameState, player: number, r: Reward): void {
         const unseen = p.explored.flatMap((v, i) => (v ? [] : [i]));
         if (!unseen.length) break;
         const c = unseen[Math.floor(rand(s) * unseen.length)];
-        for (const t of area(s, c % s.width, Math.floor(c / s.width), 5)) p.explored[idx(s, t.x, t.y)] = 1;
+        for (const t of disc(s, c % s.width, Math.floor(c / s.width), 5)) p.explored[idx(s, t.x, t.y)] = 1;
       }
       break;
   }
-  if (cap) for (const a of armiesAt(s, cap.x, cap.y)) if (a.owner === player) pickUpItems(s, a);
 }
 
 /** End-of-turn check of the active quest. */
 export function checkQuest(s: GameState, player: number): QuestDef | null {
   const p = s.players[player];
+  // Only quests finished this turn are news: last year's must not be announced again.
+  p.quest.justCompleted = [];
   const q = activeQuest(p);
   if (!q) return null;
   const { value, target } = progress(s, player, q.objective);
@@ -188,7 +213,7 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   for (const r of q.rewards) grant(s, player, r);
   reveal(s, player);
 
-  const gifts = q.rewards.map(describeReward);
+  const gifts = q.rewards.map((r) => describeReward(r, p.path));
   (s.reports[player] ??= []).push(`${q.god} ${q.epithet} is pleased: “${q.title}” is complete.${gifts.length ? ` Gifts: ${gifts.join('; ')}.` : ''}`);
   for (const o of s.players) if (o.id !== player && o.alive)
     (s.reports[o.id] ??= []).push(`The skalds say ${p.name} has won the favour of ${q.god}.`);

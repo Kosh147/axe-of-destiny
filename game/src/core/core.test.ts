@@ -8,7 +8,7 @@ import type { GameState } from './types';
 import { makeUnit, settlementById, stepCost } from './world';
 import { migrate } from '../save/storage';
 import { QUESTS } from '../content/quests';
-import { artefactCount, unitStats } from './items';
+import { artefactCount, equipItem, itemsOnTile, pickUpItems, unequipItem, unitStats } from './items';
 import { availableQuests, checkQuest, chooseQuest, giveDaughter, makeOffering, progress } from './quests';
 
 const game = (seed = 42, goal: 'saga' | 'short' = 'saga'): GameState =>
@@ -174,10 +174,27 @@ describe('quests', () => {
     expect(checkQuest(s, 0)?.id).toBe('aesir.volund');
     expect(p.quest.completed).toContain('aesir.volund');
     expect(p.victoryPoints).toBe(10);
-    // The starting hero is in the capital, so the sword is picked up at once.
-    const hero = s.armies.find((a) => a.owner === 0)!.units.find((u) => u.type === 'hero')!;
+    expect(p.quest.justCompleted).toEqual(['aesir.volund']);
+    // Next year's check no longer announces it.
+    checkQuest(s, 0);
+    expect(p.quest.justCompleted).toEqual([]);
+    // The sword is laid in the hall of the capital, and the news says so.
+    const cap = settlementById(s, p.capitalId)!;
+    const sword = itemsOnTile(s, cap.x, cap.y)[0];
+    expect(sword?.artefact).toBe(true);
+    expect(s.reports[0].some((m) => /laid in your hall/.test(m))).toBe(true);
+    expect(artefactCount(s, 0)).toBe(1);
+    // The starting hero stands in the capital; he takes it up from his gear, and can lay it down again.
+    const army = s.armies.find((a) => a.owner === 0 && a.x === cap.x && a.y === cap.y)!;
+    pickUpItems(s, army);
+    expect(sword.holder).toBeNull();
+    const hero = army.units.find((u) => u.type === 'hero')!;
+    expect(equipItem(s, army.units.find((u) => u.type !== 'hero')!.id, sword.id)).toMatch(/heroes/);
+    expect(equipItem(s, hero.id, sword.id)).toBeNull();
     expect(unitStats(s, hero).melee).toBe(7);
     expect(artefactCount(s, 0)).toBe(1);
+    expect(unequipItem(s, sword.id)).toBeNull();
+    expect(itemsOnTile(s, cap.x, cap.y)).toContain(sword);
     // Next tier opens up.
     expect(availableQuests(p).map((q) => q.id)).toContain('aesir.groa');
   });
@@ -229,7 +246,7 @@ describe('quests', () => {
     delete v1.settings.goal;
     for (const p of v1.players) { delete p.quest; delete p.stats; delete p.blessings; delete p.sons; }
     const m = migrate(v1);
-    expect(m.saveVersion).toBe(6);
+    expect(m.saveVersion).toBe(10);
     expect(m.lairs).toEqual([]);
     expect(m.settlements[0].built).toEqual([]);
     expect(m.settings.difficulty).toBe('normal');
@@ -239,5 +256,99 @@ describe('quests', () => {
     expect(m.settings.goal).toBe('saga');
     expect(m.players[0].quest.completed).toEqual([]);
     expect(m.players[0].stats.raids).toBe(0);
+  });
+});
+
+describe('armies, peoples and the wider world', () => {
+  it('every Path tree has two gods from each of two neighbouring peoples', async () => {
+    const { godHome } = await import('../content/gods');
+    for (const path of ['aesir', 'vanir', 'jotnar', 'dvergar'] as const) {
+      const outside = QUESTS.filter((q) => q.path === path).map((q) => godHome(q.god, q.path)).filter((h) => h !== path);
+      const counts = Object.values(outside.reduce<Record<string, number>>((m, h) => ({ ...m, [h]: (m[h] ?? 0) + 1 }), {}));
+      expect(counts, path).toEqual([2, 2]);
+    }
+  });
+
+  it('splits chosen warriors off, ungroups and regroups an army on land', async () => {
+    const { joinAll, splitAll, splitArmy } = await import('./actions');
+    const s = game();
+    const a = s.armies.find((x) => x.owner === 0)!;
+    a.ship = false;
+    s.terrain[idx(s, a.x, a.y)] = 'grass';
+    const [u1, u2] = a.units;
+    const id = splitArmy(s, a.id, [u1.id, u2.id]);
+    expect(typeof id).toBe('number');
+    expect(a.units).toHaveLength(2);
+    expect(s.armies.find((x) => x.id === id)!.units.map((u) => u.id)).toEqual([u1.id, u2.id]);
+    expect(splitAll(s, a.id)).toBeNull();
+    expect(s.armies.filter((x) => x.owner === 0 && x.x === a.x && x.y === a.y)).toHaveLength(3);
+    joinAll(s, 0, a.x, a.y);
+    const here = s.armies.filter((x) => x.owner === 0 && x.x === a.x && x.y === a.y);
+    expect(here).toHaveLength(1);
+    expect(here[0].units).toHaveLength(4);
+  });
+
+  it('sees in a circle, not a square', async () => {
+    const { disc } = await import('./grid');
+    const s = game();
+    const pts = [...disc(s, 20, 20, 3)];
+    expect(pts.some((p) => p.x === 23 && p.y === 23)).toBe(false);
+    expect(pts.some((p) => p.x === 23 && p.y === 20)).toBe(true);
+  });
+
+  it('has monasteries that cannot be settled', () => {
+    const s = game();
+    const m = s.settlements.find((t) => t.monastery)!;
+    expect(m).toBeTruthy();
+    expect(m.militia.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('what the original had: Europe, heroes of each people, wizards, flying ships', () => {
+  const europe = (rules: 'core' | 'extended' = 'core') =>
+    newGame({ mapSize: 'normal', world: 'europe', seed: 5, humans: 1, names: [], goal: 'saga', shortGoal: 2, difficulty: 'normal', rules });
+
+  it('builds the map of Europe the same way every game, with each people at its seat', () => {
+    const a = europe(), b = europe();
+    expect(a.terrain).toEqual(newGame({ ...a.settings, seed: 99 }).terrain);
+    expect(a.width).toBe(96);
+    const seats = a.players.map((p) => settlementById(a, p.capitalId)!.name);
+    expect(seats).toEqual(['Birka', 'Áth Cliath', 'Útgard', 'Nidavellir']);
+    expect(b.settlements.find((t) => t.name === 'Lindisfarne')?.monastery).toBe(true);
+    expect(a.settlements.length).toBeGreaterThan(100);
+    expect(a.rivers.filter(Boolean).length).toBeGreaterThan(150);
+  });
+
+  it('gives every people its own hero, at the start and from quests and recruiting', async () => {
+    const { recruitableFor } = await import('./actions');
+    const s = europe();
+    const heroes = s.players.map((p) => s.armies.find((a) => a.owner === p.id)!.units[0].type);
+    expect(heroes).toEqual(['hero', 'elfLord', 'jotun', 'thane']);
+    expect(recruitableFor(s, 3)).toContain('thane');
+    expect(recruitableFor(s, 3)).not.toContain('hero');
+  });
+
+  it('a flying ship crosses mountains as fast as the sea', () => {
+    const s = game();
+    const a = s.armies.find((x) => x.owner === 0)!;
+    a.sky = true;
+    s.players[0].explored.fill(1);
+    s.terrain[idx(s, a.x + 1, a.y)] = 'mountains';
+    s.terrain[idx(s, a.x + 1, a.y)] = 'ocean';
+    const sea = stepCost(s, a, a.x + 1, a.y);
+    s.terrain[idx(s, a.x + 1, a.y)] = 'mountains';
+    expect(stepCost(s, a, a.x + 1, a.y)).toBe(sea);
+    expect(stepCost(s, { ...a, sky: false, ship: false }, a.x + 1, a.y)).toBeGreaterThan(sea);
+  });
+
+  it('migrates old heroes to their people', () => {
+    const s = game();
+    const old: any = JSON.parse(JSON.stringify(s));
+    old.saveVersion = 9;
+    delete old.settings.world;
+    for (const a of old.armies) for (const u of a.units) if (u.type !== 'swordsman' && u.type !== 'archer') u.type = 'hero';
+    const m = migrate(old);
+    expect(m.armies.find((a) => a.owner === 2)!.units[0].type).toBe('jotun');
+    expect(m.settings.world).toBe('random');
   });
 });

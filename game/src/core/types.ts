@@ -1,14 +1,14 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 10;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
 export type UnitType =
-  | 'hero' | 'swordsman' | 'archer'
+  | 'hero' | 'elfLord' | 'jotun' | 'thane' | 'swordsman' | 'archer' | 'wizard'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
-  | 'farmer' | 'slinger' | 'housecarl'
+  | 'farmer' | 'slinger' | 'housecarl' | 'knight'
   | 'wolf' | 'draugr' | 'wyrm';
 
 export type MapSize = 'small' | 'normal' | 'large';
@@ -28,9 +28,13 @@ export interface Army {
   y: number;
   units: Unit[];
   ship: boolean;
+  /** A ship that flies: it crosses land and sea alike, and no storm can reach it. */
+  sky?: boolean;
   moves: number;
   /** Multi-turn move order, if any. */
   dest?: Point;
+  /** On watch: passed over by "next army" until the player selects it or foes come near. */
+  hold?: boolean;
 }
 
 export interface Settlement {
@@ -48,6 +52,8 @@ export interface Settlement {
   sacked: number;
   /** Buildings raised here by the owner. Burned settlements lose them all. */
   built: BuildingId[];
+  /** A house of monks: rich and poorly guarded; it can be plundered but never ruled. */
+  monastery?: boolean;
 }
 
 export type BuildingId = 'palisade' | 'stoneWalls' | 'market' | 'meadHall';
@@ -173,6 +179,8 @@ export interface GameSettings {
   mapSize: MapSize;
   seed: number;
   humans: number;
+  /** Who leads each Path, in PATHS order. When absent, the first `humans` Paths are human. */
+  kinds?: ('human' | 'ai')[];
   names: string[];
   /** 'saga': complete your Path's final quest. 'short': complete `shortGoal` quests. */
   goal: 'saga' | 'short';
@@ -180,7 +188,11 @@ export interface GameSettings {
   difficulty: Difficulty;
   /** 'core': the lean ruleset (no buildings, roads, castles or monster lairs). 'extended': everything. */
   rules: Rules;
+  /** 'random': a new world from the seed. 'europe': the Viking-age map of Europe (fixed). */
+  world?: World;
 }
+
+export type World = 'random' | 'europe';
 
 export type Rules = 'core' | 'extended';
 

@@ -1,7 +1,7 @@
-# Oathbound — Game Design Document
+# Axe of Destiny — Game Design Document
 
 > Working title. A browser turn-based strategy game about Viking chieftains competing for the favour of the Norse gods.
-> **Inspiration:** *Hammer of the Gods* (New World Computing / Holistic Design, 1994), a game we loved as kids. Oathbound is **not affiliated** with it or its makers, and uses none of its files, art or text.
+> **Inspiration:** *Hammer of the Gods* (New World Computing / Holistic Design, 1994), a game we loved as kids. Axe of Destiny is **not affiliated** with it or its makers, and uses none of its files, art or text.
 > We keep its **mechanics and feel**. All **names, art, text, maps, music and quest content are our own**.
 > Norse mythology (gods, realms, runes, sagas) is public domain and is used freely.
 > Nothing is extracted from the original game files.
@@ -46,7 +46,10 @@ Everyone starts with the same human Viking troops. The Path only decides which q
 - **Grid:** square tiles with **8-way movement**, as in the original. This keeps the "board game" look and works for both the world map and the battle map.
 - **Sizes:** small 48×32, normal 64×40, large 96×64.
 - **Generation:** seeded random terrain (height, moisture and latitude noise) with controls for ocean %, terrain mix, scatter, and whether north or south is cold. The same seed always produces the same map, which matters for multiplayer.
-- **Rivers:** they spring in the hills and run downhill to the sea, joining where they meet. A longship rows along a river at cost 1. On foot, fording one costs +1, unless a road bridges it. Each river tile near a settlement gives +1 food, up to +3.
+- **Rivers:** they spring in the hills and run downhill to the sea, joining where they meet. On foot, fording one costs +1, unless a road bridges it. Each river tile near a settlement gives +1 food, up to +3.
+  - **Streams and great rivers:** a river is *great* once seven or more river tiles drain through it, the tile itself included (`riverFlow` in `src/core/world.ts`). Upper reaches are streams; lower reaches are great rivers.
+  - **Longships:** they row along a great river at cost 1, as at sea, but must be carried across a stream (+1, as on land). This is the same in both rulesets.
+  - **Look:** streams are thin threads. Great rivers are broad and darker, with pale sandy banks and an inked edge, and both open into estuaries where they meet the sea (see section on map art). The hover hint and the panels name the kind of river.
 - **Monster lairs:** they are scattered in the wild, at least 7 tiles from any capital.
   - **Wolf packs** in forest and tundra.
   - **Barrows of draugar**, which regenerate.
@@ -84,7 +87,7 @@ Everyone starts with the same human Viking troops. The Path only decides which q
 - **Production** = sum of the 3×3 terrain yields around the settlement × size.
 - **Growth:** population grows with food, up to a cap.
 - **Storehouse (treasury):** goods fill it each turn up to a cap. The owner's tax income is proportional to **how full the storehouse is**, so raiding a city hurts its owner's income for several turns.
-- **Militia:** defenders grow by **1 unit per turn** up to a cap that depends on size. Farmers in hamlets, slingers from villages up, and housecarls in forts and larger.
+- **Militia:** defenders grow by **1 unit per turn** up to a cap that depends on size. Hamlets raise farmers and a shooter; villages add warriors (swordsmen). Forts and strongholds add **Knights** (mounted, melee 5, 5 hp, militia only) and sometimes a **Wizard**: every great town, about a third of strongholds and a few forts. About 40% of places are **archer towns**: their shooters are archers, elsewhere slingers. Even an archer town keeps at most two archers; slingers make up the rest. Which towns have bows or a wizard is fixed by their position on the map.
 - An **empty settlement** (population 0) is a rune-stone site that anyone can colonise.
 
 ### Victory at a settlement
@@ -105,11 +108,52 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 - add population to a settlement you own,
 - take over a neutral settlement peacefully if your colonists outnumber its families.
 
+### Growth, monasteries and the independent lands
+- **Growth:** settlements grow every year, fast while they have room and slowly near the limit their land can feed. Most become forts or strongholds; only rich land and a market make a town. You hear when one of yours grows a size.
+- **Independent towns:** some have raised a palisade or stone walls and a mead-hall, and old roads join the larger ones. Walls now show on the map.
+- **Monasteries** (from the year 793, of course): a few quiet places, mostly on the shore, are houses of monks. They hold much silver, are guarded by two old men and refill every year. They can be raided, sacked or burned, but never ruled.
+- **World sizes:** small 64×44, normal 96×64, large 136×88.
+- **Peace and war on the map:** foreign armies and settlements carry a dot, red at war with you, green at peace, amber otherwise.
+- **River mouths:** a river widens into an estuary over its last reach, its water fades into the colour of the shallows, and it runs a few strokes past the shore before vanishing into the sea. Its banks use the coast's own sand and dark edge, so the river and coast borders meet in one line. Reeds grow along the lower reaches.
+- **Coasts:** mountains, hills, trees, fields and landmarks are checked against the drawn coastline, not just the tile. A coastal peak shrinks towards the tile's heart until it stands wholly on land, or is left out. Trees keep clear of the widened mouths.
+- **Detail:** trees have shadows, inked outlines and a lit side. Open grassland has bushes and boulders, and towns of some size have a boat drawn up on the nearest beach.
+- **Lairs** each have their own name and trouble (Glám's howe, where the dead jarl rides the roofs). A quest to clear lairs names the nearest ones, gives their direction in days' march from your capital, and reveals them on your map when you accept it.
+
+### Warriors and the look of battle
+- **Figures:** every warrior is a small inked figure, lit from the front. The armoured wear mail, shields are painted boards with an iron rim and boss, and weapons have a glint.
+- **Peoples:** a player's Path decides how their warriors look. Men have halved shields and spangenhelms. Elves are slim, fair and long-haired, with leaf helms and a leaf on the shield. Giant-kin are big and grey-green, with tusks, hide caps and a jagged band on the shield. Dwarves are short and broad, with beards to the belt, horned helms and quartered shields. Independents wear homespun ochre.
+- **Specials:** berserkers fight bare-chested and painted with woad under a bear's head. Archers carry quivers and an arrow on the string.
+- **On the field:**
+  - The armies march in from their own edges.
+  - Archers loose a small volley, and the spare arrows stick in the ground.
+  - Blows spray blood in the direction they were struck and leave spatters behind. A parried blow strikes sparks instead.
+  - Heavy hitters shake the field.
+  - The fallen stay where they fell.
+  - The winners leap under a *Victory!* banner.
+
 ## 6. Units and armies
 
 - An **army** holds 1–8 warriors and optionally one **longship**. Several armies can share a tile.
 - The army's movement points = the lowest of its members'.
+- **Standing orders:** a route longer than one year's march is kept, but the army does not march on by itself. At the start of each year the news says how many armies have routes. Select one and press **Go (O)** to march on. Orders end if the way is shut. The routes of other armies show on the map as gold dashes.
+- **Army controls** (in the army panel, and as keys):
+
+  | Control | Key | What it does |
+  |---|---|---|
+  | Go | O | Marches along the planned route, or continues the standing route |
+  | Wait | W | Jumps to the next army; this one comes round again after the others |
+  | Skip | Space | Nothing more for this army this turn |
+  | Hold | H | Keeps watch: passed over by Next army in later turns until you select it again, or until foes come next to it |
+  | × (deselect) | Esc | Deselects the army |
+
+  Next army (N) visits armies that can still move and are neither skipped nor on watch, with waiting armies last.
+- **End turn** glows when no army is still waiting for orders (skipped and watching armies count as done).
 - Hit points are restored after every battle.
+
+- **Forming armies:** click warriors' cards to choose them. Chosen warriors march off as a group of their own, or split off where they stand. *Ungroup all* makes every warrior an army of one, and *Group all here* joins the armies on a tile. Clicking a tile with your own army on it marches there and merges, as do the arrow keys. Warriors cannot leave the ship at sea.
+- **Orders with no movement left:** a route can be planned even when an army has no movement left this year; it sets out next year.
+- **Colonists:** when there is a real choice, you pick which warrior settles.
+- **Sight** is round, not square.
 
 ### Base roster (our stats, tuned in `src/data/units.ts`)
 
@@ -124,6 +168,7 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 | *Troll* | 6 | – | 5 | 9 | 60 | Jotnar special, regenerates 1 HP per round |
 | *Dwarf axeman* | 5 | – | 4 | 10 | 60 | Dvergar special, fast in hills and mountains |
 | Farmer / Slinger / Housecarl | 2 / 1 / 4 | – / 2 (2) / – | 1 / 1 / 3 | – | – | Militia |
+| Knight | 5 | – | 5 | – | – | Militia of forts and strongholds, mounted |
 
 **Quest-reward creatures (later):** dragons, drakes (fly on the world map), skeletons (walk underwater), ogres, fire and frost giants, water, fire and air mages, necromancers. Sea serpents roam open ocean as neutral monsters.
 
@@ -138,10 +183,16 @@ Battles are fought on a tactical screen (`src/core/battle.ts` for the rules, `sr
 - **Deployment:** attackers start on the left, with melee units in the front line and shooters behind. Defenders start on the right and are drawn up the same way.
 - **Turn order:** defenders act first. Each round, every unit does one thing: moves one square (8 ways), strikes an adjacent enemy, shoots, uses a charm, waits, or flees.
 - **Melee:** the attacker strikes 3 times and the defender twice, alternating until one falls. Magic weapons can add strikes.
-- **Walls and gates:** a settlement's wall stands between columns 8 and 9. It can only be crossed straight through a **gate**: a palisade has one gate (the middle row), stone walls have two. Warriors can still strike across the wall, and shooters fire over it. The battle AI finds its way to the gates.
+- **Classic walls (open gateways):** in Classic the wall has the same gateways (one in a palisade, two in stone walls), but they are open gaps: there are no gates to batter and no climbing. The defenders' warriors hold the gateways and their archers shoot over the wall. Defenders never sit still to be shot: after a few volleys from archers they cannot match, or about eight volleys of any kind, they **march out and charge** if they are strong enough to close (both rulesets).
+- **Ladders (Extended):** an attacking warrior next to the wall may also try to scale it. The climb fails, losing the turn, with chance 0.35 + the wall's cover (50% up a palisade, 65% up stone). The computer weighs a climb against battering a gate.
+- **Walls and gates (Extended):** a settlement's wall stands between columns 8 and 9. It can only be crossed straight through a **gate**: a palisade has one gate (the middle row), stone walls have two. Warriors can still strike across the wall, and shooters fire over it. The battle AI finds its way to the gates.
 - **Range display:** selecting or hovering a shooter shades the squares it can reach.
 - **Ranged:** range comes from the unit type. A shot needs line of sight, and any unit standing in between blocks it. **Wooden walls** reduce the chance to hit defenders by 15% and **stone walls** by 30%.
 - **Flee:** attacking units standing on the left edge can flee and survive. Defenders cannot flee.
+- **Treasures of the gods and the hall:**
+  - **Where gifts go:** an item won from a quest is laid in the hall of your capital (or your largest settlement, or with an army if you hold none), and the news says so. A chest marks the hall on the map, and the chieftain's panel lists the treasures in your halls; click one to go there.
+  - **No automatic pickup at home:** treasures kept in your own settlements are not picked up by passing heroes. Loot lying anywhere else still is, by any hero with a free hand.
+- **Heroes' gear:** the chest button in the army panel opens the gear of every hero in the army. Each hero has four slots (weapon, bow, armour, charm). Items lying on the tile or in the hall can be taken up by any hero there; an item already held can be given to another hero in the army, or laid down (into the hall, in your own settlement). Taking an item into a full slot swaps the two. Computer heroes take what they have a free hand for from their own halls.
 - **Charms:** items with charges. *Thunderbolt* does 2 damage, *Healing* restores an ally, and *Dread* makes an enemy flee. A charm crumbles when its charges run out.
 - **AI:** defenders behind walls hold position until the enemy comes close. Shooters keep their distance, and charms are used on the most dangerous enemies.
 - **End:** a side loses when no units remain on the field. After 60 rounds the attackers withdraw.
@@ -254,10 +305,37 @@ They see only what they have explored and play by the same rules.
 - **After a victory:** they choose by temperament and quest. The Jotnar burn, the Vanir settle, the Aesir and Dvergar plunder.
 
 ## 10b. Rulesets
-- **Extended** (default): everything in this document.
-- **Core:** the lean game of exploring, raiding, settling, diplomacy and quests. There are no settlement buildings, roads, castles or monster lairs, and quests that need lairs are left out of the trees.
+- **Classic** (`'core'` in saves): kept as close as we can to the 1994 game's features. That means exploring, raiding, settling, diplomacy, quests to Odin, a hero for each people, wizards, flying ships and the map of Europe. Walls have open gateways: no gates to batter and no ladders. Roads can be built, as in the original. There are no settlement buildings, walled independent towns or monster lairs, and quests that need lairs are left out of the trees.
+- **Extended** (default): everything in Classic, plus our own additions: settlement buildings, gates and ladders at walls, castles, walled and road-joined independent towns, and monster lairs with their lore and hunting directions.
+- **New features:** anything new that the original did not have goes into Extended only. Interface and look (grouping armies, peace and war dots, figures and battle effects) are the same in both.
 
-These are our own rules. Oathbound does not try to reproduce another game's exact rules or statistics.
+### From the original (both rulesets)
+- **The map of Europe in 793:** chosen as a world in the new-game form, the same in every game.
+  - It covers Ireland to the Volga lands and the North Cape to Africa, on 96×64 tiles.
+  - Coasts, ranges and some 28 rivers follow the real ones, and about 120 towns stand where they stood: Hedeby, Jorvik, Paris, Aachen, Córdoba, Rome, Miklagard, Kænugard and others.
+  - Monasteries are the real ones: Lindisfarne, Iona, Clonmacnoise, Mont-Saint-Michel, Monte Cassino and others.
+  - The seats are Birka for Men, Áth Cliath for the Elves, Útgard in Bjarmaland for the Giants and Nidavellir in the Norwegian mountains for the Dwarves.
+  - The old chart over unexplored land is truer here, because Europe was known in outline.
+- **A hero for each people** (stats are ours):
+
+  | Hero | People | Melee | Missile | HP | Move | Notes |
+  |---|---|---|---|---|---|---|
+  | Jarl | Men | 6 | – | 6 | 12 | |
+  | Elf-lord | Elves | 5 | 4 (range 4) | 5 | 13 | Swift in forest |
+  | Jotun | Giants | 8 | – | 8 | 10 | |
+  | Dwarf Thane | Dwarves | 7 | – | 7 | 11 | Swift in hills and mountains |
+
+  Quests, recruiting and the starting army give your own people's hero. Old saves convert their heroes.
+- **Wizards:** melee 1, missile 5 at range 4, HP 3, cost 90.
+  - Their bolts are not stopped by anyone in the way, and walls give no cover against them.
+  - They are unlocked by Gróa the Seeress (Aesir), Heid the Völva (Vanir), Angrboda (Jotnar) and Völund (Dvergar).
+  - Volunteers are rare: a 10% chance a year, at most two waiting.
+- **Flying ships:** the reward of Ægir (Aesir), Freyr and Skíðblaðnir (Vanir), Loki and Naglfar (Jotnar), and the Sons of Ivaldi (Dvergar).
+  - The biggest army at the capital takes to the air.
+  - It crosses land, sea and mountain alike at the speed of a ship at sea, and storms cannot reach it.
+- **Not done:** play over a network, by e-mail or by modem. The game runs in one browser; several humans can share a screen, and a save file can be passed on by hand.
+
+These are our own rules. Axe of Destiny does not try to reproduce another game's exact rules or statistics.
 
 ## 11. Hazards and difficulty
 Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
@@ -277,18 +355,58 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **Palette:** cold northern blues, greys and greens. Each player has a strong banner colour.
 - **UI:** carved wood and runic frames in HTML/CSS. The god screen is drawn as Yggdrasil.
 - **World map (0.8, `src/render/terrainArt.ts`):** colours blend softly between tiles, with noise patches and varied trees, peaks and flowers. Coastlines are traced with marching squares over a noisy land field, with sand, shallows and skerries. Fjords are carved into high cold coasts at map generation. Rivers meander and widen downstream. Fish leap and, rarely, a sea serpent surfaces.
-- **Unexplored lands (0.8, `src/render/fogArt.ts`):** an old hand-drawn chart: parchment, ink stains and sketched mountains, trees, waves, ships and serpents (random, so they give nothing away), a compass rose, and an inked edge where the known world ends.
+- **Map detail after the old charts (0.10):** the sea is drawn as the portolan charts and the *Carta Marina* drew it.
+  - **Sea:** smooth colour from the shallows to the deep, compass roses with rhumb lines for the 32 winds (black for the eight winds, green for the half-winds, red for the quarter-winds), two lines following each shore, and inked wave crests.
+  - **Towns:** small vignettes. Villages are two houses; towns have a church spire; cities have towers and a crowd of red roofs.
+  - **Land:** strip fields and farmsteads around settlements, sheep, burial mounds, standing stones, cairns, reindeer on the tundra and woodcutters' clearings. Hills are inked molehills with hatching, and mountains have ink outlines and hatched shadows.
+  - **Out of sight:** the veil over explored land you cannot see is smooth instead of tiled.
+- **Unexplored lands (0.9, `src/render/fogArt.ts`):** a medieval chart of the world drawn from rumour. Coastlines follow the truth but are bent by a slow warp, with phantom islands and missing ones; mountains and woods sit roughly where tales put them. Rhumb lines run from wind roses, sea monsters, whales and ships fill the waters, wind heads blow from the edges, towns that do not exist carry names from the sagas, and Latin legends (*Terra incognita*, *Hic sunt dracones*) mark the unknown. A cartouche names the chart. It is drawn once per game and revealed through a mask as you explore.
 - **Armies:** longships with shields in the owner's colour and a striped sail at sea; a banner under each army shows a tiny figure for each kind of warrior in it.
+- **Gods (0.10, `src/ui/portraits.ts`):** every god is carved and painted on a picture stone in the manner of the Gotland stones: a mushroom-shaped slab, a red rune band with Urnes-style serpent heads spelling the god's name in the elder futhark, and a dark painted ground per Path. Figures wear Viking-age dress (spectacle helms, ring-pins, oval brooches and bead strings, tablet-woven trim), painted in code from a small description (hair, beard, headgear, what they hold, eyes, companions). No haloes or crowns. Each god stands before their own realm (Thor's storm, Ægir's sea, Odin's starry night under the World Tree, Freyr's sun and barley, Surt's fire, Hel's mists, dwarven forges and crystal caves) and wears a god's finery: mail with gilt edges, fur collars, embroidered cloak edges and hems, gold torcs and arm rings, and a glowing attribute in hand. Some keep companions: Odin's wolves, Thor's goats, Freyr's golden boar.
+- **Movement (0.10):** armies walk their route on the map with a marching bounce, ships rock on the swell and sail their course, new armies appear with a small flourish. In battle, warriors stride with dust at their feet, wind up and lunge with a slash, flinch and shake when hit, topple when they fall, and breathe while waiting; arrows fly as arrows, spells trail sparks.
+- **Walls (0.10):** a wall fills a whole column of the battlefield: dressed stone with merlons, a walkway and round slate-roofed towers, or a double row of sharpened logs with wooden towers. Arrows fly over it (shots at those behind it miss more often); feet pass only through the gates. Gates are shut to the attackers and must be battered down (palisade gate 5, stone gate 9; each blow lands with melee / (melee + 3)); they crack as they weaken and lie in splinters when broken. Defenders pass their own gates freely and fight from the gateway with +1 melee. The computer's defenders line the wall with archers and guard the gates with warriors, and sally out when the enemy's archers clearly outshoot their own and they are strong enough to close. They also sally after being pelted for a while from beyond their reach.
+- **Harder fights (0.10):** both sides now get three blows in a melee exchange (the attacker strikes first); militias are larger (4/6/9/12/15 by size) with housecarls from towns up, farmers and slingers are sturdier. With the starting army, an unwalled village is won with light losses, a palisaded town about two times in three at heavy cost, and stone walls need a real host.
+- **Battlefield life (0.10):** grass tufts, flowers, stones, snow patches or fallen needles; trodden ways to the gates; flags waving on the towers and torches at the gates; drifting cloud shadows; crows crossing; falling snow, leaves or seeds. Fallen warriors leave their shields, missed arrows stay in the ground, battered gates throw splinters and shake the field. Auto plays the battle out at speed (Faster, Skip).
+- **Icons (0.10):** two-tone icons with a tinted body, solid accents and fine inner lines.
+- **Shared high gods (0.10):** each Path keeps its own lesser gods, but the great ones overlap as they did between peoples: Tyr and Thor are honoured by Aesir, Vanir and Dvergar; Loki and Hermod by Aesir and Jotnar; Ullr by Aesir and Vanir; Idunn by Vanir and Dvergar. Each Path gets its own task from them. Save v7 renames the old quest ids. Odin has his hat, eye-patch and ravens, Tyr has lost a hand, Hel is half dead, Fenrir is bound, Fáfnir lies on his hoard.
+- **Interface (0.9):** frames are carved in the style of the Path whose turn it is (Aesir interlace, Vanir vines, Jotnar iron teeth, Dvergar key pattern; `src/ui/ornaments.ts`). Dialogs are vellum pages with illuminated initials and knotwork dividers. Panels show figures, icon chips and cards instead of tables; all explanations are short tips on hover (`src/ui/tooltip.ts`). Scenes are printed like woodcuts. Sayings in the manner of the old wisdom poems close each year's news.
 - **Screens (0.8, `src/ui/art.ts`):** an emblem for every god on a Yggdrasil backdrop, SVG scenes for raids, sacks, burnings, settling, victory, defeat, quests and lairs, and icons on the buttons.
 - **v0.1** draws everything procedurally (no art files) so it is playable now. Sprites can replace the drawn shapes later without changing any rules.
 
 
+- **Opening film:** under the saga text a 21-second film plays, drawn live on a canvas (`src/ui/sagaFilm.ts`, no video files). Night with the northern lights; dawn and Odin's ravens; the chieftains' longships row out under their own sail colours; Thor's storm, lightning and thunder; the clouds part and the Axe of Destiny burns in the sky above the title. It then holds on that scene, still moving.
+
+- **Peoples of the gods:** every god belongs to a people (`src/content/gods.ts`). On the Gods screen a Path's own gods grow up the middle of the tree, and gods of two neighbouring peoples stand at its sides, as the myths tie them together: Aesir with Völund (elf) and Jörd, Ægir, Loki (giants); Vanir with Ullr, Tyr, Thor (men) and Skadi (giant); Jotnar with Höd, Hermod (men) and the dwarf Andvari; Dvergar with Idunn (elf) and Tyr, Thor (men).
+- **Faction looks:** portraits follow the god's people. Elves are slender with long swept ears, tilted green eyes, no beards, leaf circlets and glowing marks, with fireflies about them. Giants are broad, with heavy brows, crooked noses, tusks, horns, glowing eyes, pelts and tooth necklaces. Dwarves are stocky, with low heads, round red noses, bushy brows, huge beards braided and ringed with gold, and rune-cut iron helms.
+- **Fits the screen:** the saga intro and the Gods screen size themselves to the window, so neither needs scrolling.
+
+### Logo
+- **Design:** a round shield-medallion: the northern lights over dark mountains, Odin's two ravens, a braided gold ring with four studs, and a bearded axe with a gold-bound socket and a Tiwaz rune (ᛏ) etched on the blade. Below it, AXE OF DESTINY in carved gold letters, with the name in elder-futhark runes underneath.
+- **Where it appears:** the title screen, the top bar (the medallion alone) and the browser tab (a bolder, simpler medallion).
+- **Code and files:** drawn in `src/ui/logo.ts`. Standalone copies are in `docs/logo/`: `logo.svg`, `emblem.svg`, `icon.svg`, and `logo-card.svg` (1200×630, for sharing).
+
 ### Sound (milestone 0.7)
 Everything is synthesised live with the Web Audio API, so there are no audio files to license or download.
 - **Effects:** sword clash, arrow, hit, death, spells, coins, building, march, sail, and horn calls for attacks, victory and defeat.
-- **Music changes with the mood:**
-  - **Title and map:** a low drone with a wandering lyre melody in D dorian.
-  - **Battle:** a frame drum with horn calls.
+- **Title theme:** "The Axe of Destiny", a fixed 32-beat melody in D minor. It plays first on the lyre over hummed chords, then on horns with full voices and drum, and repeats.
+- **A theme for each people.** The map music follows the chieftain whose turn it is, and that people's motif sounds as the turn begins. A click on a shield in the New game screen plays it.
+
+  | People | Mode | Lead | Beneath | Battle |
+  |---|---|---|---|---|
+  | Men (Aesir) | D dorian | Lyre | Frame-drum heartbeat, a far horn | Frame drum, horn calls |
+  | Elves (Vanir) | G lydian | Flute | Bells, soft "oo" voices; no drums | Quick light drums in six, flute runs |
+  | Giants (Jotnar) | E phrygian, with a tritone | Low horn | A great slow drum, throat-singing | Huge slow drums, groaning horns |
+  | Dwarves (Dvergar) | A aeolian | Hummed voices | Hammer on anvil, a low hum | Drum and anvil, sung chords |
+
+  Each map theme alternates its motif with phrases that wander in its mode, so the music never quite repeats.
+- **Event cues:** war declared (gathering drums, two low horns), peace accepted (lyre and voices), a town taken (horn call), a town burnt (thunder), a quest done, victory and defeat in battle, and at the end of the game a fanfare for a human winner or a dirge.
+
+### Path lore
+- **Each people has** a saying, a short lore and a line about its music, in `src/content/lore.ts`.
+- **Where it shows:**
+  - The New game cards carry the saying, and the panel below them tells the lore of the card under the pointer.
+  - The Gods screen opens the lore from the saying under its title.
+  - The intro quotes the saying after each chieftain's oath.
 - **Settings:** volumes are saved in localStorage. Press **M** to mute.
 
 ## 13. Technical architecture
@@ -330,4 +448,6 @@ src/
 | 0.6b | Historical map, castle sorties, roaming monsters |
 | **0.7 Art & sound** ✅ | Vector unit figures for every unit and monster (`src/render/figures.ts`), sea animation, synthesised sound effects and generative music by mood (`src/audio/sound.ts`, no audio files), saga intro, sound settings and mute (M) |
 | **0.8 Detail** ✅ | Walls with gates, range display, organic coasts and fjords, meandering rivers, varied tiles, parchment-chart fog, sea life, longships, army banners, god emblems on Yggdrasil, event scenes, icons. **Core** and **Extended** rulesets (Core leaves out buildings, roads, castles and lairs). Save v6 |
+| **0.9 Illumination** ✅ | God portraits, the medieval chart of unexplored lands, Path-styled frames, vellum pages, graphical panels with unit figures, hover tips, woodcut scenes, title backdrop, sayings |
+| **0.10 Pantheons** ✅ | Picture-stone portraits with rune bands, shared high gods across Paths, icons on battle dialogs, woodcut cards for victory choices, rivers that end at the shore and keep clear of trees |
 | 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |

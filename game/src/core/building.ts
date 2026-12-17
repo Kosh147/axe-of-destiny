@@ -34,7 +34,7 @@ const report = (s: GameState, player: number, msg: string) => (s.reports[player]
 /** Why `player` cannot raise `id` in the settlement, or null if they can. */
 export function cannotBuild(s: GameState, player: number, st: Settlement, id: BuildingId): string | null {
   const def = BUILDINGS[id];
-  if (!extendedRules(s)) return 'Not in the Core rules.';
+  if (!extendedRules(s)) return 'Not in the Classic rules.';
   if (st.owner !== player) return 'Not your settlement.';
   if (st.built.includes(id)) return 'Already built.';
   if (def.needs && !st.built.includes(def.needs)) return `Needs a ${BUILDINGS[def.needs].name.toLowerCase()} first.`;
@@ -58,7 +58,7 @@ export function build(s: GameState, player: number, settlementId: number, id: Bu
 /** Cheapest land route between two settlements over explored land, avoiding existing road cost. */
 export function planRoad(s: GameState, player: number, fromId: number, toId: number): Point[] | null {
   const a = settlementById(s, fromId), b = settlementById(s, toId);
-  if (!a || !b || !extendedRules(s)) return null;
+  if (!a || !b) return null;
   const ex = s.players[player].explored;
   const start = idx(s, a.x, a.y), goal = idx(s, b.x, b.y);
   // Dijkstra over land: existing road tiles cost nothing, new ones cost 1 (mountains 3).
@@ -108,7 +108,7 @@ export function buildRoad(s: GameState, player: number, fromId: number, toId: nu
 
 export function cannotBuildCastle(s: GameState, a: Army): string | null {
   const t = s.terrain[idx(s, a.x, a.y)];
-  if (!extendedRules(s)) return 'Not in the Core rules.';
+  if (!extendedRules(s)) return 'Not in the Classic rules.';
   if (t === 'ocean') return 'Castles are built on land.';
   if (settlementAt(s, a.x, a.y)) return 'Settlements have their own walls.';
   if (castleAt(s, a.x, a.y)) return 'A castle already stands here.';

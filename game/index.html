@@ -3,22 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Oathbound</title>
+    <title>Axe of Destiny</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>ᚱ</text></svg>" />
   </head>
   <body>
     <div id="map"></div>
 
     <header id="topbar" class="frame hidden">
-      <div class="brand">ᚱ Oathbound</div>
+      <div class="brand">ᚱ Axe of Destiny</div>
       <div id="turn-info"></div>
       <div class="spacer"></div>
-      <button data-action="gods" title="The gods and their quests (G)">Gods</button>
-      <button data-action="diplomacy" title="Relations with other chieftains (D)">Diplomacy</button>
-      <button data-action="recruit" title="Hire warriors in your capital (R)">Recruit</button>
-      <button data-action="save" title="Save the game">Save</button>
-      <button data-action="load" title="Load a saved game">Load</button>
-      <button data-action="menu" title="Main menu">Menu</button>
+      <button data-action="gods" title="Gods|Their quests and gifts (G)"><span class="lbl">Gods</span></button>
+      <button data-action="diplomacy" title="Diplomacy|Peace, trade and war (D)"><span class="lbl">Diplomacy</span></button>
+      <button data-action="recruit" title="Recruit|Hire warriors in your capital (R)"><span class="lbl">Recruit</span></button>
+      <button data-action="save" title="Save the game"><span class="lbl">Save</span></button>
+      <button data-action="load" title="Load a saved game"><span class="lbl">Load</span></button>
+      <button data-action="menu" title="Main menu"><span class="lbl">Menu</span></button>
     </header>
 
     <aside id="panel" class="frame hidden"></aside>
@@ -26,8 +26,8 @@
     <footer id="bottombar" class="frame hidden">
       <span id="hint"></span>
       <div class="spacer"></div>
-      <button data-action="next" title="Select the next army that can still move (N)">Next army</button>
-      <button data-action="end" class="primary" title="End your turn (Enter)">End turn</button>
+      <button data-action="next" title="Next army|One that can still move (N)">Next army</button>
+      <button data-action="end" class="primary" title="End turn|The year passes (Enter)">End turn</button>
     </footer>
 
     <div id="battle" class="hidden">

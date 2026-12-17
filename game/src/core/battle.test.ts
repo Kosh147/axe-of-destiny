@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  act, autoResolve, battleResult, canShoot, createBattle, fighters, legalMoves, lineOfSight, unitById, type Battle,
+  act, aiStep, autoResolve, battleResult, canBash, canShoot, createBattle, fighters, legalMoves, lineOfSight, unitById, type Battle,
 } from './battle';
 import { newGame } from './newGame';
 import type { GameState, UnitType } from './types';
@@ -44,6 +44,18 @@ describe('tactical battle', () => {
     expect(lineOfSight(b, archer, f2)).toBe(false);
     expect(canShoot(b, archer, f1)).toBe(true);
     expect(canShoot(b, archer, f2)).toBe(false);
+  });
+
+  it('archers shoot over their friends, but not through the foe\'s front rank', () => {
+    const s = game();
+    const b = open(s, ['archer', 'swordsman'], ['farmer']);
+    const [archer, sword] = fighters(b, 0).sort((p, q) => (p.type === 'archer' ? -1 : 1) - (q.type === 'archer' ? -1 : 1));
+    const [foe] = fighters(b, 1);
+    archer.x = 2; archer.y = 3;
+    sword.x = 3; sword.y = 3;
+    foe.x = 5; foe.y = 3;
+    expect(archer.type).toBe('archer');
+    expect(canShoot(b, archer, foe)).toBe(true);
   });
 
   it('attackers can flee from the left edge and survive', () => {
@@ -95,25 +107,105 @@ describe('tactical battle', () => {
 });
 
 describe('walls and gates', () => {
-  it('the wall can only be passed straight through a gate', () => {
+  it('Extended: gates are shut to the attackers until broken, defenders pass their own, warriors may climb', () => {
     const s = game();
     const b = open(s, ['swordsman'], ['farmer'], 0.3);
     expect(b.gates).toHaveLength(2);
     const u = b.units.find((x) => x.side === 0)!;
-    u.x = 8; u.y = 0; // right before the wall, not at a gate
-    const moves = legalMoves(b, u);
-    expect(moves.some((m) => m.x === 9)).toBe(false);
-    u.y = b.gates[0];
-    expect(legalMoves(b, u).some((m) => m.x === 9 && m.y === b.gates[0])).toBe(true);
-    expect(legalMoves(b, u).some((m) => m.x === 9 && m.y !== b.gates[0])).toBe(false);
+    u.x = 7; u.y = b.gates[0];
+    // The gate is shut to the attackers, but can be battered.
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === b.gates[0])).toBe(false);
+    expect(canBash(b, u, b.gates[0])).toBe(true);
+    b.gateHp[0] = 0;
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === b.gates[0])).toBe(true);
+    // Defenders walk through their own gates.
+    const d = b.units.find((x) => x.side === 1)!;
+    d.x = 9; d.y = b.gates[1];
+    expect(legalMoves(b, d).some((m) => m.x === 8 && m.y === b.gates[1])).toBe(true);
+    // Elsewhere the wall is scaled by ladder, and the climber may be thrown down.
+    u.y = 0;
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === 0)).toBe(true);
+    const climbs: boolean[] = [];
+    for (let k = 0; k < 40; k++) {
+      const c = createBattle(s, units(s, ['swordsman']), units(s, ['farmer']), { terrain: 'grass', wall: 0.3, humanSide: 0 });
+      const cu = c.units.find((x) => x.side === 0)!;
+      cu.x = 7; cu.y = 0;
+      c.side = 0; c.activeId = cu.id;
+      const ev = act(c, s, { kind: 'move', x: 8, y: 0 }) ?? [];
+      const e = ev.find((x) => x.t === 'climb') as { ok: boolean } | undefined;
+      expect(e).toBeDefined();
+      climbs.push(e!.ok);
+      expect(cu.x).toBe(e!.ok ? 8 : 7);
+    }
+    expect(climbs).toContain(true);
+    expect(climbs).toContain(false);
   });
 
-  it('attackers find the gate and win against a weak garrison', () => {
+  it('Classic: the gateways are open gaps, with nothing to batter and no climbing', () => {
+    const s = game();
+    const b = createBattle(s, units(s, ['swordsman']), units(s, ['archer', 'farmer']), { terrain: 'grass', wall: 0.3, humanSide: 0, gates: false });
+    expect(b.gated).toBe(false);
+    expect(b.gates).toHaveLength(2);
+    const u = fighters(b, 0)[0];
+    u.x = 7; u.y = 0;
+    expect(legalMoves(b, u).some((m) => m.x === 8)).toBe(false);
+    u.y = b.gates[0];
+    expect(canBash(b, u, b.gates[0])).toBe(false);
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === b.gates[0])).toBe(true);
+    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y !== b.gates[0])).toBe(false);
+  });
+
+  it('battering wears a gate down until it breaks', () => {
+    const s = game();
+    const b = open(s, ['berserker'], ['farmer'], 0.15);
+    while (!b.over && b.side !== 0) act(b, s, { kind: 'wait' });
+    const u = unitById(b, b.activeId)!;
+    u.x = 7; u.y = b.gates[0];
+    let broke = false;
+    for (let k = 0; k < 40 && !broke; k++) {
+      while (b.side !== 0 || b.activeId !== u.id) act(b, s, { kind: 'wait' });
+      const ev = act(b, s, { kind: 'bash', y: b.gates[0] })!;
+      broke = ev.some((e) => e.t === 'breach');
+    }
+    expect(broke).toBe(true);
+    expect(b.gateHp[0]).toBe(0);
+  });
+
+  it('attackers batter their way in and win against a weak garrison', () => {
     const s = game();
     const b = open(s, ['hero', 'swordsman', 'swordsman', 'berserker'], ['farmer', 'farmer'], 0.15);
     // Put the farmers deep inside so the attackers must come through the gate.
     for (const f of b.units.filter((x) => x.side === 1)) f.x = 11;
     autoResolve(b, s);
     expect(b.winner).toBe(0);
+  });
+
+  it('defenders pelted from a safe distance leave the walls and charge', () => {
+    const s = game();
+    const b = createBattle(s, units(s, ['archer', 'archer', 'archer', 'swordsman']), units(s, ['swordsman', 'swordsman', 'farmer']), { terrain: 'grass', wall: 0.15, humanSide: null, gates: false });
+    for (let k = 0; k < 400 && !b.over && !b.sally; k++) aiStep(b, s);
+    expect(b.sally).toBe(true);
+  });
+
+  it('defenders sally out when the enemy archers outshoot them', () => {
+    const s = game();
+    const b = open(s, ['archer', 'archer', 'archer', 'archer', 'archer'], ['housecarl', 'housecarl', 'housecarl', 'housecarl'], 0.3);
+    const ev: string[] = [];
+    for (let k = 0; k < 30 && !b.over; k++) ev.push(...aiStep(b, s).map((e) => e.t));
+    expect(ev).toContain('sally');
+  });
+});
+
+describe('wizards', () => {
+  it('cast over the front rank and through the wall’s cover', async () => {
+    const { lineOfSight } = await import('./battle');
+    const st = { melee: 1, missile: 5, hp: 3, strikes: 0 };
+    const wiz = { id: 1, type: 'wizard' as const, side: 0 as const, x: 2, y: 3, hp: 3, st, range: 4, state: 'ready' as const };
+    const arch = { ...wiz, id: 2, type: 'archer' as const };
+    const guard = { ...wiz, id: 3, type: 'swordsman' as const, side: 1 as const, x: 3, y: 3 };
+    const foe = { ...wiz, id: 4, type: 'archer' as const, side: 1 as const, x: 5, y: 3 };
+    const b = { units: [wiz, guard, foe] } as never;
+    expect(lineOfSight(b, wiz, foe)).toBe(true);
+    expect(lineOfSight(b, arch, foe)).toBe(false);
   });
 });

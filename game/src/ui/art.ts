@@ -7,7 +7,8 @@ const svg = (w: number, h: number, body: string, cls = '') =>
 // ─── God emblems ───────────────────────────────────────────────────────────
 
 /** Emblem shapes on a 48×48 canvas, stroked in currentColor. */
-const EMBLEMS: Record<string, string> = {
+export const EMBLEMS: Record<string, string> = {
+  staff: '<path d="M24 10 V46"/><circle cx="24" cy="8" r="5"/><path d="M19 8 H29 M24 3 V13" stroke-width="1.2"/>',
   eye: '<path d="M6 24 Q24 8 42 24 Q24 40 6 24Z"/><circle cx="24" cy="24" r="6" fill="currentColor"/>',
   hammer: '<rect x="12" y="8" width="24" height="12" rx="2" fill="currentColor"/><path d="M24 20 V42"/><path d="M20 42 H28"/>',
   sword: '<path d="M24 4 L28 10 V32 H20 V10Z" fill="currentColor"/><path d="M14 32 H34 M24 32 V42"/><circle cx="24" cy="44" r="2" fill="currentColor"/>',
@@ -51,7 +52,7 @@ const GOD_EMBLEM: Record<string, string> = {
   'Hermod': 'runner', 'Ægir': 'wave', 'Loki': 'flame', 'Tyr': 'hand', 'Thor': 'hammer', 'Frigg': 'key', 'Odin': 'eye',
   'Gersemi': 'jewel', 'Fjölnir': 'wheat', 'Kvasir': 'cup', 'Freya': 'bird', 'Gná': 'runner', 'Skadi': 'mountain',
   'Skírnir': 'sword', 'Freyr': 'boar', 'Sjöfn': 'ring', 'Byggvir': 'wheat', 'Idunn': 'apple', 'Heid': 'eye',
-  'Gullveig': 'coins', 'Gefjon': 'earth', 'Hnoss': 'jewel', 'Njörd': 'ship', 'Suttung': 'cup', 'Höd': 'spear',
+  'Gullveig': 'coins', 'Gefjon': 'earth', 'Gerd': 'jewel', 'Hnoss': 'jewel', 'Njörd': 'ship', 'Suttung': 'cup', 'Höd': 'spear',
   'Hrungnir': 'mountain', 'Angrboda': 'wolf', 'Thrym': 'hammer', 'Garm': 'wolf', 'Hyrrokkin': 'serpent', 'Skrýmir': 'mountain',
   'Thiazi': 'bird', 'Geirröd': 'spear', 'Útgarda-Loki': 'flame', 'Hel': 'skull', 'Gymir': 'frost', 'Fenrir': 'wolf',
   'Jörmungand': 'serpent', 'Surt': 'flame', 'Fjalar': 'cup', 'Galar': 'harp', 'Alvíss': 'moon', 'Sindri': 'flame',
@@ -177,41 +178,112 @@ export function eventScene(kind: SceneKind, color = '#3d7fe0'): string {
         + '<g fill="#ffd34d"><circle cx="152" cy="86" r="2.5"/><circle cx="168" cy="86" r="2.5"/></g>' + FIGURE(250, 104, color);
       break;
   }
-  return svg(320, 120, body, 'scene');
+  // Printed like a woodcut: roughened edges, paper grain and a little sepia.
+  const print = `<defs><filter id="woodcut" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="3" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" result="d"/>
+      <feColorMatrix in="d" type="matrix" values="0.85 0.15 0.05 0 0.02  0.08 0.82 0.08 0 0.02  0.05 0.1 0.7 0 0.01  0 0 0 1 0"/></filter>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="9"/><feColorMatrix values="0 0 0 0 0.3  0 0 0 0 0.2  0 0 0 0 0.1  0 0 0 0.35 0"/></filter></defs>`;
+  return svg(320, 120, `${print}<g filter="url(#woodcut)">${body}</g><rect width="320" height="120" filter="url(#grain)" opacity="0.5"/>
+    <rect x="2" y="2" width="316" height="116" fill="none" stroke="#2b1a0c" stroke-width="3"/><rect x="6" y="6" width="308" height="108" fill="none" stroke="#2b1a0c" stroke-width="0.8" opacity="0.7"/>`, 'scene');
+}
+
+/** The title screen's backdrop: longships under the northern lights, beneath a carved arch. */
+export function titleScene(): string {
+  const stars = Array.from({ length: 70 }, (_, i) => `<circle cx="${(i * 137) % 800}" cy="${(i * 71) % 260}" r="${i % 5 ? 0.9 : 1.6}" fill="#fff" opacity="${0.4 + (i % 3) * 0.2}"/>`).join('');
+  const ships = [[160, 360, 1.5, '#d04a3a'], [420, 330, 1.1, '#3d7fe0'], [610, 372, 1.7, '#e0a92a']]
+    .map(([x, y, k, c]) => `<g transform="translate(${x} ${y}) scale(${k})">${SHIP(0, 0, c as string)}</g>`).join('');
+  return `<svg class="title-scene" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs><linearGradient id="ts-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070b18"/><stop offset="0.6" stop-color="#1a2440"/><stop offset="1" stop-color="#3a3a52"/></linearGradient>
+      <linearGradient id="ts-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e3448"/><stop offset="1" stop-color="#0a141e"/></linearGradient>
+      <filter id="ts-blur"><feGaussianBlur stdDeviation="8"/></filter></defs>
+    <rect width="800" height="450" fill="url(#ts-sky)"/>${stars}
+    <g filter="url(#ts-blur)" opacity="0.55">
+      <path d="M-20 170 Q150 60 330 130 T680 80 T840 120" stroke="#5affc0" stroke-width="34" fill="none"/>
+      <path d="M-20 210 Q200 120 400 170 T840 150" stroke="#8a6aff" stroke-width="22" fill="none" opacity="0.7"/>
+    </g>
+    <path d="M640 66 A24 24 0 1 0 662 104 A19 19 0 1 1 640 66Z" fill="#f4ecd0" opacity="0.92"/><circle cx="634" cy="92" r="40" fill="#f4ecd0" opacity="0.06"/>
+    <path d="M0 300 L80 250 L150 290 L230 230 L320 300 Z" fill="#141a26"/><path d="M500 300 L600 236 L680 280 L760 240 L800 260 V300Z" fill="#141a26"/>
+    <path d="M230 230 L246 244 L222 248Z M600 236 L616 250 L592 252Z" fill="#c8d4e0" opacity="0.7"/>
+    <rect y="298" width="800" height="152" fill="url(#ts-sea)"/>
+    <g stroke="#9ab8d0" opacity="0.25" fill="none">${Array.from({ length: 18 }, (_, i) => `<path d="M${(i * 97) % 800} ${310 + (i * 23) % 130} q12 -5 24 0 t24 0"/>`).join('')}</g>
+    ${ships}
+  </svg>`;
 }
 
 // ─── Interface icons ───────────────────────────────────────────────────────
 
+// Icons are drawn on a 24-unit grid in currentColor: a tinted body (T), solid parts (S) and fine lines (L).
+const T = 'fill="currentColor" fill-opacity="0.28"';
+const S = 'fill="currentColor"';
+const L = 'stroke-width="0.9"';
+
 const ICONS: Record<string, string> = {
-  gods: '<path d="M12 2 L14 8 H20 L15 12 L17 18 L12 14 L7 18 L9 12 L4 8 H10Z"/>',
-  diplomacy: '<path d="M3 12 L8 7 L12 10 L16 7 L21 12 L16 17 L12 14 L8 17Z"/>',
-  recruit: '<path d="M12 3 V21 M8 7 H16"/><path d="M5 21 H19"/><circle cx="12" cy="3" r="1.5"/>',
-  save: '<path d="M5 3 H17 L20 6 V21 H4 V3Z"/><path d="M8 3 V8 H15 V3 M7 21 V14 H17 V21"/>',
-  load: '<path d="M3 7 H9 L11 9 H21 V19 H3Z"/>',
-  menu: '<path d="M4 6 H20 M4 12 H20 M4 18 H20"/>',
-  gold: '<ellipse cx="12" cy="16" rx="8" ry="3"/><ellipse cx="12" cy="12" rx="8" ry="3"/><ellipse cx="12" cy="8" rx="8" ry="3"/>',
-  glory: '<path d="M12 2 L14.5 9.5 L22 12 L14.5 14.5 L12 22 L9.5 14.5 L2 12 L9.5 9.5Z"/>',
-  next: '<path d="M5 5 L13 12 L5 19 M12 5 L20 12 L12 19"/>',
-  end: '<path d="M4 20 Q8 4 20 4"/><path d="M15 4 H20 V9"/>',
-  build: '<path d="M4 20 H20 M6 20 V10 L12 5 L18 10 V20"/><rect x="10" y="13" width="4" height="7"/>',
-  castle: '<path d="M4 20 V8 H7 V11 H10 V8 H14 V11 H17 V8 H20 V20Z"/><path d="M11 20 V15 H13 V20"/>',
-  road: '<path d="M8 21 L11 3 M16 21 L13 3 M12 20 V17 M12 13 V10 M12 6 V4"/>',
-  sword: '<path d="M18 3 L21 6 L9 18 L6 15Z M5 14 L10 19 M4 20 L7 17"/>',
-  shield: '<path d="M12 3 L20 6 V12 Q20 18 12 21 Q4 18 4 12 V6Z"/>',
-  ship: '<path d="M2 15 Q12 22 22 15 L20 14 Q12 18 4 14Z M12 16 V3 M7 4 H17 L16 12 H8Z"/>',
-  crown: '<path d="M3 18 L5 7 L10 12 L12 5 L14 12 L19 7 L21 18Z"/>',
-  scroll: '<path d="M6 4 H18 V18 Q18 21 15 21 H6 Q3 21 3 18 V16 H6Z M18 4 Q21 4 21 7 H18"/>',
-  sound: '<path d="M4 9 H8 L13 5 V19 L8 15 H4Z M16 9 Q18 12 16 15 M18 6 Q22 12 18 18"/>',
-  wait: '<circle cx="12" cy="12" r="9"/><path d="M12 7 V12 L15 14"/>',
-  auto: '<path d="M4 12 A8 8 0 0 1 18 7 M20 12 A8 8 0 0 1 6 17"/><path d="M18 3 V7 H14 M6 21 V17 H10"/>',
-  family: '<circle cx="8" cy="7" r="3"/><circle cx="16" cy="7" r="3"/><path d="M3 20 Q3 12 8 12 Q13 12 13 20 M11 20 Q11 12 16 12 Q21 12 21 20"/>',
-  food: '<path d="M12 21 V6 M12 9 L8 6 M12 9 L16 6 M12 13 L8 10 M12 13 L16 10 M12 17 L8 14 M12 17 L16 14"/>',
-  wall: '<path d="M3 20 H21 V9 H3Z M3 14.5 H21 M8 9 V14.5 M15 9 V14.5 M11 14.5 V20 M18 14.5 V20 M6 14.5 V20"/>',
+  flame: `<path ${T} d="M12 2 Q18 9 16 13 Q19 11 18 8 Q22 14 18 19 Q15 22 12 22 Q6 22 5 17 Q4 12 8 9 Q8 13 10 14 Q7 7 12 2Z"/><path ${S} stroke="none" d="M12 21 Q9 21 9 18 Q9 15 11 13 Q11 16 13 16 Q15 15 14 12 Q17 15 16 18 Q15 21 12 21Z"/>`,
+  boot: `<path ${T} d="M8 3 H14 V13 L20 15 Q21 16 21 19 H5 V15 Q8 14 8 11Z"/><path d="M5 19 V21 H21 V19"/><path ${L} d="M8 6 H14 M8 9 H14 M14 13 L12 16 M17 14 L15 17"/>`,
+  heart: `<path ${T} d="M12 20 Q3 13 3 8 Q3 4 7 4 Q10 4 12 7 Q14 4 17 4 Q21 4 21 8 Q21 13 12 20Z"/><path ${L} d="M6.5 7 Q7 6 8 6"/>`,
+  bow: `<path d="M6 3 Q20 12 6 21"/><path d="M6 3 V21" ${L}/><path d="M3 12 H18"/><path ${S} d="M17 10 L21 12 L17 14Z"/><path ${L} d="M3 12 L5 10 M3 12 L5 14 M5 12 L7 10 M5 12 L7 14"/><path d="M11 10 Q12.5 12 11 14" ${L}/>`,
+  goods: `<path ${T} d="M4 8 L12 4 L20 8 V17 L12 21 L4 17Z"/><path d="M4 8 L12 12 L20 8 M12 12 V21"/><path ${L} d="M8 6 L16 10 V13 M6 13 L10 15"/>`,
+  chest: `<path ${T} d="M3 10 H21 V20 H3Z"/><path d="M3 10 Q3 5 12 5 Q21 5 21 10 M3 10 H21 V20 H3Z"/><path ${L} d="M7 6 V20 M17 6 V20 M3 15 H21"/><rect ${S} x="10.5" y="11" width="3" height="4" rx="0.6"/>`,
+  hut: `<path ${T} d="M3 12 L12 4 L21 12 V20 H3Z"/><path d="M2 13 L12 4 L22 13 M5 11 V20 H19 V11"/><path d="M10 20 V15 H14 V20"/><path ${L} d="M10 4 L8 2 M14 4 L16 2 M7 13 H9 M15 13 H17"/>`,
+  flag: `<path d="M5 22 V3"/><path ${T} d="M5 4 H18 L15 8 L18 12 H5"/><path d="M5 4 H18 L15 8 L18 12 H5"/><circle ${S} cx="5" cy="2.6" r="1.3"/><path ${L} d="M8 6 L11 10 M11 6 L8 10"/>`,
+  cross: `<path d="M6 6 L18 18 M18 6 L6 18"/><circle ${S} cx="6" cy="6" r="1"/><circle ${S} cx="18" cy="18" r="1"/><circle ${S} cx="18" cy="6" r="1"/><circle ${S} cx="6" cy="18" r="1"/>`,
+  info: `<circle ${T} cx="12" cy="12" r="9"/><path d="M12 11 V17"/><circle ${S} cx="12" cy="7.8" r="1.2" stroke="none"/><path ${L} d="M10 17 H14"/>`,
+  help: `<circle ${T} cx="12" cy="12" r="9"/><path d="M9.5 9.5 Q9.5 6.5 12 6.5 Q14.5 6.5 14.5 9 Q14.5 11 12 12 V14"/><circle ${S} cx="12" cy="17.2" r="1.2" stroke="none"/>`,
+  honour: `<path d="M12 3 V21 M7 21 H17 M4 7 H20"/><path ${T} d="M4 7 L2 13 H6Z M20 7 L18 13 H22Z"/><path d="M4 7 L2 13 H6Z M20 7 L18 13 H22Z"/><circle ${S} cx="12" cy="3.5" r="1.5"/>`,
+  gem: `<path ${T} d="M6 4 H18 L22 9 L12 21 L2 9Z"/><path d="M6 4 H18 L22 9 L12 21 L2 9Z M2 9 H22"/><path ${L} d="M9 4 L7 9 L12 21 L17 9 L15 4 M12 4 L9.5 9 M12 4 L14.5 9"/>`,
+  son: `<circle ${T} cx="12" cy="7" r="3.5"/><path ${T} d="M5 21 Q5 12 12 12 Q19 12 19 21Z"/><path ${L} d="M12 12 V21 M9 16 H15"/>`,
+  daughter: `<circle ${T} cx="12" cy="7" r="3.5"/><path ${T} d="M4 21 L9 12 H15 L20 21Z"/><path ${L} d="M8.5 7 Q8 12 7 13 M15.5 7 Q16 12 17 13 M7 17 H17"/>`,
+  quest: `<path ${T} d="M12 2 L14.5 9.5 L22 12 L14.5 14.5 L12 22 L9.5 14.5 L2 12 L9.5 9.5Z"/><circle ${S} cx="12" cy="12" r="2"/><path ${L} d="M12 5 V9 M12 15 V19 M5 12 H9 M15 12 H19"/>`,
+  army: `<path d="M4 20 L17 7 M20 20 L7 7"/><path ${S} d="M17 7 L20 4 L21 3 L20 6 Z M7 7 L4 4 L3 3 L6 4Z"/><path d="M6 14 L10 18 M14 18 L18 14"/><circle ${S} cx="4" cy="20" r="1.2"/><circle ${S} cx="20" cy="20" r="1.2"/>`,
+  hourglass: `<path d="M5 3 H19 M5 21 H19"/><path ${T} d="M7 3 Q7 10 12 12 Q17 10 17 3Z"/><path d="M7 3 Q7 10 12 12 Q17 10 17 3 M7 21 Q7 14 12 12 Q17 14 17 21"/><path ${S} d="M9 21 Q12 16 15 21Z"/><path ${L} d="M12 12 V18"/>`,
+  blessing: `<path d="M12 2 V7 M12 17 V22 M2 12 H7 M17 12 H22 M5 5 L8.5 8.5 M15.5 15.5 L19 19 M19 5 L15.5 8.5 M8.5 15.5 L5 19"/><circle ${T} cx="12" cy="12" r="4"/><circle ${S} cx="12" cy="12" r="1.8"/>`,
+  terrain: `<path ${T} d="M2 19 L8 9 L12 15 L15 11 L22 19Z"/><path d="M2 19 L8 9 L12 15 L15 11 L22 19Z"/><path ${S} d="M8 9 L6.5 11.5 L8 11 L9.5 12Z"/><path ${L} d="M5 21 H19"/>`,
+  river: `<path ${T} d="M4 4 Q10 8 8 12 Q6 16 12 20 H18 Q12 16 14 12 Q16 8 10 4Z"/><path d="M4 4 Q10 8 8 12 Q6 16 12 20 M10 4 Q16 8 14 12 Q12 16 18 20"/><path ${L} d="M9 9 Q10.5 10 11 9 M9.5 15 Q11 16 11.5 15"/>`,
+  gods: `<path ${T} d="M12 2 L14 8 H20 L15 12 L17 18 L12 14 L7 18 L9 12 L4 8 H10Z"/><path d="M12 2 L14 8 H20 L15 12 L17 18 L12 14 L7 18 L9 12 L4 8 H10Z"/><circle ${S} cx="12" cy="10.5" r="1.5"/><path ${L} d="M12 20 V23 M8 21 L7 23 M16 21 L17 23"/>`,
+  diplomacy: `<path ${T} d="M3 12 L8 7 L12 10 L16 7 L21 12 L16 17 L12 14 L8 17Z"/><path d="M3 12 L8 7 L12 10 L16 7 L21 12 L16 17 L12 14 L8 17Z"/><path ${L} d="M9 11 L12 13.5 L15 11 M10 14 L11 15 M13 15 L14 14"/>`,
+  recruit: `<path d="M12 4 V21 M8 8 H16"/><path ${S} d="M12 1 L14 4 H10Z"/><path d="M5 21 H19"/><path ${T} d="M12 8 L19 10 L12 13Z"/><path ${L} d="M14 9 V12 M16 9.5 V11.5"/>`,
+  save: `<path ${T} d="M5 3 H17 L20 6 V21 H4 V3Z"/><path d="M5 3 H17 L20 6 V21 H4 V3Z"/><path d="M8 3 V8 H15 V3 M7 21 V14 H17 V21"/><path ${L} d="M9 16.5 H15 M9 18.5 H15"/><rect ${S} x="12.5" y="4" width="1.6" height="3"/>`,
+  load: `<path ${T} d="M3 7 H9 L11 9 H21 V19 H3Z"/><path d="M3 7 H9 L11 9 H21 V19 H3Z"/><path d="M3 11 H21" ${L}/><path d="M12 13 V17 M10 15 L12 17 L14 15"/>`,
+  menu: `<path d="M5 6 H20 M5 12 H20 M5 18 H20"/><circle ${S} cx="2.6" cy="6" r="1.2"/><circle ${S} cx="2.6" cy="12" r="1.2"/><circle ${S} cx="2.6" cy="18" r="1.2"/>`,
+  gold: `<ellipse ${T} cx="12" cy="16" rx="8" ry="3"/><ellipse ${T} cx="12" cy="12" rx="8" ry="3"/><ellipse ${T} cx="12" cy="8" rx="8" ry="3"/><path ${L} d="M10 7.5 L12 6.5 L14 7.5 L12 8.8Z"/>`,
+  glory: `<path ${T} d="M12 2 L14.5 9.5 L22 12 L14.5 14.5 L12 22 L9.5 14.5 L2 12 L9.5 9.5Z"/><path d="M12 2 L14.5 9.5 L22 12 L14.5 14.5 L12 22 L9.5 14.5 L2 12 L9.5 9.5Z"/><path ${L} d="M5 5 L8 8 M19 5 L16 8 M5 19 L8 16 M19 19 L16 16"/>`,
+  go: `<path ${L} d="M3 18 Q6 17 7 15 M5 13 Q8 12 9 10"/><path ${T} d="M10 7 H15 V3 L22 10 L15 17 V13 H10Z"/><path d="M10 7 H15 V3 L22 10 L15 17 V13 H10Z"/>`,
+  skip: `<path ${T} d="M4 5 L13 12 L4 19Z"/><path d="M4 5 L13 12 L4 19Z"/><path d="M16 5 V19 M19 5 V19"/>`,
+  next: `<path ${T} d="M5 5 L13 12 L5 19Z M12 5 L20 12 L12 19Z"/><path d="M5 5 L13 12 L5 19 M12 5 L20 12 L12 19"/>`,
+  end: `<path d="M4 20 Q8 4 20 4"/><path d="M15 4 H20 V9"/><circle ${S} cx="4" cy="20" r="1.8"/><path ${L} d="M7 13 L9 14 M10 8 L12 9.5 M14 5.5 L15 7.5"/>`,
+  build: `<path ${T} d="M6 20 V10 L12 5 L18 10 V20Z"/><path d="M3 20 H21 M6 20 V10 L12 5 L18 10 V20"/><rect x="10" y="13" width="4" height="7"/><path ${L} d="M6 14 H10 M14 14 H18 M6 17 H10 M14 17 H18 M12 5 V3"/>`,
+  castle: `<path ${T} d="M4 20 V8 H7 V11 H10 V8 H14 V11 H17 V8 H20 V20Z"/><path d="M4 20 V8 H7 V11 H10 V8 H14 V11 H17 V8 H20 V20Z"/><path ${S} d="M10 20 V16 Q12 13.5 14 16 V20Z"/><path ${L} d="M4 14 H20 M8 14 V20 M16 14 V20 M12 8 V4 L15 5 L12 6"/>`,
+  road: `<path ${T} d="M8 21 L11 3 H13 L16 21Z"/><path d="M8 21 L11 3 M16 21 L13 3"/><path d="M12 20 V17 M12 13 V10 M12 6 V4"/><path ${L} d="M4 21 L6 17 M20 21 L18 17"/>`,
+  sword: `<path ${T} d="M18 3 L21 6 L9 18 L6 15Z"/><path d="M18 3 L21 6 L9 18 L6 15Z M5 14 L10 19 M4 20 L7 17"/><path ${L} d="M19 5 L8 16"/><circle ${S} cx="3.6" cy="20.4" r="1.4"/>`,
+  shield: `<path ${T} d="M12 3 L20 6 V12 Q20 18 12 21 Q4 18 4 12 V6Z"/><path d="M12 3 L20 6 V12 Q20 18 12 21 Q4 18 4 12 V6Z"/><circle ${S} cx="12" cy="11" r="2.2"/><path ${L} d="M12 3 V21 M4 10 H20"/>`,
+  ship: `<path ${T} d="M2 15 Q12 22 22 15 L20 14 Q12 18 4 14Z"/><path d="M2 15 Q12 22 22 15 L20 14 Q12 18 4 14Z M12 16 V3"/><path ${T} d="M7 4 H17 L16 12 H8Z"/><path d="M7 4 H17 L16 12 H8Z"/><path ${L} d="M9.5 4 L9 12 M12 4 V12 M14.5 4 L15 12 M22 15 Q24 12 21 10 M2 15 Q0 12 3 10"/>`,
+  crown: `<path ${T} d="M3 18 L5 7 L10 12 L12 5 L14 12 L19 7 L21 18Z"/><path d="M3 18 L5 7 L10 12 L12 5 L14 12 L19 7 L21 18Z M3 21 H21"/><circle ${S} cx="12" cy="15" r="1.3"/><circle ${S} cx="7.5" cy="15.5" r="1"/><circle ${S} cx="16.5" cy="15.5" r="1"/>`,
+  scroll: `<path ${T} d="M6 4 H18 V18 Q18 21 15 21 H6 Q3 21 3 18 V16 H6Z"/><path d="M6 4 H18 V18 Q18 21 15 21 H6 Q3 21 3 18 V16 H6Z M18 4 Q21 4 21 7 H18 M6 4 Q4 4 4 6"/><path ${L} d="M9 8 H15 M9 11 H15 M9 14 H13"/>`,
+  sound: `<path ${T} d="M4 9 H8 L13 5 V19 L8 15 H4Z"/><path d="M4 9 H8 L13 5 V19 L8 15 H4Z M16 9 Q18 12 16 15 M18 6 Q22 12 18 18"/>`,
+  wait: `<circle ${T} cx="12" cy="12" r="9"/><path d="M12 7 V12 L15 14"/><path ${L} d="M12 3.5 V5 M12 19 V20.5 M3.5 12 H5 M19 12 H20.5"/><circle ${S} cx="12" cy="12" r="1.2"/>`,
+  auto: `<path d="M4 12 A8 8 0 0 1 18 7 M20 12 A8 8 0 0 1 6 17"/><path ${S} d="M19 3 V8 H14Z M5 21 V16 H10Z"/><circle ${T} cx="12" cy="12" r="3"/><path ${L} d="M12 9 V7.5 M12 15 V16.5 M9 12 H7.5 M15 12 H16.5"/>`,
+  family: `<circle ${T} cx="8" cy="7" r="3"/><circle ${T} cx="16" cy="7" r="3"/><path ${T} d="M3 20 Q3 12 8 12 Q13 12 13 20Z M11 20 Q11 12 16 12 Q21 12 21 20Z"/><circle ${S} cx="12" cy="17" r="1.6"/>`,
+  food: `<path d="M12 22 V6"/><path ${T} d="M12 9 Q8 9 7.5 5.5 Q11 5.5 12 9 M12 9 Q16 9 16.5 5.5 Q13 5.5 12 9 M12 13 Q8 13 7.5 9.5 Q11 9.5 12 13 M12 13 Q16 13 16.5 9.5 Q13 9.5 12 13 M12 17 Q8 17 7.5 13.5 Q11 13.5 12 17 M12 17 Q16 17 16.5 13.5 Q13 13.5 12 17"/><path ${S} d="M12 2 Q13.5 4 12 6 Q10.5 4 12 2Z"/>`,
+  wall: `<path ${T} d="M3 20 H21 V9 H3Z"/><path d="M3 20 H21 V9 H3Z M3 14.5 H21 M8 9 V14.5 M15 9 V14.5 M11 14.5 V20 M18 14.5 V20 M6 14.5 V20"/><path ${S} d="M3 9 V6 H6 V9 M9 9 V6 H12 V9 M15 9 V6 H18 V9 M21 9 V6"/>`,
 };
 
 /** A small inline icon in currentColor. */
 export function icon(name: string, cls = 'ico'): string {
   const body = ICONS[name];
   if (!body) return '';
-  return svg(24, 24, `<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${body}</g>`, cls);
+  return svg(24, 24, `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${body}</g>`, cls);
+}
+
+// ─── Heraldry ──────────────────────────────────────────────────────────────
+
+const PATH_RUNE: Record<string, string> = { aesir: 'ᚨ', vanir: 'ᚹ', jotnar: 'ᚦ', dvergar: 'ᛞ' };
+
+/** A round Viking shield in a colour, with the Path's rune on the boss. */
+export function shieldSvg(color: string, path = '', cls = 'shield'): string {
+  const planks = [-12, -4, 4, 12].map((x) => `<path d="M${24 + x} 6 V42" stroke="#00000033" stroke-width="1"/>`).join('');
+  return svg(48, 48, `<circle cx="24" cy="24" r="21" fill="${color}" stroke="#2b1a0c" stroke-width="2"/>${planks}
+    <circle cx="24" cy="24" r="21" fill="none" stroke="#c9a457" stroke-width="2.5" stroke-dasharray="3 3.5"/>
+    <circle cx="24" cy="24" r="8" fill="#b8b2a8" stroke="#2b1a0c" stroke-width="1.5"/>
+    <text x="24" y="28.5" text-anchor="middle" font-size="12" font-family="serif" fill="#2b1a0c">${PATH_RUNE[path] ?? ''}</text>`, cls);
 }

@@ -3,10 +3,22 @@ import { MapView } from './render/MapView';
 import { Controller } from './ui/controller';
 import { sound } from './audio/sound';
 import { icon } from './ui/art';
+import { setFigureRenderer } from './ui/figureIcons';
+import { installTooltips } from './ui/tooltip';
+import { applyTheme } from './ui/ornaments';
+import { emblemSvg, iconSvg } from './ui/logo';
 
 async function boot() {
   const view = new MapView();
   await view.init(document.getElementById('map')!);
+  setFigureRenderer(view.app.renderer);
+  installTooltips();
+  applyTheme('neutral');
+  // The emblem in the top bar and on the browser tab.
+  const brand = document.querySelector('#topbar .brand');
+  if (brand) brand.innerHTML = `${emblemSvg('bar')}<span>Axe of Destiny</span>`;
+  const tab = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (tab) tab.href = `data:image/svg+xml,${encodeURIComponent(iconSvg())}`;
   // Icons on the bar buttons.
   const ICON_FOR: Record<string, string> = { gods: 'gods', diplomacy: 'diplomacy', recruit: 'recruit', save: 'save', load: 'load', menu: 'menu', next: 'next', end: 'end' };
   document.querySelectorAll<HTMLButtonElement>('button[data-action]').forEach((b) => {

@@ -1,15 +1,17 @@
 // Draws the GameState with PixiJS. It only reads state, never changes it.
 // v0.1 draws everything procedurally; sprites can replace these shapes later.
 
-import { Application, Container, Graphics, Text } from 'pixi.js';
+import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
 import { tileHash } from '../core/rng';
-import { sizeOf } from '../core/settlement';
+import { sizeOf, wallFactor } from '../core/settlement';
+import { relation } from '../core/diplomacy';
 import type { GameState, Point } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
 import { FogArt } from './fogArt';
-import { drawTerrainArt } from './terrainArt';
-import { drawFigure, drawLongship } from './figures';
+import { drawTerrainArt, seaCanvas } from './terrainArt';
+import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
+import { isHero } from '../data/units';
 
 export const TILE = 40;
 
@@ -17,6 +19,8 @@ export interface ViewState {
   viewer: number;
   selectedArmyId: number | null;
   path: (Point & { reach: boolean })[] | null;
+  /** Standing multi-year routes of the viewer's other armies, each starting at the army. */
+  routes?: Point[][];
   hover: Point | null;
 }
 
@@ -28,10 +32,24 @@ function shade(color: number, amt: number): number {
   return (f((color >> 16) & 255) << 16) | (f((color >> 8) & 255) << 8) | f(color & 255);
 }
 
+interface ArmySprite {
+  root: Container;
+  body: Container;
+  fig: Graphics;
+  banner: Graphics;
+  count: Text;
+  /** Where it was last drawn to rest. */
+  x: number;
+  y: number;
+  atSea: boolean;
+  anim: { pts: [number, number][]; t0: number; dur: number; pop: boolean } | null;
+}
+
 export class MapView {
   readonly app = new Application();
   private world = new Container();
   private terrainG = new Graphics();
+  private seaSprite = new Sprite();
   private roadG = new Graphics();
   private waveG = new Graphics();
   private waveTiles: number[] = [];
@@ -46,7 +64,9 @@ export class MapView {
   private siteLabels = new Container();
   private armyG = new Graphics();
   private armyLabels = new Container();
-  private fogG = new Graphics();
+  private armyLayer = new Container();
+  private sprites = new Map<number, ArmySprite>();
+  private moveHints = new Map<number, Point[]>();
   private overlayG = new Graphics();
   private selectG = new Graphics();
   private labelById = new Map<number, Text>();
@@ -64,11 +84,12 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLabels, this.fogG, this.overlayG, this.selectG);
+    this.world.addChild(this.seaSprite, this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     this.app.ticker.add(() => {
       this.animateSea();
+      this.animateArmies(performance.now());
       this.selectG.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 220);
     });
   }
@@ -161,6 +182,9 @@ export class MapView {
   /** Call when a new game is started or loaded. */
   setState(s: GameState): void {
     this.state = s;
+    for (const sp of this.sprites.values()) sp.root.destroy({ children: true });
+    this.sprites.clear();
+    this.moveHints.clear();
     this.drawTerrain(s);
     this.waveTiles = [];
     s.terrain.forEach((t, i) => { if (t === 'ocean' && tileHash(i % s.width, Math.floor(i / s.width)) > 0.45) this.waveTiles.push(i); });
@@ -204,6 +228,15 @@ export class MapView {
 
   private drawTerrain(s: GameState): void {
     this.depth = drawTerrainArt(this.terrainG, s);
+    // The sea beneath, one pixel per tile, smoothed as it is scaled up.
+    const old = this.seaSprite.texture;
+    const tex = Texture.from(seaCanvas(s, this.depth));
+    tex.source.scaleMode = 'linear';
+    this.seaSprite.texture = tex;
+    this.seaSprite.position.set(0, 0);
+    this.seaSprite.width = s.width * TILE;
+    this.seaSprite.height = s.height * TILE;
+    if (old && old !== Texture.EMPTY) old.destroy(true);
     this.fog.reset();
   }
 
@@ -230,15 +263,41 @@ export class MapView {
         continue;
       }
       const r = 9 + size * 2;
-      g.circle(cx, cy, r).fill({ color: 0x3b2f22, alpha: 0.55 }).stroke({ width: 3, color: ownerColor });
-      const houses = size + 1;
-      for (let k = 0; k < houses; k++) {
-        const ang = (k / houses) * Math.PI * 2 + 0.4;
-        const hx = houses === 1 ? cx : cx + Math.cos(ang) * (r - 7);
-        const hy = houses === 1 ? cy : cy + Math.sin(ang) * (r - 7);
-        g.rect(hx - 4, hy - 1, 8, 6).fill(0xa47a4e);
-        g.poly([hx - 5, hy - 1, hx, hy - 6, hx + 5, hy - 1]).fill(0x5d3a20);
+      if (st.monastery) {
+        // A stone church with a bell tower inside a low wall, and a little cross on the gable.
+        g.circle(cx, cy, 13).fill({ color: 0x3b3a33, alpha: 0.45 }).stroke({ width: 2, color: 0xcfc8b8, alpha: 0.8 });
+        g.rect(cx - 9, cy - 3, 14, 9).fill(0xd8d0bc).stroke({ width: 1, color: 0x3a3428 });
+        g.poly([cx - 10, cy - 3, cx - 2, cy - 9, cx + 6, cy - 3]).fill(0x5a4e44).stroke({ width: 1, color: 0x2a241c });
+        g.rect(cx + 5, cy - 11, 6, 17).fill(0xcfc6b0).stroke({ width: 1, color: 0x3a3428 });
+        g.poly([cx + 4, cy - 11, cx + 8, cy - 16, cx + 12, cy - 11]).fill(0x5a4e44);
+        g.moveTo(cx + 8, cy - 20).lineTo(cx + 8, cy - 15).moveTo(cx + 6.2, cy - 18.5).lineTo(cx + 9.8, cy - 18.5).stroke({ width: 1.2, color: 0xe8d070 });
+        g.rect(cx - 4, cy + 1, 3, 5).fill(0x3a2a1a);
+        g.circle(cx + 8, cy - 6, 1.2).fill(0x2a241c);
+        continue;
       }
+      g.circle(cx, cy, r).fill({ color: 0x5a4a30, alpha: 0.45 }).stroke({ width: 3, color: ownerColor });
+      // Walls: a stone ring with towers, or a ring of stakes.
+      const wall = wallFactor(st);
+      if (wall >= 0.3) {
+        g.circle(cx, cy, r + 3).stroke({ width: 3, color: 0x8d8a82 });
+        g.circle(cx, cy, r + 3).stroke({ width: 1, color: 0x4a4640, alpha: 0.8 });
+        for (let k = 0; k < 4; k++) {
+          const a = Math.PI / 4 + (k * Math.PI) / 2;
+          const tx = cx + Math.cos(a) * (r + 3), ty = cy + Math.sin(a) * (r + 3);
+          g.rect(tx - 3, ty - 3, 6, 6).fill(0xa09c92).stroke({ width: 1, color: 0x3a3833 });
+        }
+      } else if (wall > 0) {
+        const n = 18 + size * 4;
+        for (let k = 0; k < n; k++) {
+          const a = (k / n) * Math.PI * 2;
+          g.moveTo(cx + Math.cos(a) * (r + 1), cy + Math.sin(a) * (r + 1)).lineTo(cx + Math.cos(a) * (r + 5), cy + Math.sin(a) * (r + 5));
+        }
+        g.stroke({ width: 2, color: 0x7a5530 });
+      }
+      townVignette(g, cx, cy + 3, size, st.id);
+      // A treasure chest by the hall, when gifts of the gods wait there for a hero.
+      if (st.owner === this.viewer && s.items.some((it) => it.holder === null && it.x === st.x && it.y === st.y)) treasureChest(g, cx + r - 1, cy + r - 4);
+      if (st.owner != null && st.owner !== this.viewer) relationDot(g, cx - r - 2, cy - r - 2, relationColor(s, this.viewer, st.owner));
       const isCapital = st.owner != null && s.players[st.owner].capitalId === st.id;
       if (isCapital) {
         g.rect(cx - 1, cy - r - 12, 2, 14).fill(0x2a2a2a);
@@ -329,51 +388,165 @@ export class MapView {
       g.poly([gx, gy - 5, gx + 4, gy, gx, gy + 5, gx - 4, gy]).fill(0xffd34d).stroke({ width: 1, color: 0x5a3a00 });
     }
     const stackIndex = new Map<string, number>();
+    const seen = new Set<number>();
+    const now = performance.now();
     for (const a of s.armies) {
       if (a.owner !== v.viewer && !vis[idx(s, a.x, a.y)]) continue;
+      seen.add(a.id);
       const key = `${a.x},${a.y}`;
       const k = stackIndex.get(key) ?? 0;
       stackIndex.set(key, k + 1);
       const onSite = s.settlements.some((st) => st.x === a.x && st.y === a.y);
       const color = s.players[a.owner].color;
+      const race = RACE_OF_PATH[s.players[a.owner].path];
       let cx = a.x * TILE + TILE / 2 + k * 5, cy = a.y * TILE + TILE / 2 - k * 5;
       if (onSite) { cx += 9; cy += 9; }
       const atSea = s.terrain[idx(s, a.x, a.y)] === 'ocean';
       const tired = a.owner === v.viewer && a.moves <= 0;
-      if (atSea) {
-        drawLongship(g, cx, cy + 4, tired ? shade(color, -0.4) : color, 0.8, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
+
+      let sp = this.sprites.get(a.id);
+      const isNew = !sp;
+      if (!sp) {
+        const root = new Container(), body = new Container(), fig = new Graphics(), banner = new Graphics();
+        const count = new Text({ text: '', style: { fontFamily: 'Georgia, serif', fontSize: 11, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } } });
+        count.anchor.set(0.5);
+        body.addChild(fig);
+        root.addChild(body, banner, count);
+        this.armyLayer.addChild(root);
+        sp = { root, body, fig, banner, count, x: cx, y: cy, atSea, anim: null };
+        this.sprites.set(a.id, sp);
+      }
+      sp.atSea = atSea;
+      const f = sp.fig, b = sp.banner;
+      f.clear();
+      b.clear();
+      if (a.sky) {
+        // A flying ship: its shadow on the ground below, the hull riding the air on spread wings.
+        f.ellipse(0, 12, 14, 3.5).fill({ color: 0x000000, alpha: 0.28 });
+        const flap = Math.sin(performance.now() / 300 + a.id) * 2;
+        for (const sd of [-1, 1]) {
+          f.poly([sd * 4, -6, sd * 22, -14 - flap, sd * 26, -8 - flap, sd * 18, -4, sd * 22, -2 - flap * 0.5, sd * 8, 0]).fill({ color: 0xf4efe2, alpha: 0.92 }).stroke({ width: 1, color: 0x6a6050 });
+          f.moveTo(sd * 6, -4).lineTo(sd * 20, -10 - flap).stroke({ width: 0.8, color: 0xc8bca0 });
+        }
+        drawLongship(f, 0, -2, tired ? shade(color, -0.4) : color, 0.75, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
+        f.circle(0, -2, 20).fill({ color: 0xbfe8ff, alpha: 0.08 });
+      } else if (atSea) {
+        drawLongship(f, 0, 4, tired ? shade(color, -0.4) : color, 0.8, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
       } else {
         // The army's leader (a hero if it has one) on a ring in the owner's colour.
-        g.ellipse(cx, cy + 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
-        const lead = a.units.find((u) => u.type === 'hero') ?? a.units[0];
-        if (lead) drawFigure(g, lead.type, tired ? shade(color, -0.4) : color, 11, 1, cx, cy - 2);
-        if (a.ship) g.poly([cx - 9, cy + 14, cx + 9, cy + 14, cx + 5, cy + 18, cx - 5, cy + 18]).fill(0x6b4423);
+        f.ellipse(0, 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
+        const lead = a.units.find((u) => isHero(u.type)) ?? a.units[0];
+        if (lead) drawFigure(f, lead.type, tired ? shade(color, -0.4) : color, 11, 1, 0, -2, race);
+        if (a.ship) f.poly([-9, 14, 9, 14, 5, 18, -5, 18]).fill(0x6b4423);
       }
       // Who is in the group: one tiny figure per kind of warrior, on a little banner.
       const kinds = [...new Set(a.units.map((u) => u.type))].slice(0, 5);
       if (kinds.length) {
-        const w = kinds.length * 8 + 4, bx = cx - w / 2, by = onSite && !atSea ? cy - 30 : cy + 15;
-        g.roundRect(bx, by, w, 11, 3).fill({ color: 0x1e150c, alpha: 0.8 }).stroke({ width: 1, color: color });
-        kinds.forEach((t, k) => drawFigure(g, t, color, 4.2, 1, bx + 6 + k * 8, by + 5.5));
+        const w = kinds.length * 8 + 4, bx = -w / 2, by = onSite && !atSea ? -30 : 15;
+        b.roundRect(bx, by, w, 11, 3).fill({ color: 0x1e150c, alpha: 0.8 }).stroke({ width: 1, color: color });
+        kinds.forEach((t, k) => drawFigure(b, t, color, 4.2, 1, bx + 6 + k * 8, by + 5.5, race));
       }
-      const count = new Text({
-        text: String(a.units.length),
-        style: { fontFamily: 'Georgia, serif', fontSize: 11, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
-      });
-      count.anchor.set(0.5);
-      count.position.set(cx + (atSea ? 17 : 12), atSea ? cy - 12 : cy - 12);
-      this.armyLabels.addChild(count);
+      sp.count.text = String(a.units.length);
+      sp.count.position.set(atSea || a.sky ? 17 : 12, -12);
+      // A foreign army carries a dot: red at war with you, green at peace, amber otherwise.
+      if (a.owner !== v.viewer) relationDot(b, atSea || a.sky ? -17 : -13, -13, relationColor(s, v.viewer, a.owner));
+
+      // Movement: walk along the route we were told about, or glide from where it was last drawn.
+      const hint = this.moveHints.get(a.id);
+      this.moveHints.delete(a.id);
+      if (isNew) {
+        sp.root.position.set(cx, cy);
+        sp.anim = { pts: [[cx, cy]], t0: now, dur: 260, pop: true };
+      } else if (sp.x !== cx || sp.y !== cy) {
+        const from: [number, number] = sp.anim ? [sp.root.x, sp.root.y] : [sp.x, sp.y];
+        const mid = (hint ?? []).slice(1, -1).map((p) => [p.x * TILE + TILE / 2, p.y * TILE + TILE / 2] as [number, number]);
+        const pts: [number, number][] = [from, ...mid, [cx, cy]];
+        let len = 0;
+        for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        if (len > TILE * 14) { sp.anim = null; sp.root.position.set(cx, cy); }
+        else sp.anim = { pts, t0: now, dur: Math.max(220, Math.min(1600, (len / TILE) * 190)), pop: false };
+      }
+      sp.x = cx;
+      sp.y = cy;
+      if (!sp.anim) sp.root.position.set(cx, cy);
+    }
+    for (const [id, sp] of this.sprites)
+      if (!seen.has(id)) { sp.root.destroy({ children: true }); this.sprites.delete(id); }
+  }
+
+  /** Tell the view the route an army just marched, so it can walk it rather than glide. */
+  hintMove(armyId: number, route: Point[]): void {
+    this.moveHints.set(armyId, route);
+  }
+
+  /** Per frame: walking armies step along their routes with a little bounce; ships rock on the swell. */
+  private animateArmies(now: number): void {
+    for (const [id, sp] of this.sprites) {
+      const a = sp.anim;
+      const sway = sp.atSea ? Math.sin(now / 520 + id) * 0.06 : 0;
+      if (!a) {
+        sp.body.rotation = sway;
+        sp.body.y = sp.atSea ? Math.sin(now / 430 + id * 1.7) * 1.2 : 0;
+        continue;
+      }
+      const k = Math.min(1, (now - a.t0) / a.dur);
+      if (a.pop) {
+        const e = 1 - (1 - k) ** 3;
+        sp.root.scale.set(0.4 + 0.6 * e + Math.sin(k * Math.PI) * 0.12);
+        sp.root.alpha = e;
+      } else {
+        // Ease in and out over the whole route, measured by distance.
+        const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+        const segs: number[] = [];
+        let total = 0;
+        for (let i = 1; i < a.pts.length; i++) { const d = Math.hypot(a.pts[i][0] - a.pts[i - 1][0], a.pts[i][1] - a.pts[i - 1][1]); segs.push(d); total += d; }
+        let want = e * total, i = 0;
+        while (i < segs.length - 1 && want > segs[i]) { want -= segs[i]; i++; }
+        const t = segs[i] ? want / segs[i] : 1;
+        const [x0, y0] = a.pts[i], [x1, y1] = a.pts[i + 1] ?? a.pts[i];
+        sp.root.position.set(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        const steps = Math.max(2, Math.round(total / (TILE * 0.45)));
+        if (sp.atSea) {
+          sp.body.rotation = sway + Math.sin(k * Math.PI * steps * 0.5) * 0.1;
+        } else {
+          // Marching: a bounce per stride and a slight lean into the step.
+          sp.body.y = -Math.abs(Math.sin(e * Math.PI * steps)) * 3.5;
+          sp.body.rotation = Math.sin(e * Math.PI * steps) * 0.09;
+        }
+      }
+      if (k >= 1) {
+        sp.anim = null;
+        sp.root.position.set(sp.x, sp.y);
+        sp.root.scale.set(1);
+        sp.root.alpha = 1;
+        sp.body.y = 0;
+        sp.body.rotation = sway;
+      }
     }
   }
 
   private drawFog(s: GameState, explored: number[], vis: Uint8Array): void {
-    this.fog.draw(this.fogG, s, this.viewer, explored, vis);
+    this.fog.draw(s, this.viewer, explored, vis);
   }
 
   private drawOverlay(s: GameState, v: ViewState): void {
     const g = this.overlayG;
     g.clear();
     if (v.hover) g.rect(v.hover.x * TILE + 1, v.hover.y * TILE + 1, TILE - 2, TILE - 2).stroke({ width: 1.5, color: 0xffffff, alpha: 0.4 });
+    for (const r of v.routes ?? []) {
+      const c = (p: Point) => [p.x * TILE + TILE / 2, p.y * TILE + TILE / 2] as const;
+      const trace = () => {
+        for (let i = 1; i < r.length; i++) {
+          const [x0, y0] = c(r[i - 1]), [x1, y1] = c(r[i]);
+          // Dashes: the middle of each step only, so the route reads as an order, not a road.
+          g.moveTo(x0 + (x1 - x0) * 0.25, y0 + (y1 - y0) * 0.25).lineTo(x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.75);
+        }
+        const [ex, ey] = c(r[r.length - 1]);
+        g.moveTo(ex - 6, ey - 6).lineTo(ex + 6, ey + 6).moveTo(ex + 6, ey - 6).lineTo(ex - 6, ey + 6);
+      };
+      trace(); g.stroke({ width: 5, color: 0x1a1208, alpha: 0.55, cap: 'round' });
+      trace(); g.stroke({ width: 2.5, color: 0xffd34d, alpha: 0.9, cap: 'round' });
+    }
     if (v.path?.length) {
       v.path.forEach((p, i) => {
         const cx = p.x * TILE + TILE / 2, cy = p.y * TILE + TILE / 2;
@@ -455,4 +628,70 @@ export class MapView {
   pan(dx: number, dy: number): void {
     this.world.position.set(this.world.x + dx, this.world.y + dy);
   }
+}
+
+/** Red at war, green at peace, amber when neither. */
+function relationColor(s: GameState, viewer: number, other: number): number {
+  const r = relation(s, viewer, other);
+  return r === 'war' ? 0xe03a2a : r === 'peace' ? 0x4ad04a : 0xe0b030;
+}
+
+function relationDot(g: Graphics, x: number, y: number, color: number): void {
+  g.circle(x, y, 4.2).fill(color).stroke({ width: 1.4, color: 0x000000, alpha: 0.8 });
+  g.circle(x - 1.2, y - 1.2, 1.2).fill({ color: 0xffffff, alpha: 0.6 });
+}
+
+/** A town as the old maps drew one: a huddle of houses with red and turf roofs, a hall, and in bigger
+ * places a church with a spire and towers. Back to front, inked. */
+function townVignette(g: Graphics, cx: number, cy: number, size: number, seed: number): void {
+  const ink = 0x2a2018;
+  const wallC = 0xeadfc4, wallS = 0xc9b994;
+  const h = (k: number) => tileHash(seed, k, 913);
+  const roof = (k: number) => (size >= 2 && h(k) < 0.7 ? 0xb5482e : h(k) < 0.5 ? 0x7a6a3a : 0x8a5a2e);
+  const house = (x: number, y: number, w: number, ht: number, k: number) => {
+    g.rect(x - w / 2, y - ht, w, ht).fill(wallC).stroke({ width: 0.8, color: ink });
+    g.rect(x + w / 2 - w * 0.3, y - ht, w * 0.3, ht).fill(wallS);
+    g.poly([x - w / 2 - 1, y - ht, x, y - ht - w * 0.55, x + w / 2 + 1, y - ht]).fill(roof(k)).stroke({ width: 0.8, color: ink });
+    g.rect(x - 0.8, y - ht * 0.55, 1.6, ht * 0.55).fill(0x3a2a1a);
+  };
+  const tower = (x: number, y: number, w: number, ht: number, spire: boolean) => {
+    g.rect(x - w / 2, y - ht, w, ht).fill(wallC).stroke({ width: 0.8, color: ink });
+    g.rect(x + w / 2 - w * 0.35, y - ht, w * 0.35, ht).fill(wallS);
+    if (spire) g.poly([x - w / 2 - 0.5, y - ht, x, y - ht - w * 1.6, x + w / 2 + 0.5, y - ht]).fill(0xb5482e).stroke({ width: 0.8, color: ink });
+    else {
+      for (let k = 0; k < 3; k++) g.rect(x - w / 2 + k * (w / 2.5), y - ht - 2, w / 5, 2).fill(wallC).stroke({ width: 0.6, color: ink });
+    }
+    g.rect(x - 0.7, y - ht * 0.7, 1.4, 2.2).fill(0x3a2a1a);
+  };
+  const parts: [number, () => void][] = [];
+  const add = (y: number, f: () => void) => parts.push([y, f]);
+  if (size <= 1) {
+    add(cy, () => house(cx - 4, cy + 2, 8, 5, 1));
+    add(cy - 2, () => house(cx + 4, cy, 7, 5, 2));
+  } else if (size === 2) {
+    add(cy - 3, () => tower(cx + 2, cy - 1, 5, 11, true));
+    add(cy, () => house(cx - 6, cy + 2, 8, 5, 1));
+    add(cy + 1, () => house(cx + 6, cy + 3, 7, 5, 3));
+    add(cy + 4, () => house(cx, cy + 6, 9, 5, 4));
+  } else {
+    add(cy - 6, () => tower(cx - 8, cy - 2, 5, 10, false));
+    add(cy - 6, () => tower(cx + 8, cy - 2, 5, 10, false));
+    add(cy - 4, () => tower(cx, cy - 2, 6, 14, true));
+    add(cy - 1, () => house(cx - 5, cy + 2, 8, 6, 1));
+    add(cy, () => house(cx + 6, cy + 3, 8, 5, 2));
+    add(cy + 3, () => house(cx - 9, cy + 6, 7, 5, 3));
+    add(cy + 4, () => house(cx + 1, cy + 7, 9, 5, 4));
+    add(cy + 5, () => house(cx + 10, cy + 7, 6, 4, 5));
+  }
+  parts.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
+}
+
+/** A small iron-bound chest with a glint of gold. */
+function treasureChest(g: Graphics, x: number, y: number): void {
+  g.circle(x, y, 8).fill({ color: 0xffe08a, alpha: 0.35 });
+  g.rect(x - 6, y - 2, 12, 7).fill(0x8a5a2a).stroke({ width: 1, color: 0x2a1a0c });
+  g.moveTo(x - 6, y - 2).quadraticCurveTo(x, y - 8, x + 6, y - 2).closePath().fill(0xa06a32).stroke({ width: 1, color: 0x2a1a0c });
+  g.rect(x - 1.2, y - 3, 2.4, 4).fill(0xf2c94c).stroke({ width: 0.6, color: 0x2a1a0c });
+  g.moveTo(x - 6, y + 2).lineTo(x + 6, y + 2).stroke({ width: 1, color: 0x3a3a3a });
+  g.circle(x + 4, y - 6, 1.3).fill(0xfff6c8);
 }

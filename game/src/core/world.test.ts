@@ -5,7 +5,7 @@ import { idx, neighbors } from './grid';
 import { newGame } from './newGame';
 import { economy, wallFactor } from './settlement';
 import type { GameState } from './types';
-import { castleAt, makeUnit, settlementById, stepCost } from './world';
+import { castleAt, GREAT_RIVER_FLOW, isGreatRiver, makeUnit, riverFlow, settlementById, stepCost } from './world';
 
 const game = (seed = 7): GameState =>
   newGame({ mapSize: 'normal', seed, humans: 4, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'extended' });
@@ -24,9 +24,17 @@ describe('the world', () => {
     for (const l of s.lairs) expect(l.units.length).toBeGreaterThan(0);
   });
 
-  it('roads speed travel, rivers carry longships and slow walkers', () => {
+  it('great rivers carry longships, streams must be portaged; rivers slow walkers', () => {
     const s = game();
-    const i = s.rivers.findIndex((r, k) => r && s.terrain[k] !== 'ocean');
+    const flow = riverFlow(s);
+    const small = s.rivers.findIndex((r, k) => r && s.terrain[k] !== 'ocean' && flow[k] < GREAT_RIVER_FLOW);
+    expect(small).toBeGreaterThanOrEqual(0);
+    {
+      const army = { ...s.armies[0], units: [makeUnit(s, 'swordsman')] };
+      s.players[army.owner].explored[small] = 1;
+      expect(stepCost(s, { ...army, ship: true }, small % s.width, Math.floor(small / s.width))).toBeGreaterThan(1);
+    }
+    const i = s.rivers.findIndex((r, k) => r && s.terrain[k] !== 'ocean' && isGreatRiver(s, k));
     const x = i % s.width, y = Math.floor(i / s.width);
     const army = { ...s.armies[0], units: [makeUnit(s, 'swordsman')] };
     s.players[army.owner].explored[i] = 1;
@@ -47,7 +55,7 @@ describe('the world', () => {
     expect(build(s, 0, cap.id, 'market')).toBeNull();
     expect(economy(s, cap).income).toBeGreaterThanOrEqual(before);
     // A hamlet with a palisade gets walls it would not have by size.
-    const hamlet = s.settlements.find((t) => t.owner === null && t.pop > 0 && t.pop < 10)!;
+    const hamlet = s.settlements.find((t) => t.owner === null && t.pop > 0 && t.pop < 10 && !t.monastery && !t.built.length)!;
     hamlet.owner = 0;
     expect(wallFactor(hamlet)).toBe(0);
     build(s, 0, hamlet.id, 'palisade');
@@ -99,10 +107,10 @@ describe('core rules', () => {
     const s = newGame({ mapSize: 'normal', seed: 77, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
     expect(s.lairs).toHaveLength(0);
     const cap = s.settlements.find((t) => t.id === s.players[0].capitalId)!;
-    expect(cannotBuild(s, 0, cap, 'palisade')).toMatch(/Core/);
+    expect(cannotBuild(s, 0, cap, 'palisade')).toMatch(/Classic/);
     const other = s.settlements.find((t) => t.owner === 0 && t.id !== cap.id) ?? s.settlements[1];
     expect(planRoad(s, 0, cap.id, other.id)).toBeNull();
-    expect(cannotBuildCastle(s, s.armies.find((a) => a.owner === 0)!)).toMatch(/Core/);
+    expect(cannotBuildCastle(s, s.armies.find((a) => a.owner === 0)!)).toMatch(/Classic/);
     for (const p of s.players)
       expect(questsForPath(p, s).some((q) => q.objective.type === 'stat' && q.objective.stat === 'lairsCleared')).toBe(false);
   });
