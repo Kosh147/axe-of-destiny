@@ -43,6 +43,10 @@ interface ArmySprite {
   y: number;
   atSea: boolean;
   anim: { pts: [number, number][]; t0: number; dur: number; pop: boolean } | null;
+  /** 1 facing right, −1 facing left: armies turn to face where they march. */
+  face: number;
+  /** When the last puff of dust was kicked up. */
+  lastPuff: number;
 }
 
 export class MapView {
@@ -66,6 +70,8 @@ export class MapView {
   private armyLabels = new Container();
   private armyLayer = new Container();
   private sprites = new Map<number, ArmySprite>();
+  /** Dust kicked up by marching armies. */
+  private puffs: { g: Graphics; t0: number }[] = [];
   private moveHints = new Map<number, Point[]>();
   private overlayG = new Graphics();
   private selectG = new Graphics();
@@ -413,7 +419,7 @@ export class MapView {
         body.addChild(fig);
         root.addChild(body, banner, count);
         this.armyLayer.addChild(root);
-        sp = { root, body, fig, banner, count, x: cx, y: cy, atSea, anim: null };
+        sp = { root, body, fig, banner, count, x: cx, y: cy, atSea, anim: null, face: tileHash(a.id, 0) < 0.5 ? 1 : -1, lastPuff: 0 };
         this.sprites.set(a.id, sp);
       }
       sp.atSea = atSea;
@@ -428,14 +434,18 @@ export class MapView {
           f.poly([sd * 4, -6, sd * 22, -14 - flap, sd * 26, -8 - flap, sd * 18, -4, sd * 22, -2 - flap * 0.5, sd * 8, 0]).fill({ color: 0xf4efe2, alpha: 0.92 }).stroke({ width: 1, color: 0x6a6050 });
           f.moveTo(sd * 6, -4).lineTo(sd * 20, -10 - flap).stroke({ width: 0.8, color: 0xc8bca0 });
         }
-        drawLongship(f, 0, -2, tired ? shade(color, -0.4) : color, 0.75, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
+        drawLongship(f, 0, -2, tired ? shade(color, -0.4) : color, 0.75, 1);
         f.circle(0, -2, 20).fill({ color: 0xbfe8ff, alpha: 0.08 });
       } else if (atSea) {
-        drawLongship(f, 0, 4, tired ? shade(color, -0.4) : color, 0.8, (tileHash(a.id, 0) < 0.5 ? 1 : -1));
+        drawLongship(f, 0, 4, tired ? shade(color, -0.4) : color, 0.8, 1);
       } else {
         // The army's leader (a hero if it has one) on a ring in the owner's colour.
         f.ellipse(0, 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
         const lead = a.units.find((u) => isHero(u.type)) ?? a.units[0];
+        // A couple of the war band tramp along behind the leader.
+        const band = a.units.filter((u) => u !== lead);
+        const followers = [band.find((u) => u.type !== lead?.type) ?? band[0], band.length > 3 ? band[band.length - 1] : undefined].filter((u): u is NonNullable<typeof u> => !!u);
+        followers.forEach((o, i) => drawFigure(f, o.type, shade(tired ? shade(color, -0.4) : color, -0.15), 8, 1, -8 - i * 5, -4 - i * 2.5, race));
         if (lead) drawFigure(f, lead.type, tired ? shade(color, -0.4) : color, 11, 1, 0, -2, race);
         if (a.ship) f.poly([-9, 14, 9, 14, 5, 18, -5, 18]).fill(0x6b4423);
       }
@@ -463,6 +473,9 @@ export class MapView {
         const pts: [number, number][] = [from, ...mid, [cx, cy]];
         let len = 0;
         for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        // Face the way of the march.
+        const dxm = cx - from[0];
+        if (Math.abs(dxm) > 2) sp.face = dxm > 0 ? 1 : -1;
         if (len > TILE * 14) { sp.anim = null; sp.root.position.set(cx, cy); }
         else sp.anim = { pts, t0: now, dur: Math.max(220, Math.min(1600, (len / TILE) * 190)), pop: false };
       }
@@ -481,14 +494,26 @@ export class MapView {
 
   /** Per frame: walking armies step along their routes with a little bounce; ships rock on the swell. */
   private animateArmies(now: number): void {
+    this.puffs = this.puffs.filter((p) => {
+      const k = (now - p.t0) / 520;
+      if (k >= 1) { p.g.destroy(); return false; }
+      p.g.alpha = 0.55 * (1 - k);
+      p.g.scale.set(1 + k * 1.6);
+      p.g.y -= 0.08;
+      return true;
+    });
     for (const [id, sp] of this.sprites) {
       const a = sp.anim;
       const sway = sp.atSea ? Math.sin(now / 520 + id) * 0.06 : 0;
+      sp.body.scale.x = sp.face;
       if (!a) {
         sp.body.rotation = sway;
         sp.body.y = sp.atSea ? Math.sin(now / 430 + id * 1.7) * 1.2 : 0;
+        // On land the war band breathes and shifts its weight.
+        if (!sp.atSea) sp.body.scale.y = 1 + Math.sin(now / 650 + id * 2.3) * 0.03;
         continue;
       }
+      sp.body.scale.y = 1;
       const k = Math.min(1, (now - a.t0) / a.dur);
       if (a.pop) {
         const e = 1 - (1 - k) ** 3;
@@ -509,9 +534,16 @@ export class MapView {
         if (sp.atSea) {
           sp.body.rotation = sway + Math.sin(k * Math.PI * steps * 0.5) * 0.1;
         } else {
-          // Marching: a bounce per stride and a slight lean into the step.
+          // Marching: a bounce per stride, a lean into the step, and dust at the heels.
           sp.body.y = -Math.abs(Math.sin(e * Math.PI * steps)) * 3.5;
-          sp.body.rotation = Math.sin(e * Math.PI * steps) * 0.09;
+          sp.body.rotation = Math.sin(e * Math.PI * steps) * 0.09 + sp.face * 0.05;
+          if (now - sp.lastPuff > 110 && k < 0.95) {
+            sp.lastPuff = now;
+            const g = new Graphics().circle(0, 0, 2.2 + Math.random() * 1.6).fill({ color: 0xc8b48a, alpha: 0.55 });
+            g.position.set(sp.root.x - sp.face * 6 + (Math.random() - 0.5) * 6, sp.root.y + 10);
+            this.armyLayer.addChildAt(g, 0);
+            this.puffs.push({ g, t0: now });
+          }
         }
       }
       if (k >= 1) {

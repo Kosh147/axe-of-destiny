@@ -1,5 +1,7 @@
 // The tactical battle screen: input, HUD and the AI's turns, on top of BattleView.
 
+import { prefs } from './prefs';
+import { pick, sometimes, EPITAPHS, BEHEADED } from '../content/humor';
 import {
   canBash, act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canShoot, charmsOf, fighters, isAiTurn,
   legalMoves, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
@@ -185,7 +187,10 @@ export class BattleScreen {
   }
 
   private narrate(ev: BattleEvent[]): void {
+    let blade = false;
     for (const e of ev) {
+      if (e.t === 'melee') blade = true;
+      if (e.t === 'shoot' || e.t === 'spell') blade = false;
       switch (e.t) {
         case 'melee': this.say(`${cap(this.name(e.id))} attacks ${this.name(e.target)}.`); break;
         case 'shoot': {
@@ -194,7 +199,15 @@ export class BattleScreen {
           break;
         }
         case 'spell': this.say(`${cap(this.name(e.id))} calls on ${SPELLS[e.spell].name}!`); break;
-        case 'die': this.say(`${cap(this.name(e.id))} falls.`); break;
+        case 'die': {
+          // A killing blow with a blade may take the head (full gore only; never for beasts).
+          const u = unitById(this.b, e.id);
+          const headed = u && !UNITS[u.type].magic && !['wolf', 'wyrm', 'troll', 'draugr', 'knight'].includes(u.type);
+          const off = blade && headed && prefs.gore === 'full' && sometimes(0.3);
+          if (off) this.view.beheaded.add(e.id);
+          this.say(cap(pick(off ? BEHEADED : EPITAPHS).replace('{who}', this.name(e.id))));
+          break;
+        }
         case 'flee': this.say(`${cap(this.name(e.id))} flees the field.`); break;
         case 'round': this.say(`— Round ${e.round} —`); break;
         case 'bash': this.say(`${cap(this.name(e.id))} batters the gate.`); break;

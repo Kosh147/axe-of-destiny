@@ -1,6 +1,8 @@
 // Connects player input, the core rules and the view.
 // UI is plain HTML/CSS: panels and dialogs are rebuilt from the state when it changes.
 
+import { prefs, savePrefs } from './prefs';
+import { pick, sometimes, VICTORY_QUIPS, DEFEAT_QUIPS, RAID_QUIPS, SACK_QUIPS, BURN_QUIPS, SETTLE_QUIPS, SAYINGS, NO_ROUTE, NO_MOVES } from '../content/humor';
 import { eventScene, godEmblem, icon, shieldSvg, titleScene, worldTreeSvg } from './art';
 import { figureImg } from './figureIcons';
 import { logoSvg } from './logo';
@@ -191,6 +193,8 @@ export class Controller {
     else sound.motif(this.me.path);
     if (announce && humansAlive > 1) this.showHandoff();
     else this.showReports();
+    // Now and then a skald has a word of advice for the new year.
+    if (sometimes(0.35)) window.setTimeout(() => { if (!this.modalOpen) this.toast(pick(SAYINGS)); }, 900);
   }
 
   /** At the start of a turn: orders that lead nowhere are dropped, and armies on watch wake if foes come near.
@@ -288,7 +292,7 @@ export class Controller {
       if (this.pending && this.pending.target.x === x && this.pending.target.y === y) return this.execute(this.pending.path);
       const path = findPath(s, sel, x, y);
       if (!path) {
-        this.toast(s.players[s.current].explored[idx(s, x, y)] ? 'Your army cannot get there.' : 'Unknown lands: no route found.');
+        this.toast(s.players[s.current].explored[idx(s, x, y)] ? pick(NO_ROUTE) : 'Unknown lands: no route found.');
         this.info = { x, y };
         return this.render();
       }
@@ -348,7 +352,7 @@ export class Controller {
     if (!a) return this.toast('Select an army first (right-click it).');
     const x = a.x + d.x, y = a.y + d.y;
     if (!inBounds(s, x, y)) return;
-    if (a.moves <= 0) return this.toast('This army has no movement left.');
+    if (a.moves <= 0) return this.toast(pick(NO_MOVES));
     if (hostileAt(s, a.owner, x, y)) return this.confirmAttack(a.id, x, y);
     const cost = stepCost(s, a, x, y);
     if (!isFinite(cost)) return this.toast(s.terrain[idx(s, x, y)] === 'ocean' ? 'You need a longship to cross the sea.' : 'Impassable.');
@@ -1019,7 +1023,7 @@ export class Controller {
           <button data-t="continue">${icon('scroll')}Continue (autosave)</button>
           <button data-t="load">${icon('load')}Load game</button>
           <button data-t="import">${icon('save')}Import save file…</button>
-          <button data-t="sound">${icon('sound')}Sound…</button>
+          <button data-t="sound">${icon('sound')}Sound &amp; battle…</button>
         </div>
         <div class="disclaimer">Inspired by <i>Hammer of the Gods</i> (1994) · Not affiliated with it or its makers</div>
       </div>`, [], { opaque: !inGame });
@@ -1044,11 +1048,13 @@ export class Controller {
   private showSoundSettings(): void {
     const st = sound.settings;
     const box = this.modal(`
-      <h2>Sound</h2>
+      <h2>Sound &amp; battle</h2>
       <div class="form">
         <label>Music</label><input id="vol-music" type="range" min="0" max="1" step="0.05" value="${st.music}" />
         <label>Effects</label><input id="vol-sfx" type="range" min="0" max="1" step="0.05" value="${st.sfx}" />
         <label>Mute all</label><input id="vol-mute" type="checkbox" ${st.muted ? 'checked' : ''} />
+        <label>Blood and gore</label><select id="pref-gore"><option value="full" ${prefs.gore === 'full' ? 'selected' : ''}>Full saga: heads may roll</option><option value="mild" ${prefs.gore === 'mild' ? 'selected' : ''}>Mild: a little red</option></select>
+        <label>Warriors talk</label><input id="pref-barks" type="checkbox" ${prefs.barks ? 'checked' : ''} />
       </div>
       <p class="muted small">All music and sound are made live by your browser. Press <b>M</b> at any time to mute or unmute.</p>`,
     [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }]);
@@ -1057,7 +1063,9 @@ export class Controller {
       sfx: Number(box.querySelector<HTMLInputElement>('#vol-sfx')!.value),
       muted: box.querySelector<HTMLInputElement>('#vol-mute')!.checked,
     });
-    box.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { read(); sound.play('clash'); }));
+    box.querySelectorAll('input[id^="vol-"]').forEach((i) => i.addEventListener('input', () => { read(); sound.play('clash'); }));
+    box.querySelector<HTMLSelectElement>('#pref-gore')!.addEventListener('change', (e) => { prefs.gore = (e.target as HTMLSelectElement).value as 'full' | 'mild'; savePrefs(); });
+    box.querySelector<HTMLInputElement>('#pref-barks')!.addEventListener('change', (e) => { prefs.barks = (e.target as HTMLInputElement).checked; savePrefs(); });
   }
 
   /** The saga intro, told once when a new game begins. */
@@ -1242,7 +1250,7 @@ export class Controller {
       ${dividerSvg()}
       <div class="versus">
         <div class="side">${shieldSvg(hex(this.me.color), this.me.path)}${this.figureRow(a.units, this.me.color)}</div>
-        <div class="vs">${icon('sword', 'ico big')}${wall ? `<span class="chip" ${tip(`${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Your arrows hit ${wall * 100}% less often|Pass the wall only through ${wall >= 0.3 ? 'its two gates' : 'its gate'}`)}>${icon('wall', 'mi')}<b>−${wall * 100}%</b></span>` : ''}</div>
+        <div class="vs">${icon('sword', 'ico big')}${wall ? `<span class="chip" ${tip(`${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Your arrows hit ${wall * 100}% less often|${extendedRules(s) ? `Batter ${wall >= 0.3 ? 'its two gates' : 'its gate'}, or try ladders` : `Pass only through ${wall >= 0.3 ? 'its two gateways' : 'its gateway'}`}`)}>${icon('wall', 'mi')}<b>−${wall * 100}%</b></span>` : ''}</div>
         <div class="side">${d.lair ? '' : shieldSvg(defenderHex, defenderPath)}${this.figureRow(d.units, d.lair ? 0x7a2a22 : defenderColor)}</div>
       </div>
       ${d.settlement?.owner != null ? `<p class="muted small">This settlement belongs to ${esc(s.players[d.settlement.owner].name)}.</p>` : ''}
@@ -1298,7 +1306,8 @@ export class Controller {
         <span>They lost</span><span>${summarize(b.defenderLosses)}</span>
       </div>
       ${!out.won && armyById(s, armyId) ? '<p class="muted small">The survivors fall back to where they attacked from.</p>' : ''}
-      ${!armyById(s, armyId) ? '<p class="muted small">None of your warriors survived. May the Valkyries find them.</p>' : ''}`;
+      ${!armyById(s, armyId) ? '<p class="muted small">None of your warriors survived. May the Valkyries find them.</p>' : ''}
+      <p class="muted small quip">${esc(pick(out.won ? VICTORY_QUIPS : DEFEAT_QUIPS))}</p>`;
     if (out.won && out.settlementId != null) {
       const sid = out.settlementId;
       this.modal(html, [{ label: 'Enter the settlement', cls: 'primary', onClick: () => { this.showVictoryChoice(armyId, sid); return false; } }]);
@@ -1329,7 +1338,8 @@ export class Controller {
       sound.play(choice === 'settle' ? 'conquest' : choice === 'burn' ? 'thunder' : 'coins');
       if (!armyById(s, armyId)) this.selectedArmyId = null;
       this.render();
-      this.modal(`${eventScene(choice, hex(this.me.color))}<h2>${esc(st.name)}</h2><p>${esc(msg)}</p>`, [{ label: 'Close', cls: 'primary' }]);
+      const quips = { raid: RAID_QUIPS, sack: SACK_QUIPS, burn: BURN_QUIPS, settle: SETTLE_QUIPS }[choice];
+      this.modal(`${eventScene(choice, hex(this.me.color))}<h2>${esc(st.name)}</h2><p>${esc(msg)}</p><p class="muted small quip">${esc(pick(quips))}</p>`, [{ label: 'Close', cls: 'primary' }]);
     };
     box.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach((btn) =>
       btn.addEventListener('click', () => {

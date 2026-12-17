@@ -536,3 +536,8 @@ button[data-action="end"].ready {
 .slot-acts button { font-size: 11px; padding: 1px 6px; }
 .gear-here { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 #modal:has(.gear-hero) { max-width: 720px; }
+
+/* A wry aside under an outcome: the saga's sense of humour. */
+.quip { font-style: italic; margin-top: 6px; opacity: 0.85; }
+.quip::before { content: '“'; }
+.quip::after { content: '”'; }
