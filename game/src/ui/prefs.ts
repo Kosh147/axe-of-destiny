@@ -1,0 +1,18 @@
+// Player preferences kept in the browser (not in saves): how much blood the battles show.
+
+const KEY = 'axe-of-destiny-prefs';
+
+export interface Prefs {
+  /** Full: blows draw blood, heads can fly. Mild: a little red, nothing severed. */
+  gore: 'full' | 'mild';
+  /** Warriors speak up in battle. */
+  barks: boolean;
+}
+
+const load = (): Prefs => {
+  try { return { gore: 'full', barks: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
+  catch { return { gore: 'full', barks: true }; }
+};
+
+export const prefs: Prefs = load();
+export const savePrefs = () => localStorage.setItem(KEY, JSON.stringify(prefs));

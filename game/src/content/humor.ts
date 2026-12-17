@@ -1,0 +1,153 @@
+// Barks, epitaphs and wry asides: the saga's sense of humour. All original lines, kept short so
+// they fit a speech bubble. Picked at random in the UI only (never in the rules, which stay seeded).
+
+import type { UnitType } from '../core/types';
+import type { Race } from '../render/figures';
+
+export const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)];
+/** True with chance p: for "sometimes" jokes, so they stay fresh. */
+export const sometimes = (p: number) => Math.random() < p;
+
+type Moment = 'start' | 'kill' | 'hurt' | 'miss' | 'flee' | 'climbFail' | 'climbOk' | 'sally' | 'bash' | 'win' | 'dying';
+
+const COMMON: Record<Moment, string[]> = {
+  start: ['For glory!', 'Shields up!', 'Is it too late to be a fisherman?', 'Who forgot the mead?', 'Today is a good day to die. Tomorrow is better.', 'Stand close, lads.', 'Odin is watching. Look busy.'],
+  kill: ['Next!', 'Ha!', 'That one owed me money.', 'Down you go.', 'Tell Odin I said hello.', 'Was that the chief? No? Pity.', 'One for the saga!'],
+  hurt: ['Ow!', 'Just a scratch!', 'Not the face!', 'I needed that arm.', 'Is that mine?', 'That will scar nicely.', 'Mother warned me.'],
+  miss: ['Missed!', 'Too slow!', 'Was that meant for me?', 'My grandmother aims better.', 'Wind took it.'],
+  flee: ['Strategic retreat!', 'I left the stove on!', 'Run!', 'Not today!', 'Valhalla can wait.'],
+  climbFail: ['Who greased the ladder?', 'Aaaargh!', 'My back…', 'Ladders are a lie.'],
+  climbOk: ['Up and over!', 'Surprise!', 'Nice view from here.'],
+  sally: ['Out! Out! At them!', 'Enough of this!', 'Open up, we go hunting!', 'They want a fight? Give them one!'],
+  bash: ['Knock knock!', 'Open up!', 'Put your back into it!', 'Is anyone home?'],
+  win: ['Victory!', 'Loot first, songs later.', 'Who is buying the mead?', 'Easy. Mostly.'],
+  dying: ['Tell my goat… I loved her…', 'I see… a hall… with benches…', 'Avenge me… or don\'t…', 'It was the ladder…', 'Bury me with my spoon…', 'At least it wasn\'t the plague…'],
+};
+
+const BY_RACE: Partial<Record<Race, Partial<Record<Moment, string[]>>>> = {
+  dwarf: {
+    start: ['Mind the beards!', 'Short? I\'ll show you short!', 'Gold first, questions later.', 'Taller they are, harder they fall.'],
+    kill: ['Timber!', 'That\'s ankle height for you!', 'Check its pockets.'],
+    hurt: ['Me beard! Not the beard!', 'Is that a dent in me helm?'],
+    flee: ['Tactical tunnelling!'],
+  },
+  elf: {
+    start: ['Try not to bleed on my cloak.', 'How rustic.', 'This will be over before my hair is mussed.'],
+    kill: ['Graceless.', 'Do try harder.', 'How dreadfully easy.'],
+    hurt: ['My hair!', 'This cloak was new!'],
+    flee: ['I have a prior engagement.'],
+  },
+  giant: {
+    start: ['SMASH?', 'Me hungry.', 'Which end is the pointy end?', 'Little men! Crunchy!'],
+    kill: ['Squish.', 'Oops. Broke it.', 'More!'],
+    hurt: ['Tickles.', 'Ow? Ow.'],
+    flee: ['Mummy!'],
+  },
+};
+
+const BY_TYPE: Partial<Record<UnitType, Partial<Record<Moment, string[]>>>> = {
+  farmer: {
+    start: ['I just came to sell turnips!', 'Pitchforks at the ready!', 'Who\'s minding the pigs?', 'Is this about the fence?'],
+    kill: ['Like threshing, really.', 'That\'s for the harvest!'],
+    flee: ['The cows need milking!'],
+  },
+  wizard: {
+    start: ['Stand back. Further.', 'I only know one spell. It is enough.'],
+    kill: ['Science!', 'Magic, darling.'],
+    hurt: ['My beard is on fire!'],
+  },
+  berserker: {
+    start: ['RAAAAGH!', 'Who wants a hug?', 'I ate the mushrooms!'],
+    kill: ['MORE!', 'AGAIN!'],
+    hurt: ['HA! TICKLES!'],
+  },
+  knight: {
+    start: ['For honour! And the horse.', 'Lances high!'],
+    hurt: ['Not the horse!'],
+  },
+  troll: { start: ['Hrrrm.', 'Tasty men.'], kill: ['Crunch.'], hurt: ['Grrr.'] },
+  wolf: { start: ['Awoo!'], kill: ['*happy growl*'], hurt: ['*yelp*'] },
+  draugr: { start: ['Join… us…', 'Ssso cold…'], kill: ['One more for the barrow…'] },
+  wyrm: { start: ['*smoke curls*', 'Mine. All mine.'], kill: ['*burp*'] },
+};
+
+/** A line for a unit at a moment, from its type first, then its people, then anyone's. */
+export function bark(type: UnitType, race: Race, m: Moment): string {
+  const pool = [...(BY_TYPE[type]?.[m] ?? []), ...(BY_TYPE[type]?.[m] ?? []), ...(BY_RACE[race]?.[m] ?? []), ...COMMON[m]];
+  return pick(pool);
+}
+
+/** Battle-log lines for a death, with `{who}` for the fallen. */
+export const EPITAPHS = [
+  '{who} falls.',
+  '{who} falls.',
+  '{who} falls. The Valkyries take notes.',
+  '{who} has gone to meet Odin. Odin seems unimpressed.',
+  '{who} goes to Valhalla. Seating is limited.',
+  '{who} will not be needing that shield any more.',
+  '{who} collapses with a look of mild surprise.',
+  '{who} is now a cautionary tale.',
+  '{who} dies as they lived: briefly.',
+  '{who} lies down for a long rest.',
+  '{who} has made a skald very happy.',
+];
+
+export const BEHEADED = [
+  '{who} loses their head over it.',
+  '{who} is a head shorter now.',
+  '{who}\'s helm flies off. The head inside it goes too.',
+];
+
+export const VICTORY_QUIPS = [
+  'The skalds are already arguing about the number of the slain.',
+  'Your warriors count the loot twice, to be sure.',
+  'A raven lands on the field and looks pleased.',
+  'Somebody is already composing a very long poem about this.',
+  'The survivors swear it was all part of the plan.',
+];
+export const DEFEAT_QUIPS = [
+  'The skalds will call it a "strategic withdrawal".',
+  'The ravens, at least, had a good day.',
+  'Your warriors agree never to speak of this.',
+  'The enemy will be insufferable about this for years.',
+];
+export const RAID_QUIPS = [
+  'The villagers hid their best goat. You found it anyway.',
+  'Someone took the church bell. Nobody admits to it.',
+  'Your warriors leave a thank-you rune on the door.',
+  'One of your men comes back wearing three hats.',
+];
+export const SACK_QUIPS = [
+  'Even the door hinges came with you.',
+  'The storehouse echoes now.',
+  'A single chicken escaped. It will be remembered in song.',
+];
+export const BURN_QUIPS = [
+  'The smoke can be seen from Asgard. Thor approves.',
+  'Nothing left but ash and a very confused cat.',
+  'Your warriors toast bread on the embers.',
+];
+export const SETTLE_QUIPS = [
+  'Your people move in and immediately complain about the neighbours.',
+  'The first new law: no more burning of this place.',
+];
+
+/** Skald's sayings for the start of a year: homespun advice, mostly useful. */
+export const SAYINGS = [
+  'A skald says: "Never fight a dwarf at knee height."',
+  'A skald says: "The longship that stays in harbour never sinks. It also never gets rich."',
+  'A skald says: "Count your warriors before the battle. It saves time after."',
+  'A skald says: "Gold weighs nothing to a happy jarl."',
+  'A skald says: "Feed your warriors first. Then the gods. Then yourself, if there is any left."',
+  'A skald says: "A wall is only as strong as the man who forgot to shut the gate."',
+  'A skald says: "Fear the farmer with nothing left to lose. And a pitchfork."',
+  'A skald says: "The gods help those who bring offerings. Big ones."',
+  'A skald says: "An archer behind a wall is a coward. An archer in front of one is a corpse."',
+  'A skald says: "Winter is long. Grudges are longer."',
+  'A skald says: "Never ask a giant what\'s for dinner."',
+  'A skald says: "Elves age slowly. Their jokes age worse."',
+];
+
+/** Wry variants of the plain refusals. */
+export const NO_ROUTE = ['Your army cannot get there.', 'Your army looks at the map, then at you.', 'Not even a goat could find a way there.'];
+export const NO_MOVES = ['This army has no movement left.', 'Your warriors are resting their feet. Loudly.', 'They have marched enough for one year.'];
