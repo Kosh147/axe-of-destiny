@@ -9,19 +9,19 @@ export const UI: Record<string, string> = {
   'New Classic game': 'Новая игра: Классика',
   'New Extended game': 'Новая игра: Расширенная',
   'As in the old saga': 'Как в старой саге',
-  'Castles, gates and lairs': 'Замки, ворота и логова',
+  'Buildings, gates and ladders': 'Постройки, ворота и лестницы',
   'Classic': 'Классика',
   'Extended': 'Расширенные',
   'Classic rules': 'Классические правила',
   'Extended rules': 'Расширенные правила',
-  'The rules of the original saga: open gateways, no buildings, no lairs': 'Правила исходной саги: открытые проходы в стенах, без построек и логов',
-  'Settlement buildings, castles, shut gates and ladders, monster lairs': 'Постройки в поселениях, замки, запертые ворота и лестницы, логова чудовищ',
-  'Buildings, castles, gates, ladders and lairs': 'Постройки, замки, ворота, лестницы и логова',
+  'The rules of the original saga: open gateways in the walls, castles, roads and monster dens': 'Правила исходной саги: открытые проходы в стенах, замки, дороги и логова чудовищ',
+  'Everything in Classic, plus settlement buildings, shut gates and ladders': 'Всё, что в Классике, плюс постройки в поселениях, запертые ворота и лестницы',
+  'Settlement buildings, shut gates and ladders': 'Постройки в поселениях, запертые ворота и лестницы',
   'Kept close to the original game': 'Близко к исходной игре',
-  'Classic: kept close to the original game. Walls have open gateways, settlements cannot be built up, and there are no monster lairs.':
-    'Классика: как можно ближе к исходной игре. В стенах открытые проходы, поселения нельзя застраивать, логов чудовищ нет.',
-  'Extended: adds settlement buildings, castles, shut gates that must be battered, ladders, and monster lairs with treasure.':
-    'Расширенные правила: постройки в поселениях, замки, запертые ворота, которые надо выбить, лестницы и логова чудовищ с сокровищами.',
+  'Classic: kept close to the original game. Castles, roads and monster dens with their hoards; walls have open gateways, and settlements cannot be built up.':
+    'Классика: как можно ближе к исходной игре. Замки, дороги и логова чудовищ с кладами; в стенах открытые проходы, поселения нельзя застраивать.',
+  'Extended: everything in Classic, plus settlement buildings (walls, markets, mead-halls), shut gates that must be battered, and ladders.':
+    'Расширенные правила: всё, что в Классике, плюс постройки в поселениях (стены, торжища, медовые залы), запертые ворота, которые надо выбить, и лестницы.',
   'Continue (autosave)': 'Продолжить (автосохранение)',
   'Load game': 'Загрузить игру',
   'Import save file…': 'Импорт сохранения…',

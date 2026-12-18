@@ -108,7 +108,6 @@ export function buildRoad(s: GameState, player: number, fromId: number, toId: nu
 
 export function cannotBuildCastle(s: GameState, a: Army): string | null {
   const t = s.terrain[idx(s, a.x, a.y)];
-  if (!extendedRules(s)) return 'Not in the Classic rules.';
   if (t === 'ocean') return 'Castles are built on land.';
   if (settlementAt(s, a.x, a.y)) return 'Settlements have their own walls.';
   if (castleAt(s, a.x, a.y)) return 'A castle already stands here.';

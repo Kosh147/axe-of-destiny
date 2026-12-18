@@ -543,7 +543,7 @@ export class Controller {
       ${chip('gold', String(p.gold), 'Gold|Paid as tax by your settlements each year', 'gold')}
       ${chip('glory', String(p.victoryPoints), 'Glory|Earned by completing quests')}
       ${this.questChip()}
-      <span class="rules-tag ${s.settings.rules}" ${tip(extendedRules(s) ? 'Extended rules|Buildings, castles, gates, ladders and lairs' : 'Classic rules|Kept close to the original game')}>${extendedRules(s) ? 'Extended' : 'Classic'}</span>`;
+      <span class="rules-tag ${s.settings.rules}" ${tip(extendedRules(s) ? 'Extended rules|Settlement buildings, shut gates and ladders' : 'Classic rules|Kept close to the original game')}>${extendedRules(s) ? 'Extended' : 'Classic'}</span>`;
     $('turn-info').querySelector('[data-quest]')?.addEventListener('click', () => this.showGods());
   }
 
@@ -1022,8 +1022,8 @@ export class Controller {
         <div class="menu">
           ${inGame ? `<button data-t="resume" class="primary">${icon('next')}Resume</button>` : ''}
           <div class="mode-pair">
-            <button data-t="new-core" class="mode ${inGame ? '' : 'primary'}" ${tip('Classic|The rules of the original saga: open gateways, no buildings, no lairs')}>${icon('ship')}<span><b>New Classic game</b><small>As in the old saga</small></span></button>
-            <button data-t="new-extended" class="mode ${inGame ? '' : 'primary'}" ${tip('Extended|Settlement buildings, castles, shut gates and ladders, monster lairs')}>${icon('castle')}<span><b>New Extended game</b><small>Castles, gates and lairs</small></span></button>
+            <button data-t="new-core" class="mode ${inGame ? '' : 'primary'}" ${tip('Classic|The rules of the original saga: open gateways in the walls, castles, roads and monster dens')}>${icon('ship')}<span><b>New Classic game</b><small>As in the old saga</small></span></button>
+            <button data-t="new-extended" class="mode ${inGame ? '' : 'primary'}" ${tip('Extended|Everything in Classic, plus settlement buildings, shut gates and ladders')}>${icon('castle')}<span><b>New Extended game</b><small>Buildings, gates and ladders</small></span></button>
           </div>
           <button data-t="continue">${icon('scroll')}Continue (autosave)</button>
           <button data-t="load">${icon('load')}Load game</button>
@@ -1128,8 +1128,8 @@ export class Controller {
     const box = this.modal(`
       <h2>${rules === 'core' ? 'New Classic game' : 'New Extended game'}</h2>
       <p class="muted small mode-blurb">${rules === 'core'
-        ? 'Classic: kept close to the original game. Walls have open gateways, settlements cannot be built up, and there are no monster lairs.'
-        : 'Extended: adds settlement buildings, castles, shut gates that must be battered, ladders, and monster lairs with treasure.'}</p>
+        ? 'Classic: kept close to the original game. Castles, roads and monster dens with their hoards; walls have open gateways, and settlements cannot be built up.'
+        : 'Extended: everything in Classic, plus settlement buildings (walls, markets, mead-halls), shut gates that must be battered, and ladders.'}</p>
       ${dividerSvg()}
       <div class="path-cards">${PATHS.map((p, i) => `
         <div class="path-card" data-path="${p.id}" ${tip(`${p.name} · ${p.title}|${PATH_BLURB[p.id]}`)}>

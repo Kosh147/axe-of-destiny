@@ -100,18 +100,28 @@ describe('the world', () => {
 });
 
 describe('core rules', () => {
-  it('a core game has no lairs, buildings, roads or castles, and no lair quests', async () => {
+  it('a Classic game has lairs, roads and castles as in the original, but no settlement buildings', async () => {
     const { newGame } = await import('./newGame');
-    const { cannotBuild, planRoad, cannotBuildCastle } = await import('./building');
+    const { cannotBuild, cannotBuildCastle, buildCastle } = await import('./building');
     const { questsForPath } = await import('./quests');
     const s = newGame({ mapSize: 'normal', seed: 77, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
-    expect(s.lairs).toHaveLength(0);
+    expect(s.lairs.length).toBeGreaterThan(0);
+    expect(s.roads.some(Boolean)).toBe(true);
+    // Independent towns have walls by their size only: nothing built.
+    expect(s.settlements.every((t) => t.built.length === 0)).toBe(true);
     const cap = s.settlements.find((t) => t.id === s.players[0].capitalId)!;
     expect(cannotBuild(s, 0, cap, 'palisade')).toMatch(/Classic/);
-    const other = s.settlements.find((t) => t.owner === 0 && t.id !== cap.id) ?? s.settlements[1];
-    expect(planRoad(s, 0, cap.id, other.id)).toBeNull();
-    expect(cannotBuildCastle(s, s.armies.find((a) => a.owner === 0)!)).toMatch(/Classic/);
+    // A castle on open land, away from the capital.
+    const a = s.armies.find((x) => x.owner === 0)!;
+    const spot = [...Array(s.width * s.height).keys()]
+      .map((i) => ({ x: i % s.width, y: Math.floor(i / s.width) }))
+      .find((p) => s.terrain[p.y * s.width + p.x] !== 'ocean' && !s.settlements.some((t) => t.x === p.x && t.y === p.y))!;
+    a.x = spot.x; a.y = spot.y;
+    s.players[0].gold = 1000;
+    expect(cannotBuildCastle(s, a)).toBeNull();
+    expect(buildCastle(s, a.id)).toBeNull();
+    expect(s.castles).toHaveLength(1);
     for (const p of s.players)
-      expect(questsForPath(p, s).some((q) => q.objective.type === 'stat' && q.objective.stat === 'lairsCleared')).toBe(false);
+      expect(questsForPath(p, s).some((q) => q.objective.type === 'stat' && q.objective.stat === 'lairsCleared')).toBe(true);
   });
 });
