@@ -5,6 +5,8 @@
 /** The name in the elder futhark: AXE · OF · DESTINY. */
 export const RUNE_NAME = 'ᚨᚲᛊ · ᛟᚠ · ᛞᛖᛊᛏᛁᚾᛁ';
 
+import { lang } from '../i18n/i18n';
+
 const f = (n: number) => n.toFixed(1);
 
 /** A braid of two strands winding around a circle: the medallion's ring. */
@@ -104,8 +106,10 @@ function medallion(id: string): string {
 export function logoSvg(id = 'logo', cls = 'logo'): string {
   const title = (dy: number, fill: string, stroke = 'none', sw = 0) =>
     `<text x="300" y="${304 + dy}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-weight="bold"
-      font-size="58" letter-spacing="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round">AXE <tspan font-size="34" letter-spacing="4" dy="-4">OF</tspan><tspan dy="4"> DESTINY</tspan></text>`;
-  return `<svg class="${cls}" viewBox="0 0 600 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Axe of Destiny">
+      font-size="58" letter-spacing="7" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round">${lang === 'ru'
+      ? '<tspan font-size="50" letter-spacing="5">ТОПОР СУДЬБЫ</tspan>'
+      : 'AXE <tspan font-size="34" letter-spacing="4" dy="-4">OF</tspan><tspan dy="4"> DESTINY</tspan>'}</text>`;
+  return `<svg data-raw class="${cls}" viewBox="0 0 600 380" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${lang === 'ru' ? 'Топор Судьбы' : 'Axe of Destiny'}">
   ${defs(id)}
   <g transform="translate(300 128)">${medallion(id)}</g>
   <!-- Wings of the banner beside the medallion. -->

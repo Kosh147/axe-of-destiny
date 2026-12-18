@@ -3,6 +3,8 @@
 // Thor's storm breaks over them; the clouds part and the Axe of Destiny burns in the sky.
 // The timeline runs about 21 seconds and then holds on the last scene, still alive.
 
+import { translate as tr } from '../i18n/i18n';
+
 const W = 640, H = 300, SEA = 206;
 /** The sun and the axe stand right of centre; the title fills the sky on the left. */
 const SUN_X = W * 0.74, TITLE_X = W * 0.31;
@@ -540,12 +542,12 @@ export function playSagaFilm(canvas: HTMLCanvasElement, opts: FilmOptions): () =
     ctx.globalAlpha = a;
     ctx.shadowColor = 'rgba(0,0,0,0.9)'; ctx.shadowBlur = 10;
     ctx.fillStyle = '#ffe2a0';
-    ctx.fillText('AXE OF DESTINY', TITLE_X, 64);
+    ctx.fillText(tr('AXE OF DESTINY'), TITLE_X, 64);
     ctx.font = 'italic 12px Georgia, serif';
     ctx.letterSpacing = '2px';
     ctx.globalAlpha = smooth(19, 21, t);
     ctx.fillStyle = '#f0dcc0';
-    ctx.fillText('the saga begins', TITLE_X, 82);
+    ctx.fillText(tr('the saga begins'), TITLE_X, 82);
     ctx.restore();
   }
 

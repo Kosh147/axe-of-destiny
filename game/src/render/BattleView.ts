@@ -10,6 +10,7 @@ import { UNITS } from '../data/units';
 import { sound } from '../audio/sound';
 import { prefs } from '../ui/prefs';
 import { bark, sometimes } from '../content/humor';
+import { translate } from '../i18n/i18n';
 
 export interface Highlights {
   moves: { x: number; y: number }[];
@@ -498,7 +499,7 @@ export class BattleView {
     const b = this.battle;
     if (!b) return;
     const W = BW * this.cell, H = BH * this.cell;
-    const banner = new Text({ text: word, style: { fontFamily: 'Georgia, serif', fontSize: Math.round(this.cell * 0.9), fontWeight: 'bold', fill: winner === 0 ? 0xffe08a : 0xe8d8c8, stroke: { color: 0x1a0f08, width: 6 }, letterSpacing: 4 } });
+    const banner = new Text({ text: translate(word), style: { fontFamily: 'Georgia, serif', fontSize: Math.round(this.cell * 0.9), fontWeight: 'bold', fill: winner === 0 ? 0xffe08a : 0xe8d8c8, stroke: { color: 0x1a0f08, width: 6 }, letterSpacing: 4 } });
     banner.anchor.set(0.5);
     banner.position.set(W / 2, H / 2);
     banner.alpha = 0;
@@ -747,7 +748,7 @@ export class BattleView {
     if (!urgent && now - this.lastBarkAt < 1400 / this.speed) return;
     this.lastBarkAt = now;
     const line = moment === 'pincushion' ? (sometimes(0.5) ? 'I\'m fine. Really.' : 'Stop! I\'m not a hedgehog!') : bark(u.type, this.races[u.side], moment);
-    const text = new Text({ text: line, style: { fontFamily: 'Georgia, serif', fontSize: Math.max(11, Math.round(this.cell * 0.2)), fontStyle: 'italic', fill: 0x2a1a0c, wordWrap: true, wordWrapWidth: this.cell * 2.6 } });
+    const text = new Text({ text: translate(line), style: { fontFamily: 'Georgia, serif', fontSize: Math.max(11, Math.round(this.cell * 0.2)), fontStyle: 'italic', fill: 0x2a1a0c, wordWrap: true, wordWrapWidth: this.cell * 2.6 } });
     const pad = 6, w = text.width + pad * 2, h = text.height + pad * 2;
     const box = new Container();
     const g = new Graphics();
@@ -871,7 +872,7 @@ export class BattleView {
   }
 
   private float(text: string, x: number, y: number, color: number, size = 1): void {
-    const t = new Text({ text, style: { fontFamily: 'Georgia, serif', fontSize: Math.round(this.cell * 0.32 * size), fontWeight: 'bold', fill: color, stroke: { color: 0x000000, width: 3 } } });
+    const t = new Text({ text: translate(text), style: { fontFamily: 'Georgia, serif', fontSize: Math.round(this.cell * 0.32 * size), fontWeight: 'bold', fill: color, stroke: { color: 0x000000, width: 3 } } });
     t.anchor.set(0.5);
     x += (Math.random() - 0.5) * this.cell * 0.35;
     y -= Math.random() * this.cell * 0.15;

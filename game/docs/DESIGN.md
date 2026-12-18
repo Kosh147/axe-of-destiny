@@ -307,6 +307,7 @@ They see only what they have explored and play by the same rules.
 ## 10b. Rulesets
 - **Classic** (`'core'` in saves): kept as close as we can to the 1994 game's features. That means exploring, raiding, settling, diplomacy, quests to Odin, a hero for each people, wizards, flying ships and the map of Europe. Walls have open gateways: no gates to batter and no ladders. Roads can be built, as in the original. There are no settlement buildings, walled independent towns or monster lairs, and quests that need lairs are left out of the trees.
 - **Extended** (default): everything in Classic, plus our own additions: settlement buildings, gates and ladders at walls, castles, walled and road-joined independent towns, and monster lairs with their lore and hunting directions.
+- **Two games (0.12):** the main menu starts each ruleset from its own button, *New Classic game* and *New Extended game*, because they will keep growing apart. The ruleset is shown as a tag in the top bar and in the list of saved games.
 - **New features:** anything new that the original did not have goes into Extended only. Interface and look (grouping armies, peace and war dots, figures and battle effects) are the same in both.
 
 ### From the original (both rulesets)
@@ -413,6 +414,12 @@ Everything is synthesised live with the Web Audio API, so there are no audio fil
   - The intro quotes the saying after each chieftain's oath.
 - **Settings:** volumes are saved in localStorage. Press **M** to mute.
 
+### Languages (0.12)
+- English and Russian, chosen on the title screen (the browser's language is the first guess) and kept in the browser, not in saves. The language can change in the middle of a game.
+- The game is written in English. `src/i18n/i18n.ts` translates text where it is shown: a MutationObserver rewrites the HTML interface as it enters the page, tooltips are translated as they open, and the few texts drawn on canvas call `translate()`. The rules and saves never see a translation, so reports stored in a save show in whatever language is chosen.
+- Dictionaries (`src/i18n/ru/`) are keyed by the English text. Keys may hold placeholders (`{name}` for a name, `{n}` for a number); a translation can choose a plural form (`{n|день|дня|дней}`) or a grammatical case of a caught name (`{b:acc}` looks up `acc:their archer` → `их лучника`). Text no entry covers whole is cut at list separators, sentences or brackets and translated by parts. The Russian dictionary is loaded only when Russian is chosen.
+- `src/i18n/i18n.test.ts` checks that every quest, god, item, unit, saying and joke has a Russian line. `window.i18nMisses()` in the browser lists texts shown without a translation.
+
 ## 13. Technical architecture
 
 | Layer | Tech | Notes |
@@ -454,4 +461,6 @@ src/
 | **0.8 Detail** ✅ | Walls with gates, range display, organic coasts and fjords, meandering rivers, varied tiles, parchment-chart fog, sea life, longships, army banners, god emblems on Yggdrasil, event scenes, icons. **Core** and **Extended** rulesets (Core leaves out buildings, roads, castles and lairs). Save v6 |
 | **0.9 Illumination** ✅ | God portraits, the medieval chart of unexplored lands, Path-styled frames, vellum pages, graphical panels with unit figures, hover tips, woodcut scenes, title backdrop, sayings |
 | **0.10 Pantheons** ✅ | Picture-stone portraits with rune bands, shared high gods across Paths, icons on battle dialogs, woodcut cards for victory choices, rivers that end at the shore and keep clear of trees |
+| **0.11 Saga life** ✅ | Warriors come alive in battle, gore settings, barks and humour, armies that face their march |
+| **0.12 Two games, two tongues** ✅ | Separate menu buttons for Classic and Extended games; Russian interface and texts |
 | 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |

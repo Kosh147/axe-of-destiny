@@ -15,6 +15,8 @@ export interface SaveMeta {
   savedAt: number;
   year: number;
   player: string;
+  /** Which rules the game is played by (older saves without it are Extended). */
+  rules?: 'core' | 'extended';
 }
 
 interface SaveRecord extends SaveMeta {
@@ -180,7 +182,7 @@ export async function loadGame(name: string): Promise<GameState | null> {
 export async function listSaves(): Promise<SaveMeta[]> {
   const all = await tx<SaveRecord[]>('readonly', (st) => st.getAll());
   return all
-    .map(({ name, savedAt, year, player }) => ({ name, savedAt, year, player }))
+    .map(({ name, savedAt, year, player, state }) => ({ name, savedAt, year, player, rules: state?.settings?.rules ?? 'extended' }))
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 

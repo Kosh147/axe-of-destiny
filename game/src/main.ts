@@ -7,8 +7,11 @@ import { setFigureRenderer } from './ui/figureIcons';
 import { installTooltips } from './ui/tooltip';
 import { applyTheme } from './ui/ornaments';
 import { emblemSvg, iconSvg } from './ui/logo';
+import { lang, missingTexts, setLang, translate, translateDom } from './i18n/i18n';
 
 async function boot() {
+  await setLang(lang);
+  translateDom();
   const view = new MapView();
   await view.init(document.getElementById('map')!);
   setFigureRenderer(view.app.renderer);
@@ -36,6 +39,8 @@ async function boot() {
   });
   // Handy for debugging in the browser console.
   (window as any).game = controller;
+  (window as any).i18nMisses = missingTexts;
+  (window as any).i18nTranslate = translate;
 }
 
 boot();

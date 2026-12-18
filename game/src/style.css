@@ -541,3 +541,20 @@ button[data-action="end"].ready {
 .quip { font-style: italic; margin-top: 6px; opacity: 0.85; }
 .quip::before { content: '“'; }
 .quip::after { content: '”'; }
+
+/* ─── 0.12: two rulesets, languages ───────────────────────────────────── */
+.title-screen .menu { width: 300px; }
+.title-screen .mode-pair { display: grid; gap: 8px; }
+.title-screen .menu button.mode { justify-content: flex-start; text-align: left; padding: 7px 12px; }
+.title-screen button.mode > span { display: flex; flex-direction: column; line-height: 1.2; }
+.title-screen button.mode small { font-weight: normal; font-size: 11px; opacity: 0.75; }
+.title-screen .langs { display: flex; gap: 6px; justify-content: center; margin-top: 14px; }
+.title-screen .langs button { padding: 2px 10px; font-size: 12px; opacity: 0.7; }
+.title-screen .langs button.on { opacity: 1; border-color: var(--gold); color: var(--gold); }
+.mode-blurb { margin: -4px 0 10px; }
+.rules-tag { display: inline-block; font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; padding: 1px 6px;
+  border-radius: 3px; border: 1px solid #8a6a3a; color: #e8d4a0; background: #3a2a18; vertical-align: 1px; }
+.rules-tag.core { border-color: #7a8a9a; color: #d8e0e8; background: #2a3440; }
+#turn-info .rules-tag { margin-left: 4px; }
+#modal .form { grid-template-columns: auto minmax(0, 1fr); }
+#modal .form select, #modal .form input:not([type="checkbox"]) { min-width: 0; max-width: 100%; }

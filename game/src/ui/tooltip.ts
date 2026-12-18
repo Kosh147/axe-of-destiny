@@ -2,13 +2,15 @@
 // shows its text on hover, in a small carved label instead of the browser's own.
 // A tip may have a bold first line: "Heading|body text".
 
+import { translate } from '../i18n/i18n';
+
 let tipEl: HTMLDivElement | null = null;
 let current: HTMLElement | null = null;
 
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 function render(text: string): string {
-  const [head, ...rest] = text.split('|');
+  const [head, ...rest] = text.split('|').map((x) => translate(x));
   if (!rest.length) return esc(head);
   return `<b>${esc(head)}</b><div>${rest.map(esc).join('<br>')}</div>`;
 }

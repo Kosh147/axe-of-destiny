@@ -2,6 +2,7 @@
 // UI is plain HTML/CSS: panels and dialogs are rebuilt from the state when it changes.
 
 import { prefs, savePrefs } from './prefs';
+import { lang, LANGS, setLang, t, translate, type Lang } from '../i18n/i18n';
 import { pick, sometimes, VICTORY_QUIPS, DEFEAT_QUIPS, RAID_QUIPS, SACK_QUIPS, BURN_QUIPS, SETTLE_QUIPS, SAYINGS, NO_ROUTE, NO_MOVES } from '../content/humor';
 import { eventScene, godEmblem, icon, shieldSvg, titleScene, worldTreeSvg } from './art';
 import { figureImg } from './figureIcons';
@@ -104,7 +105,7 @@ function summarize(units: { type: UnitType }[] | Partial<Record<UnitType, number
   else Object.assign(counts, units);
   const parts = Object.entries(counts)
     .filter(([, n]) => n)
-    .map(([t, n]) => `${n} ${n === 1 ? UNITS[t as UnitType].name : UNITS[t as UnitType].plural}`);
+    .map(([t, n]) => translate(`${n} ${n === 1 ? UNITS[t as UnitType].name : UNITS[t as UnitType].plural}`));
   return parts.length ? parts.join(', ') : 'none';
 }
 
@@ -541,7 +542,8 @@ export class Controller {
       ${chip('hourglass', String(s.year), 'Year|Each turn is one year')}
       ${chip('gold', String(p.gold), 'Gold|Paid as tax by your settlements each year', 'gold')}
       ${chip('glory', String(p.victoryPoints), 'Glory|Earned by completing quests')}
-      ${this.questChip()}`;
+      ${this.questChip()}
+      <span class="rules-tag ${s.settings.rules}" ${tip(extendedRules(s) ? 'Extended rules|Buildings, castles, gates, ladders and lairs' : 'Classic rules|Kept close to the original game')}>${extendedRules(s) ? 'Extended' : 'Classic'}</span>`;
     $('turn-info').querySelector('[data-quest]')?.addEventListener('click', () => this.showGods());
   }
 
@@ -712,7 +714,7 @@ export class Controller {
     const picked = this.pickedUnits(a);
     const friends = armiesAt(s, a.x, a.y).filter((o) => o.owner === a.owner && o !== a);
     const atSea = t === 'ocean';
-    const castleBtn = castleWhy && /settlement|ocean|land|castle already|Core/i.test(castleWhy) ? ''
+    const castleBtn = castleWhy && /settlement|ocean|land|castle already|Classic/i.test(castleWhy) ? ''
       : ibtn('castle', 'castle', castleWhy ? `Build castle (${CASTLE_COST})|${castleWhy}` : `Build castle (${CASTLE_COST} gold)|A stone keep: −30% to hit for armies inside. Takes the rest of the year.`, !!castleWhy);
     return `
       <div class="ph">${shieldSvg(hex(this.me.color), this.me.path)}<div class="ph-t"><h3>Army of ${esc(this.me.name)}</h3>
@@ -1019,17 +1021,27 @@ export class Controller {
         <div class="muted tagline">A saga of chieftains and gods</div>
         <div class="menu">
           ${inGame ? `<button data-t="resume" class="primary">${icon('next')}Resume</button>` : ''}
-          <button data-t="new" ${inGame ? '' : 'class="primary"'}>${icon('ship')}New game</button>
+          <div class="mode-pair">
+            <button data-t="new-core" class="mode ${inGame ? '' : 'primary'}" ${tip('Classic|The rules of the original saga: open gateways, no buildings, no lairs')}>${icon('ship')}<span><b>New Classic game</b><small>As in the old saga</small></span></button>
+            <button data-t="new-extended" class="mode ${inGame ? '' : 'primary'}" ${tip('Extended|Settlement buildings, castles, shut gates and ladders, monster lairs')}>${icon('castle')}<span><b>New Extended game</b><small>Castles, gates and lairs</small></span></button>
+          </div>
           <button data-t="continue">${icon('scroll')}Continue (autosave)</button>
           <button data-t="load">${icon('load')}Load game</button>
           <button data-t="import">${icon('save')}Import save file…</button>
           <button data-t="sound">${icon('sound')}Sound &amp; battle…</button>
         </div>
+        <div class="langs" data-raw>${LANGS.map((l) => `<button type="button" data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.name}</button>`).join('')}</div>
         <div class="disclaimer">Inspired by <i>Hammer of the Gods</i> (1994) · Not affiliated with it or its makers</div>
       </div>`, [], { opaque: !inGame });
     const on = (t: string, fn: () => void) => box.querySelector(`[data-t="${t}"]`)?.addEventListener('click', fn);
     on('resume', () => this.closeModal());
-    on('new', () => this.showNewGame());
+    on('new-core', () => this.showNewGame('core'));
+    on('new-extended', () => this.showNewGame('extended'));
+    box.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.addEventListener('click', async () => {
+      await setLang(b.dataset.lang as Lang);
+      if (this.s) this.render();
+      this.showTitle();
+    }));
     on('continue', async () => {
       try {
         const s = await loadGame(AUTOSAVE);
@@ -1112,9 +1124,12 @@ export class Controller {
     }
   }
 
-  private showNewGame(): void {
+  private showNewGame(rules: Rules): void {
     const box = this.modal(`
-      <h2>New game</h2>
+      <h2>${rules === 'core' ? 'New Classic game' : 'New Extended game'}</h2>
+      <p class="muted small mode-blurb">${rules === 'core'
+        ? 'Classic: kept close to the original game. Walls have open gateways, settlements cannot be built up, and there are no monster lairs.'
+        : 'Extended: adds settlement buildings, castles, shut gates that must be battered, ladders, and monster lairs with treasure.'}</p>
       ${dividerSvg()}
       <div class="path-cards">${PATHS.map((p, i) => `
         <div class="path-card" data-path="${p.id}" ${tip(`${p.name} · ${p.title}|${PATH_BLURB[p.id]}`)}>
@@ -1144,11 +1159,6 @@ export class Controller {
         <select id="ng-diff">${(Object.keys(DIFFICULTIES) as Difficulty[]).map((k) =>
           `<option value="${k}" ${k === 'normal' ? 'selected' : ''} title="${DIFFICULTIES[k].blurb}">${DIFFICULTIES[k].name}: ${DIFFICULTIES[k].blurb}</option>`).join('')}
         </select>
-        <label>Rules</label>
-        <select id="ng-rules">
-          <option value="extended" selected>Extended: adds settlement buildings, castles, gates and monster lairs</option>
-          <option value="core">Classic: kept close to the original game</option>
-        </select>
         <label>Seed</label>
         <input id="ng-seed" value="${randomSeed()}" title="The same seed always creates the same world" />
       </div>
@@ -1172,7 +1182,7 @@ export class Controller {
             goal: val('ng-goal') as 'saga' | 'short',
             shortGoal: 10,
             difficulty: val('ng-diff') as Difficulty,
-            rules: val('ng-rules') as Rules,
+            rules,
           }));
         },
       },
@@ -1415,7 +1425,7 @@ export class Controller {
         <button id="save-go" class="primary">Save</button></div>` : ''}
       <table class="saves">
         ${saves.length ? saves.map((m) => `<tr>
-          <td><b>${esc(m.name)}</b><br><span class="muted small">${esc(m.player)} · year ${m.year} · ${new Date(m.savedAt).toLocaleString()}</span></td>
+          <td><b>${esc(m.name)}</b><br><span class="muted small"><span class="rules-tag ${m.rules}">${m.rules === 'core' ? 'Classic' : 'Extended'}</span> ${esc(m.player)} · year ${m.year} · ${new Date(m.savedAt).toLocaleString(lang === 'ru' ? 'ru-RU' : undefined)}</span></td>
           <td><button data-load="${esc(m.name)}">Load</button>
             <button data-export="${esc(m.name)}" title="Download as a file">Export</button>
             <button data-del="${esc(m.name)}" class="danger">Delete</button></td></tr>`).join('')
@@ -1448,7 +1458,7 @@ export class Controller {
       if (s) exportToFile(b.dataset.export!, s);
     }));
     box.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => b.addEventListener('click', async () => {
-      if (b.textContent !== 'Sure?') { b.textContent = 'Sure?'; return; }
+      if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Sure?'; return; }
       await deleteSave(b.dataset.del!);
       this.closeModal();
       void this.showSaves(mode);
@@ -1490,7 +1500,7 @@ export class Controller {
     };
     const status = questStatus(p, sel);
     const pr = progress(s, p.id, sel.objective);
-    const needs = sel.requires.map((id) => QUEST_BY_ID.get(id)!.god).join(sel.requireAll ? ' and ' : ' or ');
+    const needs = sel.requires.map((id) => translate(QUEST_BY_ID.get(id)!.god)).join(` ${t(sel.requireAll ? 'and' : 'or')} `);
     const pathInfo = PATHS.find((x) => x.id === p.path)!;
     let action = '';
     if (status === 'available' && !active) action = '<button data-q="choose" class="primary">Accept this quest</button>';
@@ -1659,10 +1669,10 @@ export class Controller {
         case 'daughter': return run(giftDaughter(s, me.id, sel.id), `Your daughter sails to ${sel.name}\u2019s hall.`);
         case 'return': return run(returnHostage(s, me.id, sel.id), 'The boy is sent home.');
         case 'execute':
-          if (b.textContent !== 'Are you sure?') { b.textContent = 'Are you sure?'; return; }
+          if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Are you sure?'; return; }
           return run(executeHostage(s, me.id, sel.id), 'It is done.');
         case 'war':
-          if (!b.textContent?.startsWith('Are you sure')) { b.textContent = 'Are you sure? Click again'; return; }
+          if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Are you sure? Click again'; return; }
           return run(declareWar(s, me.id, sel.id), `You are at war with ${sel.name}.`);
       }
     }));
