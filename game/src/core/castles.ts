@@ -1,0 +1,108 @@
+// Castle garrisons riding out, as in the original's "attacks by mobile defenders".
+//
+// After a chieftain has moved, the garrisons of other chieftains' castles strike at that chieftain's
+// armies within reach (2, 4 or 6 tiles for a small, medium or large castle), unless the two are at peace.
+// At war they also fall on the chieftain's villages. They leave lone warriors alone (a lure, most
+// likely), go only where they can march over land, and are back behind their walls the same day.
+
+import { CASTLE_LEVELS } from './building';
+import { resolveBattle } from './combat';
+import { onAttack, relation } from './diplomacy';
+import { idx, neighbors } from './grid';
+import { dropItemsOfDead } from './items';
+import { sizeOf, wallFactor } from './settlement';
+import type { Castle, GameState, Point, Unit } from './types';
+import { castleAt, settlementAt } from './world';
+import { UNITS } from '../data/units';
+
+const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
+
+const power = (units: Unit[]) => units.reduce((n, u) => n + UNITS[u.type].melee + UNITS[u.type].missile + UNITS[u.type].hp, 0);
+
+/** Land tiles the garrison can reach within its radius, without crossing water. */
+function reach(s: GameState, c: Castle): Set<number> {
+  const r = CASTLE_LEVELS[c.level].radius;
+  const seen = new Set([idx(s, c.x, c.y)]);
+  let front: Point[] = [{ x: c.x, y: c.y }];
+  while (front.length) {
+    const next: Point[] = [];
+    for (const p of front)
+      for (const n of neighbors(s, p.x, p.y)) {
+        const i = idx(s, n.x, n.y);
+        if (seen.has(i) || s.terrain[i] === 'ocean' || Math.max(Math.abs(n.x - c.x), Math.abs(n.y - c.y)) > r) continue;
+        seen.add(i);
+        next.push(n);
+      }
+    front = next;
+  }
+  return seen;
+}
+
+interface Target { x: number; y: number; units: Unit[]; settlementId?: number }
+
+function targetsFor(s: GameState, c: Castle, victim: number): Target[] {
+  const rel = relation(s, c.owner, victim);
+  if (rel === 'peace') return [];
+  const area = reach(s, c);
+  const out: Target[] = [];
+  const tiles = new Map<number, Target>();
+  for (const a of s.armies) {
+    if (a.owner !== victim || a.sky || !area.has(idx(s, a.x, a.y))) continue;
+    // Behind their own walls they are not caught in the open.
+    if (settlementAt(s, a.x, a.y) || castleAt(s, a.x, a.y)) continue;
+    const i = idx(s, a.x, a.y);
+    const t = tiles.get(i) ?? { x: a.x, y: a.y, units: [] };
+    t.units.push(...a.units);
+    tiles.set(i, t);
+  }
+  for (const t of tiles.values()) if (t.units.length > 1) out.push(t);
+  if (rel === 'war')
+    for (const st of s.settlements)
+      if (st.owner === victim && st.pop > 0 && sizeOf(st.pop) <= 2 && area.has(idx(s, st.x, st.y)))
+        out.push({ x: st.x, y: st.y, units: [...st.militia, ...s.armies.filter((a) => a.owner === victim && a.x === st.x && a.y === st.y).flatMap((a) => a.units)], settlementId: st.id });
+  return out;
+}
+
+/** Every castle not belonging to `victim` may make one sally against them. */
+export function castleSallies(s: GameState, victim: number): void {
+  for (const c of s.castles) {
+    if (c.owner === victim || !s.players[c.owner]?.alive || !c.garrison.length) continue;
+    const mine = power(c.garrison);
+    // The garrison picks the foe it can best beat, and does not ride out to its doom.
+    const t = targetsFor(s, c, victim)
+      .filter((x) => mine >= power(x.units))
+      .sort((p, q) => power(p.units) - power(q.units))[0];
+    if (t) sally(s, c, victim, t);
+  }
+}
+
+function sally(s: GameState, c: Castle, victim: number, t: Target): void {
+  const st = t.settlementId != null ? s.settlements.find((x) => x.id === t.settlementId) : undefined;
+  const lord = s.players[c.owner].name;
+  onAttack(s, c.owner, victim, st ? 'settlement' : 'army');
+  const battle = resolveBattle(s, c.garrison, t.units, st ? wallFactor(st) : 0, s.terrain[idx(s, t.x, t.y)]);
+  const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
+  const dead = new Set([...c.garrison, ...t.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
+  dropItemsOfDead(s, dead, t.x, t.y);
+  c.garrison = keep(c.garrison);
+  for (const a of s.armies) if (a.owner === victim && a.x === t.x && a.y === t.y) a.units = keep(a.units);
+  s.armies = s.armies.filter((a) => a.units.length > 0);
+  const place = st ? st.name : 'your army';
+  if (!battle.attackerWon) {
+    report(s, victim, `The garrison of ${lord}’s castle rode out against ${place} and was beaten back.`);
+    report(s, c.owner, `Your castle’s garrison rode out and was beaten back.`);
+    return;
+  }
+  if (st) {
+    st.militia = keep(st.militia);
+    const loot = Math.floor(st.treasury * 0.25);
+    st.treasury -= loot;
+    st.pop = Math.max(1, st.pop - Math.ceil(st.pop * 0.1));
+    s.players[c.owner].gold += loot;
+    report(s, victim, `The garrison of ${lord}’s castle raided ${st.name} and carried off ${loot} gold.`);
+    report(s, c.owner, `Your castle’s garrison raided ${st.name}: +${loot} gold.`);
+  } else {
+    report(s, victim, `The garrison of ${lord}’s castle fell upon your army and destroyed it.`);
+    report(s, c.owner, `Your castle’s garrison rode out and destroyed an army of ${s.players[victim].name}.`);
+  }
+}

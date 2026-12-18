@@ -27,7 +27,7 @@ import type { Difficulty, Rules } from '../core/types';
 import { playAiTurn } from '../core/ai';
 import { sound } from '../audio/sound';
 import {
-  BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_COST, cannotBuild, cannotBuildCastle, planRoad, roadCost,
+  BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
 } from '../core/building';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import {
@@ -714,8 +714,10 @@ export class Controller {
     const picked = this.pickedUnits(a);
     const friends = armiesAt(s, a.x, a.y).filter((o) => o.owner === a.owner && o !== a);
     const atSea = t === 'ocean';
-    const castleBtn = castleWhy && /settlement|ocean|land|castle already|Classic/i.test(castleWhy) ? ''
-      : ibtn('castle', 'castle', castleWhy ? `Build castle (${CASTLE_COST})|${castleWhy}` : `Build castle (${CASTLE_COST} gold)|A stone keep: −30% to hit for armies inside. Takes the rest of the year.`, !!castleWhy);
+    const step = nextCastleStep(s, a);
+    const stepInfo = step ? CASTLE_LEVELS[step.level] : null;
+    const castleBtn = !step || !stepInfo || (castleWhy && /settlement|ocean|land|not yours|already stands/i.test(castleWhy)) ? ''
+      : ibtn('castle', 'castle', `${step.upgrade ? `Raise a ${stepInfo.name.toLowerCase()}` : 'Build road and small castle'} (${step.cost} gold)|${castleWhy ?? `Garrison of ${stepInfo.garrison} · rides out ${stepInfo.radius} tiles|${stepInfo.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'} (−${stepInfo.wall * 100}% to hit)|Takes the rest of the year; one step a turn`}`, !!castleWhy);
     return `
       <div class="ph">${shieldSvg(hex(this.me.color), this.me.path)}<div class="ph-t"><h3>Army of ${esc(this.me.name)}</h3>
         <div class="chips">
@@ -791,8 +793,14 @@ export class Controller {
     } else {
       const c = castleAt(s, p.x, p.y);
       const lair = lairAt(s, p.x, p.y);
-      if (c) html += `<div class="ph">${shieldSvg(hex(s.players[c.owner].color), s.players[c.owner].path)}<div class="ph-t"><h3>Castle</h3>
-        <div class="chips">${chip('castle', s.players[c.owner].name, 'Castle|Armies inside fight behind stone walls (−30% to hit)|Its tower sees far|Walk into an empty castle to take it')}</div></div></div>`;
+      if (c) {
+        const lv = CASTLE_LEVELS[c.level];
+        html += `<div class="ph">${shieldSvg(hex(s.players[c.owner].color), s.players[c.owner].path)}<div class="ph-t"><h3>${lv.name}</h3>
+        <div class="chips">${chip('castle', s.players[c.owner].name, `${lv.name}|Its garrison rides out against foes within ${lv.radius} tiles and is back the same day|It leaves lone warriors alone|Its tower sees far|Beat its defenders, or walk into it empty, to take it`)}
+          ${chip('wall', `−${lv.wall * 100}%`, `${lv.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${lv.wall * 100}% less often`)}
+          ${chip('army', `${c.garrison.length}/${lv.garrison}`, 'Garrison|One more warrior each year, up to the castle’s strength')}</div></div></div>
+        ${visible || c.owner === this.me.id ? this.figureRow(c.garrison, s.players[c.owner].color) : '<span class="muted small">Not in sight</span>'}`;
+      }
       else if (lair) html += `<div class="ph"><div class="ph-t"><h3>${esc(lairName(lair).replace(/^the /, 'The '))}</h3>
         <div class="muted small">${esc(LAIRS[lair.kind].name)}</div>
         <p class="lore">${esc(lairWoe(lair))}</p>
@@ -932,7 +940,7 @@ export class Controller {
         if (!a) return;
         const msg = buildCastle(s, a.id);
         if (!msg) sound.play('build');
-        this.toast(msg ?? 'Your warriors raise a stone keep.');
+        this.toast(msg ?? 'Your warriors raise the castle and man its walls.');
         break;
       }
       default: {

@@ -40,6 +40,8 @@ export function isHostileSettlement(st: Settlement, owner: number): boolean {
 export function hostileAt(s: GameState, owner: number, x: number, y: number): boolean {
   if (armiesAt(s, x, y).some((a) => a.owner !== owner)) return true;
   if (lairAt(s, x, y)) return true;
+  const c = castleAt(s, x, y);
+  if (c && c.owner !== owner && c.garrison.length) return true;
   const st = settlementAt(s, x, y);
   return !!st && isHostileSettlement(st, owner);
 }

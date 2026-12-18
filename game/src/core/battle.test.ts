@@ -209,3 +209,22 @@ describe('wizards', () => {
     expect(lineOfSight(b, arch, foe)).toBe(false);
   });
 });
+
+describe('Classic melee', () => {
+  it('the attacker swings three times, then the defender hits back once with two blows', () => {
+    const s = game();
+    for (let k = 0; k < 20; k++) {
+      const b = createBattle(s, units(s, ['swordsman']), units(s, ['berserker']), { terrain: 'grass', wall: 0, humanSide: 0, gates: false });
+      const a = fighters(b, 0)[0], t = fighters(b, 1)[0];
+      a.x = 5; a.y = 3; t.x = 6; t.y = 3;
+      b.side = 0; b.activeId = a.id;
+      const ev = act(b, s, { kind: 'melee', target: t.id })!;
+      const melees = ev.filter((e) => e.t === 'melee');
+      expect(melees.length).toBeLessThanOrEqual(2);
+      if (melees.length === 2) expect(melees[1]).toMatchObject({ id: t.id, target: a.id, back: true });
+      const blows = (id: number) => ev.filter((e) => (e.t === 'hit' || e.t === 'miss') && e.id === id).length;
+      expect(blows(t.id)).toBeLessThanOrEqual(3);
+      expect(blows(a.id)).toBeLessThanOrEqual(2);
+    }
+  });
+});

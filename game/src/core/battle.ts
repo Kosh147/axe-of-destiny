@@ -52,6 +52,8 @@ export interface Battle {
   /** Extended rules: the gateways have gates that must be battered, and the wall can be scaled.
    * Classic: the gateways are open gaps and the wall cannot be climbed. */
   gated: boolean;
+  /** Classic rules: in melee the attacker swings first and the defender hits back once, as in the original. */
+  classic?: boolean;
   /** Shots the attackers have loosed at defenders on or behind the wall. */
   pelted: number;
   /** Impassable squares (trees, rocks), as y * BW + x. */
@@ -70,7 +72,7 @@ export interface Battle {
 
 export type BattleEvent =
   | { t: 'move'; id: number; x: number; y: number }
-  | { t: 'melee'; id: number; target: number }
+  | { t: 'melee'; id: number; target: number; back?: boolean }
   | { t: 'shoot'; id: number; target: number }
   | { t: 'hit'; id: number; dmg: number }
   | { t: 'miss'; id: number }
@@ -153,7 +155,7 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
   const gateMax = o.wall >= 0.3 ? 9 : 5;
   const b: Battle = {
     terrain: o.terrain, wall: o.wall, wallX: o.wall > 0 ? 8 : null,
-    gates, gateHp: gates.map(() => gateMax), gateMax, sally: false, gated, pelted: 0,
+    gates, gateHp: gates.map(() => gateMax), gateMax, sally: false, gated, classic: o.gates === false, pelted: 0,
     obstacles, units, reserves,
     round: 1, side: 1, activeId: null, humanSide: o.humanSide, over: false, winner: null,
   };
@@ -332,6 +334,20 @@ function melee(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): 
   const footing = (u: BUnit) => (b.wallX !== null && u.side === 1 && u.x >= b.wallX && !b.sally ? 1 : 0);
   const am = a.st.melee + footing(a), tm = t.st.melee + footing(t);
   // Both get 3 blows (plus magic); the one who attacks strikes first, until one falls.
+  if (b.classic) {
+    // The original: the attacker makes its three swings, then a survivor hits back once, with two.
+    for (let k = 3 + a.st.strikes; k > 0 && onField(t); k--) {
+      if (rand(s) < chance(am, tm)) damage(b, t, 1, ev);
+      else ev.push({ t: 'miss', id: t.id });
+    }
+    if (!onField(t) || !onField(a) || t.st.melee <= 0) return;
+    ev.push({ t: 'melee', id: t.id, target: a.id, back: true });
+    for (let k = 2 + t.st.strikes; k > 0 && onField(a); k--) {
+      if (rand(s) < chance(tm, am)) damage(b, a, 1, ev);
+      else ev.push({ t: 'miss', id: a.id });
+    }
+    return;
+  }
   let aStrikes = 3 + a.st.strikes, tStrikes = 3 + t.st.strikes;
   while ((aStrikes > 0 || tStrikes > 0) && onField(a) && onField(t)) {
     if (aStrikes-- > 0) {

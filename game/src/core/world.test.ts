@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { attack } from './actions';
-import { build, buildCastle, buildRoad, CASTLE_COST, planRoad } from './building';
+import { build, buildCastle, buildRoad, CASTLE_COST, planRoad, ROAD_COST_PER_TILE } from './building';
 import { idx, neighbors } from './grid';
 import { newGame } from './newGame';
 import { economy, wallFactor } from './settlement';
@@ -77,7 +77,7 @@ describe('the world', () => {
     const land = [...neighbors(s, a.x, a.y)].find((n) => s.terrain[idx(s, n.x, n.y)] !== 'ocean'
       && !s.settlements.some((t) => t.x === n.x && t.y === n.y))!;
     a.x = land.x; a.y = land.y;
-    s.players[0].gold = CASTLE_COST;
+    s.players[0].gold = CASTLE_COST + (s.roads[idx(s, a.x, a.y)] ? 0 : ROAD_COST_PER_TILE);
     expect(buildCastle(s, a.id)).toBeNull();
     expect(castleAt(s, a.x, a.y)?.owner).toBe(0);
     expect(s.players[0].gold).toBe(0);
@@ -123,5 +123,110 @@ describe('core rules', () => {
     expect(s.castles).toHaveLength(1);
     for (const p of s.players)
       expect(questsForPath(p, s).some((q) => q.objective.type === 'stat' && q.objective.stat === 'lairsCleared')).toBe(true);
+  });
+});
+
+describe('castles as in the original', () => {
+  const setup = async () => {
+    const { newGame } = await import('./newGame');
+    const s = newGame({ mapSize: 'normal', seed: 77, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
+    // A wide stretch of land, cleared of settlements, lairs and armies.
+    s.terrain.fill('grass');
+    s.settlements = s.settlements.filter((t) => t.id === s.players[0].capitalId || t.id === s.players[1].capitalId);
+    const [c0, c1] = s.settlements;
+    c0.x = 2; c0.y = 2; c1.x = 40; c1.y = 40;
+    s.lairs = [];
+    s.armies = s.armies.filter((a) => a.owner === 0);
+    const a = s.armies[0];
+    a.x = 20; a.y = 20; a.ship = false;
+    s.players[0].gold = 5000;
+    return { s, a };
+  };
+
+  it('grows road, small, medium and large castle, one step a turn, each with a bigger garrison', async () => {
+    const { buildCastle, cannotBuildCastle, CASTLE_LEVELS } = await import('./building');
+    const { s, a } = await setup();
+    expect(buildCastle(s, a.id)).toBeNull();
+    const c = s.castles[0];
+    expect(c.level).toBe(1);
+    expect(s.roads[a.y * s.width + a.x]).toBe(1);
+    expect(c.garrison).toHaveLength(CASTLE_LEVELS[1].garrison);
+    expect(cannotBuildCastle(s, a)).toMatch(/One building step a turn/);
+    s.turn++;
+    expect(buildCastle(s, a.id)).toBeNull();
+    expect(c.level).toBe(2);
+    s.turn++;
+    expect(buildCastle(s, a.id)).toBeNull();
+    expect(c.level).toBe(3);
+    expect(c.garrison).toHaveLength(8);
+    s.turn++;
+    expect(cannotBuildCastle(s, a)).toMatch(/large castle already/);
+  });
+
+  it('its garrison rides out against a group in reach, not a lone warrior, not at peace, and mends', async () => {
+    const { buildCastle, repairGarrisons } = await import('./building');
+    const { castleSallies } = await import('./castles');
+    const { makeUnit } = await import('./world');
+    const { s, a } = await setup();
+    buildCastle(s, a.id);
+    const c = s.castles[0];
+    s.armies = [];
+    const foe = (n: number, dx: number) => {
+      const army = { id: 900 + n + dx, owner: 1, x: c.x + dx, y: c.y, units: Array.from({ length: n }, () => makeUnit(s, 'farmer')), ship: false, moves: 0 };
+      s.armies.push(army);
+      return army;
+    };
+    foe(1, 1);
+    castleSallies(s, 1);
+    expect(s.armies).toHaveLength(1); // a lone warrior is left alone
+    s.armies = [];
+    foe(2, 4); // beyond a small castle's 2 tiles
+    castleSallies(s, 1);
+    expect(s.armies).toHaveLength(1);
+    s.armies = [];
+    s.diplomacy.relations[0][1] = s.diplomacy.relations[1][0] = 'peace';
+    foe(2, 2);
+    castleSallies(s, 1);
+    expect(s.armies).toHaveLength(1);
+    s.diplomacy.relations[0][1] = s.diplomacy.relations[1][0] = 'neutral';
+    castleSallies(s, 1);
+    expect(s.armies).toHaveLength(0);
+    expect(s.reports[1].join(' ')).toMatch(/garrison/);
+    c.garrison = [];
+    repairGarrisons(s, 0);
+    expect(c.garrison).toHaveLength(1);
+  });
+
+  it('pays gold to whoever beats a manned castle, and the castle changes hands', async () => {
+    const { buildCastle } = await import('./building');
+    const { attack } = await import('./actions');
+    const { makeUnit } = await import('./world');
+    const { s, a } = await setup();
+    buildCastle(s, a.id);
+    const c = s.castles[0];
+    c.garrison = [makeUnit(s, 'farmer')];
+    s.armies = [{ id: 999, owner: 1, x: c.x + 1, y: c.y, units: Array.from({ length: 8 }, () => makeUnit(s, 'berserker')), ship: false, moves: 12 }];
+    const gold = s.players[1].gold;
+    const out = attack(s, 999, c.x, c.y);
+    expect(out.won).toBe(true);
+    expect(s.players[1].gold).toBeGreaterThan(gold);
+    expect(c.owner).toBe(1);
+  });
+});
+
+describe('after a sack', () => {
+  it('a Classic town is never left empty, and its defenders come back year by year', async () => {
+    const { newGame } = await import('./newGame');
+    const { applyVictory, endTurn } = await import('./actions');
+    const s = newGame({ mapSize: 'normal', seed: 77, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
+    const st = s.settlements.find((t) => t.owner === null && !t.monastery && t.pop >= 25)!;
+    const a = s.armies.find((x) => x.owner === 0)!;
+    a.x = st.x; a.y = st.y;
+    st.militia = [];
+    applyVictory(s, a.id, st.id, 'sack');
+    const after = st.militia.length;
+    expect(after).toBeGreaterThan(0);
+    for (let k = 0; k < s.players.length; k++) endTurn(s);
+    expect(st.militia.length).toBeGreaterThan(after);
   });
 });
