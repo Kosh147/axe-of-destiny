@@ -854,13 +854,13 @@ export class BattleView {
 
   // ─── Animation ─────────────────────────────────────────────────────────
 
-  private tween(ms: number, step: (k: number) => void): Promise<void> {
+  private tween(ms: number, step: (k: number) => void, ease: (k: number) => number = (k) => k): Promise<void> {
     const dur = ms / this.speed;
     return new Promise((resolve) => {
       const start = performance.now();
       const tick = () => {
         const k = Math.min(1, (performance.now() - start) / dur);
-        step(k);
+        step(ease(k));
         if (k >= 1) { this.app.ticker.remove(tick); resolve(); }
       };
       this.app.ticker.add(tick);
@@ -922,7 +922,8 @@ export class BattleView {
 
   /** Animate a list of events, using positions from the battle state where needed. */
   async play(b: Battle, events: BattleEvent[]): Promise<void> {
-    for (const e of events) {
+    for (let ei = 0; ei < events.length; ei++) {
+      const e = events[ei];
       const tok = 'id' in e ? this.tokens.get(e.id) : undefined;
       const u = 'id' in e ? unitById(b, e.id) : undefined;
       switch (e.t) {
@@ -954,25 +955,45 @@ export class BattleView {
         }
         case 'move': {
           if (!tok) break;
-          const from = { x: tok.root.x, y: tok.root.y }, to = this.center(e.x, e.y);
-          const face = u?.side === 1 ? -1 : 1, dx = Math.sign(to.x - from.x);
+          // A walk of several squares is one smooth march along a curve, not a hop per square.
+          const pts = [{ x: tok.root.x, y: tok.root.y }, this.center(e.x, e.y)];
+          while (events[ei + 1]?.t === 'move' && (events[ei + 1] as typeof e).id === e.id) {
+            const n = events[++ei] as typeof e;
+            pts.push(this.center(n.x, n.y));
+          }
+          const steps = pts.length - 1;
+          const face = u?.side === 1 ? -1 : 1, dx = Math.sign(pts[steps].x - pts[0].x);
           // Turn round to walk away from the foe, and back again after.
           const flip = dx !== 0 && dx !== face ? -1 : 1;
           tok.busy = true;
-          // Crouch, spring, two strides with a lean, and a squash on landing.
-          await this.tween(60, (k) => tok.body.scale.set(flip * (1 + 0.08 * k), 1 - 0.1 * k));
-          this.dust(from.x, from.y + this.cell * 0.3, 3);
-          await this.tween(250, (k) => {
-            const m = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-            tok.root.position.set(from.x + (to.x - from.x) * m, from.y + (to.y - from.y) * m);
-            const air = Math.abs(Math.sin(k * Math.PI * 2));
-            tok.body.y = tok.foot - air * this.cell * 0.11;
-            tok.body.rotation = (dx || face) * 0.08 + Math.sin(k * Math.PI * 2) * 0.08;
-            tok.body.scale.set(flip * (1 - air * 0.05), 1 + air * 0.07);
+          // Gather (a small crouch), march with a stride per square, then settle.
+          await this.tween(90, (k) => tok.body.scale.set(flip * (1 + 0.06 * k), 1 - 0.07 * k), easeInOut);
+          this.dust(pts[0].x, pts[0].y + this.cell * 0.3, 3);
+          let lastStep = 0;
+          await this.tween(230 + 200 * steps, (k) => {
+            const m = easeInOut(k);
+            const p = catmull(pts, m);
+            tok.root.position.set(p.x, p.y);
+            const ph = m * steps;
+            const stride = Math.sin(ph * Math.PI);
+            const air = Math.abs(stride);
+            tok.body.y = tok.foot - air * this.cell * 0.08;
+            tok.body.rotation = (dx || face) * 0.06 * Math.sin(k * Math.PI) + stride * 0.06;
+            const crouch = 0.07 * (1 - Math.min(1, k * 4));
+            tok.body.scale.set(flip * (1 + crouch - air * 0.03), 1 - crouch + air * 0.05);
+            if (Math.floor(ph) > lastStep && Math.floor(ph) < steps) { lastStep = Math.floor(ph); this.dust(p.x, p.y + this.cell * 0.3, 1); }
           });
+          const to = pts[steps];
           tok.root.position.set(to.x, to.y);
           this.dust(to.x, to.y + this.cell * 0.3, 2);
-          await this.tween(90, (k) => { tok.body.y = tok.foot; tok.body.rotation = 0; tok.body.scale.set(flip * (1.1 - 0.1 * k), 0.88 + 0.12 * k); });
+          await this.tween(140, (k) => {
+            const q = easeOut(k);
+            tok.body.y = tok.foot;
+            tok.body.rotation = 0;
+            // Land with a squash that springs back.
+            const sq = Math.sin(q * Math.PI) * 0.08;
+            tok.body.scale.set(flip * (1 + sq) + (1 - flip) * q, 1 - sq);
+          });
           tok.body.scale.set(1);
           tok.busy = false;
           break;
@@ -988,24 +1009,25 @@ export class BattleView {
           this.lastActor = e.id;
           // Wind up (crouch and lean back), lunge stretched out, strike, a heartbeat's pause on the
           // blow, and step back.
-          await this.tween(130, (k) => {
+          await this.tween(170, (k) => {
             tok.body.rotation = -dir * 0.26 * k;
             tok.body.scale.set(1 + 0.07 * k, 1 - 0.09 * k);
             tok.root.position.set(home.x - (z.x - home.x) * 0.08 * k, home.y - (z.y - home.y) * 0.08 * k);
-          });
+          }, easeInOutSine);
           sound.play('clash');
-          await this.tween(80, (k) => {
+          await this.tween(95, (k) => {
             tok.body.rotation = -dir * 0.26 + dir * 0.56 * k;
             tok.body.scale.set(1 + 0.07 - 0.15 * k, 1 - 0.09 + 0.16 * k);
-            tok.root.position.set(home.x + (z.x - home.x) * 0.45 * k, home.y + (z.y - home.y) * 0.45 * k);
-          });
+            tok.root.position.set(home.x + (z.x - home.x) * (-0.08 + 0.53 * k), home.y + (z.y - home.y) * (-0.08 + 0.53 * k));
+          }, easeIn);
           this.slash(z.x, z.y, dir);
           this.impact(z.x - dir * this.cell * 0.12, z.y - this.cell * 0.1);
-          await this.tween(45, () => {});
+          // A heartbeat's pause on the blow, springing back from the stretch.
+          await this.tween(70, (k) => tok.body.scale.set(0.92 + 0.08 * k, 1.07 - 0.07 * k), easeOut);
           tok.body.scale.set(1);
           this.lastBlow = { x: (home.x + z.x) / 2 + (z.x - home.x) * 0.3, y: (home.y + z.y) / 2 - this.cell * 0.1, dir };
           if (u && ['berserker', 'troll', 'wyrm', 'dwarf'].includes(u.type)) void this.shake(3, 140);
-          await this.tween(150, (k) => { tok.body.rotation = dir * 0.28 * (1 - k); tok.root.position.set(home.x + (z.x - home.x) * 0.42 * (1 - k), home.y + (z.y - home.y) * 0.42 * (1 - k)); });
+          await this.tween(220, (k) => { tok.body.rotation = dir * 0.28 * (1 - k); tok.root.position.set(home.x + (z.x - home.x) * 0.45 * (1 - k), home.y + (z.y - home.y) * 0.45 * (1 - k)); }, easeInOut);
           tok.root.position.set(home.x, home.y);
           tok.body.rotation = 0;
           tok.busy = false;
@@ -1067,10 +1089,11 @@ export class BattleView {
             const hx = tok.root.x;
             tok.busy = true;
             // Flinch: a white flash, then red; knocked back, and a wobble as they find their feet.
-            await this.tween(240, (k) => {
+            await this.tween(300, (k) => {
               tok.body.tint = k < 0.12 ? 0xffffff : k < 0.5 ? 0xff5040 : 0xffffff;
               tok.body.alpha = k < 0.12 ? 0.6 : 1;
-              const kb = k < 0.3 ? k / 0.3 : 1 - (k - 0.3) / 0.7;
+              // Knocked back fast, then eased home.
+              const kb = k < 0.25 ? easeOut(k / 0.25) : 1 - easeInOut((k - 0.25) / 0.75);
               tok.root.x = hx + away * kb * this.cell * (big ? 0.18 : 0.11) + Math.sin(k * Math.PI * 6) * (1 - k) * this.cell * 0.03;
               tok.body.rotation = away * kb * 0.18 + Math.sin(k * Math.PI * 3) * (1 - k) * 0.08;
               tok.body.scale.set(1 + kb * 0.06, 1 - kb * 0.08);
@@ -1160,4 +1183,23 @@ export class BattleView {
       }
     }
   }
+}
+
+// ─── Easing ──────────────────────────────────────────────────────────────
+
+const easeInOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
+const easeOut = (k: number) => 1 - (1 - k) ** 3;
+const easeIn = (k: number) => k * k * k;
+const easeInOutSine = (k: number) => -(Math.cos(Math.PI * k) - 1) / 2;
+
+/** A point at t (0..1, by segment count) along a Catmull-Rom curve through the points. */
+function catmull(pts: { x: number; y: number }[], t: number): { x: number; y: number } {
+  const n = pts.length - 1;
+  if (n <= 0) return pts[0];
+  const f = Math.min(n - 1e-6, Math.max(0, t * n));
+  const i = Math.floor(f), u = f - i;
+  const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n, i + 2)];
+  const c = (a: number, b: number, c2: number, d: number) =>
+    0.5 * (2 * b + (-a + c2) * u + (2 * a - 5 * b + 4 * c2 - d) * u * u + (-a + 3 * b - 3 * c2 + d) * u * u * u);
+  return { x: c(p0.x, p1.x, p2.x, p3.x), y: c(p0.y, p1.y, p2.y, p3.y) };
 }

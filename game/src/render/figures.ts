@@ -78,7 +78,8 @@ const LOOKS: Record<Race, Look> = {
 function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, race: Race = 'man'): void {
   const look = LOOKS[race];
   const u = r / 18; // design units: the figure was drawn for r = 18
-  const b = (k.bulk ?? 1) * look.wx;
+  // Bodies a little slimmer than broad: 0.84 of the old width (the figures read as squat otherwise).
+  const b = (k.bulk ?? 1) * look.wx * 0.84;
   const FEET = 16;
   // Heights scale about the feet, so short and tall peoples stand on the same ground.
   const P = (x: number, y: number): [number, number] => [x * u * dir, (FEET + (y - FEET) * look.hy) * u];
@@ -100,16 +101,28 @@ function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, rac
     for (const [dx, c] of [[0, CREAM], [1.6, 0xc0392b], [3.2, CREAM]] as const)
       g.poly(poly([[-9 * b + dx, -10], [-8 * b + dx, -14], [-7.5 * b + dx, -10]])).fill(c);
   }
+  // The far arm, behind the body, when no shield hides it.
+  if (!k.shield) {
+    const back = k.bare ? shade(skin, -0.18) : shade(k.tunic, -0.32);
+    g.moveTo(...P(-4 * b, -3)).quadraticCurveTo(...P(-7.5 * b, 1), ...P(-6.2 * b, 6)).stroke({ width: 3.8 * u, color: INK, alpha: 0.85, cap: 'round' });
+    g.moveTo(...P(-4 * b, -3)).quadraticCurveTo(...P(-7.5 * b, 1), ...P(-6.2 * b, 6)).stroke({ width: 2.5 * u, color: back, cap: 'round' });
+    g.circle(...P(-6.2 * b, 6.6), 1.5 * u).fill(shade(skin, -0.15)).stroke(ink(0.5));
+  }
   // Legs: trousers bound with leg-wraps, and leather shoes. One foot forward.
   const trousers = k.bare ? 0x5b4a3a : mix(k.tunic, 0x3a3128, 0.7);
   if (!k.robe) {
-  g.poly(poly([[-4.5 * b, 8], [-0.5 * b, 8], [-1.5, 15], [-5.5, 15]])).fill(shade(trousers, -0.15)).stroke(ink(0.8));
-  g.poly(poly([[0.5 * b, 8], [4.5 * b, 8], [6, 15], [2, 15]])).fill(trousers).stroke(ink(0.8));
+  g.poly(poly([[-4.2 * b, 8], [-0.5 * b, 8], [-1.4, 15], [-4.9, 15]])).fill(shade(trousers, -0.15)).stroke(ink(0.8));
+  g.poly(poly([[0.5 * b, 8], [4.2 * b, 8], [5.4, 15], [1.9, 15]])).fill(trousers).stroke(ink(0.8));
+  // Knee light on the forward leg.
+  g.ellipse(...P(3.6, 10.6), 0.9 * u, 1.6 * u).fill({ color: 0xffffff, alpha: 0.12 });
   g.beginPath();
-  for (const [x0, x1] of [[-5, -1.7], [2, 5.7]]) for (const y of [11, 13]) g.moveTo(...P(x0, y)).lineTo(...P(x1, y + 0.8));
-  g.stroke({ width: 0.7 * u, color: CREAM, alpha: 0.45 });
-  g.poly(poly([[-6.5, 14.5], [-1.2, 14.5], [-1.2, 16.4], [-7, 16.4]])).fill(LEATHER).stroke(ink(0.7));
-  g.poly(poly([[1.5, 14.5], [6.2, 14.5], [8.4, 16.4], [1.5, 16.4]])).fill(LEATHER).stroke(ink(0.7));
+  for (const [x0, x1] of [[-4.6, -1.6], [2, 5.2]]) for (const y of [11, 12.6, 14.2]) g.moveTo(...P(x0, y)).lineTo(...P(x1, y + 0.8));
+  g.stroke({ width: 0.6 * u, color: CREAM, alpha: 0.45 });
+  g.poly(poly([[-5.8, 14.5], [-1.1, 14.5], [-1.1, 16.4], [-6.3, 16.4]])).fill(LEATHER).stroke(ink(0.7));
+  g.poly(poly([[1.5, 14.5], [5.6, 14.5], [7.6, 16.4], [1.5, 16.4]])).fill(LEATHER).stroke(ink(0.7));
+  // Toe caps catch the light; laces across the shoes.
+  g.moveTo(...P(4.4, 15)).lineTo(...P(6.6, 15.8)).stroke({ width: 0.5 * u, color: 0xffffff, alpha: 0.3 });
+  g.moveTo(...P(-5.4, 15.2)).lineTo(...P(-2, 15.2)).stroke({ width: 0.5 * u, color: shade(LEATHER, 0.5), alpha: 0.6 });
   }
 
   // Body: mail skirt, then the tunic, lit from the front.
@@ -144,21 +157,50 @@ function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, rac
     // Shadow down the back, a lit stripe down the front.
     g.poly(poly([[-7 * b, top], [-3 * b, top], [-4 * b, 10], [-8.5 * b, 10]])).fill({ color: 0x000000, alpha: 0.2 });
     g.poly(poly([[3 * b, top], [6 * b, top], [7 * b, 9], [4 * b, 9]])).fill({ color: 0xffffff, alpha: 0.14 });
-    // Hem and neckline trim.
+    // Folds in the cloth below the belt, and a seam where the sleeve meets the shoulder.
+    g.beginPath();
+    for (const x of [-3.5, 0.5, 4]) g.moveTo(...P(x * b, 6)).lineTo(...P((x + 0.6) * b, 8.6));
+    g.moveTo(...P(-1 * b, -1)).quadraticCurveTo(...P(0, 1), ...P(1.2 * b, 3));
+    g.stroke({ width: 0.6 * u, color: 0x000000, alpha: 0.22 });
+    g.moveTo(...P(3.8 * b, top + 0.6)).quadraticCurveTo(...P(5.6 * b, -1.5), ...P(5.2 * b, 1.5)).stroke({ width: 0.6 * u, color: 0x000000, alpha: 0.2 });
+    // Hem and neckline trim, with a stitched pattern on the hem.
     g.moveTo(...P(-8.3 * b, 9)).lineTo(...P(8.3 * b, 9)).stroke({ width: 1.3 * u, color: trim });
+    g.beginPath();
+    for (let i = -3; i <= 3; i++) g.circle(...P(i * 2.3 * b, 9), 0.32 * u);
+    g.fill({ color: shade(trim, -0.45), alpha: 0.8 });
     g.moveTo(...P(-3, top + 0.3)).quadraticCurveTo(...P(0, top + 3), ...P(3, top + 0.3)).stroke({ width: 1 * u, color: trim });
+    if (k.mail) {
+      // The mail shirt shows at the neck and over the shoulders.
+      g.beginPath();
+      for (let i = -2; i <= 2; i++) g.circle(...P(i * 1.3, top + 1.2 + Math.abs(i) * -0.15), 0.45 * u);
+      g.fill({ color: 0xdfe3e8, alpha: 0.75 });
+    }
   }
   // Belt and buckle.
   g.poly(poly([[-8.2 * b, 3.5], [8.2 * b, 3.5], [8.3 * b, 5.5], [-8.3 * b, 5.5]])).fill(LEATHER).stroke(ink(0.6));
   g.rect(...P(1.5 * b + (dir < 0 ? 2.2 : 0), 3.3), 2.2 * u, 2.4 * u).fill(GOLD).stroke(ink(0.5));
+  if (!k.robe) {
+    // A pouch at the back of the belt, and a seax slung across the front.
+    g.roundRect(...P(-6.4 * b + (dir < 0 ? 2.6 : 0), 5.2), 2.6 * u, 2.8 * u, 0.8 * u).fill(shade(LEATHER, 0.2)).stroke(ink(0.5));
+    g.poly(poly([[-1.6 * b, 5.4], [3.8 * b, 6.8], [3.6 * b, 7.8], [-1.8 * b, 6.4]])).fill(shade(LEATHER, -0.2)).stroke(ink(0.5));
+    g.moveTo(...P(-2.6 * b, 5.2)).lineTo(...P(-1.4 * b, 5.6)).stroke({ width: 1 * u, color: GOLD, cap: 'round' });
+  }
 
+  // A cloak pinned at the shoulder with a ring brooch.
+  if (k.cloak !== undefined) {
+    g.moveTo(...P(-5 * b, -5)).quadraticCurveTo(...P(-2 * b, -3.6), ...P(1.5 * b, -4.6)).stroke({ width: 1.6 * u, color: k.cloak, cap: 'round' });
+    g.circle(...P(2 * b, -4.2), 1.3 * u).stroke({ width: 0.8 * u, color: GOLD });
+    g.circle(...P(2 * b, -4.2), 0.4 * u).fill(GOLD);
+  }
   // Weapon in the forward hand, then the arm over its grip.
   const hx = 9 * b, hy = 1;
   weapon(g, P, poly, ink, u, k.weapon, hx, hy, color);
   const sleeve = k.bare ? skin : shade(k.tunic, -0.08);
   g.moveTo(...P(5 * b, -3)).quadraticCurveTo(...P(8.5 * b, -2), ...P(hx, hy)).stroke({ width: 4.2 * u, color: INK, alpha: 0.85, cap: 'round' });
   g.moveTo(...P(5 * b, -3)).quadraticCurveTo(...P(8.5 * b, -2), ...P(hx, hy)).stroke({ width: 2.8 * u, color: sleeve, cap: 'round' });
+  if (!k.bare) g.circle(...P(hx - 1.2, hy - 1.4), 1.3 * u).fill(trim);
   g.circle(...P(hx, hy), 1.9 * u).fill(skin).stroke(ink(0.6));
+  g.moveTo(...P(hx - 0.8, hy - 0.6)).lineTo(...P(hx + 0.9, hy - 0.4)).stroke({ width: 0.4 * u, color: shade(skin, -0.35) }); // knuckles
 
   // Head: neck, hair behind, face, ear, nose and eye.
   g.rect(...P(-1.6 + (dir < 0 ? 3.2 : 0), -6), 3.2 * u, 2 * u).fill(shade(skin, -0.12));
@@ -168,14 +210,20 @@ function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, rac
   if (look.ears === 'elf') g.poly(poly([[-1.5, -10.5], [-4.5, -16], [-0.5, -8.5]])).fill(skin).stroke(ink(0.7));
   else g.ellipse(...P(-1.2, -9.4), 1.3 * u, 1.8 * u).fill(shade(skin, -0.1)).stroke(ink(0.6));
   g.poly(poly([[5.2, -10.5], [7.2, -8.4], [5.3, -7.9]])).fill(shade(skin, -0.05)).stroke(ink(0.6)); // nose
-  g.circle(...P(3.4, -10.6), 0.85 * u).fill(INK);
+  g.ellipse(...P(3.4, -10.6), 1.15 * u, 0.85 * u).fill(0xf6f0e4);
+  g.circle(...P(3.8, -10.6), 0.62 * u).fill(INK);
+  g.moveTo(...P(2.2, -12)).lineTo(...P(4.8, -11.8)).stroke({ width: 0.7 * u, color: shade(hair, -0.3) }); // brow
+  if (beard === undefined) g.moveTo(...P(3.6, -7.2)).quadraticCurveTo(...P(4.4, -6.8), ...P(5, -7.3)).stroke({ width: 0.5 * u, color: shade(skin, -0.45) }); // mouth
   if (race === 'giant') {
     g.moveTo(...P(1.8, -12.3)).lineTo(...P(5.4, -11.6)).stroke({ width: 1.4 * u, color: shade(skin, -0.4) }); // heavy brow
   }
   if (beard !== undefined) {
     const len = look.beardLong ? 6.5 : 0;
     g.poly(poly([[-0.5, -8.5], [5.8, -7.6], [5.6, -4.5 + len * 0.4], [3.2, -1 + len], [0.5, -3 + len * 0.6], [-1.2, -6]])).fill(beard).stroke(ink(0.7));
-    g.moveTo(...P(2.2, -5)).lineTo(...P(2.8, -2 + len * 0.9)).stroke({ width: 0.6 * u, color: shade(beard, -0.35) });
+    g.beginPath();
+    for (const [x0, x1] of [[1.2, 1.4], [2.2, 2.8], [3.4, 3.8]]) g.moveTo(...P(x0, -5.4)).lineTo(...P(x1, -2.4 + len * 0.85));
+    g.stroke({ width: 0.5 * u, color: shade(beard, -0.35) });
+    g.moveTo(...P(0.8, -7.8)).quadraticCurveTo(...P(3, -7), ...P(5.4, -7.4)).stroke({ width: 0.6 * u, color: shade(beard, 0.25), alpha: 0.7 }); // moustache light
     if (look.beardLong) for (const y of [0, 3]) g.circle(...P(2.7, y + len * 0.3), 0.8 * u).fill(GOLD); // braid rings
     g.moveTo(...P(3.4, -6.6)).lineTo(...P(5.6, -6.6)).stroke({ width: 0.7 * u, color: shade(beard, -0.45) }); // mouth
   }
@@ -204,6 +252,11 @@ function helmet(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, k: Kit
       g.poly(poly(cone)).fill(STEEL).stroke(ink(0.9));
       g.poly(poly([[-1.6, -16.4], [0.8, -17.4], [0.4, -10.4], [-2, -10.4]])).fill({ color: 0xffffff, alpha: 0.45 });
       g.moveTo(...P(-5.2, -10.4)).lineTo(...P(6.4, -10.4)).stroke({ width: 1.6 * u, color: k.helmet === 'crown' ? GOLD : IRON });
+      // The seam between plates, and rivets on the brow band.
+      g.moveTo(...P(0.8, -17)).quadraticCurveTo(...P(2.6, -14), ...P(2.4, -10.8)).stroke({ width: 0.5 * u, color: IRON, alpha: 0.8 });
+      g.beginPath();
+      for (const x of [-3.6, -0.8, 2, 4.8]) g.circle(...P(x, -10.4), 0.4 * u);
+      g.fill(k.helmet === 'crown' ? 0x8a6a1a : 0xdfe3e8);
       g.poly(poly([[4.6, -10.6], [5.8, -10.6], [5.8, -6.6], [4.8, -6.8]])).fill(STEEL).stroke(ink(0.6));
       if (k.helmet === 'horns')
         for (const s of [-1, 1]) {
@@ -267,8 +320,8 @@ function helmet(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, k: Kit
 }
 
 function shield(g: Graphics, P: PFn, s: number, color: number, race: Race, ink: InkFn): void {
-  const [cx, cy] = P(-6, 2.2);
-  const R = 7.8 * s;
+  const [cx, cy] = P(-5.6, 2.2);
+  const R = 7.4 * s;
   const light = race === 'elf' ? 0xf4f0d8 : CREAM;
   g.circle(cx, cy, R + 1.2 * s).fill(IRON).stroke(ink(0.9));
   g.circle(cx, cy, R).fill(color);
@@ -293,6 +346,9 @@ function shield(g: Graphics, P: PFn, s: number, color: number, race: Race, ink: 
   for (const d of [-0.5, 0, 0.5]) g.moveTo(cx + d * R, cy - Math.sqrt(1 - d * d) * R).lineTo(cx + d * R, cy + Math.sqrt(1 - d * d) * R);
   g.stroke({ width: 0.4 * s, color: INK, alpha: 0.3 });
   g.moveTo(cx - R, cy).arc(cx, cy, R, Math.PI, 0, true).fill({ color: 0x000000, alpha: 0.13 });
+  g.beginPath();
+  for (let i = 0; i < 10; i++) g.circle(cx + Math.cos((i / 10) * Math.PI * 2) * (R + 0.6 * s), cy + Math.sin((i / 10) * Math.PI * 2) * (R + 0.6 * s), 0.35 * s);
+  g.fill({ color: 0xdfe3e8, alpha: 0.85 });
   g.circle(cx, cy, 2.4 * s).fill(STEEL).stroke(ink(0.6));
   g.circle(cx - 0.7 * s, cy - 0.7 * s, 0.8 * s).fill({ color: 0xffffff, alpha: 0.8 });
 }
@@ -304,6 +360,10 @@ function weapon(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, w: Wea
       g.moveTo(...P(wx + 1, wy - 3)).lineTo(...P(wx + 3.3, wy - 16.4)).stroke({ width: 0.6 * u, color: 0xffffff, alpha: 0.8 });
       g.moveTo(...P(wx - 3, wy - 1.4)).lineTo(...P(wx + 4, wy - 2.6)).stroke({ width: 1.8 * u, color: GOLD, cap: 'round' });
       g.circle(...P(wx - 0.6, wy + 2.6), 1.2 * u).fill(GOLD).stroke(ink(0.5));
+      // A runic line etched down the fuller.
+      g.beginPath();
+      for (let t = 0.25; t < 0.85; t += 0.15) g.moveTo(...P(wx + 1 + 2.3 * t, wy - 3 - 13.4 * t)).lineTo(...P(wx + 1.5 + 2.3 * t, wy - 3.6 - 13.4 * t));
+      g.stroke({ width: 0.4 * u, color: 0x6f747b, alpha: 0.8 });
       break;
     case 'axe':
       g.moveTo(...P(wx - 0.5, wy + 5)).lineTo(...P(wx + 2.2, wy - 13)).stroke({ width: 2.2 * u, color: INK, cap: 'round' });

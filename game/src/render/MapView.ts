@@ -493,7 +493,7 @@ export class MapView {
         const dxm = cx - from[0];
         if (Math.abs(dxm) > 2) sp.face = dxm > 0 ? 1 : -1;
         if (len > TILE * 14) { sp.anim = null; sp.root.position.set(cx, cy); }
-        else sp.anim = { pts, t0: now, dur: Math.max(220, Math.min(1600, (len / TILE) * 190)), pop: false };
+        else sp.anim = { pts, t0: now, dur: Math.max(260, Math.min(1900, (len / TILE) * 220)), pop: false };
       }
       sp.x = cx;
       sp.y = cy;
@@ -541,11 +541,15 @@ export class MapView {
         const segs: number[] = [];
         let total = 0;
         for (let i = 1; i < a.pts.length; i++) { const d = Math.hypot(a.pts[i][0] - a.pts[i - 1][0], a.pts[i][1] - a.pts[i - 1][1]); segs.push(d); total += d; }
+        // Along a smooth curve through the tile centres, so the band rounds corners instead of turning sharply.
         let want = e * total, i = 0;
         while (i < segs.length - 1 && want > segs[i]) { want -= segs[i]; i++; }
-        const t = segs[i] ? want / segs[i] : 1;
-        const [x0, y0] = a.pts[i], [x1, y1] = a.pts[i + 1] ?? a.pts[i];
-        sp.root.position.set(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        const t = segs[i] ? Math.min(1, want / segs[i]) : 1;
+        const [px, py] = catmullAt(a.pts, i, t);
+        // Turn to face each leg of the march as it comes.
+        const ddx = (a.pts[i + 1]?.[0] ?? px) - a.pts[i][0];
+        if (Math.abs(ddx) > 2) sp.face = ddx > 0 ? 1 : -1;
+        sp.root.position.set(px, py);
         const steps = Math.max(2, Math.round(total / (TILE * 0.45)));
         if (sp.atSea) {
           sp.body.rotation = sway + Math.sin(k * Math.PI * steps * 0.5) * 0.1;
@@ -755,4 +759,14 @@ function treasureChest(g: Graphics, x: number, y: number): void {
   g.rect(x - 1.2, y - 3, 2.4, 4).fill(0xf2c94c).stroke({ width: 0.6, color: 0x2a1a0c });
   g.moveTo(x - 6, y + 2).lineTo(x + 6, y + 2).stroke({ width: 1, color: 0x3a3a3a });
   g.circle(x + 4, y - 6, 1.3).fill(0xfff6c8);
+}
+
+/** A point on the Catmull-Rom curve through pts, at fraction t of segment i. */
+function catmullAt(pts: [number, number][], i: number, t: number): [number, number] {
+  const n = pts.length - 1;
+  if (n <= 0) return pts[0];
+  const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[Math.min(n, i + 1)], p3 = pts[Math.min(n, i + 2)];
+  const c = (k: 0 | 1) =>
+    0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t * t * t);
+  return [c(0), c(1)];
 }
