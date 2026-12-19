@@ -4,8 +4,8 @@ import { extendedRules } from './quests';
 import { onAttack } from './diplomacy';
 import { idx, neighbors } from './grid';
 import { sizeOf } from './settlement';
-import type { Army, BuildingId, Castle, GameState, Point, Settlement } from './types';
-import { armiesAt, armyById, castleAt, lairAt, newId, reveal, settlementAt, settlementById } from './world';
+import type { Army, BuildingId, Castle, GameState, Point, Settlement, Unit } from './types';
+import { armiesAt, armyById, castleAt, lairAt, makeUnit, newId, reveal, settlementAt, settlementById } from './world';
 
 export interface BuildingDef {
   name: string;
@@ -27,7 +27,6 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 export const BUILDING_ORDER: BuildingId[] = ['palisade', 'stoneWalls', 'market', 'meadHall'];
 
 export const ROAD_COST_PER_TILE = 6;
-export const CASTLE_COST = 250;
 
 const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
 
@@ -105,42 +104,89 @@ export function buildRoad(s: GameState, player: number, fromId: number, toId: nu
 }
 
 // ─── Castles ───────────────────────────────────────────────────────────────
+// As in the original: a road first, then a small castle, then a medium, then a large one, one step a turn.
+// The bigger the castle, the bigger its garrison and the farther it rides out.
+
+export interface CastleLevel { name: string; cost: number; garrison: number; radius: number; wall: number }
+export const CASTLE_LEVELS: Record<1 | 2 | 3, CastleLevel> = {
+  1: { name: 'Small castle', cost: 150, garrison: 3, radius: 2, wall: 0.15 },
+  2: { name: 'Medium castle', cost: 200, garrison: 5, radius: 4, wall: 0.3 },
+  3: { name: 'Large castle', cost: 300, garrison: 8, radius: 6, wall: 0.3 },
+};
+/** Cost of the first step (road and small castle). */
+export const CASTLE_COST = CASTLE_LEVELS[1].cost;
+
+/** What the army would build here next: a new small castle, a bigger castle, or nothing. */
+export function nextCastleStep(s: GameState, a: Army): { level: 1 | 2 | 3; cost: number; upgrade: boolean } | null {
+  const c = castleAt(s, a.x, a.y);
+  if (!c) return { level: 1, cost: CASTLE_LEVELS[1].cost + (s.roads[idx(s, a.x, a.y)] ? 0 : ROAD_COST_PER_TILE), upgrade: false };
+  if (c.owner !== a.owner || c.level >= 3) return null;
+  const level = (c.level + 1) as 2 | 3;
+  return { level, cost: CASTLE_LEVELS[level].cost, upgrade: true };
+}
 
 export function cannotBuildCastle(s: GameState, a: Army): string | null {
   const t = s.terrain[idx(s, a.x, a.y)];
-  if (!extendedRules(s)) return 'Not in the Classic rules.';
   if (t === 'ocean') return 'Castles are built on land.';
   if (settlementAt(s, a.x, a.y)) return 'Settlements have their own walls.';
-  if (castleAt(s, a.x, a.y)) return 'A castle already stands here.';
-  if (s.castles.some((c) => Math.max(Math.abs(c.x - a.x), Math.abs(c.y - a.y)) < 3)) return 'Too close to another castle.';
-  if (s.players[a.owner].gold < CASTLE_COST) return `A castle costs ${CASTLE_COST} gold.`;
+  const c = castleAt(s, a.x, a.y);
+  if (c && c.owner !== a.owner) return 'The castle is not yours.';
+  if (c && c.level >= 3) return 'A large castle already stands here.';
+  if (c && c.raised === s.turn) return 'One building step a turn: come back next year.';
+  if (!c && s.castles.some((o) => Math.max(Math.abs(o.x - a.x), Math.abs(o.y - a.y)) < 3)) return 'Too close to another castle.';
+  const step = nextCastleStep(s, a)!;
+  if (s.players[a.owner].gold < step.cost) return `It costs ${step.cost} gold.`;
   return null;
 }
 
-/** The army spends the rest of its year raising a stone keep where it stands. */
+/** The army spends the rest of its year on the next step: road and small castle, or a bigger castle. */
 export function buildCastle(s: GameState, armyId: number): string | null {
   const a = armyById(s, armyId);
   if (!a) return 'No such army.';
   const err = cannotBuildCastle(s, a);
   if (err) return err;
-  s.players[a.owner].gold -= CASTLE_COST;
-  s.castles.push({ id: newId(s), owner: a.owner, x: a.x, y: a.y });
+  const step = nextCastleStep(s, a)!;
+  s.players[a.owner].gold -= step.cost;
+  s.roads[idx(s, a.x, a.y)] = 1;
+  const c = castleAt(s, a.x, a.y);
+  if (c) {
+    c.level = step.level;
+    c.raised = s.turn;
+  } else {
+    s.castles.push({ id: newId(s), owner: a.owner, x: a.x, y: a.y, level: 1, garrison: [], raised: s.turn });
+  }
+  // The new walls are manned at once.
+  const castle = castleAt(s, a.x, a.y)!;
+  while (castle.garrison.length < CASTLE_LEVELS[castle.level].garrison) castle.garrison.push(garrisonUnit(s, castle));
   a.moves = 0;
   reveal(s, a.owner);
   return null;
 }
 
-/** Wall bonus for whoever holds the castle at (x, y), or 0. */
-export function castleWall(s: GameState, x: number, y: number, defenderOwner: number | undefined): number {
+/** Swordsmen with a bowman in every third place. */
+export function garrisonUnit(s: GameState, c: Castle): Unit {
+  return makeUnit(s, c.garrison.length % 3 === 2 ? 'archer' : 'swordsman');
+}
+
+/** A castle's garrison mends: one more warrior each of its owner's turns. */
+export function repairGarrisons(s: GameState, owner: number): void {
+  for (const c of s.castles)
+    if (c.owner === owner && c.garrison.length < CASTLE_LEVELS[c.level].garrison) c.garrison.push(garrisonUnit(s, c));
+}
+
+/** Wall bonus for the defenders of a castle at (x, y) against `attacker`, or 0. */
+export function castleWall(s: GameState, x: number, y: number, attacker: number): number {
   const c = castleAt(s, x, y);
-  return c && defenderOwner === c.owner ? 0.3 : 0;
+  if (!c || c.owner === attacker) return 0;
+  const manned = c.garrison.length > 0 || armiesAt(s, x, y).some((o) => o.owner === c.owner);
+  return manned ? CASTLE_LEVELS[c.level].wall : 0;
 }
 
 /** An army that walks into an empty enemy castle takes it. */
 export function seizeCastle(s: GameState, a: Army): Castle | null {
   const c = castleAt(s, a.x, a.y);
   if (!c || c.owner === a.owner) return null;
-  if (armiesAt(s, a.x, a.y).some((o) => o.owner === c.owner)) return null;
+  if (c.garrison.length || armiesAt(s, a.x, a.y).some((o) => o.owner === c.owner)) return null;
   const prev = c.owner;
   onAttack(s, a.owner, prev, 'settlement');
   c.owner = a.owner;
@@ -148,3 +194,6 @@ export function seizeCastle(s: GameState, a: Army): Castle | null {
   reveal(s, a.owner);
   return c;
 }
+
+/** Gold for each level of a manned castle whose defenders are beaten. */
+export const CASTLE_BOUNTY = 40;

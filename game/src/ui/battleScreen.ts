@@ -192,7 +192,7 @@ export class BattleScreen {
       if (e.t === 'melee') blade = true;
       if (e.t === 'shoot' || e.t === 'spell') blade = false;
       switch (e.t) {
-        case 'melee': this.say(`${cap(this.name(e.id))} attacks ${this.name(e.target)}.`); break;
+        case 'melee': this.say(e.back ? `${cap(this.name(e.id))} strikes back at ${this.name(e.target)}.` : `${cap(this.name(e.id))} attacks ${this.name(e.target)}.`); break;
         case 'shoot': {
           const caster = unitById(this.b, e.id);
           this.say(`${cap(this.name(e.id))} ${caster && UNITS[caster.type].magic ? 'hurls witch-fire at' : 'shoots at'} ${this.name(e.target)}.`);

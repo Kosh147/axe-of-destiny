@@ -11,12 +11,11 @@ import { ARMY_MAX, isHero, ownKind, UNITS } from '../data/units';
 
 export type QuestStatus = 'locked' | 'available' | 'active' | 'completed';
 
-/** Is the extended ruleset in play (buildings, roads, castles, lairs)? */
+/** Is the extended ruleset in play (settlement buildings, shut gates and ladders)? */
 export const extendedRules = (s: GameState) => (s.settings.rules ?? 'extended') === 'extended';
 
-/** Quests that make sense under the game's rules (no lair quests without lairs). */
-export const questInPlay = (s: GameState | undefined, q: QuestDef) =>
-  !s || extendedRules(s) || !(q.objective.type === 'stat' && q.objective.stat === 'lairsCleared');
+/** Quests that make sense under the game's rules. Both rulesets now have lairs, so every quest is in play. */
+export const questInPlay = (_s: GameState | undefined, _q: QuestDef) => true;
 
 export const questsForPath = (p: Player, s?: GameState) => QUESTS.filter((q) => q.path === p.path && questInPlay(s, q));
 

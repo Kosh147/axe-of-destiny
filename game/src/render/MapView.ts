@@ -224,7 +224,7 @@ export class MapView {
 
   centerOn(x: number, y: number): void {
     const sc = this.world.scale.x;
-    this.world.position.set(
+    this.placeWorld(
       this.app.screen.width / 2 - (x * TILE + TILE / 2) * sc,
       this.app.screen.height / 2 - (y * TILE + TILE / 2) * sc,
     );
@@ -345,11 +345,27 @@ export class MapView {
       if (!explored[idx(s, c.x, c.y)]) continue;
       const cx = c.x * TILE + TILE / 2, cy = c.y * TILE + TILE / 2;
       const color = s.players[c.owner]?.color ?? NEUTRAL;
-      g.rect(cx - 9, cy - 8, 18, 18).fill(0x8d8a84).stroke({ width: 1.5, color: 0x2c2a27 });
-      for (let k = 0; k < 3; k++) g.rect(cx - 9 + k * 7, cy - 12, 4, 4).fill(0x8d8a84).stroke({ width: 1, color: 0x2c2a27 });
-      g.roundRect(cx - 3, cy + 2, 6, 8, 3).fill(0x2a2118);
-      g.rect(cx - 1, cy - 24, 2, 12).fill(0x2a2a2a);
-      g.poly([cx + 1, cy - 24, cx + 11, cy - 20, cx + 1, cy - 16]).fill(color);
+      const lv = c.level ?? 2;
+      if (lv === 1) {
+        // A small castle: a timber tower inside a palisade.
+        for (let k = -11; k <= 9; k += 3) g.poly([cx + k, cy + 10, cx + k, cy - 1, cx + k + 1.5, cy - 4, cx + k + 3, cy - 1, cx + k + 3, cy + 10]).fill(0x9a7448).stroke({ width: 0.8, color: 0x3a2814 });
+        g.rect(cx - 5, cy - 12, 10, 14).fill(0x7e5d3a).stroke({ width: 1.2, color: 0x3a2814 });
+        g.poly([cx - 7, cy - 12, cx, cy - 18, cx + 7, cy - 12]).fill(0x5a3e24).stroke({ width: 1, color: 0x3a2814 });
+        g.rect(cx - 0.8, cy - 28, 1.6, 11).fill(0x2a2a2a);
+        g.poly([cx + 0.8, cy - 28, cx + 9, cy - 25, cx + 0.8, cy - 22]).fill(color);
+      } else {
+        // Medium and large: stone keeps; the large one with two towers.
+        const w = lv === 3 ? 12 : 9;
+        g.rect(cx - w, cy - 8, w * 2, 18).fill(0x8d8a84).stroke({ width: 1.5, color: 0x2c2a27 });
+        for (let k = 0; k < (lv === 3 ? 4 : 3); k++) g.rect(cx - w + k * 7, cy - 12, 4, 4).fill(0x8d8a84).stroke({ width: 1, color: 0x2c2a27 });
+        if (lv === 3) for (const dx of [-w - 2, w - 4]) {
+          g.rect(cx + dx, cy - 16, 6, 26).fill(0x9a968f).stroke({ width: 1.3, color: 0x2c2a27 });
+          g.poly([cx + dx - 1, cy - 16, cx + dx + 3, cy - 22, cx + dx + 7, cy - 16]).fill(0x6b4a3a).stroke({ width: 1, color: 0x2c2a27 });
+        }
+        g.roundRect(cx - 3, cy + 2, 6, 8, 3).fill(0x2a2118);
+        g.rect(cx - 1, cy - 24, 2, 12).fill(0x2a2a2a);
+        g.poly([cx + 1, cy - 24, cx + 11, cy - 20, cx + 1, cy - 16]).fill(color);
+      }
     }
     for (const l of s.lairs) {
       if (!explored[idx(s, l.x, l.y)]) continue;
@@ -477,7 +493,7 @@ export class MapView {
         const dxm = cx - from[0];
         if (Math.abs(dxm) > 2) sp.face = dxm > 0 ? 1 : -1;
         if (len > TILE * 14) { sp.anim = null; sp.root.position.set(cx, cy); }
-        else sp.anim = { pts, t0: now, dur: Math.max(220, Math.min(1600, (len / TILE) * 190)), pop: false };
+        else sp.anim = { pts, t0: now, dur: Math.max(260, Math.min(1900, (len / TILE) * 220)), pop: false };
       }
       sp.x = cx;
       sp.y = cy;
@@ -525,11 +541,15 @@ export class MapView {
         const segs: number[] = [];
         let total = 0;
         for (let i = 1; i < a.pts.length; i++) { const d = Math.hypot(a.pts[i][0] - a.pts[i - 1][0], a.pts[i][1] - a.pts[i - 1][1]); segs.push(d); total += d; }
+        // Along a smooth curve through the tile centres, so the band rounds corners instead of turning sharply.
         let want = e * total, i = 0;
         while (i < segs.length - 1 && want > segs[i]) { want -= segs[i]; i++; }
-        const t = segs[i] ? want / segs[i] : 1;
-        const [x0, y0] = a.pts[i], [x1, y1] = a.pts[i + 1] ?? a.pts[i];
-        sp.root.position.set(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t);
+        const t = segs[i] ? Math.min(1, want / segs[i]) : 1;
+        const [px, py] = catmullAt(a.pts, i, t);
+        // Turn to face each leg of the march as it comes.
+        const ddx = (a.pts[i + 1]?.[0] ?? px) - a.pts[i][0];
+        if (Math.abs(ddx) > 2) sp.face = ddx > 0 ? 1 : -1;
+        sp.root.position.set(px, py);
         const steps = Math.max(2, Math.round(total / (TILE * 0.45)));
         if (sp.atSea) {
           sp.body.rotation = sway + Math.sin(k * Math.PI * steps * 0.5) * 0.1;
@@ -624,7 +644,7 @@ export class MapView {
       if (drag) {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
-        if (drag.moved) this.world.position.set(drag.wx + dx, drag.wy + dy);
+        if (drag.moved) this.placeWorld(drag.wx + dx, drag.wy + dy);
       }
       const t = this.tileAt(e.clientX, e.clientY);
       const key = t ? `${t.x},${t.y}` : '';
@@ -653,12 +673,25 @@ export class MapView {
       const next = Math.max(0.35, Math.min(2.5, old * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
       const k = next / old;
       this.world.scale.set(next);
-      this.world.position.set(mx - (mx - this.world.x) * k, my - (my - this.world.y) * k);
+      this.placeWorld(mx - (mx - this.world.x) * k, my - (my - this.world.y) * k);
     }, { passive: false });
   }
 
   pan(dx: number, dy: number): void {
-    this.world.position.set(this.world.x + dx, this.world.y + dy);
+    this.placeWorld(this.world.x + dx, this.world.y + dy);
+  }
+
+  /** Move the map, but never off the screen: a map wider than the view keeps its edges past the view's
+   * edges (with a little margin); a smaller one stays wholly inside it. */
+  private placeWorld(x: number, y: number): void {
+    const s = this.state;
+    if (!s) { this.world.position.set(x, y); return; }
+    const sc = this.world.scale.x, margin = 120;
+    const clamp = (v: number, size: number, view: number) => {
+      const lo = Math.min(view - size - margin, margin), hi = Math.max(margin, view - size - margin);
+      return size + 2 * margin > view ? Math.min(margin, Math.max(view - size - margin, v)) : Math.min(hi, Math.max(lo, v));
+    };
+    this.world.position.set(clamp(x, s.width * TILE * sc, this.app.screen.width), clamp(y, s.height * TILE * sc, this.app.screen.height));
   }
 }
 
@@ -726,4 +759,14 @@ function treasureChest(g: Graphics, x: number, y: number): void {
   g.rect(x - 1.2, y - 3, 2.4, 4).fill(0xf2c94c).stroke({ width: 0.6, color: 0x2a1a0c });
   g.moveTo(x - 6, y + 2).lineTo(x + 6, y + 2).stroke({ width: 1, color: 0x3a3a3a });
   g.circle(x + 4, y - 6, 1.3).fill(0xfff6c8);
+}
+
+/** A point on the Catmull-Rom curve through pts, at fraction t of segment i. */
+function catmullAt(pts: [number, number][], i: number, t: number): [number, number] {
+  const n = pts.length - 1;
+  if (n <= 0) return pts[0];
+  const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[Math.min(n, i + 1)], p3 = pts[Math.min(n, i + 2)];
+  const c = (k: 0 | 1) =>
+    0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t * t * t);
+  return [c(0), c(1)];
 }

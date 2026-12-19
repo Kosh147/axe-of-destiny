@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -64,6 +64,12 @@ export interface Castle {
   owner: number;
   x: number;
   y: number;
+  /** 1 small (wooden walls), 2 medium, 3 large (stone walls). */
+  level: 1 | 2 | 3;
+  /** The castle's own warriors. They ride out against foes nearby and come back the same day. */
+  garrison: Unit[];
+  /** Turn of the last building step: one step a turn. */
+  raised: number;
 }
 
 export type LairKind = 'wolves' | 'barrow' | 'trollDen' | 'wyrm';
@@ -186,7 +192,7 @@ export interface GameSettings {
   goal: 'saga' | 'short';
   shortGoal: number;
   difficulty: Difficulty;
-  /** 'core': the lean ruleset (no buildings, roads, castles or monster lairs). 'extended': everything. */
+  /** 'core' (Classic): close to the original game. 'extended': Classic plus settlement buildings, gates and ladders. */
   rules: Rules;
   /** 'random': a new world from the seed. 'europe': the Viking-age map of Europe (fixed). */
   world?: World;

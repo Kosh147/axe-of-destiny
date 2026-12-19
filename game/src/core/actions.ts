@@ -4,7 +4,8 @@
 import { createBattle, type Battle, type Side } from './battle';
 import { resolveBattle, type BattleResult } from './combat';
 import { idx } from './grid';
-import { castleWall, seizeCastle } from './building';
+import { CASTLE_BOUNTY, castleWall, repairGarrisons, seizeCastle } from './building';
+import { castleSallies } from './castles';
 import { onAttack, tradeIncome, yearlyDiplomacy } from './diplomacy';
 import { lairName } from './lairs';
 import { dropItemsOfDead, pickUpItems } from './items';
@@ -151,8 +152,8 @@ export function defendersAt(s: GameState, attacker: number, x: number, y: number
   const lair = lairAt(s, x, y);
   const c = castleAt(s, x, y);
   const castle = c && c.owner !== attacker ? c : undefined;
-  const units = [...armies.flatMap((a) => a.units), ...(settlement?.militia ?? []), ...(lair?.units ?? [])];
-  const wall = Math.max(settlement ? wallFactor(settlement) : 0, castleWall(s, x, y, armies[0]?.owner));
+  const units = [...(castle?.garrison ?? []), ...armies.flatMap((a) => a.units), ...(settlement?.militia ?? []), ...(lair?.units ?? [])];
+  const wall = Math.max(settlement ? wallFactor(settlement) : 0, castleWall(s, x, y, attacker));
   return { units, armies, settlement, lair, castle, wall };
 }
 
@@ -170,7 +171,8 @@ export function targetNameAt(s: GameState, attacker: number, x: number, y: numbe
   const d = defendersAt(s, attacker, x, y);
   if (d.settlement) return d.settlement.name;
   if (d.lair) return lairName(d.lair);
-  if (d.armies[0]) return `${s.players[d.armies[0].owner].name}\u2019s ${d.castle ? 'castle' : 'army'}`;
+  if (d.castle) return `${s.players[d.castle.owner].name}\u2019s castle`;
+  if (d.armies[0]) return `${s.players[d.armies[0].owner].name}\u2019s army`;
   return 'the enemy';
 }
 
@@ -201,7 +203,8 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   const targetName = targetNameAt(s, a.owner, x, y);
   // Diplomatic consequences: attacking a settlement is war; attacking armies is less grave.
   if (d.settlement?.owner != null) onAttack(s, a.owner, d.settlement.owner, 'settlement');
-  for (const o of new Set(d.armies.map((x) => x.owner))) if (o !== d.settlement?.owner) onAttack(s, a.owner, o, d.castle?.owner === o ? 'settlement' : 'army');
+  if (d.castle) onAttack(s, a.owner, d.castle.owner, 'settlement');
+  for (const o of new Set(d.armies.map((x) => x.owner))) if (o !== d.settlement?.owner && o !== d.castle?.owner) onAttack(s, a.owner, o, 'army');
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
   const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
   dropItemsOfDead(s, dead, x, y);
@@ -209,11 +212,13 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   a.units = keep(a.units);
   for (const da of d.armies) da.units = keep(da.units);
   if (d.settlement) d.settlement.militia = keep(d.settlement.militia);
+  const manned = !!d.castle && (d.castle.garrison.length > 0 || d.armies.some((o) => o.owner === d.castle!.owner));
+  if (d.castle) d.castle.garrison = keep(d.castle.garrison);
   // Monsters do not heal between fights.
   if (d.lair) d.lair.units = d.lair.units.filter((u) => battle.survivors.has(u.id));
 
   // Tell the defenders' owners.
-  const owners = new Set([...d.armies.map((o) => o.owner), d.settlement?.owner].filter((o): o is number => o != null));
+  const owners = new Set([...d.armies.map((o) => o.owner), d.settlement?.owner, d.castle?.owner].filter((o): o is number => o != null));
   for (const o of owners)
     report(s, o, `${s.players[a.owner].name} attacked ${targetName}: ${battle.attackerWon ? 'we were defeated' : 'we held'}.`);
 
@@ -231,6 +236,12 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   a.x = x;
   a.y = y;
   if (d.lair) clearLair(s, a, d.lair);
+  // As in the original, beating a castle's defenders pays.
+  if (d.castle && manned) {
+    const gold = CASTLE_BOUNTY * d.castle.level;
+    s.players[a.owner].gold += gold;
+    report(s, a.owner, `Your warriors took the castle of ${s.players[d.castle.owner].name}: +${gold} gold.`);
+  }
   seizeCastle(s, a);
   reveal(s, a.owner);
   pickUpItems(s, a);
@@ -282,7 +293,8 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
       break;
     case 'sack':
       st.militia = [];
-      st.sacked = 3;
+      // Extended: the town is left defenceless for a while. Classic: as in the original, it is never empty.
+      st.sacked = extendedRules(s) ? 2 : 0;
       a.moves = Math.floor(a.moves / 2);
       if (rand(s) < 0.4) recruits = 1;
       break;
@@ -305,6 +317,9 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
     }
   }
   if (st.pop <= 0 && st.owner !== a.owner) st.owner = null;
+  // Classic: the townsfolk who hid from the fight take up arms again at once, so a second attack meets some of them.
+  if (!extendedRules(s) && st.pop > 0 && (choice === 'raid' || choice === 'sack'))
+    musterMilitia(s, st, Math.ceil(economy(s, st).militiaCap / (choice === 'raid' ? 3 : 4)));
   p.stats.raids++;
   if (choice === 'burn') p.stats.burns++;
   if (choice === 'sack') p.stats.sacks++;
@@ -405,6 +420,13 @@ export function fixCapitals(s: GameState): void {
   }
 }
 
+/** Up to `n` more townsfolk take up arms, to the settlement's limit. */
+function musterMilitia(s: GameState, st: Settlement, n: number): void {
+  const e = economy(s, st);
+  for (let k = 0; k < n && st.militia.length < e.militiaCap; k++)
+    st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(st.militia.length, e.size, st)));
+}
+
 function growSettlement(s: GameState, st: Settlement): number {
   if (st.pop <= 0) return 0;
   const e = economy(s, st);
@@ -420,7 +442,7 @@ function growSettlement(s: GameState, st: Settlement): number {
   const e2 = economy(s, st);
   st.treasury = Math.min(e2.storeCap, st.treasury + e2.production);
   if (st.sacked > 0) st.sacked--;
-  else if (st.militia.length < e2.militiaCap) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(st.militia.length, e2.size, st)));
+  else musterMilitia(s, st, Math.max(1, Math.ceil(e2.militiaCap / 4)));
   return economy(s, st).income;
 }
 
@@ -450,6 +472,7 @@ export function startTurn(s: GameState, player: number): void {
   const p = s.players[player];
   let income = 0;
   for (const st of s.settlements) if (st.owner === player) income += growSettlement(s, st);
+  repairGarrisons(s, player);
   if (p.kind === 'ai') income = Math.round(income * (1 + difficultyOf(s).aiIncome));
   p.gold += income;
   if (income) report(s, player, `Taxes from your settlements: +${income} gold.`);
@@ -525,6 +548,8 @@ export function endTurn(s: GameState): void {
   // Quests are judged at the end of the turn in which they are fulfilled.
   if (s.players[s.current].alive) checkQuest(s, s.current);
   if (s.over) return;
+  // Garrisons of nearby castles ride out against the armies and villages of whoever has just moved.
+  castleSallies(s, s.current);
   checkEliminations(s);
   if (s.over) return;
   let next = s.current;

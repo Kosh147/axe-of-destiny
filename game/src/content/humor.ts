@@ -71,6 +71,13 @@ const BY_TYPE: Partial<Record<UnitType, Partial<Record<Moment, string[]>>>> = {
   wyrm: { start: ['*smoke curls*', 'Mine. All mine.'], kill: ['*burp*'] },
 };
 
+/** Every bark there is, for checking translations. */
+export const allBarks = (): string[] => [
+  ...Object.values(COMMON).flat(),
+  ...Object.values(BY_RACE).flatMap((m) => Object.values(m ?? {}).flat()),
+  ...Object.values(BY_TYPE).flatMap((m) => Object.values(m ?? {}).flat()),
+] as string[];
+
 /** A line for a unit at a moment, from its type first, then its people, then anyone's. */
 export function bark(type: UnitType, race: Race, m: Moment): string {
   const pool = [...(BY_TYPE[type]?.[m] ?? []), ...(BY_TYPE[type]?.[m] ?? []), ...(BY_RACE[race]?.[m] ?? []), ...COMMON[m]];

@@ -141,3 +141,10 @@ export function directionFrom(from: { x: number; y: number; name: string }, to: 
   const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
   return `${d} day${d === 1 ? '' : 's'}’ march ${COMPASS[(sector + 8) % 8]} of ${from.name}`;
 }
+
+/** Every name and tale of the lairs, for checking translations. */
+export const lairTexts = (): string[] => [
+  ...Object.values(LAIRS).map((l) => l.name),
+  ...Object.values(LORE).flatMap((l) => [...l.names, ...l.woes]),
+  ...[...HOARD, ...WYRM_HOARD].map((i) => i.name),
+];

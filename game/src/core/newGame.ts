@@ -122,7 +122,7 @@ export function newGame(settings: GameSettings): GameState {
   });
 
   if (!europe) makeMonasteries(s, r, capitals);
-  if (s.settings.rules !== 'core') fortifyAndJoin(s, r, capitals);
+  fortifyAndJoin(s, r, capitals, s.settings.rules === 'core');
 
   // Fill storehouses halfway and muster full militias.
   for (const st of s.settlements) {
@@ -132,7 +132,8 @@ export function newGame(settings: GameSettings): GameState {
     for (let k = 0; k < e.militiaCap; k++) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(k, size, st)));
   }
 
-  if (s.settings.rules !== 'core') placeLairs(s, r);
+  // Monster dens in both rulesets: the original had its dragons lying on their hoards.
+  placeLairs(s, r);
 
   // Each chieftain knows the lands around their hall.
   for (const p of s.players) {
@@ -183,9 +184,10 @@ function makeMonasteries(s: GameState, r: Rng, capitals: Settlement[]): void {
 }
 
 /** Independent towns are not defenceless: some raised walls and a mead-hall, and old roads join neighbours. */
-function fortifyAndJoin(s: GameState, r: Rng, capitals: Settlement[]): void {
+/** Independent towns get walls and mead-halls (Extended only), and roads to their neighbours (both rulesets). */
+function fortifyAndJoin(s: GameState, r: Rng, capitals: Settlement[], classic: boolean): void {
   const towns = s.settlements.filter((st) => !capitals.includes(st) && !st.monastery);
-  for (const st of towns) {
+  for (const st of classic ? [] : towns) {
     const size = sizeOf(st.pop);
     if (size >= 1 && r() < 0.3) st.built.push('palisade');
     if (size >= 2 && r() < 0.3) { if (!st.built.includes('palisade')) st.built.push('palisade'); st.built.push('stoneWalls'); }

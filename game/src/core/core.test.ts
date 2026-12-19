@@ -4,7 +4,7 @@ import { resolveBattle } from './combat';
 import { idx } from './grid';
 import { newGame } from './newGame';
 import { findPath } from './path';
-import type { GameState } from './types';
+import { SAVE_VERSION, type GameState } from './types';
 import { makeUnit, settlementById, stepCost } from './world';
 import { migrate } from '../save/storage';
 import { QUESTS } from '../content/quests';
@@ -246,7 +246,7 @@ describe('quests', () => {
     delete v1.settings.goal;
     for (const p of v1.players) { delete p.quest; delete p.stats; delete p.blessings; delete p.sons; }
     const m = migrate(v1);
-    expect(m.saveVersion).toBe(10);
+    expect(m.saveVersion).toBe(SAVE_VERSION);
     expect(m.lairs).toEqual([]);
     expect(m.settlements[0].built).toEqual([]);
     expect(m.settings.difficulty).toBe('normal');

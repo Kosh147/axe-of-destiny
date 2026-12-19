@@ -15,6 +15,8 @@ export interface SaveMeta {
   savedAt: number;
   year: number;
   player: string;
+  /** Which rules the game is played by (older saves without it are Extended). */
+  rules?: 'core' | 'extended';
 }
 
 interface SaveRecord extends SaveMeta {
@@ -115,6 +117,12 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
       }),
     };
   },
+  // v11: castles grow in three steps and keep garrisons. Old keeps become medium castles, to be manned.
+  10: (s) => ({
+    ...s,
+    saveVersion: 11,
+    castles: s.castles.map((c: any) => ({ level: 2, garrison: [], raised: -1, ...c })),
+  }),
 };
 
 const QUEST_RENAMES_V9: Record<string, string> = {
@@ -180,7 +188,7 @@ export async function loadGame(name: string): Promise<GameState | null> {
 export async function listSaves(): Promise<SaveMeta[]> {
   const all = await tx<SaveRecord[]>('readonly', (st) => st.getAll());
   return all
-    .map(({ name, savedAt, year, player }) => ({ name, savedAt, year, player }))
+    .map(({ name, savedAt, year, player, state }) => ({ name, savedAt, year, player, rules: state?.settings?.rules ?? 'extended' }))
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 
