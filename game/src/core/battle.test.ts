@@ -244,3 +244,55 @@ describe('Classic melee', () => {
     }
   });
 });
+
+describe('archers first, and retreat', () => {
+  const field = (s: GameState, att: UnitType[], def: UnitType[]) =>
+    createBattle(s, units(s, att), units(s, def), { terrain: 'grass', wall: 0, humanSide: null });
+
+  it('with more bowmen the attackers’ warriors wait for the foe; with equal bows they go in', async () => {
+    const { chooseAction } = await import('./battle');
+    const s = game();
+    const more = field(s, ['swordsman', 'archer', 'archer'], ['swordsman', 'swordsman', 'archer']);
+    more.obstacles = [];
+    more.side = 0;
+    const sw = fighters(more, 0).find((u) => u.type === 'swordsman')!;
+    expect(chooseAction(more, s, sw).kind).toBe('wait');
+    const equal = field(s, ['swordsman', 'archer'], ['swordsman', 'archer']);
+    equal.obstacles = [];
+    const sw2 = fighters(equal, 0).find((u) => u.type === 'swordsman')!;
+    expect(chooseAction(equal, s, sw2).kind).toBe('move');
+  });
+
+  it('never stalls: battles with more, equal or no bows on either side are decided', () => {
+    const s = game();
+    for (const [att, def] of [
+      [['swordsman', 'swordsman', 'archer', 'archer'], ['swordsman', 'swordsman', 'archer']],
+      [['swordsman', 'archer'], ['swordsman', 'archer']],
+      [['swordsman', 'archer', 'archer'], ['swordsman', 'archer', 'archer', 'archer']],
+      [['swordsman'], ['swordsman']],
+    ] as UnitType[][][]) {
+      const b = field(s, att, def);
+      autoResolve(b, s);
+      expect(b.over).toBe(true);
+      expect(b.round).toBeLessThan(40);
+    }
+  });
+
+  it('a side that sounds the retreat leaves the field alive; townsfolk cannot retreat', async () => {
+    const { canRetreat } = await import('./battle');
+    const s = game();
+    const b = createBattle(s, units(s, ['swordsman', 'archer', 'hero']), units(s, ['farmer', 'farmer']), { terrain: 'grass', wall: 0, humanSide: null, mobile: [] });
+    // mobile: [] means nobody may leave: neither side can retreat.
+    expect(canRetreat(b, 0)).toBe(false);
+    const b2 = createBattle(s, units(s, ['swordsman', 'archer', 'hero']), units(s, ['berserker', 'berserker', 'berserker']), { terrain: 'grass', wall: 0, humanSide: null });
+    expect(canRetreat(b2, 0)).toBe(true);
+    expect(canRetreat(b2, 1)).toBe(false); // defenders not from an army
+    b2.retreat = [true, false];
+    autoResolve(b2, s);
+    expect(b2.winner).toBe(1);
+    const r = battleResult(b2);
+    const fled = b2.units.filter((u) => u.side === 0 && u.state === 'fled');
+    expect(fled.length).toBeGreaterThan(0);
+    for (const u of fled) expect(r.survivors.has(u.id)).toBe(true);
+  });
+});

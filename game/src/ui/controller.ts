@@ -1050,6 +1050,7 @@ export class Controller {
         </div>
         <div class="langs" data-raw>${LANGS.map((l) => `<button type="button" data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.name}</button>`).join('')}</div>
         <div class="disclaimer">Inspired by <i>Hammer of the Gods</i> (1994) · Not affiliated with it or its makers</div>
+        <div class="version muted" data-raw>${__APP_VERSION__}</div>
       </div>`, [], { opaque: !inGame });
     const on = (t: string, fn: () => void) => box.querySelector(`[data-t="${t}"]`)?.addEventListener('click', fn);
     on('resume', () => this.closeModal());

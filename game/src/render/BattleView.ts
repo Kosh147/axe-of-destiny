@@ -1169,6 +1169,12 @@ export class BattleView {
           await this.shake(9, 380);
           break;
         }
+        case 'retreat': {
+          sound.play('horn');
+          this.float('Retreat!', (e.side === 0 ? 2 : BW - 2) * this.cell, this.cell * 0.9, 0xffd0a0, 1.3);
+          await this.tween(450, () => {});
+          break;
+        }
         case 'sally': {
           sound.play('horn');
           const b2 = this.battle;

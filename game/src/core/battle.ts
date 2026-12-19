@@ -3,7 +3,9 @@
 // A battle is a small grid. Attackers deploy on the left, defenders on the right.
 // Every round the defenders act first, then the attackers. On its turn a unit may
 // move one square (8 ways), strike an adjacent enemy, shoot an enemy in range and
-// in sight, use a charm, wait, or flee (attackers only, from the left edge).
+// in sight, use a charm, wait, or flee from its own edge of the field. A side whose warriors come from
+// a chieftain's army may sound the retreat: they all make for their edge and leave the field alive.
+// Townsfolk, castle garrisons and monsters have nowhere to go and fight to the end.
 // A walled place fills one column of the field with its wall. Arrows fly over it.
 // Feet pass only through the gateways. Classic rules: a gateway is an open gap in the wall, held by
 // the defenders' warriors; nothing needs battering. Extended rules: the gateways have gates, shut to
@@ -59,6 +61,10 @@ export interface Battle {
   /** Impassable squares (trees, rocks), as y * BW + x. */
   obstacles: number[];
   units: BUnit[];
+  /** Units that may leave the field (they belong to a chieftain's army). Unset: all the attackers. */
+  mobile?: number[];
+  /** A side has sounded the retreat: its mobile warriors make for their edge. */
+  retreat?: [boolean, boolean];
   /** Units that did not fit on the field. They share their side's fate. */
   reserves: { id: number; side: Side }[];
   round: number;
@@ -84,6 +90,7 @@ export type BattleEvent =
   | { t: 'gate'; y: number; hp: number }
   | { t: 'breach'; y: number }
   | { t: 'sally' }
+  | { t: 'retreat'; side: Side }
   | { t: 'climb'; id: number; ok: boolean }
   | { t: 'round'; round: number };
 
@@ -94,7 +101,8 @@ export type BattleAction =
   | { kind: 'spell'; itemId: number; target: number }
   | { kind: 'bash'; y: number }
   | { kind: 'wait' }
-  | { kind: 'flee' };
+  | { kind: 'flee' }
+  | { kind: 'retreat' };
 
 export interface BattleResult {
   attackerWon: boolean;
@@ -113,6 +121,8 @@ export interface BattleOptions {
   humanSide: Side | null;
   /** Gates that shut, and ladders (Extended rules); without them the gateways are open gaps. */
   gates?: boolean;
+  /** Ids of the units that may leave the field. Default: all the attackers. */
+  mobile?: number[];
 }
 
 export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[], o: BattleOptions): Battle {
@@ -158,6 +168,7 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
     gates, gateHp: gates.map(() => gateMax), gateMax, sally: false, gated, classic: o.gates === false, pelted: 0,
     obstacles, units, reserves,
     round: 1, side: 1, activeId: null, humanSide: o.humanSide, over: false, winner: null,
+    mobile: o.mobile ?? attackers.map((u) => u.id), retreat: [false, false],
   };
   checkEnd(b);
   if (!b.over) advance(b);
@@ -259,7 +270,14 @@ export function lineOfSight(b: Battle, a: BUnit, t: BUnit): boolean {
 export const canMelee = (u: BUnit, t: BUnit) => t.side !== u.side && dist(u, t) === 1 && u.st.melee > 0;
 export const canShoot = (b: Battle, u: BUnit, t: BUnit) =>
   t.side !== u.side && u.st.missile > 0 && dist(u, t) > 1 && dist(u, t) <= u.range && lineOfSight(b, u, t);
-export const canFlee = (u: BUnit) => u.side === 0 && u.x === 0;
+/** May this unit leave the field at all? */
+export const isMobile = (b: Battle, u: BUnit) => (b.mobile ? b.mobile.includes(u.id) : u.side === 0);
+/** Its own edge: the left for attackers, the right for defenders. */
+const edgeX = (side: Side) => (side === 0 ? 0 : BW - 1);
+export const canFlee = (b: Battle, u: BUnit) => isMobile(b, u) && u.x === edgeX(u.side);
+/** Can this side still sound the retreat? */
+export const canRetreat = (b: Battle, side: Side) => !b.retreat?.[side] && fighters(b, side).some((u) => isMobile(b, u));
+export const retreating = (b: Battle, side: Side) => !!b.retreat?.[side];
 
 export function charmsOf(s: GameState, u: BUnit) {
   return s.items.filter((it) => it.holder === u.id && it.spell && (it.charges ?? 0) > 0);
@@ -428,10 +446,18 @@ export function act(b: Battle, s: GameState, action: BattleAction): BattleEvent[
       bash(b, s, u, action.y, ev);
       break;
     case 'flee':
-      if (!canFlee(u)) return null;
+      if (!canFlee(b, u)) return null;
       u.state = 'fled';
       ev.push({ t: 'flee', id: u.id });
       break;
+    case 'retreat': {
+      if (!canRetreat(b, u.side)) return null;
+      (b.retreat ??= [false, false])[u.side] = true;
+      ev.push({ t: 'retreat', side: u.side });
+      // The one who gave the order is the first to go, if it can.
+      if (!isMobile(b, u)) return [...ev, ...(act(b, s, chooseAction(b, s, u)) ?? act(b, s, { kind: 'wait' }) ?? [])];
+      return [...ev, ...(act(b, s, retreatAction(b, u)) ?? act(b, s, { kind: 'wait' }) ?? [])];
+    }
     case 'wait':
       break;
   }
@@ -445,10 +471,49 @@ export function act(b: Battle, s: GameState, action: BattleAction): BattleEvent[
 
 const threat = (u: BUnit) => u.st.melee + u.st.missile + u.hp;
 
+/** A retreating warrior: off the field if at its edge, else a step towards it; cornered, it fights. */
+function retreatAction(b: Battle, u: BUnit): BattleAction {
+  if (canFlee(b, u)) return { kind: 'flee' };
+  const edge = edgeX(u.side);
+  const moves = legalMoves(b, u).sort((p, q) => Math.abs(p.x - edge) - Math.abs(q.x - edge));
+  if (moves.length && Math.abs(moves[0].x - edge) < Math.abs(u.x - edge)) return { kind: 'move', x: moves[0].x, y: moves[0].y };
+  const foe = fighters(b, u.side === 0 ? 1 : 0).filter((f) => canMelee(u, f)).sort((p, q) => p.hp - q.hp)[0];
+  if (foe) return { kind: 'melee', target: foe.id };
+  // Sideways, if the way straight back is blocked.
+  if (moves.length && Math.abs(moves[0].x - edge) === Math.abs(u.x - edge)) return { kind: 'move', x: moves[0].x, y: moves[0].y };
+  return { kind: 'wait' };
+}
+
+const bowmen = (us: BUnit[]) => us.filter((u) => u.st.missile > 0).length;
+
+/** With more bowmen than the foe, the warriors need not rush in: they stand guard and let the arrows do the
+ * work, closing only with those who come to them. Never with equal bows (both would stand and stare), and
+ * not for ever: from round 10 they go in regardless. Behind walls the defenders have their own rules. */
+function holdBack(b: Battle, u: BUnit): boolean {
+  if (u.st.missile > 0 || b.round >= 10) return false;
+  if (u.side === 1 && b.wallX !== null && !b.sally) return false;
+  const mine = fighters(b, u.side), theirs = fighters(b, u.side === 0 ? 1 : 0);
+  if (bowmen(mine) <= bowmen(theirs)) return false;
+  // Arrows must actually be flying: some bowman of ours has a mark, or is still walking into range.
+  return mine.some((m) => m.st.missile > 0);
+}
+
+/** An AI side sounds the retreat when the day is plainly lost and its warriors can still get away. */
+function shouldRetreat(b: Battle, side: Side): boolean {
+  if (!canRetreat(b, side) || b.round < 2) return false;
+  const mine = fighters(b, side), theirs = fighters(b, side === 0 ? 1 : 0);
+  if (!theirs.length) return false;
+  const might = (us: BUnit[]) => us.reduce((n, u) => n + (u.st.melee + u.st.missile) * u.hp, 0);
+  const started = b.units.filter((u) => u.side === side).length;
+  const lost = b.units.filter((u) => u.side === side && u.state === 'dead').length;
+  return lost * 2 >= started && might(mine) < might(theirs) * 0.35;
+}
+
 export function chooseAction(b: Battle, s: GameState, u: BUnit): BattleAction {
   const foes = fighters(b, u.side === 0 ? 1 : 0);
   const friends = fighters(b, u.side);
   if (!foes.length) return { kind: 'wait' };
+  if (b.retreat?.[u.side] && isMobile(b, u)) return retreatAction(b, u);
 
   // Charms first: heal a badly hurt friend, otherwise blast or frighten the most dangerous foe.
   for (const it of charmsOf(s, u)) {
@@ -471,6 +536,7 @@ export function chooseAction(b: Battle, s: GameState, u: BUnit): BattleAction {
   if (adjacent.length) return { kind: 'melee', target: adjacent[0].id };
 
   const nearest = foes.reduce((best, f) => (dist(u, f) < dist(u, best) ? f : best));
+  if (holdBack(b, u)) return { kind: 'wait' };
   // Defenders behind walls man them, unless they have decided to march out.
   if (u.side === 1 && b.wallX !== null && !b.sally) return holdTheWall(b, u);
   // Shooters advance only until something is in range.
@@ -525,7 +591,13 @@ function shouldSally(b: Battle): boolean {
   return shots(att) > shots(def) * 1.3 + 3 && might(def) >= might(att) * 0.6;
 }
 
-export const isAiTurn = (b: Battle) => !b.over && (b.humanSide === null || b.side !== b.humanSide);
+/** The AI moves the active unit: the enemy's, every unit in auto, and a player's warriors in retreat. */
+export const isAiTurn = (b: Battle) => {
+  if (b.over) return false;
+  if (b.humanSide === null || b.side !== b.humanSide) return true;
+  const u = unitById(b, b.activeId);
+  return !!u && !!b.retreat?.[u.side] && isMobile(b, u);
+};
 
 /** Let the AI act once for the active unit. */
 export function aiStep(b: Battle, s: GameState): BattleEvent[] {
@@ -533,6 +605,10 @@ export function aiStep(b: Battle, s: GameState): BattleEvent[] {
   if (!u) return [];
   const pre: BattleEvent[] = [];
   if (u.side === 1 && shouldSally(b)) { b.sally = true; pre.push({ t: 'sally' }); }
+  if (shouldRetreat(b, u.side) && (b.humanSide === null || u.side !== b.humanSide)) {
+    (b.retreat ??= [false, false])[u.side] = true;
+    pre.push({ t: 'retreat', side: u.side });
+  }
   return [...pre, ...(act(b, s, chooseAction(b, s, u)) ?? act(b, s, { kind: 'wait' }) ?? [])];
 }
 
@@ -552,7 +628,7 @@ export function battleResult(b: Battle): BattleResult {
     attackerWon: b.winner === 0,
     survivors: new Set([
       ...b.units.filter((u) => u.state !== 'dead').map((u) => u.id),
-      ...b.reserves.filter((r) => r.side === b.winner).map((r) => r.id),
+      ...b.reserves.filter((r) => r.side === b.winner || (b.retreat?.[r.side] && (b.mobile ? b.mobile.includes(r.id) : r.side === 0))).map((r) => r.id),
     ]),
     rounds: b.round,
     attackerLosses: losses(0),

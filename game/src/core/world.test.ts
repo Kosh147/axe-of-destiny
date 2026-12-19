@@ -281,3 +281,26 @@ describe('ships left on land', () => {
     expect(beachedAt(s, a.x, a.y, 0)).toHaveLength(1);
   });
 });
+
+describe('defenders who retreat', () => {
+  it('fall back to a free tile next to the field, and the victor advances', async () => {
+    const { newGame } = await import('./newGame');
+    const { finishAttack } = await import('./actions');
+    const s = newGame({ mapSize: 'normal', seed: 77, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
+    s.terrain.fill('grass');
+    s.settlements = s.settlements.filter((t) => t.id === s.players[0].capitalId || t.id === s.players[1].capitalId);
+    s.settlements[0].x = 2; s.settlements[0].y = 2; s.settlements[1].x = 40; s.settlements[1].y = 40;
+    s.lairs = [];
+    const att = { id: 801, owner: 0, x: 20, y: 20, units: [makeUnit(s, 'hero'), makeUnit(s, 'berserker')], ship: false, moves: 12 };
+    const def = { id: 802, owner: 1, x: 21, y: 20, units: [makeUnit(s, 'swordsman'), makeUnit(s, 'archer')], ship: false, moves: 12 };
+    s.armies = [att, def];
+    const fledId = def.units[0].id;
+    const result = { attackerWon: true, survivors: new Set([...att.units.map((u) => u.id), fledId]), rounds: 3, attackerLosses: {}, defenderLosses: { archer: 1 } };
+    const out = finishAttack(s, 801, 21, 20, result);
+    expect(out.won).toBe(true);
+    expect(att.x).toBe(21);
+    expect(def.units.map((u) => u.id)).toEqual([fledId]);
+    expect(Math.max(Math.abs(def.x - 21), Math.abs(def.y - 20))).toBe(1);
+    expect(def.x === 21 && def.y === 20).toBe(false);
+  });
+});

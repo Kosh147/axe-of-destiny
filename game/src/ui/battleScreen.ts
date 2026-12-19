@@ -3,7 +3,7 @@
 import { prefs } from './prefs';
 import { pick, sometimes, EPITAPHS, BEHEADED } from '../content/humor';
 import {
-  canBash, act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canShoot, charmsOf, fighters, isAiTurn,
+  canBash, act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canRetreat, canShoot, charmsOf, fighters, isAiTurn,
   legalMoves, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
 } from '../core/battle';
 import { describeItem, itemsOf } from '../core/items';
@@ -44,6 +44,8 @@ export class BattleScreen {
   private hover: { x: number; y: number } | null = null;
   private log: string[] = [];
   private skipping = false;
+  /** The player's side, kept while auto mode hands it to the AI. */
+  private mySide: 0 | 1 | null = 0;
   private done: (r: BattleResult) => void = () => {};
   private keyHandler = (e: KeyboardEvent) => this.onKey(e);
 
@@ -62,6 +64,7 @@ export class BattleScreen {
     this.log = [];
     this.spellItem = null;
     this.skipping = false;
+    this.mySide = b.humanSide;
     this.view.speed = 1;
     $('battle').classList.remove('hidden');
     await this.view.init($('battle-field'));
@@ -127,11 +130,30 @@ export class BattleScreen {
     await this.continueAI();
   }
 
-  private async finish(): Promise<void> {
-    const won = this.b.winner === 0;
-    this.say(won ? 'The field is yours!' : 'The attack has failed.');
+  /** Take command again: the AI stops at your next warrior's turn. */
+  private manual(): void {
+    if (this.b.over || this.mySide === null || this.b.humanSide !== null) return;
+    this.b.humanSide = this.mySide;
+    this.view.speed = 1;
+    this.say('You take command again.');
     this.refresh();
-    await this.view.celebrate(this.b.winner, won ? 'Victory!' : this.b.humanSide === null && this.b.winner === null ? 'The field is held' : 'Defeat');
+  }
+
+  /** Sound the retreat while the AI is fighting for you: it takes effect at once. */
+  private retreatNow(): void {
+    if (this.mySide === null || !canRetreat(this.b, this.mySide)) return;
+    (this.b.retreat ??= [false, false])[this.mySide] = true;
+    this.say('You sound the retreat! Your warriors make for the edge of the field.');
+    this.refresh();
+  }
+
+  private async finish(): Promise<void> {
+    const me = this.mySide ?? 0;
+    const won = this.b.winner === me;
+    const fledHome = !!this.b.retreat?.[me] && !won;
+    this.say(won ? 'The field is yours!' : fledHome ? 'Your warriors get away from the field.' : me === 0 ? 'The attack has failed.' : 'The defence has failed.');
+    this.refresh();
+    await this.view.celebrate(this.b.winner, won ? 'Victory!' : fledHome ? 'Retreat' : 'Defeat');
     await new Promise((r) => setTimeout(r, 500));
     window.removeEventListener('keydown', this.keyHandler);
     $('battle').classList.add('hidden');
@@ -166,7 +188,8 @@ export class BattleScreen {
   private onKey(e: KeyboardEvent): void {
     if (e.key === ' ' || e.key.toLowerCase() === 'w') { e.preventDefault(); void this.perform({ kind: 'wait' }); }
     else if (e.key === 'Escape') { this.spellItem = null; this.refresh(); }
-    else if (e.key.toLowerCase() === 'f' && this.active && canFlee(this.active)) void this.perform({ kind: 'flee' });
+    else if (e.key.toLowerCase() === 'f' && this.active && canFlee(this.b, this.active)) void this.perform({ kind: 'flee' });
+    else if (e.key.toLowerCase() === 'a') { if (this.b.humanSide === null) this.manual(); else void this.auto(); }
   }
 
   // ─── HUD ───────────────────────────────────────────────────────────────
@@ -183,7 +206,7 @@ export class BattleScreen {
   private name(id: number): string {
     const u = unitById(this.b, id);
     if (!u) return '?';
-    return `${u.side === 0 ? 'your' : 'their'} ${UNITS[u.type].name.toLowerCase()}`;
+    return `${u.side === (this.mySide ?? 0) ? 'your' : 'their'} ${UNITS[u.type].name.toLowerCase()}`;
   }
 
   private narrate(ev: BattleEvent[]): void {
@@ -212,6 +235,7 @@ export class BattleScreen {
         case 'round': this.say(`— Round ${e.round} —`); break;
         case 'bash': this.say(`${cap(this.name(e.id))} batters the gate.`); break;
         case 'breach': this.say('The gate gives way!'); break;
+        case 'retreat': this.say(e.side === (this.mySide ?? 0) ? 'You sound the retreat! Your warriors make for the edge of the field.' : 'They sound the retreat and run for the edge of the field!'); break;
         case 'sally': this.say(this.b.gated ? 'The defenders throw open their gates and march out!' : 'The defenders leave their walls and charge out through the gateways!'); break;
         case 'climb': this.say(e.ok ? `${cap(this.name(e.id))} scales the wall!` : `${cap(this.name(e.id))} is thrown down from the ladder.`); break;
       }
@@ -270,7 +294,9 @@ export class BattleScreen {
 
     const btns = $('b-buttons');
     if (!u || b.over) {
-      btns.innerHTML = b.over ? '' : `<button class="ibtn" data-b="fast" ${tip('Faster|Speed up the fighting')}>${icon('next')}</button>
+      btns.innerHTML = b.over ? '' : `${b.humanSide === null && this.mySide !== null ? `<button class="ibtn primary" data-b="manual" ${tip('Auto is on (A)|Click to take command again at your next warrior')}>${icon('auto')}</button>` : ''}
+        ${this.mySide !== null && b.humanSide !== null && canRetreat(b, this.mySide) ? `<button class="ibtn" data-b="retreat" ${tip('Retreat|Your army’s warriors make for your edge of the field and leave it alive|They are kept for the next battle')}>${icon('flag')}</button>` : ''}
+        <button class="ibtn" data-b="fast" ${tip('Faster|Speed up the fighting')}>${icon('next')}</button>
         <button class="ibtn" data-b="skip" ${tip('Skip|Settle the battle at once')}>${icon('end')}</button>`;
     } else {
       const charms = charmsOf(this.s, u);
@@ -278,15 +304,18 @@ export class BattleScreen {
         ${this.spellItem !== null ? '<span class="chip gold">Choose a target · Esc to cancel</span>' : ''}
         <span class="help" ${tip('Orders|Green square: move|Red ring: strike|Gold ring: shoot|Orange: batter the gate|Archers shoot over walls|Click another warrior to command it')}>${icon('help')}</span>
         <button class="ibtn" data-b="wait" ${tip('Wait (Space)')}>${icon('wait')}</button>
-        ${canFlee(u) ? `<button class="ibtn" data-b="flee" ${tip('Flee (F)|Leave the field and survive')}>${icon('boot')}</button>` : ''}
+        ${canFlee(b, u) ? `<button class="ibtn" data-b="flee" ${tip('Flee (F)|This warrior leaves the field and survives')}>${icon('boot')}</button>` : ''}
+        ${canRetreat(b, u.side) ? `<button class="ibtn" data-b="retreat" ${tip('Retreat|Your army’s warriors make for your edge of the field and leave it alive|They are kept for the next battle|Townsfolk stay to fight')}>${icon('flag')}</button>` : ''}
         ${charms.map((c) => `<button data-b="spell" data-item="${c.id}" class="${this.spellItem === c.id ? 'primary' : ''}" ${tip(`${SPELLS[c.spell!].name}|${SPELLS[c.spell!].text}|${c.charges} charges left`)}>${icon('blessing')}${c.charges}</button>`).join('')}
-        <button class="ibtn" data-b="auto" ${tip('Auto|Let the battle resolve itself')}>${icon('auto')}</button>`;
+        <button class="ibtn" data-b="auto" ${tip('Auto (A)|Let the AI command your side|Click again to take command back')}>${icon('auto')}</button>`;
     }
     btns.querySelectorAll<HTMLButtonElement>('[data-b]').forEach((el) => el.addEventListener('click', () => {
       switch (el.dataset.b) {
         case 'wait': return void this.perform({ kind: 'wait' });
         case 'flee': return void this.perform({ kind: 'flee' });
         case 'auto': return void this.auto();
+        case 'manual': return this.manual();
+        case 'retreat': return void (this.busy ? this.retreatNow() : this.perform({ kind: 'retreat' }));
         case 'fast': this.view.speed = Math.min(6, this.view.speed * 2); return;
         case 'skip': this.skipping = true; return;
         case 'spell': this.spellItem = Number(el.dataset.item); return this.refresh();

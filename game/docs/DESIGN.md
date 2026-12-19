@@ -312,6 +312,10 @@ They see only what they have explored and play by the same rules.
 - **After a sack (Classic):** the town is never left empty: a quarter of its defenders (a third after a raid) take up arms again at once. In both rulesets defenders come back a quarter of the full muster a year; Extended leaves a sacked town without defenders for two years.
 - **Ships left on land (both rulesets):** a group can draw its longship or flying ship up on land and walk on without the +1 per land step of carrying it; any group of the same owner can take it up again. A foe (not at peace) who walks onto an unguarded ship burns it. Two groups with ships joining on land keep one and leave the other on the shore.
 - **Defenders leave their walls** at once when out-bowed but able to win hand to hand, and as soon as arrows fall on them with no bowmen of their own left to answer.
+- **Archers first (AI):** a side with more bowmen than the foe keeps its warriors back and lets the arrows work, fighting only those who come to it. Never with equal bows (both would wait), and not past round 10.
+- **Retreat:** a side whose warriors come from a chieftain's army (player or computer) can sound the retreat; they make for their edge and leave the field alive, kept for the next battle. Beaten defenders who got away fall back to a free neighbouring tile. Townsfolk, castle garrisons and monsters cannot retreat. The AI retreats when half its warriors are dead and it has under a third of the foe's might.
+- **Auto in battle** can be switched on and off (button or A).
+- **Version** (package version, commit, build date) is shown on the title screen.
 - **The map stays in view:** panning and zooming keep it on screen.
 - **Two games (0.12):** the main menu starts each ruleset from its own button, *New Classic game* and *New Extended game*, because they will keep growing apart. The ruleset is shown as a tag in the top bar and in the list of saved games.
 - **New features:** anything new that the original did not have goes into Extended only. Interface and look (grouping armies, peace and war dots, figures and battle effects) are the same in both.
