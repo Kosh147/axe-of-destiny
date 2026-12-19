@@ -558,3 +558,11 @@ button[data-action="end"].ready {
 #turn-info .rules-tag { margin-left: 4px; }
 #modal .form { grid-template-columns: auto minmax(0, 1fr); }
 #modal .form select, #modal .form input:not([type="checkbox"]) { min-width: 0; max-width: 100%; }
+
+/* 0.14: build version on the title screen. */
+.title-screen .version { text-align: center; font-size: 11px; opacity: 0.6; margin-top: 4px; letter-spacing: 0.5px; }
+/* Keep the whole title panel, disclaimer and version included, in view on shorter windows. */
+.title-screen .logo { max-height: min(278px, 30vh); width: auto; max-width: min(440px, 80vw); }
+.title-screen .menu { margin-top: 12px; gap: 6px; }
+.title-screen .langs { margin-top: 10px; }
+.title-screen .disclaimer { margin-top: 10px; }

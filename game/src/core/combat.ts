@@ -7,9 +7,9 @@ import type { GameState, TerrainId, Unit } from './types';
 export type { BattleResult } from './battle';
 
 export function resolveBattle(
-  s: GameState, attackers: Unit[], defenders: Unit[], wall = 0, terrain: TerrainId = 'grass',
+  s: GameState, attackers: Unit[], defenders: Unit[], wall = 0, terrain: TerrainId = 'grass', mobile?: number[],
 ): BattleResult {
-  const b = createBattle(s, attackers, defenders, { terrain, wall, humanSide: null, gates: extendedRules(s) });
+  const b = createBattle(s, attackers, defenders, { terrain, wall, humanSide: null, gates: extendedRules(s), mobile });
   autoResolve(b, s);
   return battleResult(b);
 }

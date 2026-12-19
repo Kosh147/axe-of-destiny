@@ -113,6 +113,8 @@ export const RULES: Record<string, string> = {
   'Not at sea.': 'Не в море.',
   'This group already has a ship.': 'У этого отряда уже есть корабль.',
   'No ship of yours lies here.': 'Здесь нет вашего корабля.',
+  'Your warriors who fled the field had nowhere to go and were cut down.': 'Вашим воинам, бежавшим с поля, некуда было уйти, и их перебили.',
+  'Your warriors got away from the field and fell back.': 'Ваши воины ушли с поля боя и отступили.',
   '{who} burned a ship of yours left on the shore.': '{who} сжигает ваш корабль, оставленный на берегу.',
   'Your warriors burned a ship left on the shore.': 'Ваши воины сожгли корабль, оставленный на берегу.',
   'Your warriors burned {n} ships left on the shore.': 'Ваши воины сожгли оставленные на берегу корабли: {n}.',

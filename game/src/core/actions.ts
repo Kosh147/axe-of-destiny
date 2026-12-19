@@ -3,7 +3,7 @@
 
 import { createBattle, type Battle, type Side } from './battle';
 import { resolveBattle, type BattleResult } from './combat';
-import { idx } from './grid';
+import { idx, neighbors } from './grid';
 import { CASTLE_BOUNTY, castleWall, repairGarrisons, seizeCastle } from './building';
 import { castleSallies } from './castles';
 import { burnShipsAt, joinShips } from './ships';
@@ -176,6 +176,10 @@ export function targetNameAt(s: GameState, attacker: number, x: number, y: numbe
   return 'the enemy';
 }
 
+/** Warriors who may leave the field: the attacking army's, and those of chieftains' armies defending.
+ * Townsfolk, castle garrisons and monsters stand where they are. */
+const mobileIds = (a: Army, d: Defenders) => [...a.units, ...d.armies.flatMap((o) => o.units)].map((u) => u.id);
+
 /** Set up a tactical battle for `armyId` attacking (x, y). */
 export function prepareBattle(s: GameState, armyId: number, x: number, y: number, humanSide: Side | null): Battle {
   const a = armyById(s, armyId)!;
@@ -185,6 +189,7 @@ export function prepareBattle(s: GameState, armyId: number, x: number, y: number
     wall: d.wall,
     humanSide,
     gates: extendedRules(s),
+    mobile: mobileIds(a, d),
   });
 }
 
@@ -192,7 +197,7 @@ export function prepareBattle(s: GameState, armyId: number, x: number, y: number
 export function attack(s: GameState, armyId: number, x: number, y: number): AttackOutcome {
   const a = armyById(s, armyId)!;
   const d = defendersAt(s, a.owner, x, y);
-  const battle = resolveBattle(s, a.units, d.units, d.wall, s.terrain[idx(s, x, y)]);
+  const battle = resolveBattle(s, a.units, d.units, d.wall, s.terrain[idx(s, x, y)], mobileIds(a, d));
   return finishAttack(s, armyId, x, y, battle);
 }
 
@@ -231,6 +236,10 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
     return { battle, won: false, targetName };
   }
 
+  // Defenders who got away from the field fall back to a tile nearby; with nowhere to go, they are taken.
+  for (const da of armiesAt(s, x, y).filter((o) => o.owner !== a.owner)) withdraw(s, da);
+  s.armies = s.armies.filter((o) => o.units.length > 0);
+
   // Advance into the tile.
   s.players[a.owner].stats.battlesWon++;
   a.x = x;
@@ -246,6 +255,27 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   reveal(s, a.owner);
   pickUpItems(s, a);
   return { battle, won: true, targetName, settlementId: d.settlement?.id, lairCleared: !!d.lair };
+}
+
+/** A beaten army that got away moves to a free neighbouring tile it could walk or sail to. */
+function withdraw(s: GameState, da: Army): void {
+  const spots = [...neighbors(s, da.x, da.y)].filter((n) =>
+    isFinite(stepCost(s, { ...da, moves: 99 }, n.x, n.y)) && !hostileAt(s, da.owner, n.x, n.y)
+    && !armiesAt(s, n.x, n.y).some((o) => o.owner === da.owner && o.units.length + da.units.length > ARMY_MAX));
+  const to = spots.sort((p, q) => Number(!!settlementAt(s, q.x, q.y)) - Number(!!settlementAt(s, p.x, p.y)))[0];
+  if (!to) {
+    report(s, da.owner, `Your warriors who fled the field had nowhere to go and were cut down.`);
+    da.units = [];
+    return;
+  }
+  da.x = to.x;
+  da.y = to.y;
+  da.moves = 0;
+  da.dest = undefined;
+  report(s, da.owner, `Your warriors got away from the field and fell back.`);
+  // Fall in with friends already there.
+  const friend = armiesAt(s, to.x, to.y).find((o) => o.owner === da.owner && o !== da);
+  if (friend) { friend.units.push(...da.units); joinShips(s, friend, da); da.units = []; }
 }
 
 /** The lair is emptied: its gold goes to the victor and its treasure lies on the ground. */
