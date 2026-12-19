@@ -60,6 +60,8 @@ export function findPath(s: GameState, a: Army, tx: number, ty: number): PathSte
     closed[cur] = 1;
     if (cur === goal) break;
     const cx = cur % s.width, cy = Math.floor(cur / s.width);
+    // Warriors without a ship who step aboard one at sea go no further on foot.
+    if (!a.ship && !a.sky && cur !== start && s.terrain[cur] === 'ocean') continue;
     for (const d of DIRS) {
       const nx = cx + d.x, ny = cy + d.y;
       if (!inBounds(s, nx, ny)) continue;

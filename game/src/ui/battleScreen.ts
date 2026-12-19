@@ -57,7 +57,11 @@ export class BattleScreen {
     };
   }
 
+  /** A battle is on the screen (only one at a time). */
+  running = false;
+
   async run(s: GameState, b: Battle, info: BattleInfo): Promise<BattleResult> {
+    this.running = true;
     this.s = s;
     this.b = b;
     this.info = info;
@@ -72,6 +76,7 @@ export class BattleScreen {
     window.addEventListener('keydown', this.keyHandler);
     const promise = new Promise<BattleResult>((resolve) => (this.done = resolve));
     this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, before ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
+    if (b.terrain === 'ocean') this.say('A sea serpent rises beside the ship! There is nowhere to run: kill it or drown.');
     if (b.wallX !== null) this.say(b.gated
       ? (b.humanSide === 1
         ? 'Your gates open for you: march out if their archers outshoot yours. Throw down any who climb the wall.'
@@ -79,6 +84,7 @@ export class BattleScreen {
       : (b.humanSide === 1
         ? 'Hold the gateways with your warriors while your archers shoot over the wall. March out if theirs keep out of reach.'
         : 'Force your way through the open gateways, or shoot the defenders from out of reach. They will not wait to be shot for ever.'));
+    this.walkFrom = new Map(b.units.map((u) => [u.id, u.x]));
     this.refresh();
     this.busy = true;
     void this.view.enter().then(() => this.continueAI());
@@ -95,16 +101,27 @@ export class BattleScreen {
         this.view.sync(this.b, this.starred());
         break;
       }
+      const before = `${this.b.activeId}:${this.b.round}:${this.b.side}`;
       const ev = aiStep(this.b, this.s);
       await this.animate(ev);
+      // Never spin on a turn that goes nowhere: if nothing happened, settle the rest at once.
+      if (!ev.length && before === `${this.b.activeId}:${this.b.round}:${this.b.side}` && !this.b.over) {
+        autoResolve(this.b, this.s);
+        this.view.sync(this.b, this.starred());
+        break;
+      }
     }
     this.busy = false;
     this.refresh();
     if (this.b.over) await this.finish();
   }
 
+  /** Where each unit stood before the events being narrated (to tell an advance from a retreat). */
+  private walkFrom = new Map<number, number>();
+
   private async animate(ev: BattleEvent[]): Promise<void> {
     this.narrate(ev);
+    for (const u of this.b.units) this.walkFrom.set(u.id, u.x);
     this.view.highlight(null);
     await this.view.play(this.b, ev);
     this.view.sync(this.b, this.starred());
@@ -157,6 +174,7 @@ export class BattleScreen {
     await new Promise((r) => setTimeout(r, 500));
     window.removeEventListener('keydown', this.keyHandler);
     $('battle').classList.add('hidden');
+    this.running = false;
     this.done(battleResult(this.b));
   }
 
@@ -211,7 +229,19 @@ export class BattleScreen {
 
   private narrate(ev: BattleEvent[]): void {
     let blade = false;
-    for (const e of ev) {
+    for (let i = 0; i < ev.length; i++) {
+      const e = ev[i];
+      // A walk of several squares is one line in the log: forward (towards the foe) or back.
+      if (e.t === 'move') {
+        const u = unitById(this.b, e.id);
+        let last = e;
+        while (ev[i + 1]?.t === 'move' && (ev[i + 1] as typeof e).id === e.id) last = ev[++i] as typeof e;
+        const fwd = u ? (u.side === 0 ? 1 : -1) : 1;
+        const from = this.walkFrom.get(e.id);
+        const dx = from === undefined ? 0 : (last.x - from) * fwd;
+        this.say(dx > 0 ? `${cap(this.name(e.id))} advances.` : dx < 0 ? `${cap(this.name(e.id))} falls back.` : `${cap(this.name(e.id))} moves.`);
+        continue;
+      }
       if (e.t === 'melee') blade = true;
       if (e.t === 'shoot' || e.t === 'spell') blade = false;
       switch (e.t) {
@@ -284,9 +314,9 @@ export class BattleScreen {
 
     const count = (side: 0 | 1) => fighters(b, side).length;
     $('battle-top').innerHTML = `
-      <span><span class="banner" style="background:${hex(this.info.attackerColor)}"></span>${esc(this.info.attackerName)} <b>${count(0)}</b></span>
+      <span><span class="banner" style="background:${hex(this.info.attackerColor)}"></span>${esc(this.info.attackerName)} <b class="standing" ${tip('Warriors still on the field')}>${icon('army', 'mi')}${count(0)}</b></span>
       <span class="gold">⚔ Round ${b.round}</span>
-      <span><b>${count(1)}</b> ${esc(this.info.defenderName)}<span class="banner" style="background:${hex(this.info.defenderColor)};margin:0 0 0 4px"></span></span>`;
+      <span><b class="standing" ${tip('Warriors still on the field')}>${icon('army', 'mi')}${count(1)}</b> ${esc(this.info.defenderName)}<span class="banner" style="background:${hex(this.info.defenderColor)};margin:0 0 0 4px"></span></span>`;
 
     const showing = hovered ?? u;
     $('b-unit').innerHTML = showing ? this.unitInfo(showing) : `<span class="muted">${b.over ? '' : 'The enemy is moving…'}</span>`;

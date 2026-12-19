@@ -24,6 +24,7 @@ const FORMS: Record<UnitType, [string, string, string, string]> = {
   wolf: ['волк', 'волка', 'волков', 'волки'],
   draugr: ['драугр', 'драугра', 'драугров', 'драугры'],
   wyrm: ['змей', 'змея', 'змеев', 'змеи'],
+  serpent: ['морской змей', 'морского змея', 'морских змеев', 'морские змеи'],
 };
 
 const SHORT: Partial<Record<UnitType, string>> = {

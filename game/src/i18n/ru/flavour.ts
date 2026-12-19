@@ -212,6 +212,9 @@ export const FLAVOUR: Record<string, string> = {
   'One more for the barrow…': 'Ещё один для кургана…',
   '*smoke curls*': '*вьётся дым*',
   'Mine. All mine.': 'Моё. Всё моё.',
+  '*hisss*': '*шшшш*',
+  '*the sea boils*': '*море вскипает*',
+  '*gulp*': '*глоть*',
   '*burp*': '*рыг*',
 
   // ─── Epitaphs ───

@@ -5,7 +5,7 @@ import { onAttack } from './diplomacy';
 import { idx, neighbors } from './grid';
 import { sizeOf } from './settlement';
 import type { Army, BuildingId, Castle, GameState, Point, Settlement, Unit } from './types';
-import { armiesAt, armyById, castleAt, lairAt, makeUnit, newId, reveal, settlementAt, settlementById } from './world';
+import { armiesAt, armyById, castleAt, exhaust, lairAt, makeUnit, newId, reveal, settlementAt, settlementById } from './world';
 
 export interface BuildingDef {
   name: string;
@@ -158,7 +158,7 @@ export function buildCastle(s: GameState, armyId: number): string | null {
   // The new walls are manned at once.
   const castle = castleAt(s, a.x, a.y)!;
   while (castle.garrison.length < CASTLE_LEVELS[castle.level].garrison) castle.garrison.push(garrisonUnit(s, castle));
-  a.moves = 0;
+  exhaust(a);
   reveal(s, a.owner);
   return null;
 }

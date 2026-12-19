@@ -69,6 +69,7 @@ const BY_TYPE: Partial<Record<UnitType, Partial<Record<Moment, string[]>>>> = {
   wolf: { start: ['Awoo!'], kill: ['*happy growl*'], hurt: ['*yelp*'] },
   draugr: { start: ['Join… us…', 'Ssso cold…'], kill: ['One more for the barrow…'] },
   wyrm: { start: ['*smoke curls*', 'Mine. All mine.'], kill: ['*burp*'] },
+  serpent: { start: ['*hisss*', '*the sea boils*'], kill: ['*gulp*'] },
 };
 
 /** Every bark there is, for checking translations. */

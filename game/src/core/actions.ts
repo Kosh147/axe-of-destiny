@@ -7,6 +7,7 @@ import { idx, neighbors } from './grid';
 import { CASTLE_BOUNTY, castleWall, repairGarrisons, seizeCastle } from './building';
 import { castleSallies } from './castles';
 import { burnShipsAt, joinShips } from './ships';
+import { openSeaPeril, storm } from './sea';
 import { onAttack, tradeIncome, yearlyDiplomacy } from './diplomacy';
 import { lairName } from './lairs';
 import { dropItemsOfDead, pickUpItems } from './items';
@@ -17,6 +18,7 @@ import { rand } from './rng';
 import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
 import type { Army, Castle, GameState, Lair, Settlement, Unit, UnitType } from './types';
 import {
+  exhaust, isOpenWater, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
   armiesAt, armyById, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
 } from './world';
 import { ARMY_MAX, HERO_OF_PATH, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
@@ -30,6 +32,8 @@ const report = (s: GameState, player: number, msg: string) => (s.reports[player]
 
 export type MoveResult =
   | { kind: 'moved'; steps: number; armyId: number; arrived: boolean }
+  /** A sea serpent rose beside the ship in open water: it must be fought (see sea.ts). */
+  | { kind: 'serpent'; steps: number; armyId: number }
   | { kind: 'attack'; steps: number; armyId: number; x: number; y: number };
 
 /** Walk along a path as far as movement points allow. Stops before a hostile tile and reports it. */
@@ -48,13 +52,16 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
     if (!isFinite(cost) || cost > a.moves) break;
 
     // Merge into a friendly army at the destination if there is room.
-    const friend = armiesAt(s, step.x, step.y).find((o) => o.owner === a.owner);
     const isLast = step === goal;
+    // Stepping aboard a ship at sea ends a march on foot.
+    const boarding = !a.ship && !a.sky && s.terrain[idx(s, step.x, step.y)] === 'ocean';
+    if (boarding && !isLast) break;
+    const friend = boarding ? shipToBoard(s, a, step.x, step.y) : armiesAt(s, step.x, step.y).find((o) => o.owner === a.owner);
     if (friend && isLast) {
       if (friend.units.length + a.units.length > ARMY_MAX) break;
-      friend.units.push(...a.units);
+      spendMoves(a, cost);
+      takeUnits(friend, a);
       joinShips(s, friend, a);
-      friend.moves = Math.min(friend.moves, a.moves - cost);
       s.armies = s.armies.filter((o) => o !== a);
       reveal(s, a.owner);
       pickUpItems(s, friend);
@@ -63,11 +70,16 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
 
     a.x = step.x;
     a.y = step.y;
-    a.moves -= cost;
+    spendMoves(a, cost);
     steps++;
     reveal(s, a.owner);
     seizeCastle(s, a);
     burnShipsAt(s, a);
+    if (a.ship && isOpenWater(s, a.x, a.y)) {
+      const serpent = openSeaPeril(s, a);
+      if (!a.units.length) return { kind: 'moved', steps, armyId: a.id, arrived: false };
+      if (serpent) { a.dest = { x: goal.x, y: goal.y }; return { kind: 'serpent', steps, armyId: a.id }; }
+    }
   }
   const arrived = a.x === goal.x && a.y === goal.y;
   a.dest = arrived ? undefined : { x: goal.x, y: goal.y };
@@ -89,8 +101,10 @@ export function splitArmy(s: GameState, armyId: number, unitIds: number[]): numb
   const leaving = a.units.filter((u) => ids.has(u.id));
   if (!leaving.length) return 'Choose the warriors who should go.';
   if (leaving.length === a.units.length) return a.id;
+  const b: Army = { id: newId(s), owner: a.owner, x: a.x, y: a.y, units: [], ship: false, moves: 0 };
+  takeUnits(b, a, leaving);
   a.units = a.units.filter((u) => !ids.has(u.id));
-  const b: Army = { id: newId(s), owner: a.owner, x: a.x, y: a.y, units: leaving, ship: false, moves: a.moves };
+  syncMoves(a);
   s.armies.push(b);
   return b.id;
 }
@@ -115,17 +129,17 @@ export function joinAll(s: GameState, owner: number, x: number, y: number): numb
   for (const a of here) {
     const into = keep.find((k) => k.units.length + a.units.length <= ARMY_MAX);
     if (!into) { keep.push(a); continue; }
-    into.units.push(...a.units);
+    takeUnits(into, a);
     joinShips(s, into, a);
-    into.moves = Math.min(into.moves, a.moves);
     if (into.dest && !a.dest) into.dest = undefined;
     s.armies = s.armies.filter((o) => o !== a);
   }
   // Fill the first army from the others where whole armies would not fit.
   for (let i = 1; i < keep.length; i++) {
     while (keep[0].units.length < ARMY_MAX && keep[i].units.length) {
-      keep[0].units.push(keep[i].units.pop()!);
-      keep[0].moves = Math.min(keep[0].moves, keep[i].moves);
+      const u = keep[i].units.pop()!;
+      takeUnits(keep[0], { ...keep[i], units: [u] }, [u]);
+      syncMoves(keep[i]);
     }
   }
   s.armies = s.armies.filter((o) => o.units.length > 0);
@@ -228,7 +242,9 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
     report(s, o, `${s.players[a.owner].name} attacked ${targetName}: ${battle.attackerWon ? 'we were defeated' : 'we held'}.`);
 
   s.armies = s.armies.filter((o) => o.units.length > 0);
-  a.moves = Math.max(0, a.moves - Math.ceil(maxMoves(a) * 0.25));
+  // A band that sounded the retreat spends the rest of its year getting away.
+  if (battle.retreated?.[0] && !battle.attackerWon) exhaust(a);
+  else spendMoves(a, Math.ceil(maxMoves(a) * 0.25));
   a.dest = undefined;
 
   if (!battle.attackerWon || !a.units.length) {
@@ -270,7 +286,7 @@ function withdraw(s: GameState, da: Army): void {
   }
   da.x = to.x;
   da.y = to.y;
-  da.moves = 0;
+  exhaust(da);
   da.dest = undefined;
   report(s, da.owner, `Your warriors got away from the field and fell back.`);
   // Fall in with friends already there.
@@ -319,13 +335,13 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
   let recruits = 0;
   switch (choice) {
     case 'raid':
-      a.moves = Math.max(0, a.moves - Math.ceil(maxMoves(a) * 0.1));
+      spendMoves(a, Math.ceil(maxMoves(a) * 0.1));
       break;
     case 'sack':
       st.militia = [];
       // Extended: the town is left defenceless for a while. Classic: as in the original, it is never empty.
       st.sacked = extendedRules(s) ? 2 : 0;
-      a.moves = Math.floor(a.moves / 2);
+      spendMoves(a, a.moves - Math.floor(a.moves / 2));
       if (rand(s) < 0.4) recruits = 1;
       break;
     case 'burn':
@@ -334,7 +350,7 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
       st.pop = 0;
       st.owner = null;
       st.monastery = false;
-      a.moves = 0;
+      exhaust(a);
       recruits = rand(s) < 0.7 ? 1 + (rand(s) < 0.3 ? 1 : 0) : 0;
       break;
     case 'settle': {
@@ -342,7 +358,7 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
       st.pop = 0;
       st.owner = null;
       takeColonist(s, a, st, colonistId);
-      a.moves = 0;
+      exhaust(a);
       break;
     }
   }
@@ -420,7 +436,7 @@ export function recruit(s: GameState, player: number, type: UnitType): string | 
   }
   army.units.push(makeUnit(s, type));
   // New recruits need the rest of the year to get ready: the army they join waits.
-  army.moves = 0;
+  exhaust(army);
   return null;
 }
 
@@ -519,38 +535,22 @@ export function startTurn(s: GameState, player: number): void {
     report(s, player, `A ${son ? 'son' : 'daughter'} is born to your house.`);
   }
   for (const a of s.armies) if (a.owner === player) {
-    a.moves = maxMoves(a);
+    refreshMoves(a);
     pickUpItems(s, a);
   }
   seaHazards(s, player);
   reveal(s, player);
 }
 
-/** True if no land lies within `r` tiles: open sea, where storms and serpents roam. */
-export function isOpenSea(s: GameState, x: number, y: number, r = 2): boolean {
-  for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-    const nx = x + dx, ny = y + dy;
-    if (nx < 0 || ny < 0 || nx >= s.width || ny >= s.height) continue;
-    if (s.terrain[idx(s, nx, ny)] !== 'ocean') return false;
-  }
-  return true;
-}
+/** True if no land lies within two tiles: open sea, where storms and serpents roam. */
+export const isOpenSea = (s: GameState, x: number, y: number) => isOpenWater(s, x, y);
 
-/** Storms and sea serpents strike armies that ended the year far from land. */
+/** A ship that waits out the winter on the open sea may be caught by a storm (serpents rise only as it sails). */
 function seaHazards(s: GameState, player: number): void {
   const chance = difficultyOf(s).storm;
   if (!chance) return;
-  for (const a of s.armies.filter((x) => x.owner === player)) {
-    if (a.sky || !isOpenSea(s, a.x, a.y) || rand(s) >= chance) continue;
-    const serpent = s.settings.difficulty === 'mythic' && rand(s) < 0.4;
-    const lost = Math.min(a.units.length, serpent ? 2 : 1);
-    const victims = a.units.splice(Math.floor(rand(s) * (a.units.length - lost + 1)), lost);
-    dropItemsOfDead(s, new Set(victims.map((u) => u.id)), a.x, a.y);
-    report(s, player, serpent
-      ? `A sea serpent rose beside your longship and dragged ${lost === 1 ? 'a warrior' : `${lost} warriors`} into the deep.`
-      : `A storm in the open sea washed ${victims.map((u) => UNITS[u.type].name.toLowerCase()).join(' and ')} overboard. Keep close to the coast.`);
-    if (!a.units.length) s.armies = s.armies.filter((x) => x !== a);
-  }
+  for (const a of s.armies.filter((x) => x.owner === player))
+    if (a.ship && !a.sky && isOpenWater(s, a.x, a.y) && rand(s) < chance) storm(s, a);
 }
 
 function checkEliminations(s: GameState): void {

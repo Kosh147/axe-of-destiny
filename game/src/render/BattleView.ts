@@ -158,8 +158,23 @@ export class BattleView {
     for (let y = 0; y <= BH; y++) g.moveTo(0, y * c).lineTo(BW * c, y * c);
     g.stroke({ width: 1, color: 0x000000, alpha: 0.12 });
 
+    // At sea: waves for ground, and the deck of the longship under the crew's feet.
+    if (b.terrain === 'ocean') {
+      for (let y = 0; y < BH; y++)
+        for (let x = 0; x < BW; x++) {
+          const h = (k: number) => tileHash(x, y, 90 + k);
+          for (let k = 0; k < 2; k++) {
+            const wx = x * c + c * (0.1 + h(k) * 0.6), wy = y * c + c * (0.25 + h(k + 3) * 0.6);
+            g.moveTo(wx, wy).quadraticCurveTo(wx + c * 0.1, wy - c * 0.08, wx + c * 0.2, wy).quadraticCurveTo(wx + c * 0.3, wy + c * 0.08, wx + c * 0.4, wy);
+          }
+        }
+      g.stroke({ width: 1.5, color: 0xffffff, alpha: 0.3 });
+      g.roundRect(c * 0.05, c * 0.3, c * 2.9, c * (BH - 0.6), c * 0.9).fill(0x7a5634).stroke({ width: 3, color: 0x3a2814 });
+      for (let k = 1; k < 8; k++) g.moveTo(c * 0.4, c * 0.3 + k * c * (BH - 0.6) / 8).lineTo(c * 2.6, c * 0.3 + k * c * (BH - 0.6) / 8);
+      g.stroke({ width: 1, color: 0x3a2814, alpha: 0.5 });
+    }
     // Tufts, flowers and stones; snow patches in the cold, fallen needles in the woods.
-    for (let y = 0; y < BH; y++)
+    for (let y = 0; y < BH && b.terrain !== 'ocean'; y++)
       for (let x = 0; x < BW; x++) {
         const h = (k: number) => tileHash(x, y, 80 + k);
         if (b.wallX === x) continue;

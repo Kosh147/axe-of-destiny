@@ -1,6 +1,6 @@
 import { disc, idx, neighbors } from './grid';
 import { RIVER_DIRS } from './mapgen';
-import type { Army, GameState, Settlement, Unit, UnitType } from './types';
+import type { Army, GameState, SailMode, Settlement, Unit, UnitType } from './types';
 import { PORTAGE_COST, RIVER_FORD_COST, ROAD_COST, TERRAIN, UNEXPLORED_COST } from '../data/terrain';
 import { UNITS } from '../data/units';
 
@@ -32,6 +32,41 @@ export function maxMoves(a: Army): number {
   return a.units.length ? Math.min(...a.units.map((u) => UNITS[u.type].move)) : 0;
 }
 
+// ─── Movement points, warrior by warrior ───────────────────────────────────
+
+/** What a warrior has left this year. */
+export const unitMoves = (u: Unit, a: Army) => u.moves ?? a.moves;
+/** Give every warrior its own count (older saves kept only the army's). */
+function own(a: Army): void { for (const u of a.units) u.moves = unitMoves(u, a); }
+/** The group moves as far as its slowest warrior can. */
+export function syncMoves(a: Army): void {
+  own(a);
+  a.moves = a.units.length ? Math.min(...a.units.map((u) => u.moves!)) : 0;
+}
+/** Every warrior in the group spends the same. */
+export function spendMoves(a: Army, n: number): void {
+  own(a);
+  for (const u of a.units) u.moves = Math.max(0, u.moves! - n);
+  syncMoves(a);
+}
+/** Nobody in the group moves again this year. */
+export function exhaust(a: Army): void {
+  for (const u of a.units) u.moves = 0;
+  a.moves = 0;
+}
+/** A new year: every warrior's full movement. */
+export function refreshMoves(a: Army): void {
+  for (const u of a.units) u.moves = UNITS[u.type].move;
+  syncMoves(a);
+}
+/** Warriors moving from one group into another bring their own counts. */
+export function takeUnits(into: Army, from: Army, units: Unit[] = from.units): void {
+  for (const u of units) u.moves = unitMoves(u, from);
+  own(into);
+  into.units.push(...units);
+  syncMoves(into);
+}
+
 /** A settlement you must fight for (anything not yours that has people, militia or an owner). */
 export function isHostileSettlement(st: Settlement, owner: number): boolean {
   return st.owner !== owner && (st.owner !== null || st.pop > 0 || st.militia.length > 0);
@@ -46,6 +81,38 @@ export function hostileAt(s: GameState, owner: number, x: number, y: number): bo
   return !!st && isHostileSettlement(st, owner);
 }
 
+// ─── The sea ────────────────────────────────────────────────────────────────
+
+const landDist = new WeakMap<object, Uint8Array>();
+/** Tiles from the nearest land (0 on land), up to 9. Open sea is 3 or more: no land within two tiles. */
+export function distToLand(s: GameState, i: number): number {
+  let d = landDist.get(s.terrain);
+  if (!d) {
+    d = new Uint8Array(s.width * s.height).fill(9);
+    let front: number[] = [];
+    s.terrain.forEach((t, k) => { if (t !== 'ocean') { d![k] = 0; front.push(k); } });
+    for (let step = 1; step < 9 && front.length; step++) {
+      const next: number[] = [];
+      for (const k of front) for (const n of neighbors(s, k % s.width, Math.floor(k / s.width))) {
+        const j = idx(s, n.x, n.y);
+        if (d[j] > step) { d[j] = step; next.push(j); }
+      }
+      front = next;
+    }
+    landDist.set(s.terrain, d);
+  }
+  return d[i];
+}
+export const OPEN_SEA = 3;
+/** How far from land each way of sailing will go. */
+export const SAIL_REACH: Record<SailMode, number> = { coast: 1, mid: OPEN_SEA - 1, open: 99 };
+export const isOpenWater = (s: GameState, x: number, y: number) => distToLand(s, idx(s, x, y)) >= OPEN_SEA;
+
+/** Is there a ship of the owner's at (x, y) at sea with room for these warriors to step aboard? */
+export function shipToBoard(s: GameState, a: Army, x: number, y: number): Army | undefined {
+  return s.armies.find((o) => o !== a && o.owner === a.owner && o.x === x && o.y === y && (o.ship || o.sky) && o.units.length + a.units.length <= 8);
+}
+
 /** Movement cost for `a` to step onto (x,y); Infinity if impassable. */
 export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   const i = idx(s, x, y);
@@ -53,7 +120,14 @@ export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   // A flying ship passes over everything, sea or mountain, at the speed of a ship at sea.
   if (a.sky) return TERRAIN.ocean.cost;
   if (!s.players[a.owner].explored[i]) return t === 'ocean' && !a.ship ? Infinity : UNEXPLORED_COST;
-  if (t === 'ocean') return a.ship ? TERRAIN.ocean.cost : Infinity;
+  if (t === 'ocean') {
+    // Without a ship, only to step aboard one of your own waiting just off the shore.
+    if (!a.ship) return s.terrain[idx(s, a.x, a.y)] !== 'ocean' && shipToBoard(s, a, x, y) ? TERRAIN.ocean.cost : Infinity;
+    // The way of sailing bounds how far from land the ship goes (it may always come nearer).
+    const d = distToLand(s, i);
+    if (d > SAIL_REACH[a.sail ?? 'mid'] && d >= distToLand(s, idx(s, a.x, a.y))) return Infinity;
+    return TERRAIN.ocean.cost;
+  }
   const river = !!s.rivers[i], road = !!s.roads[i];
   // A longship rows up a great river as easily as it sails the sea; a stream must be portaged.
   if (a.ship && river && isGreatRiver(s, i)) return TERRAIN.ocean.cost;

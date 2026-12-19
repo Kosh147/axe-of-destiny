@@ -30,6 +30,7 @@ import {
   BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
 } from '../core/building';
 import { beachedAt, leaveShip, takeShip } from '../core/ships';
+import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import {
   answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
@@ -47,9 +48,9 @@ import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/ne
 import { findPath, type PathStep } from '../core/path';
 import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
 import { unitStats } from '../core/items';
-import type { Army, BuildingId, GameState, Item, ItemSlot, MapSize, PathId, Point, Settlement, Unit, UnitType } from '../core/types';
+import type { Army, BuildingId, GameState, Item, ItemSlot, MapSize, PathId, Point, SailMode, Settlement, Unit, UnitType } from '../core/types';
 import {
-  armiesAt, armyById, canStillMove, castleAt, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
+  armiesAt, armyById, canStillMove, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
 import { SHIP_COST, UNITS } from '../data/units';
@@ -383,6 +384,10 @@ export class Controller {
       this.render();
       return this.confirmAttack(r.armyId, r.x, r.y);
     }
+    if (r.kind === 'serpent') {
+      this.render();
+      return void this.fightSerpent(r.armyId);
+    }
     if (r.steps === 0) {
       const after = armyById(s, r.armyId);
       this.toast(after?.dest ? 'Orders given: the march goes on next year.' : 'Not enough movement left this turn.');
@@ -607,16 +612,18 @@ export class Controller {
   }
 
   /** Warriors as little figure cards; details on hover. */
-  private unitCards(units: Unit[], color: number, pickable = false): string {
+  private unitCards(units: Unit[], color: number, pickable = false, army?: Army): string {
     const s = this.game;
     return `<div class="ucards${pickable ? ' pickable' : ''}">${units.map((u) => {
       const d = UNITS[u.type];
       const st = unitStats(s, u);
       const items = itemsOf(s, u);
       const up = (base: number, v: number) => (v > base ? ' up' : '');
-      const tipText = `${d.name}|Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
+      const left = army ? unitMoves(u, army) : null;
+      const tipText = `${d.name}|Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}${left !== null ? `|Movement left this year: ${left} of ${d.move}` : ''}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
       return `<div class="ucard${items.length ? ' magic' : ''}${pickable && this.picked.has(u.id) ? ' picked' : ''}" ${pickable ? `data-uid="${u.id}"` : ''} ${tip(pickable ? `${tipText}|Click to choose; chosen warriors move or split off as a group` : tipText)}>${figureImg(u.type, color, 'fig', this.raceOf(color))}
         <div class="ustats"><span class="${up(d.melee, st.melee)}">${icon('sword', 'mi')}${st.melee}</span>${st.missile ? `<span class="${up(d.missile, st.missile)}">${icon('bow', 'mi')}${st.missile}</span>` : ''}<span class="${up(d.hp, st.hp)}">${icon('heart', 'mi')}${st.hp}</span></div>
+        ${left !== null ? `<div class="umoves${left <= 0 ? ' spent' : ''}">${icon('boot', 'mi')}${left}/${d.move}</div>` : ''}
         ${items.length ? '<span class="star">★</span>' : ''}</div>`;
     }).join('')}</div>`;
   }
@@ -733,7 +740,7 @@ export class Controller {
         <span class="help" ${tip('Orders|Click a tile to plan a route, then Go (O) or click it again|Armies keep their route between years: press Go to march on|Click your own army to march there and join it|Click warriors to choose a group|Right-click an army to select it')}>${icon('help')}</span>
         <button class="ph-close" data-panel="deselect" ${tip('Deselect (Esc)')}>×</button></div>
       ${dividerSvg()}
-      ${this.unitCards(a.units, this.me.color, true)}
+      ${this.unitCards(a.units, this.me.color, true, a)}
       <div class="small muted cnt">${a.units.length} / 8 warriors${picked.length ? ` · <b>${picked.length} chosen</b>` : ''}</div>
       ${this.groundItems(a.x, a.y)}
       <div class="iconbar orders">
@@ -756,7 +763,19 @@ export class Controller {
         ${isCap ? ibtn('recruit', 'recruit', 'Recruit (R)') : ''}
         ${st ? ibtn('site', 'info', `About ${st.name}`) : ''}
         ${castleBtn}
-      </div>`;
+      </div>${a.ship && !a.sky ? this.sailPicker(a) : ''}`;
+  }
+
+  /** How boldly the longship sails: three ways, as on the old move-mode dial. */
+  private sailPicker(a: Army): string {
+    const cur = a.sail ?? 'mid';
+    const ways: [SailMode, string, string][] = [
+      ['coast', 'Coast', 'Hug the coast|Never more than a tile from land|Slow round headlands, but safe'],
+      ['mid', 'Near land', 'Within sight of land|Up to two tiles out|Safe from storms and serpents'],
+      ['open', 'Open sea', 'Across the open sea|The shortest way between shores|Storms may wash warriors overboard, and sea serpents rise: they must be fought, with nowhere to run'],
+    ];
+    return `<div class="sail">${icon('ship', 'mi')}${ways.map(([m, label, t]) =>
+      `<button class="${m === cur ? 'on' : ''}${m === 'open' ? ' risky' : ''}" data-panel="sail-${m}" ${tip(t)}>${esc(translate(label))}</button>`).join('')}</div>`;
   }
 
   private tilePanel(p: Point): string {
@@ -939,6 +958,15 @@ export class Controller {
       case 'site':
         if (a) { this.info = { x: a.x, y: a.y }; this.selectedArmyId = null; this.pending = null; }
         break;
+      case 'sail-coast':
+      case 'sail-mid':
+      case 'sail-open': {
+        if (!a) return;
+        a.sail = action.slice(5) as SailMode;
+        a.dest = undefined;
+        if (a.sail === 'open') this.toast('Out into the open sea: beware storms and serpents.');
+        break;
+      }
       case 'leaveship':
       case 'takeship': {
         if (!a) return;
@@ -1293,11 +1321,38 @@ export class Controller {
     ]);
   }
 
+  /** A sea serpent rises beside the ship: fight it on the tactical screen, with nowhere to run. */
+  private async fightSerpent(armyId: number): Promise<void> {
+    const s = this.game;
+    if (!armyById(s, armyId) || this.battleScreen.running) return;
+    const b = prepareSerpentBattle(s, armyId, serpentsFor(s), 0);
+    this.closeModal();
+    this.modalOpen = true;
+    sound.setMood('battle', this.me.path);
+    const result = await this.battleScreen.run(s, b, {
+      attackerName: this.me.name,
+      attackerColor: this.me.color,
+      defenderName: translate('Sea serpent'),
+      defenderColor: 0x2f6b4f,
+      attackerRace: RACE_OF_PATH[this.me.path],
+    });
+    this.modalOpen = false;
+    sound.setMood('map', this.me.path);
+    const out = finishSerpentBattle(s, armyId, result);
+    this.selectedArmyId = out.won ? armyId : null;
+    this.render();
+    sound.play(out.won ? 'victory' : 'defeat');
+    this.modal(`${eventScene(out.won ? 'victory' : 'defeat', hex(this.me.color))}
+      <h2>${out.won ? 'The serpent is slain!' : 'Lost at sea'}</h2>
+      <p>${out.won ? `Your warriors slew a sea serpent in the open sea: +${out.gold} gold, and great honour.` : 'A sea serpent dragged your longship and all its crew into the deep.'}</p>`,
+    [{ label: 'Close', cls: 'primary' }]);
+  }
+
   /** Fight the battle on the tactical screen. */
   private async fight(armyId: number, x: number, y: number): Promise<void> {
     const s = this.game;
     const a = armyById(s, armyId);
-    if (!a) return;
+    if (!a || this.battleScreen.running) return;
     const d = defendersAt(s, a.owner, x, y);
     const defOwner = d.armies[0]?.owner ?? d.settlement?.owner ?? null;
     const b = prepareBattle(s, armyId, x, y, 0);
