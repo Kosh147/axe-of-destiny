@@ -6,6 +6,7 @@ import { resolveBattle, type BattleResult } from './combat';
 import { idx } from './grid';
 import { CASTLE_BOUNTY, castleWall, repairGarrisons, seizeCastle } from './building';
 import { castleSallies } from './castles';
+import { burnShipsAt, joinShips } from './ships';
 import { onAttack, tradeIncome, yearlyDiplomacy } from './diplomacy';
 import { lairName } from './lairs';
 import { dropItemsOfDead, pickUpItems } from './items';
@@ -52,8 +53,7 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
     if (friend && isLast) {
       if (friend.units.length + a.units.length > ARMY_MAX) break;
       friend.units.push(...a.units);
-      friend.ship ||= a.ship;
-      friend.sky ||= a.sky;
+      joinShips(s, friend, a);
       friend.moves = Math.min(friend.moves, a.moves - cost);
       s.armies = s.armies.filter((o) => o !== a);
       reveal(s, a.owner);
@@ -67,6 +67,7 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
     steps++;
     reveal(s, a.owner);
     seizeCastle(s, a);
+    burnShipsAt(s, a);
   }
   const arrived = a.x === goal.x && a.y === goal.y;
   a.dest = arrived ? undefined : { x: goal.x, y: goal.y };
@@ -115,8 +116,7 @@ export function joinAll(s: GameState, owner: number, x: number, y: number): numb
     const into = keep.find((k) => k.units.length + a.units.length <= ARMY_MAX);
     if (!into) { keep.push(a); continue; }
     into.units.push(...a.units);
-    into.ship ||= a.ship;
-    into.sky ||= a.sky;
+    joinShips(s, into, a);
     into.moves = Math.min(into.moves, a.moves);
     if (into.dest && !a.dest) into.dest = undefined;
     s.armies = s.armies.filter((o) => o !== a);
@@ -532,6 +532,7 @@ function checkEliminations(s: GameState): void {
     s.diplomacy.hostages = s.diplomacy.hostages.filter((h) => h.holder !== p.id && h.of !== p.id);
     s.diplomacy.proposals = s.diplomacy.proposals.filter((x) => x.from !== p.id && x.to !== p.id);
     s.castles = s.castles.filter((c) => c.owner !== p.id);
+    s.beached = s.beached.filter((b) => b.owner !== p.id);
     for (const o of s.players) if (o.alive) report(s, o.id, `${p.name} has lost every settlement and is gone from the saga.`);
   }
   const alive = s.players.filter((p) => p.alive);

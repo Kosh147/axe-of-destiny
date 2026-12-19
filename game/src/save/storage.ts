@@ -123,6 +123,8 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
     saveVersion: 11,
     castles: s.castles.map((c: any) => ({ level: 2, garrison: [], raised: -1, ...c })),
   }),
+  // v12: ships can be left on land and taken up again.
+  11: (s) => ({ ...s, saveVersion: 12, beached: s.beached ?? [] }),
 };
 
 const QUEST_RENAMES_V9: Record<string, string> = {

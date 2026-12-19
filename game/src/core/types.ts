@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -70,6 +70,16 @@ export interface Castle {
   garrison: Unit[];
   /** Turn of the last building step: one step a turn. */
   raised: number;
+}
+
+/** A ship drawn up on land by a group that walked on without it. */
+export interface BeachedShip {
+  id: number;
+  owner: number;
+  x: number;
+  y: number;
+  /** A flying ship rather than a longship. */
+  sky: boolean;
 }
 
 export type LairKind = 'wolves' | 'barrow' | 'trollDen' | 'wyrm';
@@ -216,6 +226,8 @@ export interface GameState {
   roads: number[];
   settlements: Settlement[];
   castles: Castle[];
+  /** Ships left on land, waiting for their owners' groups. */
+  beached: BeachedShip[];
   lairs: Lair[];
   armies: Army[];
   players: Player[];

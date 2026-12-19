@@ -48,6 +48,7 @@ export function newGame(settings: GameSettings): GameState {
     roads: new Array(width * height).fill(0),
     settlements: [],
     castles: [],
+    beached: [],
     lairs: [],
     armies: [],
     players: [],
