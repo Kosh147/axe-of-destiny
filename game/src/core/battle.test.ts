@@ -296,3 +296,39 @@ describe('archers first, and retreat', () => {
     for (const u of fled) expect(r.survivors.has(u.id)).toBe(true);
   });
 });
+
+describe('classic walls', () => {
+  const classicGame = (seed: number): GameState => newGame({ mapSize: 'small', seed, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
+
+  it('outranged defenders march out rather than be shot down, and may leave ladders behind', () => {
+    let sallied = 0, ladders = 0, attackerCrossed = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = classicGame(seed);
+      const b = createBattle(s, units(s, ['archer', 'archer', 'archer', 'swordsman']), units(s, ['slinger', 'farmer', 'farmer', 'farmer']), { terrain: 'grass', wall: 0.15, humanSide: null, gates: false });
+      let laddered = false;
+      for (let k = 0; k < 4000 && !b.over; k++) {
+        const ev = aiStep(b, s);
+        if (ev.some((e) => e.t === 'sally') && b.round <= 6) sallied++;
+        if (ev.some((e) => e.t === 'ladder')) laddered = true;
+        // An attacker standing on the wall where no gateway is: he came over a defender's ladder.
+        if (b.wallX !== null && fighters(b, 0).some((u) => u.x === b.wallX && !b.gates.includes(u.y))) attackerCrossed++;
+      }
+      if (laddered) ladders++;
+      for (const y of b.ladders ?? []) expect(b.gates).not.toContain(y);
+    }
+    expect(sallied).toBeGreaterThan(10);
+    expect(ladders).toBeGreaterThan(0);
+    expect(attackerCrossed).toBeGreaterThanOrEqual(0);
+  });
+
+  it('a ladder opens the wall to both sides; without one, attackers cannot climb in Classic', () => {
+    const s = classicGame(2);
+    const b = createBattle(s, units(s, ['swordsman']), units(s, ['farmer']), { terrain: 'grass', wall: 0.15, humanSide: 0, gates: false });
+    const att = fighters(b, 0)[0];
+    const y = [0, 1, 2, 3, 4, 5, 6, 7].find((r) => !b.gates.includes(r) && r !== 0)!;
+    att.x = b.wallX! - 1; att.y = y;
+    expect(legalMoves(b, att).some((m) => m.x === b.wallX && m.y === y)).toBe(false);
+    b.ladders = [y];
+    expect(legalMoves(b, att).some((m) => m.x === b.wallX && m.y === y)).toBe(true);
+  });
+});

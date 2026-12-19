@@ -71,6 +71,8 @@ export class BattleScreen {
     this.mySide = b.humanSide;
     this.view.speed = 1;
     $('battle').classList.remove('hidden');
+    // Nothing behind the battle keeps the keyboard: Space and Enter must not press a button on the map.
+    (document.activeElement as HTMLElement | null)?.blur?.();
     await this.view.init($('battle-field'));
     this.view.show(b, [info.attackerColor, info.defenderColor], [info.attackerRace ?? 'man', info.defenderRace ?? 'man']);
     window.addEventListener('keydown', this.keyHandler);
@@ -95,7 +97,7 @@ export class BattleScreen {
 
   private async continueAI(): Promise<void> {
     this.busy = true;
-    while (isAiTurn(this.b)) {
+    while (isAiTurn(this.b) || (this.skipping && !this.b.over)) {
       if (this.skipping) {
         autoResolve(this.b, this.s);
         this.view.sync(this.b, this.starred());
@@ -140,11 +142,13 @@ export class BattleScreen {
 
   /** Hand your side to the AI too, and watch it play out at a brisk pace. */
   private async auto(): Promise<void> {
-    if (this.busy || this.b.over) return;
+    if (this.b.over || this.b.humanSide === null) return;
     this.b.humanSide = null;
     this.view.speed = 2.5;
     this.say('You let the battle run its course…');
-    await this.continueAI();
+    this.refresh();
+    // While something is still playing, the running loop picks up your side too.
+    if (!this.busy) await this.continueAI();
   }
 
   /** Take command again: the AI stops at your next warrior's turn. */
@@ -265,6 +269,7 @@ export class BattleScreen {
         case 'round': this.say(`— Round ${e.round} —`); break;
         case 'bash': this.say(`${cap(this.name(e.id))} batters the gate.`); break;
         case 'breach': this.say('The gate gives way!'); break;
+        case 'ladder': this.say('A defender climbs over the wall. The ladder stays: now either side can cross there.'); break;
         case 'retreat': this.say(e.side === (this.mySide ?? 0) ? 'You sound the retreat! Your warriors make for the edge of the field.' : 'They sound the retreat and run for the edge of the field!'); break;
         case 'sally': this.say(this.b.gated ? 'The defenders throw open their gates and march out!' : 'The defenders leave their walls and charge out through the gateways!'); break;
         case 'climb': this.say(e.ok ? `${cap(this.name(e.id))} scales the wall!` : `${cap(this.name(e.id))} is thrown down from the ladder.`); break;
@@ -347,7 +352,7 @@ export class BattleScreen {
         case 'manual': return this.manual();
         case 'retreat': return void (this.busy ? this.retreatNow() : this.perform({ kind: 'retreat' }));
         case 'fast': this.view.speed = Math.min(6, this.view.speed * 2); return;
-        case 'skip': this.skipping = true; return;
+        case 'skip': this.skipping = true; if (!this.busy) void this.continueAI(); return;
         case 'spell': this.spellItem = Number(el.dataset.item); return this.refresh();
       }
     }));

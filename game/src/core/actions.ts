@@ -8,6 +8,7 @@ import { CASTLE_BOUNTY, castleWall, repairGarrisons, seizeCastle } from './build
 import { castleSallies } from './castles';
 import { burnShipsAt, joinShips } from './ships';
 import { openSeaPeril, storm } from './sea';
+import { yearOf } from './calendar';
 import { onAttack, tradeIncome, yearlyDiplomacy } from './diplomacy';
 import { lairName } from './lairs';
 import { dropItemsOfDead, pickUpItems } from './items';
@@ -587,9 +588,9 @@ export function endTurn(s: GameState): void {
   do {
     next = (next + 1) % s.players.length;
     if (next === 0) {
-      s.year++;
       s.turn++;
-      // Neutral settlements grow once a year.
+      s.year = yearOf(s.turn);
+      // Neutral settlements grow every month.
       for (const st of s.settlements) if (st.owner === null) growSettlement(s, st);
     }
   } while (!s.players[next].alive);

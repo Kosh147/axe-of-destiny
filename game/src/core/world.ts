@@ -2,7 +2,7 @@ import { disc, idx, neighbors } from './grid';
 import { RIVER_DIRS } from './mapgen';
 import type { Army, GameState, SailMode, Settlement, Unit, UnitType } from './types';
 import { PORTAGE_COST, RIVER_FORD_COST, ROAD_COST, TERRAIN, UNEXPLORED_COST } from '../data/terrain';
-import { UNITS } from '../data/units';
+import { ARMY_MAX, UNITS } from '../data/units';
 
 export const newId = (s: GameState) => s.nextId++;
 
@@ -110,7 +110,7 @@ export const isOpenWater = (s: GameState, x: number, y: number) => distToLand(s,
 
 /** Is there a ship of the owner's at (x, y) at sea with room for these warriors to step aboard? */
 export function shipToBoard(s: GameState, a: Army, x: number, y: number): Army | undefined {
-  return s.armies.find((o) => o !== a && o.owner === a.owner && o.x === x && o.y === y && (o.ship || o.sky) && o.units.length + a.units.length <= 8);
+  return s.armies.find((o) => o !== a && o.owner === a.owner && o.x === x && o.y === y && (o.ship || o.sky) && o.units.length + a.units.length <= ARMY_MAX);
 }
 
 /** Movement cost for `a` to step onto (x,y); Infinity if impassable. */

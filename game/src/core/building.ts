@@ -132,7 +132,7 @@ export function cannotBuildCastle(s: GameState, a: Army): string | null {
   const c = castleAt(s, a.x, a.y);
   if (c && c.owner !== a.owner) return 'The castle is not yours.';
   if (c && c.level >= 3) return 'A large castle already stands here.';
-  if (c && c.raised === s.turn) return 'One building step a turn: come back next year.';
+  if (c && c.raised === s.turn) return 'One building step a turn: come back next month.';
   if (!c && s.castles.some((o) => Math.max(Math.abs(o.x - a.x), Math.abs(o.y - a.y)) < 3)) return 'Too close to another castle.';
   const step = nextCastleStep(s, a)!;
   if (s.players[a.owner].gold < step.cost) return `It costs ${step.cost} gold.`;

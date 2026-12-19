@@ -134,9 +134,9 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 ## 6. Units and armies
 
 - An **army** holds 1–8 warriors and optionally one **longship**. Several armies can share a tile.
-- **Movement, warrior by warrior:** each warrior has his own movement points a year (hero 12, elf lord 13, jotun 10, thane 11, elf archer 12, troll 9, most others 10). The unit cards show each one's points left. A group moves as far as its slowest warrior can, and every warrior in it pays each step. Warriors who split off or join keep their own count.
+- **Movement, warrior by warrior:** each warrior has his own movement points a month (hero 12, elf lord 13, jotun 10, thane 11, elf archer 12, troll 9, most others 10). The unit cards show each one's points left. A group moves as far as its slowest warrior can, and every warrior in it pays each step. Warriors who split off or join keep their own count.
 - **Boarding at sea:** warriors without a ship can step from the shore onto an adjacent sea tile where a ship of theirs waits with room. That ends their march.
-- **Standing orders:** a route longer than one year's march is kept, but the army does not march on by itself. At the start of each year the news says how many armies have routes. Select one and press **Go (O)** to march on. Orders end if the way is shut. The routes of other armies show on the map as gold dashes.
+- **Standing orders:** a route longer than one month's march is kept, but the army does not march on by itself. At the start of each month the news says how many armies have routes. Select one and press **Go (O)** to march on. Orders end if the way is shut. The routes of other armies show on the map as gold dashes.
 - **Army controls** (in the army panel, and as keys):
 
   | Control | Key | What it does |
@@ -233,6 +233,9 @@ Implemented in `src/core/building.ts`.
 - Completing a quest unlocks the gods above it. Each quest is worth **victory points** according to its tier.
 - You have **one active quest at a time**. You pick it at the start of a turn, and it is checked at the end of the turn.
 - Some gods appear in several Paths (e.g. Tyr, Thor, Frigg, Hermod) but give Path-specific rewards.
+- **Rewards follow the original's table:** a god gives the Path's own warriors (berserkers for Men, elf archers for Elves, trolls for Giants, dwarves for Dwarves) and heroes, never common troops.
+- **Wizards are rare:** only a tier-5 quest from a neighbouring people's god unlocks them, as Saga did in the original (Men: Freya, who taught seidr to the Aesir; Elves: Mímir; Giants: Odin the Wanderer; Dwarves: Freya of the Brisingamen).
+- Each tree has three gods from each of its two neighbouring peoples (0.16 added Skadi to the Men's, Gymir to the Elves', Fjalar to the Giants' and Odin to the Dwarves').
 
 ### Quest data model
 Quests are **data, not code**: typed entries in `src/content/quests.ts`, which `src/core/quests.ts` evaluates.
@@ -306,7 +309,7 @@ They see only what they have explored and play by the same rules.
 - **After a victory:** they choose by temperament and quest. The Jotnar burn, the Vanir settle, the Aesir and Dvergar plunder.
 
 ## 10b. Rulesets
-- **Classic** (`'core'` in saves): kept as close as we can to the 1994 game's features, as its manual describes them. That means exploring, raiding, settling, diplomacy, quests to Odin, a hero for each people, wizards, flying ships and the map of Europe; roads, castles, and monster dens with their hoards (the original's dragons lie on their gold); walls by settlement size (wooden around villages, stone around larger places). Walls have open gateways: no gates to batter and no ladders. Settlements cannot be built up (no palisades, markets or mead-halls), and independent towns have no extra walls.
+- **Classic** (`'core'` in saves): kept as close as we can to the 1994 game's features, as its manual describes them. That means exploring, raiding, settling, diplomacy, quests to Odin, a hero for each people, wizards, flying ships and the map of Europe; roads, castles, and monster dens with their hoards (the original's dragons lie on their gold); walls by settlement size (wooden around villages, stone around larger places). Walls have open gateways: no gates to batter and no attackers' ladders. Defenders who have marched out may climb over their own wall anywhere, but each such climb leaves a ladder standing, and from then on either side may cross the wall there; so they use the gateways when those are as near. Settlements cannot be built up (no palisades, markets or mead-halls), and independent towns have no extra walls.
 - **Extended** (default): everything in Classic, plus our own additions: settlement buildings, shut gates and ladders at walls, extra walls and mead-halls in independent towns.
 - **Castles (both rulesets, from the original):** built in steps, one a turn: road and small castle (wooden walls, garrison 3, rides out 2 tiles), medium (stone, 5, 4 tiles), large (stone, 8, 6 tiles). After a chieftain moves, other chieftains' garrisons strike that chieftain's groups within reach over land unless at peace, and at war also their villages; they leave lone warriors alone and attack only foes they can beat. A garrison regains one warrior a turn. Beating a manned castle pays 40 gold a level; an empty one is taken by walking in. Computer chieftains do not build castles yet.
 - **Classic melee:** the attacker swings three times, then a surviving defender strikes back once, with two blows (the manual's 3 and 2). Extended keeps alternating blows.
@@ -476,5 +479,6 @@ src/
 | **0.10 Pantheons** ✅ | Picture-stone portraits with rune bands, shared high gods across Paths, icons on battle dialogs, woodcut cards for victory choices, rivers that end at the shore and keep clear of trees |
 | **0.11 Saga life** ✅ | Warriors come alive in battle, gore settings, barks and humour, armies that face their march |
 | **0.12 Two games, two tongues** ✅ | Separate menu buttons for Classic and Extended games; Russian interface and texts |
+| **0.16 Months and gods** ✅ | A turn is a month (from March 793; the date shows in the top bar), quests speak of months' march, Classic defenders climb out over their own walls leaving ladders, defenders outranged by the foe's bows march out, quests give each people's own warriors, wizards only at tier 5 from a neighbouring god, two more neighbour-god quests per tree |
 | **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |
 | 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |

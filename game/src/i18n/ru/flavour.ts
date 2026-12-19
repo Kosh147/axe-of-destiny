@@ -271,5 +271,5 @@ export const FLAVOUR: Record<string, string> = {
   'Not even a goat could find a way there.': 'Туда даже коза дороги не найдёт.',
   'This army has no movement left.': 'У этого войска не осталось хода.',
   'Your warriors are resting their feet. Loudly.': 'Ваши воины дают отдых ногам. Громко.',
-  'They have marched enough for one year.': 'На этот год они нашагались.',
+  'They have marched enough for one month.': 'На этот месяц они нашагались.',
 };

@@ -8,11 +8,11 @@ import type { PathId } from '../core/types';
 
 const HOMES: Record<PathId, string[]> = {
   aesir: ['Ratatosk', 'Thjalfi', 'Gróa', 'Nanna', 'Magni', 'Váli', 'Vidar', 'Ullr', 'Heimdall', 'Bragi', 'Forseti',
-    'Hermod', 'Tyr', 'Thor', 'Frigg', 'Odin', 'Höd'],
+    'Hermod', 'Tyr', 'Thor', 'Frigg', 'Odin', 'Höd', 'Mímir'],
   vanir: ['Völund', 'Gersemi', 'Fjölnir', 'Kvasir', 'Freya', 'Skírnir', 'Freyr', 'Sjöfn', 'Byggvir', 'Idunn', 'Heid',
     'Gullveig', 'Njörd'],
   jotnar: ['Jörd', 'Ægir', 'Loki', 'Skadi', 'Suttung', 'Hrungnir', 'Angrboda', 'Thrym', 'Hyrrokkin', 'Skrýmir', 'Thiazi',
-    'Geirröd', 'Hel', 'Fenrir', 'Jörmungand', 'Surt', 'Gerd'],
+    'Geirröd', 'Hel', 'Fenrir', 'Jörmungand', 'Surt', 'Gerd', 'Gymir'],
   dvergar: ['Fjalar', 'Galar', 'Alvíss', 'Sindri', 'Brokkr', 'Nýi', 'Dvalin', 'Eitri', 'The Sons of Ivaldi', 'Durin',
     'Regin', 'Fáfnir', 'Andvari', 'Mótsognir', 'Hreidmar'],
 };
