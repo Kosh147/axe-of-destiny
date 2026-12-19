@@ -502,14 +502,21 @@ function holdTheWall(b: Battle, u: BUnit): BattleAction {
   return step && dist(step, goal) < dist(u, goal) ? { kind: 'move', x: step.x, y: step.y } : { kind: 'wait' };
 }
 
-/** Defenders leave the walls and march out when the enemy outshoots them from a safe distance and they
- * can still hope to win hand to hand, or when a gate is broken. Climbers are fought where they stand. */
+/** Defenders leave the walls and march out: when the enemy has more bowmen from the start and they can hope
+ * to win hand to hand; when they have no bowmen left to answer arrows; when the enemy outshoots them from a
+ * safe distance; or when a gate is broken. Climbers are fought where they stand. */
 function shouldSally(b: Battle): boolean {
   if (b.wallX === null || b.sally) return false;
   if (b.gated && b.gateHp.some((h) => h <= 0)) return true;
   const att = fighters(b, 0), def = fighters(b, 1);
   const shots = (us: BUnit[]) => us.reduce((n, u) => n + u.st.missile, 0);
   const might = (us: BUnit[]) => us.reduce((n, u) => n + u.st.melee * u.hp, 0);
+  const bowmen = (us: BUnit[]) => us.filter((u) => u.st.missile > 0).length;
+  // Out-bowed from the start: if they can hope to win hand to hand, they march out and fight before
+  // the walls rather than wait to be shot down on them.
+  if (b.round === 1 && bowmen(att) > bowmen(def) && might(def) >= might(att) * 0.5) return true;
+  // Nobody left to shoot back (or nobody ever was), and the foe's arrows are falling: out they go.
+  if (bowmen(def) === 0 && bowmen(att) > 0 && b.pelted >= 1) return true;
   // Being shot while the foe keeps out of reach: after a few volleys, go out and fight.
   const outshot = shots(att) > shots(def) * 1.1 + 1;
   if (outshot && b.pelted >= 4 && might(def) >= might(att) * 0.4) return true;

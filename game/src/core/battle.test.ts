@@ -194,6 +194,22 @@ describe('walls and gates', () => {
     for (let k = 0; k < 30 && !b.over; k++) ev.push(...aiStep(b, s).map((e) => e.t));
     expect(ev).toContain('sally');
   });
+
+  it('out-bowed defenders who can fight hand to hand march out at once', () => {
+    const s = game();
+    const b = createBattle(s, units(s, ['archer', 'archer', 'archer', 'swordsman']), units(s, ['housecarl', 'housecarl', 'housecarl', 'archer']), { terrain: 'grass', wall: 0.3, humanSide: null, gates: false });
+    const ev = aiStep(b, s).map((e) => e.t);
+    expect(ev[0]).toBe('sally');
+  });
+
+  it('weak defenders with no bowmen still come out once the arrows fall', () => {
+    const s = game();
+    const b = createBattle(s, units(s, ['hero', 'berserker', 'archer', 'archer']), units(s, ['farmer', 'farmer']), { terrain: 'grass', wall: 0.15, humanSide: null, gates: false });
+    let sallied = false;
+    for (let k = 0; k < 60 && !b.over && !sallied; k++) sallied = aiStep(b, s).some((e) => e.t === 'sally');
+    expect(sallied).toBe(true);
+    expect(b.pelted).toBeLessThanOrEqual(2);
+  });
 });
 
 describe('wizards', () => {

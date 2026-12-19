@@ -230,3 +230,54 @@ describe('after a sack', () => {
     expect(st.militia.length).toBeGreaterThan(after);
   });
 });
+
+describe('ships left on land', () => {
+  it('a group leaves its ship, walks on faster, and a group of its people takes it up again; a foe burns one left alone', async () => {
+    const { newGame } = await import('./newGame');
+    const { leaveShip, takeShip, beachedAt } = await import('./ships');
+    const { moveArmy, splitArmy } = await import('./actions');
+    const { stepCost } = await import('./world');
+    const s = newGame({ mapSize: 'normal', seed: 77, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
+    s.terrain.fill('grass');
+    s.settlements = s.settlements.filter((t) => t.id === s.players[0].capitalId);
+    s.settlements[0].x = 2; s.settlements[0].y = 2;
+    s.lairs = [];
+    s.armies = s.armies.filter((a) => a.owner === 0);
+    const a = s.armies[0];
+    a.x = 20; a.y = 20; a.moves = 12;
+    s.players[0].explored.fill(1);
+    const withShip = stepCost(s, a, 21, 20);
+    expect(leaveShip(s, a.id)).toBeNull();
+    expect(a.ship).toBe(false);
+    expect(stepCost(s, a, 21, 20)).toBeLessThan(withShip);
+    expect(beachedAt(s, 20, 20, 0)).toHaveLength(1);
+    // Half the band stays by the ship and takes it.
+    const other = splitArmy(s, a.id, [a.units[3].id]) as number;
+    expect(takeShip(s, other)).toBeNull();
+    expect(s.armies.find((x) => x.id === other)!.ship).toBe(true);
+    expect(beachedAt(s, 20, 20)).toHaveLength(0);
+    // Left again, and a neutral chieftain's band comes upon it.
+    leaveShip(s, other);
+    s.armies = s.armies.filter((x) => x.id !== other && x.id !== a.id);
+    const foe = { id: 777, owner: 1, x: 19, y: 20, units: [makeUnit(s, 'swordsman')], ship: false, moves: 12 };
+    s.armies.push(foe);
+    s.players[1].explored.fill(1);
+    moveArmy(s, foe.id, [{ x: 20, y: 20, cost: 2 } as never]);
+    expect(beachedAt(s, 20, 20)).toHaveLength(0);
+    expect(s.reports[0].join(' ')).toMatch(/burned a ship/);
+  });
+
+  it('two groups with ships joining on land keep one and leave the other on the shore', async () => {
+    const { newGame } = await import('./newGame');
+    const { joinAll } = await import('./actions');
+    const { beachedAt } = await import('./ships');
+    const s = newGame({ mapSize: 'normal', seed: 77, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
+    s.terrain.fill('grass');
+    const a = s.armies.find((x) => x.owner === 0)!;
+    a.units = a.units.slice(0, 2);
+    s.armies.push({ id: 555, owner: 0, x: a.x, y: a.y, units: [makeUnit(s, 'swordsman')], ship: true, moves: 12 });
+    joinAll(s, 0, a.x, a.y);
+    expect(s.armies.filter((x) => x.owner === 0 && x.x === a.x && x.y === a.y)).toHaveLength(1);
+    expect(beachedAt(s, a.x, a.y, 0)).toHaveLength(1);
+  });
+});

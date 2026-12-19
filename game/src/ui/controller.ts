@@ -29,6 +29,7 @@ import { sound } from '../audio/sound';
 import {
   BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
 } from '../core/building';
+import { beachedAt, leaveShip, takeShip } from '../core/ships';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import {
   answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
@@ -749,6 +750,8 @@ export class Controller {
           : 'Split off chosen|Click warriors in the list to choose them first', atSea || !picked.length || picked.length === a.units.length) : ''}
         ${a.units.length > 1 ? ibtn('splitall', 'family', atSea ? 'Ungroup all|Not at sea' : 'Ungroup all|Every warrior becomes an army of one', atSea) : ''}
         ${friends.length ? ibtn('joinall', 'army', `Group all here|Join the ${friends.length + 1} armies on this tile (up to 8 warriors each)`) : ''}
+        ${(a.ship || a.sky) && !atSea ? ibtn('leaveship', 'ship', `Leave the ${a.sky ? 'flying ship' : 'longship'} here|Walk on without carrying it: no +1 for every step on land|Any group of yours can take it up again|A foe who finds it unguarded burns it`) : ''}
+        ${!a.ship && !a.sky && beachedAt(s, a.x, a.y, a.owner).length ? ibtn('takeship', 'ship', `Take the ${beachedAt(s, a.x, a.y, a.owner).some((b) => b.sky) ? 'flying ship' : 'longship'}|Launch the ship your people left here`) : ''}
         ${a.dest ? ibtn('clear', 'cross', 'Cancel orders') : ''}
         ${isCap ? ibtn('recruit', 'recruit', 'Recruit (R)') : ''}
         ${st ? ibtn('site', 'info', `About ${st.name}`) : ''}
@@ -936,6 +939,13 @@ export class Controller {
       case 'site':
         if (a) { this.info = { x: a.x, y: a.y }; this.selectedArmyId = null; this.pending = null; }
         break;
+      case 'leaveship':
+      case 'takeship': {
+        if (!a) return;
+        const msg = action === 'leaveship' ? leaveShip(s, a.id) : takeShip(s, a.id);
+        this.toast(msg ?? (action === 'leaveship' ? 'The ship is drawn up on the shore.' : 'The ship is launched; your warriors take their places.'));
+        break;
+      }
       case 'castle': {
         if (!a) return;
         const msg = buildCastle(s, a.id);

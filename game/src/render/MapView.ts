@@ -367,6 +367,14 @@ export class MapView {
         g.poly([cx + 1, cy - 24, cx + 11, cy - 20, cx + 1, cy - 16]).fill(color);
       }
     }
+    // Ships drawn up on land, tilted on their keels, a little below the tile's middle.
+    for (const sh of s.beached ?? []) {
+      if (!explored[idx(s, sh.x, sh.y)]) continue;
+      const cx = sh.x * TILE + TILE / 2 + 9, cy = sh.y * TILE + TILE / 2 + 12;
+      g.ellipse(cx, cy + 5, 13, 3).fill({ color: 0x000000, alpha: 0.25 });
+      if (sh.sky) for (const sd of [-1, 1]) g.poly([cx + sd * 3, cy - 4, cx + sd * 12, cy - 9, cx + sd * 9, cy - 3]).fill({ color: 0xf4efe2, alpha: 0.9 }).stroke({ width: 0.8, color: 0x6a6050 });
+      drawLongship(g, cx, cy, s.players[sh.owner]?.color ?? NEUTRAL, 0.5, 1);
+    }
     for (const l of s.lairs) {
       if (!explored[idx(s, l.x, l.y)]) continue;
       const cx = l.x * TILE + TILE / 2, cy = l.y * TILE + TILE / 2;
