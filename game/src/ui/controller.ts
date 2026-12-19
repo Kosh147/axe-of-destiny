@@ -30,6 +30,7 @@ import {
   BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
 } from '../core/building';
 import { beachedAt, leaveShip, takeShip } from '../core/ships';
+import { dateOf } from '../core/calendar';
 import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import {
@@ -53,7 +54,7 @@ import {
   armiesAt, armyById, canStillMove, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
-import { SHIP_COST, UNITS } from '../data/units';
+import { ARMY_MAX, SHIP_COST, UNITS } from '../data/units';
 import type { MapView } from '../render/MapView';
 import {
   AUTOSAVE, deleteSave, exportToFile, importFromFile, listSaves, loadGame, saveGame,
@@ -293,9 +294,10 @@ export class Controller {
     // Out of movement, orders are still taken for next year; then a click on another army selects it.
     if (sel && (!mine.length || sel.moves > 0 || shift)) {
       if (this.pending && this.pending.target.x === x && this.pending.target.y === y) return this.execute(this.pending.path);
-      const path = findPath(s, sel, x, y);
+      const path = findPath(s, this.moverOf(sel), x, y);
       if (!path) {
-        this.toast(s.players[s.current].explored[idx(s, x, y)] ? pick(NO_ROUTE) : 'Unknown lands: no route found.');
+        const full = this.shipFull(this.moverOf(sel), x, y);
+        this.toast(full ?? (s.players[s.current].explored[idx(s, x, y)] ? pick(NO_ROUTE) : 'Unknown lands: no route found.'));
         this.info = { x, y };
         return this.render();
       }
@@ -357,8 +359,8 @@ export class Controller {
     if (!inBounds(s, x, y)) return;
     if (a.moves <= 0) return this.toast(pick(NO_MOVES));
     if (hostileAt(s, a.owner, x, y)) return this.confirmAttack(a.id, x, y);
-    const cost = stepCost(s, a, x, y);
-    if (!isFinite(cost)) return this.toast(s.terrain[idx(s, x, y)] === 'ocean' ? 'You need a longship to cross the sea.' : 'Impassable.');
+    const cost = stepCost(s, this.moverOf(a), x, y);
+    if (!isFinite(cost)) return this.toast(this.shipFull(this.moverOf(a), x, y) ?? (s.terrain[idx(s, x, y)] === 'ocean' ? 'You need a longship to cross the sea.' : 'Impassable.'));
     if (cost > a.moves) return this.toast(`Not enough movement (${TERRAIN[s.terrain[idx(s, x, y)]].name} costs ${cost}).`);
     this.execute([{ x, y, cost }]);
   }
@@ -390,7 +392,7 @@ export class Controller {
     }
     if (r.steps === 0) {
       const after = armyById(s, r.armyId);
-      this.toast(after?.dest ? 'Orders given: the march goes on next year.' : 'Not enough movement left this turn.');
+      this.toast(after?.dest ? 'Orders given: the march goes on next month.' : 'Not enough movement left this turn.');
     } else if (r.armyId !== id) this.toast('The armies join.');
     this.previewDest();
     this.render();
@@ -492,7 +494,7 @@ export class Controller {
     if (!a) return this.toast('Select an army first.');
     if (!this.pending) this.previewDest();
     if (!this.pending) return this.toast('No route planned. Click a tile to plan one.');
-    if (a.moves <= 0) return this.toast('No movement left this turn; the march goes on next year.');
+    if (a.moves <= 0) return this.toast('No movement left this turn; the march goes on next month.');
     this.execute(this.pending.path);
   }
 
@@ -540,13 +542,19 @@ export class Controller {
     this.view.refresh(s, { viewer: s.current, selectedArmyId: a?.id ?? null, path, routes: this.routes, hover: this.hover });
   }
 
+  /** Today's date in the saga: a turn is a month. */
+  private dateText(): string {
+    const d = dateOf(this.game);
+    return `${translate(d.month)} ${d.year}`;
+  }
+
   private renderTopbar(): void {
     const s = this.game, p = this.me;
     const path = PATHS.find((x) => x.id === p.path)!;
     $('turn-info').innerHTML = `
       <span class="tb-who" ${tip(`${p.name}|${path.name} · ${path.title}`)}>${shieldSvg(hex(p.color), p.path, 'shield tb')}<b>${esc(p.name)}</b></span>
-      ${chip('hourglass', String(s.year), 'Year|Each turn is one year')}
-      ${chip('gold', String(p.gold), 'Gold|Paid as tax by your settlements each year', 'gold')}
+      ${chip('hourglass', this.dateText(), 'Date|Each turn is one month')}
+      ${chip('gold', String(p.gold), 'Gold|Paid as tax by your settlements each month', 'gold')}
       ${chip('glory', String(p.victoryPoints), 'Glory|Earned by completing quests')}
       ${this.questChip()}
       <span class="rules-tag ${s.settings.rules}" ${tip(extendedRules(s) ? 'Extended rules|Settlement buildings, shut gates and ladders' : 'Classic rules|Kept close to the original game')}>${extendedRules(s) ? 'Extended' : 'Classic'}</span>`;
@@ -592,6 +600,22 @@ export class Controller {
   }
 
   /** If only some warriors are chosen, they leave as a new army, which becomes the selected one. */
+  /** The group that would actually march: the chosen warriors, or the whole army. */
+  private moverOf(a: Army): Army {
+    const chosen = this.pickedUnits(a);
+    return chosen.length && chosen.length < a.units.length ? { ...a, units: chosen, moves: Math.min(...chosen.map((u) => unitMoves(u, a))) } : a;
+  }
+
+  /** Warriors on foot trying to board a ship of theirs at sea that is too full for them all. */
+  private shipFull(a: Army, x: number, y: number): string | null {
+    const s = this.game;
+    if (a.ship || a.sky || s.terrain[idx(s, x, y)] !== 'ocean') return null;
+    const ship = s.armies.find((o) => o.owner === a.owner && o.x === x && o.y === y && (o.ship || o.sky));
+    if (!ship) return null;
+    const room = ARMY_MAX - ship.units.length;
+    return room <= 0 ? 'That ship is full.' : `That ship has room for ${room} more: choose who boards (click their cards).`;
+  }
+
   private detachPicked(): Army | null {
     const a = this.selected;
     if (!a) return null;
@@ -725,11 +749,11 @@ export class Controller {
     const step = nextCastleStep(s, a);
     const stepInfo = step ? CASTLE_LEVELS[step.level] : null;
     const castleBtn = !step || !stepInfo || (castleWhy && /settlement|ocean|land|not yours|already stands/i.test(castleWhy)) ? ''
-      : ibtn('castle', 'castle', `${step.upgrade ? `Raise a ${stepInfo.name.toLowerCase()}` : 'Build road and small castle'} (${step.cost} gold)|${castleWhy ?? `Garrison of ${stepInfo.garrison} · rides out ${stepInfo.radius} tiles|${stepInfo.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'} (−${stepInfo.wall * 100}% to hit)|Takes the rest of the year; one step a turn`}`, !!castleWhy);
+      : ibtn('castle', 'castle', `${step.upgrade ? `Raise a ${stepInfo.name.toLowerCase()}` : 'Build road and small castle'} (${step.cost} gold)|${castleWhy ?? `Garrison of ${stepInfo.garrison} · rides out ${stepInfo.radius} tiles|${stepInfo.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'} (−${stepInfo.wall * 100}% to hit)|Takes the rest of the month; one step a turn`}`, !!castleWhy);
     return `
       <div class="ph">${shieldSvg(hex(this.me.color), this.me.path)}<div class="ph-t"><h3>Army of ${esc(this.me.name)}</h3>
         <div class="chips">
-          ${chip('boot', `${a.moves}/${maxMoves(a)}`, 'Movement|Left this year')}
+          ${chip('boot', `${a.moves}/${maxMoves(a)}`, 'Movement|Left this month')}
           ${a.sky ? chip('ship', 'flying', 'Flying ship|Sails over land and sea alike, fast as a ship at sea|No storm can reach it') : a.ship ? (t === 'ocean' ? chip('ship', 'at sea', 'Longship|Sailing')
             : isGreatRiver(s, idx(s, a.x, a.y)) ? chip('ship', 'on the river', 'Longship|Rowing up a great river, as fast as at sea')
             : chip('ship', 'carried', 'Longship|Carried overland: +1 per step|Great rivers can be sailed')) : ''}
@@ -737,14 +761,14 @@ export class Controller {
           ${a.hold ? chip('eye', 'on watch', 'On watch|Passed over until you select it or foes come near') : ''}
           ${this.skipped.has(a.id) ? chip('next', 'done', 'Done this turn|Skipped with Space') : ''}
         </div></div>
-        <span class="help" ${tip('Orders|Click a tile to plan a route, then Go (O) or click it again|Armies keep their route between years: press Go to march on|Click your own army to march there and join it|Click warriors to choose a group|Right-click an army to select it')}>${icon('help')}</span>
+        <span class="help" ${tip('Orders|Click a tile to plan a route, then Go (O) or click it again|Armies keep their route between months: press Go to march on|Click your own army to march there and join it|Click warriors to choose a group|Right-click an army to select it')}>${icon('help')}</span>
         <button class="ph-close" data-panel="deselect" ${tip('Deselect (Esc)')}>×</button></div>
       ${dividerSvg()}
       ${this.unitCards(a.units, this.me.color, true, a)}
       <div class="small muted cnt">${a.units.length} / 8 warriors${picked.length ? ` · <b>${picked.length} chosen</b>` : ''}</div>
       ${this.groundItems(a.x, a.y)}
       <div class="iconbar orders">
-        ${ibtn('go', 'go', this.pending ? `Go (O)|March along the route${a.dest && !this.pending.path.every((p) => p.cost <= a.moves) ? '|It goes on next year if the way is long' : ''}` : 'Go (O)|Plan a route first: click a tile', !this.pending || a.moves <= 0)}
+        ${ibtn('go', 'go', this.pending ? `Go (O)|March along the route${a.dest && !this.pending.path.every((p) => p.cost <= a.moves) ? '|It goes on next month if the way is long' : ''}` : 'Go (O)|Plan a route first: click a tile', !this.pending || a.moves <= 0)}
         ${ibtn('wait', 'wait', 'Wait (W)|Jump to the next army; this one comes round again later')}
         ${ibtn('skip', 'skip', 'Skip (Space)|Nothing more for this army this turn')}
         ${ibtn('hold', a.hold ? 'eye' : 'shield', a.hold ? 'Wake|Stand ready again' : 'Hold (H)|Keep watch: passed over until you select it or foes come near')}
@@ -805,7 +829,7 @@ export class Controller {
           ${chip('food', String(e.food), 'Food|From the land around; feeds growth')}
           ${chip('goods', String(e.goods), 'Goods|Crafts and trade; become taxes')}
           ${chip('chest', `${st.treasury}/${e.storeCap}`, 'Storehouse|What raiders can carry off', 'gold')}
-          ${mine ? chip('gold', `+${e.income}`, 'Taxes|Paid to you each year', 'gold') : ''}
+          ${mine ? chip('gold', `+${e.income}`, 'Taxes|Paid to you each month', 'gold') : ''}
           ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : 'No walls')}
         </div>
         <div class="sect">${icon('shield')}<span>Militia</span>${st.sacked ? `<span class="chip bad" ${tip(`Scattered|After a sack, for ${st.sacked} more years`)}>${icon('hourglass', 'mi')}${st.sacked}</span>` : ''}</div>
@@ -820,7 +844,7 @@ export class Controller {
         html += `<div class="ph">${shieldSvg(hex(s.players[c.owner].color), s.players[c.owner].path)}<div class="ph-t"><h3>${lv.name}</h3>
         <div class="chips">${chip('castle', s.players[c.owner].name, `${lv.name}|Its garrison rides out against foes within ${lv.radius} tiles and is back the same day|It leaves lone warriors alone|Its tower sees far|Beat its defenders, or walk into it empty, to take it`)}
           ${chip('wall', `−${lv.wall * 100}%`, `${lv.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${lv.wall * 100}% less often`)}
-          ${chip('army', `${c.garrison.length}/${lv.garrison}`, 'Garrison|One more warrior each year, up to the castle’s strength')}</div></div></div>
+          ${chip('army', `${c.garrison.length}/${lv.garrison}`, 'Garrison|One more warrior each month, up to the castle’s strength')}</div></div></div>
         ${visible || c.owner === this.me.id ? this.figureRow(c.garrison, s.players[c.owner].color) : '<span class="muted small">Not in sight</span>'}`;
       }
       else if (lair) html += `<div class="ph"><div class="ph-t"><h3>${esc(lairName(lair).replace(/^the /, 'The '))}</h3>
@@ -880,7 +904,7 @@ export class Controller {
         <span class="help" ${tip('Controls|Drag to pan, scroll to zoom|N next army · C centre · R recruit|G gods · D diplomacy · M mute|Enter end turn')}>${icon('help')}</span></div>
       ${dividerSvg()}
       <div class="chips">
-        ${chip('gold', `${p.gold}`, `Gold|+${income} a year in taxes`, 'gold')}
+        ${chip('gold', `${p.gold}`, `Gold|+${income} a month in taxes`, 'gold')}
         ${chip('hut', String(owned.length), 'Settlements')}
         ${chip('army', `${armies.length}·${armies.reduce((n, a) => n + a.units.length, 0)}`, 'Armies · warriors')}
         ${chip('honour', String(p.honour), 'Honour|Kept oaths bring volunteers and trust|Breaking peace costs honour')}
@@ -1262,7 +1286,7 @@ export class Controller {
     this.modal(`
       <div class="title-screen">
         ${shieldSvg(hex(p.color), p.path, 'shield xl')}
-        <h2>${esc(p.name)}, the year ${s.year} begins</h2>
+        <h2>${esc(p.name)}, ${esc(this.dateText())} begins</h2>
         <p class="muted">Pass the keyboard to ${esc(p.name)}.</p>
         ${dividerSvg()}<p class="saying">${esc(sayingFor(s.year + p.id))}</p>
       </div>`,
@@ -1286,7 +1310,7 @@ export class Controller {
     const questDone = this.me.quest.justCompleted.length > 0;
     if (msgs.some((m) => /declared war on you/.test(m))) sound.play('war');
     else if (!questDone && msgs.some((m) => /accepts peace/.test(m))) sound.play('peace');
-    this.modal(`${questDone ? eventScene('quest', hex(this.me.color)) : ''}<h2>News from the year ${s.year}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
+    this.modal(`${questDone ? eventScene('quest', hex(this.me.color)) : ''}<h2>News of ${esc(this.dateText())}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
       [{ label: 'Close', cls: 'primary', onClick: next }]);
   }
 
@@ -1373,6 +1397,7 @@ export class Controller {
   }
 
   private resolveAttack(armyId: number, x: number, y: number): void {
+    if (this.battleScreen.running) return;
     this.showBattleOutcome(armyId, attack(this.game, armyId, x, y));
   }
 
@@ -1461,7 +1486,7 @@ export class Controller {
     }).join('');
     const crewWithoutShip = armiesAt(s, cap.x, cap.y).some((a) => a.owner === p.id && !a.ship);
     const box = this.modal(`
-      <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each year; raids and glory draw more|New warriors make their army wait until next year')}>${icon('help')}</span></h2>
+      <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each month; raids and glory draw more|New warriors make their army wait until next month')}>${icon('help')}</span></h2>
       ${dividerSvg()}
       <div class="rcards">${rows}${lockedRows}
       <div class="rcard ship" ${tip(`Longship|${crewWithoutShip ? 'For an army without a ship in the capital' : 'Needs an army without a ship in the capital'}`)}>
@@ -1704,7 +1729,7 @@ export class Controller {
         <span class="banner" style="background:${hex(o.color)}"></span>${esc(o.name)}</button>`).join('')}</div>
       <div class="kv">
         <span>Relation</span><span>${relLabel[rel]}</span>
-        <span>Trade</span><span>${TRADE_NAMES[lvl]}${lvl ? ` (+${Math.round(TRADE_MULT[lvl] * 100)}% of joint taxes each year)` : ''}</span>
+        <span>Trade</span><span>${TRADE_NAMES[lvl]}${lvl ? ` (+${Math.round(TRADE_MULT[lvl] * 100)}% of joint taxes each month)` : ''}</span>
         <span>Their honour</span><span>${sel.honour} / 100</span>
         ${sel.kind === 'ai' ? `<span>They feel</span><span>${att > 40 ? 'friendly' : att > 10 ? 'warm' : att > -10 ? 'indifferent' : att > -40 ? 'hostile' : 'hateful'} towards you</span>` : ''}
         <span>Hostages</span><span>${[
@@ -1723,7 +1748,7 @@ export class Controller {
         ${rel !== 'war' ? `<button data-d="war" class="danger">Declare war${rel === 'peace' ? ' (breaks the peace: honour −15)' : ''}</button>` : ''}
       </div>
       <p class="muted small">Attacking a chieftain's settlement means war. Without declaring it first, that is treachery and costs honour.
-        Honour grows each year with every treaty you keep, and draws volunteers to your hall.</p>`,
+        Honour grows each month with every treaty you keep, and draws volunteers to your hall.</p>`,
     [{ label: 'Close', cls: 'primary' }]);
 
     box.querySelectorAll<HTMLButtonElement>('[data-who]').forEach((b) => b.addEventListener('click', () => this.showDiplomacy(Number(b.dataset.who))));

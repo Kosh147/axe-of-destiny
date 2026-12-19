@@ -1,6 +1,7 @@
 // Saves live in the browser (IndexedDB). They can also be exported to and imported
 // from a .json file, which is the way to move a game between devices.
 
+import { yearOf } from '../core/calendar';
 import { newDiplomacy } from '../core/diplomacy';
 import { newPlayerExtras } from '../core/newGame';
 import { SAVE_VERSION, type GameState } from '../core/types';
@@ -125,6 +126,8 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
   }),
   // v12: ships can be left on land and taken up again.
   11: (s) => ({ ...s, saveVersion: 12, beached: s.beached ?? [] }),
+  // 0.16: a turn is a month, not a year.
+  12: (s) => ({ ...s, saveVersion: 13, year: yearOf(s.turn ?? 1) }),
 };
 
 const QUEST_RENAMES_V9: Record<string, string> = {

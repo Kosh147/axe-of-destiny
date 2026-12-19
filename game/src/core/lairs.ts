@@ -134,12 +134,14 @@ export const lairWoe = (l: Lair) => pickBy(LORE[l.kind].woes, l.id * 3 + l.y);
 
 const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
 
-/** "9 days' march north-east of Hrafnsey" (y grows southwards on the map). */
+/** "3 months' march north-east of Hrafnsey" (y grows southwards on the map). A turn is a month, and a
+ * month's march is some three or four tiles over mixed country. */
 export function directionFrom(from: { x: number; y: number; name: string }, to: { x: number; y: number }): string {
   const dx = to.x - from.x, dy = to.y - from.y;
-  const d = Math.max(1, Math.round(Math.hypot(dx, dy) / 3));
+  const d = Math.max(1, Math.round(Math.hypot(dx, dy) / 3.5));
   const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
-  return `${d} day${d === 1 ? '' : 's'}’ march ${COMPASS[(sector + 8) % 8]} of ${from.name}`;
+  const dir = COMPASS[(sector + 8) % 8];
+  return d === 1 ? `a month’s march ${dir} of ${from.name}` : `${d} months’ march ${dir} of ${from.name}`;
 }
 
 /** Every name and tale of the lairs, for checking translations. */

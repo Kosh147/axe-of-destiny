@@ -26,7 +26,8 @@ export const PATHS: { id: PathId; name: string; title: string; color: number }[]
 ];
 
 export const DEFAULT_NAMES = ['Ragnhild', 'Bjorn', 'Sigurd', 'Astrid'];
-export const START_YEAR = 793;
+export { START_YEAR } from './calendar';
+import { START_YEAR } from './calendar';
 
 export function newGame(settings: GameSettings): GameState {
   const r = makeRng(settings.seed);

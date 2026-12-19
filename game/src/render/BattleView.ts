@@ -135,6 +135,9 @@ export class BattleView {
     this.field.position.set(Math.floor((w - this.cell * BW) / 2), Math.floor((h - this.cell * BH) / 2));
     this.drawGround(b);
     this.drawWall(b);
+    for (const g of this.ladderGs) g.destroy();
+    this.ladderGs = [];
+    if (b.wallX !== null) for (const y of b.ladders ?? []) this.drawLadder(b.wallX, y);
     this.sync(b);
   }
 
@@ -213,6 +216,18 @@ export class BattleView {
   // ─── Walls and gates ───────────────────────────────────────────────────
 
   /** The wall fills its whole column: stone courses with merlons and round towers, or a log palisade. */
+  /** A ladder left standing against the wall (Classic sallies). */
+  private drawLadder(wx: number, y: number): void {
+    const c = this.cell, x = wx * c + c / 2, y0 = y * c + c * 0.9, y1 = y * c + c * 0.08;
+    const g = new Graphics();
+    for (const side of [-1, 1]) g.moveTo(x + side * c * 0.16, y0).lineTo(x + side * c * 0.12, y1);
+    for (let k = 1; k < 6; k++) { const yy = y0 + (y1 - y0) * (k / 6); g.moveTo(x - c * 0.15, yy).lineTo(x + c * 0.15, yy); }
+    g.stroke({ width: 3, color: 0x6b4a2b, cap: 'round' });
+    this.tokensLayer.parent?.addChildAt(g, this.tokensLayer.parent.getChildIndex(this.tokensLayer));
+    this.ladderGs.push(g);
+  }
+  private ladderGs: Graphics[] = [];
+
   private drawWall(b: Battle): void {
     const g = this.wallG, c = this.cell;
     g.clear();
@@ -1188,6 +1203,14 @@ export class BattleView {
           sound.play('horn');
           this.float('Retreat!', (e.side === 0 ? 2 : BW - 2) * this.cell, this.cell * 0.9, 0xffd0a0, 1.3);
           await this.tween(450, () => {});
+          break;
+        }
+        case 'ladder': {
+          // A ladder against the wall that stays there: a way over for both sides from now on.
+          if (this.battle?.wallX == null) break;
+          this.drawLadder(this.battle.wallX, e.y);
+          sound.play('hit');
+          this.float('a ladder!', this.center(this.battle.wallX, e.y).x, this.center(this.battle.wallX, e.y).y - this.cell * 0.4, 0xffe0a0);
           break;
         }
         case 'sally': {

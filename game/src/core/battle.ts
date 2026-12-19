@@ -58,6 +58,9 @@ export interface Battle {
   classic?: boolean;
   /** Shots the attackers have loosed at defenders on or behind the wall. */
   pelted: number;
+  /** Classic: rows where defenders who marched out climbed over their own wall. The ladder stays, and from
+   * then on either side may cross the wall there. */
+  ladders?: number[];
   /** Impassable squares (trees, rocks), as y * BW + x. */
   obstacles: number[];
   units: BUnit[];
@@ -92,6 +95,8 @@ export type BattleEvent =
   | { t: 'sally' }
   | { t: 'retreat'; side: Side }
   | { t: 'climb'; id: number; ok: boolean }
+  /** A defender climbs over his own wall and leaves a ladder standing there. */
+  | { t: 'ladder'; y: number }
   | { t: 'round'; round: number };
 
 export type BattleAction =
@@ -200,10 +205,16 @@ export const canClimb = (b: Battle, u: BUnit, x: number, y: number) =>
 /** Chance that a climb fails: harder up stone than up logs. */
 export const climbFail = (b: Battle) => 0.35 + b.wall;
 
+/** Classic: once the defenders march out, a warrior of theirs may climb over the wall from inside. */
+export const canClimbOut = (b: Battle, u: BUnit, x: number, y: number) =>
+  !!b.classic && b.sally && u.side === 1 && u.x > (b.wallX ?? BW) && isWallSquare(b, x, y);
+/** A ladder left standing against the wall: open to both sides. */
+const laddered = (b: Battle, y: number) => !!b.ladders?.includes(y);
+
 /** The wall fills column wallX; a side may step onto it only at a gateway that is open to it, or by ladder. */
 export function wallBlocks(b: Battle, side: Side, nx: number, ny: number, u?: BUnit): boolean {
   if (b.wallX === null || nx !== b.wallX) return false;
-  if (!b.gates.includes(ny)) return !(u && canClimb(b, u, nx, ny));
+  if (!b.gates.includes(ny)) return !(laddered(b, ny) || (u && (canClimb(b, u, nx, ny) || canClimbOut(b, u, nx, ny))));
   return side === 0 && gateShut(b, ny);
 }
 
@@ -226,7 +237,11 @@ function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
   const queue: number[] = [];
   // Warriors with ladders (Extended) may go over the wall, at the price of a slow, risky climb.
   const ladder = b.gated && !b.sally && u.side === 0 && u.st.melee > 0;
-  const barred = (x: number, y: number) => isWallSquare(b, x, y) && !ladder;
+  // Classic defenders who have marched out may go over their own wall, but prefer the gateways and the
+  // ladders already standing: every new ladder is a way in for the foe.
+  const over = !!b.classic && b.sally && u.side === 1;
+  const barred = (x: number, y: number) => isWallSquare(b, x, y) && !ladder && !over && !laddered(b, y);
+  const climbCost = (x: number, y: number) => (over && isWallSquare(b, x, y) && !laddered(b, y) ? 1 : 0);
   for (const f of foes)
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
@@ -245,7 +260,7 @@ function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
         // Squares held by other units cost extra (they may move), so paths flow around them.
         // A shut gate can be battered down, which takes a while.
         const occupied = unitAt(b, nx, ny);
-        const cost = (occupied && occupied !== u && !foes.includes(occupied) ? 3 : 1) + (wallBlocks(b, u.side, nx, ny) ? 4 : 0);
+        const cost = (occupied && occupied !== u && !foes.includes(occupied) ? 3 : 1) + (wallBlocks(b, u.side, nx, ny) ? 4 : 0) + climbCost(nx, ny);
         if (d[i] + cost < d[ni]) { d[ni] = d[i] + cost; queue.push(ni); }
       }
   }
@@ -427,6 +442,10 @@ export function act(b: Battle, s: GameState, action: BattleAction): BattleEvent[
         ev.push({ t: 'climb', id: u.id, ok });
         if (!ok) break;
       }
+      if (canClimbOut(b, u, action.x, action.y) && !laddered(b, action.y)) {
+        (b.ladders ??= []).push(action.y);
+        ev.push({ t: 'ladder', y: action.y });
+      }
       u.x = action.x;
       u.y = action.y;
       ev.push({ t: 'move', id: u.id, x: u.x, y: u.y });
@@ -583,6 +602,10 @@ function shouldSally(b: Battle): boolean {
   // Out-bowed from the start: if they can hope to win hand to hand, they march out and fight before
   // the walls rather than wait to be shot down on them.
   if (b.round === 1 && bowmen(att) > bowmen(def) && might(def) >= might(att) * 0.5) return true;
+  // Outranged: the foe's bows reach farther than ours, so they can shoot us down from where we cannot
+  // answer. Waiting only gets us killed: out we go while we still can.
+  const reach = (us: BUnit[]) => Math.max(0, ...us.filter((u) => u.st.missile > 0).map((u) => u.range));
+  if (reach(att) > reach(def) && b.pelted >= 2 && might(def) >= might(att) * 0.35) return true;
   // Nobody left to shoot back (or nobody ever was), and the foe's arrows are falling: out they go.
   if (bowmen(def) === 0 && bowmen(att) > 0 && b.pelted >= 1) return true;
   // Being shot while the foe keeps out of reach: after a few volleys, go out and fight.

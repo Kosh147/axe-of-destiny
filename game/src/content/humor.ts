@@ -158,4 +158,4 @@ export const SAYINGS = [
 
 /** Wry variants of the plain refusals. */
 export const NO_ROUTE = ['Your army cannot get there.', 'Your army looks at the map, then at you.', 'Not even a goat could find a way there.'];
-export const NO_MOVES = ['This army has no movement left.', 'Your warriors are resting their feet. Loudly.', 'They have marched enough for one year.'];
+export const NO_MOVES = ['This army has no movement left.', 'Your warriors are resting their feet. Loudly.', 'They have marched enough for one month.'];

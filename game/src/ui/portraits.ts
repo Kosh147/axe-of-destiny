@@ -67,7 +67,7 @@ const SCENE_OF: Record<string, Scene> = {
   'Hel': 'hel', 'Garm': 'hel', 'Angrboda': 'hel', 'Fenrir': 'hel',
   'Heimdall': 'bifrost', 'Bragi': 'bifrost',
   'Tyr': 'war', 'Vidar': 'war', 'Hermod': 'war', 'Skírnir': 'war', 'Váli': 'war',
-  'Kvasir': 'runes', 'Gróa': 'runes', 'Heid': 'runes', 'Forseti': 'runes', 'Fjalar': 'runes', 'Galar': 'runes', 'Regin': 'runes', 'Suttung': 'runes',
+  'Kvasir': 'runes', 'Mímir': 'runes', 'Gróa': 'runes', 'Heid': 'runes', 'Forseti': 'runes', 'Fjalar': 'runes', 'Galar': 'runes', 'Regin': 'runes', 'Suttung': 'runes',
 };
 const PATH_SCENE: Record<PathId, Scene> = { aesir: 'war', vanir: 'meadow', jotnar: 'ice', dvergar: 'cave' };
 
@@ -100,6 +100,7 @@ const SPECS: Record<string, Spec> = {
   'Gersemi': { f: true, young: true, hair: 'blond', style: 'long', head: 'diadem', robe: '#8a3a6a', hold: 'jewel' },
   'Fjölnir': { young: true, hair: 'blond', beard: 'short', head: 'crown', robe: '#4a7a3a', hold: 'wheat' },
   'Kvasir': { old: true, hair: 'white', style: 'long', beard: 'long', robe: '#5a4a7a', hold: 'cup' },
+  'Mímir': { old: true, hair: 'white', style: 'wild', beard: 'long', robe: '#2a4a5a', cloak: '#5a6a6a', hold: 'cup', eye: 'glow' },
   'Freya': { f: true, young: true, hair: 'gold', style: 'long', head: 'diadem', robe: '#7a2a3a', cloak: '#c8a060', hold: 'jewel', extra: 'cats' },
   'Gná': { f: true, young: true, hair: 'brown', style: 'braids', robe: '#3a6a6a', cloak: '#c8b890', hold: 'horn' },
   'Skadi': { f: true, hair: 'black', style: 'braids', head: 'hood', cloak: '#ece8e0', robe: '#3a4a5a', hold: 'bow' },

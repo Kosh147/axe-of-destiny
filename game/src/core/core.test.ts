@@ -1,3 +1,4 @@
+import { dateOf } from './calendar';
 import { describe, expect, it } from 'vitest';
 import { applyVictory, attack, colonize, endTurn, moveArmy, recruit } from './actions';
 import { resolveBattle } from './combat';
@@ -97,12 +98,16 @@ describe('battles', () => {
 });
 
 describe('turns', () => {
-  it('cycles players and advances the year', () => {
+  it('cycles players; each round is a month, from March, and the year turns in January', () => {
     const s = game();
     const year = s.year;
+    expect(dateOf(s).month).toBe('March');
     for (let i = 0; i < 4; i++) endTurn(s);
     expect(s.current).toBe(0);
-    expect(s.year).toBe(year + 1);
+    expect(s.turn).toBe(2);
+    expect(dateOf(s)).toEqual({ month: 'April', year });
+    s.turn = 11;
+    expect(dateOf(s)).toEqual({ month: 'January', year: year + 1 });
   });
 
   it('recruits into the capital', () => {
@@ -260,12 +265,12 @@ describe('quests', () => {
 });
 
 describe('armies, peoples and the wider world', () => {
-  it('every Path tree has two gods from each of two neighbouring peoples', async () => {
+  it('every Path tree has three gods from each of two neighbouring peoples', async () => {
     const { godHome } = await import('../content/gods');
     for (const path of ['aesir', 'vanir', 'jotnar', 'dvergar'] as const) {
       const outside = QUESTS.filter((q) => q.path === path).map((q) => godHome(q.god, q.path)).filter((h) => h !== path);
       const counts = Object.values(outside.reduce<Record<string, number>>((m, h) => ({ ...m, [h]: (m[h] ?? 0) + 1 }), {}));
-      expect(counts, path).toEqual([2, 2]);
+      expect(counts, path).toEqual([3, 3]);
     }
   });
 

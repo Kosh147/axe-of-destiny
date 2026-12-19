@@ -57,7 +57,7 @@ const GOD_EMBLEM: Record<string, string> = {
   'Thiazi': 'bird', 'Geirröd': 'spear', 'Útgarda-Loki': 'flame', 'Hel': 'skull', 'Gymir': 'frost', 'Fenrir': 'wolf',
   'Jörmungand': 'serpent', 'Surt': 'flame', 'Fjalar': 'cup', 'Galar': 'harp', 'Alvíss': 'moon', 'Sindri': 'flame',
   'Brokkr': 'bellows', 'Nýi': 'moon', 'Dvalin': 'moon', 'Eitri': 'anvil', 'Lit': 'jewel', 'The Sons of Ivaldi': 'ring',
-  'Durin': 'mountain', 'Regin': 'sword', 'Fáfnir': 'serpent', 'Andvari': 'fish', 'Hreidmar': 'coins', 'Mótsognir': 'anvil',
+  'Mímir': 'cup', 'Durin': 'mountain', 'Regin': 'sword', 'Fáfnir': 'serpent', 'Andvari': 'fish', 'Hreidmar': 'coins', 'Mótsognir': 'anvil',
 };
 
 export function godEmblem(god: string, cls = 'emblem'): string {
