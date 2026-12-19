@@ -28,12 +28,12 @@ export interface UnitDef {
 export const UNITS: Record<UnitType, UnitDef> = {
   // Each people has its own hero.
   hero:      { name: 'Jarl', plural: 'Jarls',          short: 'Jarl', melee: 6, missile: 0, range: 0, hp: 6, move: 12, cost: 100, carriesMagic: true, hero: true },
-  elfLord:   { name: 'Elf-lord', plural: 'Elf-lords',  short: 'Lord', melee: 5, missile: 4, range: 4, hp: 5, move: 13, cost: 100, carriesMagic: true, hero: true, fastIn: ['forest'] },
+  elfLord:   { name: 'Elf-lord', plural: 'Elf-lords',  short: 'Lord', melee: 5, missile: 4, range: 5, hp: 5, move: 13, cost: 100, carriesMagic: true, hero: true, fastIn: ['forest'] },
   jotun:     { name: 'Jotun', plural: 'Jotnar',        short: 'Jtn',  melee: 8, missile: 0, range: 0, hp: 8, move: 10, cost: 110, carriesMagic: true, hero: true },
   thane:     { name: 'Dwarf Thane', plural: 'Dwarf Thanes', short: 'Thn', melee: 7, missile: 0, range: 0, hp: 7, move: 11, cost: 100, carriesMagic: true, hero: true, fastIn: ['hills', 'mountains'] },
   swordsman: { name: 'Swordsman', plural: 'Swordsmen',    short: 'Swd',  melee: 4, missile: 0, range: 0, hp: 3, move: 10, cost: 40, colonist: true },
   archer:    { name: 'Archer', plural: 'Archers',       short: 'Arc',  melee: 2, missile: 4, range: 4, hp: 2, move: 10, cost: 50, colonist: true },
-  wizard:    { name: 'Wizard', plural: 'Wizards',       short: 'Wiz',  melee: 1, missile: 5, range: 4, hp: 3, move: 10, cost: 90, magic: true },
+  wizard:    { name: 'Wizard', plural: 'Wizards',       short: 'Wiz',  melee: 1, missile: 5, range: 5, hp: 3, move: 10, cost: 90, magic: true },
   berserker: { name: 'Berserker', plural: 'Berserkers',    short: 'Ber',  melee: 7, missile: 0, range: 0, hp: 4, move: 10, cost: 60 },
   elfArcher: { name: 'Elf Archer', plural: 'Elf Archers',   short: 'Elf',  melee: 2, missile: 5, range: 5, hp: 2, move: 12, cost: 60, fastIn: ['forest'] },
   troll:     { name: 'Troll', plural: 'Trolls',        short: 'Trl',  melee: 6, missile: 0, range: 0, hp: 5, move: 9,  cost: 60, regen: 1 },

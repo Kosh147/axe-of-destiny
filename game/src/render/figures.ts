@@ -550,7 +550,7 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
   switch (type) {
     // The heroes of the four peoples: a jarl, an elf-lord, a jotun and a dwarf thane.
     case 'hero': return warrior(g, r, dir, color, { helmet: 'crown', tunic, shield: true, weapon: 'sword', beard: 0xb5651d, bulk: 1.1, mail: true, cloak, trim: GOLD }, race);
-    case 'elfLord': return warrior(g, r * 1.04, dir, color, { helmet: 'circlet', tunic, weapon: 'sword', mail: true, quiver: true, cloak: 0x3c6a3a, trim: GOLD }, 'elf');
+    case 'elfLord': return warrior(g, r * 1.04, dir, color, { helmet: 'circlet', tunic, weapon: 'bow', mail: true, quiver: true, cloak: 0x3c6a3a, trim: GOLD }, 'elf');
     case 'jotun': return warrior(g, r * 1.14, dir, color, { helmet: 'hide', tunic, weapon: 'club', bulk: 1.3, cloak: 0x5b4a36, trim: GOLD, mail: true }, 'giant');
     case 'thane': return warrior(g, r, dir, color, { helmet: 'crown', tunic, shield: true, weapon: 'bigaxe', beard: 0xc9c2b4, bulk: 1.15, mail: true, cloak, trim: GOLD }, 'dwarf');
     case 'wizard': return warrior(g, r, dir, color, { helmet: 'wizhat', tunic: shade(color, -0.15), weapon: 'staff', beard: race === 'elf' ? undefined : 0xe8e4da, robe: true, trim: GOLD }, race);

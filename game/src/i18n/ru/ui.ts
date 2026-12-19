@@ -656,6 +656,7 @@ export const UI: Record<string, string> = {
   '{a} moves.': '{a} перемещается.',
   'A defender climbs over the wall. The ladder stays: now either side can cross there.': 'Защитник перелезает через стену. Лестница остаётся: теперь здесь может пройти любая сторона.',
   'a ladder!': 'лестница!',
+  'Wounded: {a} of {b} HP; heals at the start of your next turn': 'Ранен: {a} из {b} здоровья; заживёт в начале вашего следующего хода',
   'That ship is full.': 'Этот корабль полон.',
   'That ship has room for {n} more: choose who boards (click their cards).': 'На этом корабле есть место ещё для {n}: выберите, кто сядет (щёлкните по их карточкам).',
   'AXE OF DESTINY': 'ТОПОР СУДЬБЫ',

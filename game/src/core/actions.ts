@@ -19,7 +19,7 @@ import { rand } from './rng';
 import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
 import type { Army, Castle, GameState, Lair, Settlement, Unit, UnitType } from './types';
 import {
-  exhaust, isOpenWater, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
+  exhaust, healUnits, isOpenWater, woundedBy, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
   armiesAt, armyById, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
 } from './world';
 import { ARMY_MAX, HERO_OF_PATH, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
@@ -225,7 +225,7 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   if (d.settlement?.owner != null) onAttack(s, a.owner, d.settlement.owner, 'settlement');
   if (d.castle) onAttack(s, a.owner, d.castle.owner, 'settlement');
   for (const o of new Set(d.armies.map((x) => x.owner))) if (o !== d.settlement?.owner && o !== d.castle?.owner) onAttack(s, a.owner, o, 'army');
-  const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
+  const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => woundedBy(u, battle));
   const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
   dropItemsOfDead(s, dead, x, y);
 
@@ -520,6 +520,10 @@ export function startTurn(s: GameState, player: number): void {
   let income = 0;
   for (const st of s.settlements) if (st.owner === player) income += growSettlement(s, st);
   repairGarrisons(s, player);
+  // The wounds of last turn's battles have closed.
+  for (const a of s.armies) if (a.owner === player) healUnits(a.units);
+  for (const st of s.settlements) if (st.owner === player) healUnits(st.militia);
+  for (const c of s.castles) if (c.owner === player) healUnits(c.garrison);
   if (p.kind === 'ai') income = Math.round(income * (1 + difficultyOf(s).aiIncome));
   p.gold += income;
   if (income) report(s, player, `Taxes from your settlements: +${income} gold.`);
@@ -590,6 +594,9 @@ export function endTurn(s: GameState): void {
     if (next === 0) {
       s.turn++;
       s.year = yearOf(s.turn);
+      // Independent towns and the beasts in their lairs lick their wounds once a month.
+      for (const st of s.settlements) if (st.owner === null) healUnits(st.militia);
+      for (const l of s.lairs) healUnits(l.units);
       // Neutral settlements grow every month.
       for (const st of s.settlements) if (st.owner === null) growSettlement(s, st);
     }

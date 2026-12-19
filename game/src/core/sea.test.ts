@@ -119,3 +119,25 @@ describe('sailing', () => {
     expect(a.units.length).toBe(2);
   });
 });
+
+describe('wounds', () => {
+  it('last through the turn, carry into the next battle, and heal at the start of the owner’s turn', async () => {
+    const { createBattle } = await import('./battle');
+    const s = game();
+    const land = s.settlements[0];
+    const a = armyAt(s, land.x, land.y, false, ['hero', 'swordsman']);
+    const [hero] = a.units;
+    const r = { attackerWon: true, survivors: new Set(a.units.map((u) => u.id)), wounds: new Map([[hero.id, 4]]), attackerLosses: {}, defenderLosses: {}, rounds: 3 };
+    const st = s.settlements.find((t) => t.owner === null && t.militia.length)!;
+    const [n] = [...neighbors(s, st.x, st.y)].filter((p) => s.terrain[idx(s, p.x, p.y)] !== 'ocean');
+    a.x = n.x; a.y = n.y;
+    finishAttack(s, a.id, st.x, st.y, r);
+    const after = s.armies.find((o) => o.units.some((u) => u.id === hero.id))!;
+    const wounded = after.units.find((u) => u.id === hero.id)!;
+    expect(wounded.wounds).toBe(4);
+    const b = createBattle(s, after.units, [makeUnit(s, 'farmer')], { terrain: 'grass', wall: 0, humanSide: null });
+    expect(b.units.find((u) => u.id === hero.id)!.hp).toBe(2);
+    startTurn(s, 0);
+    expect(after.units.find((u) => u.id === hero.id)!.wounds).toBeUndefined();
+  });
+});

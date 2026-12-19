@@ -644,9 +644,9 @@ export class Controller {
       const items = itemsOf(s, u);
       const up = (base: number, v: number) => (v > base ? ' up' : '');
       const left = army ? unitMoves(u, army) : null;
-      const tipText = `${d.name}|Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}${left !== null ? `|Movement left this year: ${left} of ${d.move}` : ''}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
+      const tipText = `${d.name}|Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}${left !== null ? `|Movement left this month: ${left} of ${d.move}` : ''}${u.wounds ? `|Wounded: ${Math.max(1, st.hp - u.wounds)} of ${st.hp} HP; heals at the start of your next turn` : ''}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
       return `<div class="ucard${items.length ? ' magic' : ''}${pickable && this.picked.has(u.id) ? ' picked' : ''}" ${pickable ? `data-uid="${u.id}"` : ''} ${tip(pickable ? `${tipText}|Click to choose; chosen warriors move or split off as a group` : tipText)}>${figureImg(u.type, color, 'fig', this.raceOf(color))}
-        <div class="ustats"><span class="${up(d.melee, st.melee)}">${icon('sword', 'mi')}${st.melee}</span>${st.missile ? `<span class="${up(d.missile, st.missile)}">${icon('bow', 'mi')}${st.missile}</span>` : ''}<span class="${up(d.hp, st.hp)}">${icon('heart', 'mi')}${st.hp}</span></div>
+        <div class="ustats"><span class="${up(d.melee, st.melee)}">${icon('sword', 'mi')}${st.melee}</span>${st.missile ? `<span class="${up(d.missile, st.missile)}">${icon('bow', 'mi')}${st.missile}</span>` : ''}${u.wounds ? `<span class="hurt">${icon('heart', 'mi')}${Math.max(1, st.hp - u.wounds)}/${st.hp}</span>` : `<span class="${up(d.hp, st.hp)}">${icon('heart', 'mi')}${st.hp}</span>`}</div>
         ${left !== null ? `<div class="umoves${left <= 0 ? ' spent' : ''}">${icon('boot', 'mi')}${left}/${d.move}</div>` : ''}
         ${items.length ? '<span class="star">★</span>' : ''}</div>`;
     }).join('')}</div>`;
@@ -832,7 +832,7 @@ export class Controller {
           ${mine ? chip('gold', `+${e.income}`, 'Taxes|Paid to you each month', 'gold') : ''}
           ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : 'No walls')}
         </div>
-        <div class="sect">${icon('shield')}<span>Militia</span>${st.sacked ? `<span class="chip bad" ${tip(`Scattered|After a sack, for ${st.sacked} more years`)}>${icon('hourglass', 'mi')}${st.sacked}</span>` : ''}</div>
+        <div class="sect">${icon('shield')}<span>Militia</span>${st.sacked ? `<span class="chip bad" ${tip(`Scattered|After a sack, for ${st.sacked} more months`)}>${icon('hourglass', 'mi')}${st.sacked}</span>` : ''}</div>
         ${visible || mine ? this.figureRow(st.militia, owner ? owner.color : INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
       if (e.size === 0) html += `<div class="chips"><span class="chip" ${tip('Empty site|Bring a swordsman or archer here to colonise it')}>${icon('flag', 'mi')} Rune-stone site</span></div>`;
       if (st.built.length || (mine && e.size > 0)) html += this.buildPanel(st, mine && e.size > 0 && extendedRules(s), mine && e.size > 0);

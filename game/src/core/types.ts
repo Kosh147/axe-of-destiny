@@ -24,6 +24,8 @@ export interface Unit {
   /** Movement points this warrior has left this year. Each kind has its own; the group goes at the pace
    * of its slowest. Unset in older saves (then the army's). */
   moves?: number;
+  /** Hit points lost in battle and not yet healed: they heal at the start of the owner's next turn. */
+  wounds?: number;
 }
 
 export interface Army {
