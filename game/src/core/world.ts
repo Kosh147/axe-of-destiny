@@ -59,6 +59,18 @@ export function refreshMoves(a: Army): void {
   for (const u of a.units) u.moves = UNITS[u.type].move;
   syncMoves(a);
 }
+// ─── Wounds ────────────────────────────────────────────────────────────────
+
+/** A survivor of a battle, carrying the wounds it took there. */
+export function woundedBy(u: Unit, r: { wounds?: Map<number, number> }): Unit {
+  const w = r.wounds?.get(u.id);
+  return w === undefined ? u : { ...u, wounds: w > 0 ? w : undefined };
+}
+/** Wounds close: every warrior here is whole again. */
+export function healUnits(units: Unit[]): void {
+  for (const u of units) delete u.wounds;
+}
+
 /** Warriors moving from one group into another bring their own counts. */
 export function takeUnits(into: Army, from: Army, units: Unit[] = from.units): void {
   for (const u of units) u.moves = unitMoves(u, from);

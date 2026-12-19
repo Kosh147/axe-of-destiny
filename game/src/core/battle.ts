@@ -113,6 +113,8 @@ export interface BattleResult {
   attackerWon: boolean;
   /** Ids of units still alive (including those that fled). */
   survivors: Set<number>;
+  /** Hit points each surviving warrior on the field has lost (reserves fought nobody). */
+  wounds?: Map<number, number>;
   rounds: number;
   attackerLosses: Partial<Record<UnitType, number>>;
   defenderLosses: Partial<Record<UnitType, number>>;
@@ -135,7 +137,8 @@ export interface BattleOptions {
 export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[], o: BattleOptions): Battle {
   const mk = (u: Unit, side: Side, x: number, y: number): BUnit => {
     const st = unitStats(s, u);
-    return { id: u.id, type: u.type, side, x, y, hp: st.hp, st, range: UNITS[u.type].range, state: 'ready' };
+    // Wounds from an earlier battle this turn have not healed yet.
+    return { id: u.id, type: u.type, side, x, y, hp: Math.max(1, st.hp - (u.wounds ?? 0)), st, range: UNITS[u.type].range, state: 'ready' };
   };
   const ranged = (u: Unit) => UNITS[u.type].missile > 0;
   // Melee in the front line, shooters behind it; full columns spill backwards. Centred vertically.
@@ -656,6 +659,7 @@ export function battleResult(b: Battle): BattleResult {
       ...b.reserves.filter((r) => r.side === b.winner || (b.retreat?.[r.side] && (b.mobile ? b.mobile.includes(r.id) : r.side === 0))).map((r) => r.id),
     ]),
     rounds: b.round,
+    wounds: new Map(b.units.filter((u) => u.state !== 'dead').map((u) => [u.id, u.st.hp - u.hp])),
     attackerLosses: losses(0),
     defenderLosses: losses(1),
     retreated: [!!b.retreat?.[0], !!b.retreat?.[1]],

@@ -8,7 +8,7 @@ import { dropItemsOfDead } from './items';
 import { extendedRules } from './quests';
 import { rand } from './rng';
 import type { Army, GameState, Unit } from './types';
-import { armyById, exhaust, makeUnit } from './world';
+import { armyById, exhaust, makeUnit, woundedBy } from './world';
 import { difficultyOf } from '../data/difficulty';
 import { UNITS } from '../data/units';
 
@@ -51,7 +51,7 @@ export function finishSerpentBattle(s: GameState, armyId: number, result: Battle
   if (!a) return { won: false, gold: 0 };
   const dead = new Set(a.units.map((u) => u.id).filter((id) => !result.survivors.has(id)));
   dropItemsOfDead(s, dead, a.x, a.y);
-  a.units = a.units.filter((u) => result.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
+  a.units = a.units.filter((u) => result.survivors.has(u.id)).map((u) => woundedBy(u, result));
   if (!result.attackerWon || !a.units.length) {
     s.armies = s.armies.filter((o) => o !== a);
     report(s, a.owner, 'A sea serpent dragged your longship and all its crew into the deep.');

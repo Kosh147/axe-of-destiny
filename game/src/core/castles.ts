@@ -12,7 +12,7 @@ import { idx, neighbors } from './grid';
 import { dropItemsOfDead } from './items';
 import { sizeOf, wallFactor } from './settlement';
 import type { Castle, GameState, Point, Unit } from './types';
-import { castleAt, settlementAt } from './world';
+import { castleAt, settlementAt, woundedBy } from './world';
 import { UNITS } from '../data/units';
 
 const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
@@ -81,7 +81,7 @@ function sally(s: GameState, c: Castle, victim: number, t: Target): void {
   const lord = s.players[c.owner].name;
   onAttack(s, c.owner, victim, st ? 'settlement' : 'army');
   const battle = resolveBattle(s, c.garrison, t.units, st ? wallFactor(st) : 0, s.terrain[idx(s, t.x, t.y)]);
-  const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => ({ ...u, hp: UNITS[u.type].hp }));
+  const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => woundedBy(u, battle));
   const dead = new Set([...c.garrison, ...t.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
   dropItemsOfDead(s, dead, t.x, t.y);
   c.garrison = keep(c.garrison);

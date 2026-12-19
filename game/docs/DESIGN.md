@@ -149,7 +149,7 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 
   Next army (N) visits armies that can still move and are neither skipped nor on watch, with waiting armies last.
 - **End turn** glows when no army is still waiting for orders (skipped and watching armies count as done).
-- Hit points are restored after every battle.
+- **Wounds (0.17):** hit points lost in battle stay lost for the rest of the turn: a warrior who fights again that turn starts wounded (the unit card shows it in red). Wounds heal at the start of the owner's next turn; independent towns and lairs heal at the turn of the month.
 
 - **Forming armies:** click warriors' cards to choose them. Chosen warriors march off as a group of their own, or split off where they stand. *Ungroup all* makes every warrior an army of one, and *Group all here* joins the armies on a tile. Clicking a tile with your own army on it marches there and merges, as do the arrow keys. Warriors cannot leave the ship at sea.
 - **Orders with no movement left:** a route can be planned even when an army has no movement left this year; it sets out next year.
@@ -341,7 +341,7 @@ They see only what they have explored and play by the same rules.
   | Dwarf Thane | Dwarves | 7 | – | 7 | 11 | Swift in hills and mountains |
 
   Quests, recruiting and the starting army give your own people's hero. Old saves convert their heroes.
-- **Wizards:** melee 1, missile 5 at range 4, HP 3, cost 90.
+- **Wizards:** melee 1, missile 5 at range 5, HP 3, cost 90.
   - Their bolts are not stopped by anyone in the way, and walls give no cover against them.
   - They are unlocked by Gróa the Seeress (Aesir), Heid the Völva (Vanir), Angrboda (Jotnar) and Völund (Dvergar).
   - Volunteers are rare: a 10% chance a year, at most two waiting.
@@ -479,6 +479,7 @@ src/
 | **0.10 Pantheons** ✅ | Picture-stone portraits with rune bands, shared high gods across Paths, icons on battle dialogs, woodcut cards for victory choices, rivers that end at the shore and keep clear of trees |
 | **0.11 Saga life** ✅ | Warriors come alive in battle, gore settings, barks and humour, armies that face their march |
 | **0.12 Two games, two tongues** ✅ | Separate menu buttons for Classic and Extended games; Russian interface and texts |
+| **0.17 Wounds and bows** ✅ | Wounds last until the owner's next turn; elf-lords and wizards shoot one tile farther than archers (5); the elf-lord carries a bow |
 | **0.16 Months and gods** ✅ | A turn is a month (from March 793; the date shows in the top bar), quests speak of months' march, Classic defenders climb out over their own walls leaving ladders, defenders outranged by the foe's bows march out, quests give each people's own warriors, wizards only at tier 5 from a neighbouring god, two more neighbour-god quests per tree |
 | **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |
 | 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |
