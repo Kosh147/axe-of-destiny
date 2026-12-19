@@ -134,7 +134,8 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 ## 6. Units and armies
 
 - An **army** holds 1–8 warriors and optionally one **longship**. Several armies can share a tile.
-- The army's movement points = the lowest of its members'.
+- **Movement, warrior by warrior:** each warrior has his own movement points a year (hero 12, elf lord 13, jotun 10, thane 11, elf archer 12, troll 9, most others 10). The unit cards show each one's points left. A group moves as far as its slowest warrior can, and every warrior in it pays each step. Warriors who split off or join keep their own count.
+- **Boarding at sea:** warriors without a ship can step from the shore onto an adjacent sea tile where a ship of theirs waits with room. That ends their march.
 - **Standing orders:** a route longer than one year's march is kept, but the army does not march on by itself. At the start of each year the news says how many armies have routes. Select one and press **Go (O)** to march on. Orders end if the way is shut. The routes of other armies show on the map as gold dashes.
 - **Army controls** (in the army panel, and as keys):
 
@@ -358,8 +359,10 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 | Computer chieftains attack when this much stronger | 2× | 1.6× | 1.35× | 1.2× |
 | Chance each year of a storm in open sea | 0 | 4% | 7% | 10% (and sea serpents) |
 
-- **Open sea** means no land within 2 tiles. A storm washes one warrior overboard. On Mythic, a serpent can take two warriors at once.
-- **Later:** abandoned ships, and a routing mode that hugs the coast for safety.
+- **Open sea** means no land within 2 tiles (3 or more tiles out). As the old manual has it, storms and serpents come only there.
+- **Ways of sailing** (0.15), set in the army panel of a ship: *Coast* (never more than 1 tile from land), *Near land* (up to 2 tiles, the default; safe), and *Open sea* (any water: the shortest way between far shores, but risky). A ship may always sail nearer to land.
+- **Perils of the open sea:** each step into open water has a chance of a storm (a quarter of the crew, at least one warrior, washed overboard) and of a **sea serpent** (two on Mythic). The serpent is fought on the battle screen, on the sea beside the ship, with no retreat and no fleeing. Beaten, the ship and its crew are lost; victorious, the crew gets gold and honour and rests for the year. The chances scale with the storm chance in the table: none on Easy. A ship that waits out the winter in open water may also meet a storm.
+- Computer chieftains sail near land, and cross the open sea only when there is no other way.
 
 ## 12. Look and feel
 - **Style:** a top-down "living board game" map. It should read as clearly as a 90s strategy game, but painted: soft lighting, animated water, swaying trees, and banner-coloured shields for armies.
@@ -473,4 +476,5 @@ src/
 | **0.10 Pantheons** ✅ | Picture-stone portraits with rune bands, shared high gods across Paths, icons on battle dialogs, woodcut cards for victory choices, rivers that end at the shore and keep clear of trees |
 | **0.11 Saga life** ✅ | Warriors come alive in battle, gore settings, barks and humour, armies that face their march |
 | **0.12 Two games, two tongues** ✅ | Separate menu buttons for Classic and Extended games; Russian interface and texts |
+| **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |
 | 1.x Sagas | Lore campaigns as content packs, events, optional online play (WebRTC) |

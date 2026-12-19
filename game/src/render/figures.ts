@@ -505,6 +505,34 @@ function wyrm(g: Graphics, r: number, dir: number): void {
   g.poly([...P(19.5, -7.6), ...P(24, -9), ...P(22.4, -7), ...P(19.5, -6.4)]).fill({ color: 0xffe27a, alpha: 0.95 });
 }
 
+/** A sea serpent: green coils breaking the water, a finned head with a gaping jaw. */
+function serpent(g: Graphics, r: number, dir: number): void {
+  const u = r / 18;
+  const P = (x: number, y: number): [number, number] => [x * u * dir, y * u];
+  const ink = { width: u, color: 0x0c2418, alpha: 0.9, join: 'round' as const };
+  const scale = 0x2f6b4f, belly = 0x9cc79a;
+  // Water around the coils.
+  g.ellipse(...P(-2, 13), 20 * u, 4 * u).fill({ color: 0x2a5d86, alpha: 0.55 });
+  for (const [x0, x1] of [[-20, -10], [-6, 2], [6, 14]]) {
+    const coil = () => g.moveTo(...P(x0, 13)).quadraticCurveTo(...P((x0 + x1) / 2, 0), ...P(x1, 13));
+    coil().stroke({ width: 6.4 * u, color: 0x0c2418, cap: 'round' });
+    coil().stroke({ width: 5 * u, color: scale, cap: 'round' });
+    coil().stroke({ width: 1.6 * u, color: belly, alpha: 0.7 });
+    g.poly([...P((x0 + x1) / 2 - 2, 1.5), ...P((x0 + x1) / 2, -3), ...P((x0 + x1) / 2 + 2, 1.5)]).fill(belly).stroke({ ...ink, width: 0.6 * u });
+  }
+  // Neck rising from the last coil, and the head.
+  const neck = () => g.moveTo(...P(12, 12)).quadraticCurveTo(...P(16, -2), ...P(10, -12));
+  neck().stroke({ width: 6.4 * u, color: 0x0c2418, cap: 'round' });
+  neck().stroke({ width: 5 * u, color: scale, cap: 'round' });
+  g.poly([...P(6, -12), ...P(12, -18), ...P(22, -15), ...P(22, -11), ...P(14, -8)]).fill(scale).stroke(ink);
+  g.poly([...P(14, -10), ...P(23, -9), ...P(15, -6)]).fill(shade(scale, -0.35)).stroke(ink); // jaw
+  for (const x of [16, 18.5, 21]) g.poly([...P(x, -11), ...P(x + 0.7, -9.4), ...P(x + 1.4, -11)]).fill(CREAM);
+  g.poly([...P(7, -14), ...P(4, -21), ...P(10, -16)]).fill(belly).stroke({ ...ink, width: 0.6 * u }); // fin
+  g.circle(...P(15, -14.6), 1.2 * u).fill(0xffd34d);
+  // Spray.
+  for (const [x, y] of [[-16, 8], [-2, 7], [10, 6], [19, 9]]) g.circle(...P(x, y), 0.9 * u).fill({ color: 0xffffff, alpha: 0.7 });
+}
+
 /** Draw the figure for `type` in side colour `color`, centred on (x, y), as one of `race`. */
 export function drawFigure(g: Graphics, type: UnitType, color: number, r: number, dir: number, x = 0, y = 0, race: Race = 'man'): void {
   g.save();
@@ -539,6 +567,7 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
     case 'wolf': return wolf(g, r, dir);
     case 'draugr': return draugr(g, r, dir);
     case 'wyrm': return wyrm(g, r * 1.15, dir);
+    case 'serpent': return serpent(g, r * 1.2, dir);
   }
 }
 

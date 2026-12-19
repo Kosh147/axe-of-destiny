@@ -9,7 +9,9 @@ export type UnitType =
   | 'hero' | 'elfLord' | 'jotun' | 'thane' | 'swordsman' | 'archer' | 'wizard'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
   | 'farmer' | 'slinger' | 'housecarl' | 'knight'
-  | 'wolf' | 'draugr' | 'wyrm';
+  | 'wolf' | 'draugr' | 'wyrm' | 'serpent';
+
+export type SailMode = 'coast' | 'mid' | 'open';
 
 export type MapSize = 'small' | 'normal' | 'large';
 
@@ -19,6 +21,9 @@ export interface Unit {
   id: number;
   type: UnitType;
   hp: number;
+  /** Movement points this warrior has left this year. Each kind has its own; the group goes at the pace
+   * of its slowest. Unset in older saves (then the army's). */
+  moves?: number;
 }
 
 export interface Army {
@@ -35,6 +40,9 @@ export interface Army {
   dest?: Point;
   /** On watch: passed over by "next army" until the player selects it or foes come near. */
   hold?: boolean;
+  /** How boldly its ship sails: hugging the coast, within sight of land, or across the open sea, where
+   * storms and sea serpents are. Unset: within sight of land. */
+  sail?: SailMode;
 }
 
 export interface Settlement {

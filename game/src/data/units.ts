@@ -44,8 +44,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
   knight:    { name: 'Knight', plural: 'Knights',       short: 'Kn',   melee: 5, missile: 0, range: 0, hp: 5, move: 0,  cost: 0, militia: true },
   // Monsters of the wild. They never leave their lairs.
   wolf:      { name: 'Wolf', plural: 'Wolves',          short: 'Wlf',  melee: 3, missile: 0, range: 0, hp: 2, move: 0,  cost: 0, militia: true },
-  draugr:    { name: 'Draugr', plural: 'Draugar',       short: 'Drg',  melee: 5, missile: 0, range: 0, hp: 4, move: 0,  cost: 0, militia: true, regen: 1 },
+  draugr:    { name: 'Draugr', plural: 'Draugar',       short: 'Drg',  melee: 5, missile: 0, range: 0, hp: 4, move: 0,  cost: 0, militia: true },
   wyrm:      { name: 'Wyrm', plural: 'Wyrms',           short: 'Wyr',  melee: 9, missile: 5, range: 3, hp: 14, move: 0,  cost: 0, militia: true },
+  serpent:   { name: 'Sea serpent', plural: 'Sea serpents', short: 'Srp', melee: 5, missile: 0, range: 0, hp: 8, move: 0,  cost: 0, militia: true },
 };
 
 /** Unit types any chieftain can hire. Path specials are unlocked by quests (milestone 0.2). */

@@ -111,6 +111,8 @@ export interface BattleResult {
   rounds: number;
   attackerLosses: Partial<Record<UnitType, number>>;
   defenderLosses: Partial<Record<UnitType, number>>;
+  /** Which sides sounded the retreat. */
+  retreated?: [boolean, boolean];
 }
 
 // ─── Setup ─────────────────────────────────────────────────────────────────
@@ -633,5 +635,6 @@ export function battleResult(b: Battle): BattleResult {
     rounds: b.round,
     attackerLosses: losses(0),
     defenderLosses: losses(1),
+    retreated: [!!b.retreat?.[0], !!b.retreat?.[1]],
   };
 }

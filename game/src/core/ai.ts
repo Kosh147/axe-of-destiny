@@ -1,6 +1,7 @@
 // Computer chieftains. They play by the same rules and see only what they have explored.
 // Each Path has a temperament: the Jotnar burn, the Vanir settle, the Dvergar and Aesir plunder.
 
+import { fightSerpent } from './sea';
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, moveArmy, recruit, recruitableFor,
   type VictoryChoice,
@@ -164,9 +165,16 @@ function armyStep(s: GameState, me: number, id: number): boolean {
     colonize(s, a.id);
     return true;
   }
-  const plan = choosePlan(s, me, a);
+  // Near land when it can; across the open sea when there is no other way.
+  if (!a.ship) a.sail = undefined;
+  let plan = choosePlan(s, me, a);
+  if (!plan && a.ship && a.sail !== 'open') { a.sail = 'open'; plan = choosePlan(s, me, a); }
   if (!plan) return false;
   const r = moveArmy(s, a.id, plan.path);
+  if (r.kind === 'serpent') {
+    fightSerpent(s, r.armyId);
+    return false;
+  }
   if (r.kind === 'attack') {
     const out = attack(s, r.armyId, r.x, r.y);
     if (out.won && out.settlementId != null) applyVictory(s, r.armyId, out.settlementId, victoryChoice(s, me, r.armyId, out.settlementId));
