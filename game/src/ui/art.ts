@@ -106,87 +106,10 @@ export function worldTreeSvg(): string {
 
 // ─── Event scenes ──────────────────────────────────────────────────────────
 
-export type SceneKind = 'raid' | 'sack' | 'burn' | 'settle' | 'victory' | 'defeat' | 'quest' | 'pillage' | 'lair';
-
-const SKY = (top: string, bottom: string) =>
-  `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs>
-   <rect width="320" height="120" fill="url(#sky)"/>`;
-const HILLS = (c: string) => `<path d="M0 92 Q60 70 120 86 T240 80 T320 88 V120 H0Z" fill="${c}"/>`;
-const HALL = (x: number, y: number, c = '#5d3a20') =>
-  `<g transform="translate(${x} ${y})"><path d="M0 26 L6 6 H54 L60 26Z" fill="${c}"/><path d="M-4 8 L30 -8 L64 8" fill="none" stroke="#3a2412" stroke-width="5" stroke-linejoin="round"/>
-   <path d="M30 -8 L26 -16 M30 -8 L34 -16" stroke="#3a2412" stroke-width="3"/><rect x="26" y="12" width="9" height="14" fill="#1e140a"/></g>`;
 const SHIP = (x: number, y: number, sail = '#d04a3a') =>
   `<g transform="translate(${x} ${y})"><path d="M-40 0 Q0 18 40 0 L36 6 Q0 20 -36 6Z" fill="#6b3f1d"/><path d="M40 0 Q50 -10 44 -18" fill="none" stroke="#6b3f1d" stroke-width="4"/>
    <path d="M0 4 V-40" stroke="#3a2412" stroke-width="2.5"/><path d="M-18 -38 H18 L16 -8 H-16Z" fill="#f4efe2"/><path d="M-10 -38 H-3 V-8 H-10Z M4 -38 H11 V-8 H4Z" fill="${sail}"/>
    ${[-24, -12, 0, 12, 24].map((s) => `<circle cx="${s}" cy="4" r="4" fill="${s % 24 ? '#f4efe2' : sail}" stroke="#2b1a0c"/>`).join('')}</g>`;
-const FLAMES = (x: number, y: number, s = 1) =>
-  `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0 Q-14 -18 -4 -36 Q-2 -24 4 -22 Q2 -40 14 -52 Q12 -34 22 -26 Q26 -14 18 0Z" fill="#e8622a"/>
-   <path d="M4 0 Q-4 -12 4 -24 Q6 -16 10 -14 Q12 -24 16 -30 Q18 -16 18 0Z" fill="#ffd34d"/></g>`;
-const SMOKE = (x: number) => `<g fill="#3a3530" opacity="0.55"><circle cx="${x}" cy="26" r="14"/><circle cx="${x + 16}" cy="16" r="18"/><circle cx="${x + 38}" cy="12" r="14"/><circle cx="${x + 56}" cy="8" r="10"/></g>`;
-const SEA = `<path d="M0 88 Q40 82 80 88 T160 88 T240 88 T320 88 V120 H0Z" fill="#2f6a8e"/><path d="M20 98 q10 -4 20 0 M110 104 q10 -4 20 0 M220 100 q10 -4 20 0" stroke="#bfe2f2" fill="none" opacity="0.6"/>`;
-const FIGURE = (x: number, y: number, c: string, weapon = 'axe') =>
-  `<g transform="translate(${x} ${y})"><circle cx="0" cy="-30" r="6" fill="#e9c39b"/><path d="M-7 -33 Q0 -44 7 -33Z" fill="#8c8c94"/><path d="M-8 -24 H8 L10 0 H-10Z" fill="${c}"/>
-   <circle cx="-9" cy="-14" r="7" fill="${c}" stroke="#2b1a0c" stroke-width="1.5"/>
-   ${weapon === 'axe' ? '<path d="M8 -20 L18 -40" stroke="#4a3520" stroke-width="2.5"/><path d="M16 -44 Q24 -40 20 -34 L16 -38Z" fill="#bfc4c8"/>' : '<path d="M8 -20 V-52" stroke="#4a3520" stroke-width="2"/><path d="M8 -52 L5 -46 H11Z" fill="#bfc4c8"/>'}</g>`;
-
-export function eventScene(kind: SceneKind, color = '#3d7fe0'): string {
-  let body = '';
-  switch (kind) {
-    case 'raid':
-    case 'pillage':
-      body = SKY('#3b4a63', '#a7826a') + HILLS('#3f5a37') + HALL(170, 62) + '<path d="M0 86 Q60 84 110 92 Q130 100 120 120 H0Z" fill="#2f6a8e"/><path d="M14 104 q10 -4 20 0 M70 112 q10 -4 20 0" stroke="#bfe2f2" fill="none" opacity="0.6"/>' + SHIP(56, 98, color)
-        + FIGURE(150, 100, color) + FIGURE(250, 100, color, 'spear')
-        + '<g fill="#d9b44a"><circle cx="200" cy="106" r="4"/><circle cx="208" cy="108" r="4"/><circle cx="204" cy="102" r="4"/></g>';
-      break;
-    case 'sack':
-      body = SKY('#2a2c3d', '#6d4c48') + HILLS('#33402c') + HALL(130, 62, '#4a2e18') + SMOKE(150) + FLAMES(210, 88, 0.6)
-        + FIGURE(90, 104, color) + FIGURE(260, 104, color, 'spear')
-        + '<path d="M228 106 h18 v-8 h-18z" fill="#8a6a2a"/><path d="M232 98 q5 -8 10 0" fill="#d9b44a"/>';
-      break;
-    case 'burn':
-      body = SKY('#2a1410', '#c2502a') + HILLS('#2b1e14') + HALL(130, 62, '#2b1a0c') + SMOKE(120) + SMOKE(180)
-        + FLAMES(140, 88, 1.1) + FLAMES(176, 88, 1.3) + FLAMES(210, 90, 0.9) + FIGURE(60, 106, color);
-      break;
-    case 'settle':
-      body = SKY('#7fb2d6', '#f0dcae') + HILLS('#5e8a45') + SEA.replace('M0 88', 'M0 100') + HALL(150, 60, '#7a4a24')
-        + '<g stroke="#3a2412" stroke-width="2"><path d="M120 86 V60"/><path d="M120 60 L138 66 L120 72" fill="' + color + '"/></g>'
-        + FIGURE(240, 100, color) + '<path d="M60 86 q14 -30 28 0" fill="#6a5c4a"/><path d="M64 86 v-14 M72 86 v-20 M80 86 v-14" stroke="#9a8a6a"/>';
-      break;
-    case 'victory':
-      body = SKY('#40577a', '#e3b96a') + HILLS('#3f5a37')
-        + '<g fill="#e8c46a" opacity="0.35">' + Array.from({ length: 9 }, (_, i) => `<path d="M160 70 L${40 + i * 30} 0 L${52 + i * 30} 0Z"/>`).join('') + '</g>'
-        + FIGURE(140, 100, color) + FIGURE(180, 100, color, 'spear')
-        + '<g stroke="#3a2412" stroke-width="2.5"><path d="M160 100 V40"/></g><path d="M160 40 L196 48 L160 58Z" fill="' + color + '"/>';
-      break;
-    case 'defeat':
-      body = SKY('#1d1f2b', '#4a3a3a') + HILLS('#262b22')
-        + '<g stroke="#5a4a3a" stroke-width="2.5"><path d="M110 104 L140 70"/><path d="M200 104 L170 64"/><path d="M150 106 L230 96"/></g>'
-        + '<g fill="#6a6a70" stroke="#2b1a0c"><circle cx="120" cy="104" r="8"/><circle cx="214" cy="100" r="8"/></g>'
-        + '<g fill="#1a1a1a"><path d="M60 30 l8 -4 l-4 8z M250 22 l10 -5 l-5 10z M90 18 l7 -3 l-3 7z"/></g>';
-      break;
-    case 'quest':
-      body = SKY('#14182a', '#3a3a6a')
-        + '<g fill="#fff">' + Array.from({ length: 30 }, (_, i) => `<circle cx="${(i * 97) % 320}" cy="${(i * 53) % 70}" r="${i % 3 ? 0.8 : 1.4}"/>`).join('') + '</g>'
-        + '<path d="M0 90 Q80 60 160 70 T320 64" stroke="#7fe0c0" stroke-width="10" fill="none" opacity="0.3"/>'
-        + '<path d="M0 80 Q90 50 170 62 T320 50" stroke="#a07fe0" stroke-width="8" fill="none" opacity="0.25"/>'
-        + HILLS('#1d2230') + '<circle cx="160" cy="58" r="22" fill="#e8c46a" opacity="0.25"/>'
-        + `<g transform="translate(136 34)" color="#e8c46a">${godEmblem('Odin').replace('<svg', '<svg width="48" height="48"')}</g>`;
-      break;
-    case 'lair':
-      body = SKY('#1f2a24', '#5a5a48') + HILLS('#2f3a2a')
-        + '<path d="M110 100 Q160 30 210 100Z" fill="#1a140c"/><path d="M130 100 Q160 56 190 100Z" fill="#000"/>'
-        + '<g fill="#ffd34d"><circle cx="152" cy="86" r="2.5"/><circle cx="168" cy="86" r="2.5"/></g>' + FIGURE(250, 104, color);
-      break;
-  }
-  // Printed like a woodcut: roughened edges, paper grain and a little sepia.
-  const print = `<defs><filter id="woodcut" x="0" y="0" width="100%" height="100%">
-      <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="2" seed="3" result="n"/>
-      <feDisplacementMap in="SourceGraphic" in2="n" scale="2.2" result="d"/>
-      <feColorMatrix in="d" type="matrix" values="0.85 0.15 0.05 0 0.02  0.08 0.82 0.08 0 0.02  0.05 0.1 0.7 0 0.01  0 0 0 1 0"/></filter>
-    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="9"/><feColorMatrix values="0 0 0 0 0.3  0 0 0 0 0.2  0 0 0 0 0.1  0 0 0 0.35 0"/></filter></defs>`;
-  return svg(320, 120, `${print}<g filter="url(#woodcut)">${body}</g><rect width="320" height="120" filter="url(#grain)" opacity="0.5"/>
-    <rect x="2" y="2" width="316" height="116" fill="none" stroke="#2b1a0c" stroke-width="3"/><rect x="6" y="6" width="308" height="108" fill="none" stroke="#2b1a0c" stroke-width="0.8" opacity="0.7"/>`, 'scene');
-}
 
 /** The title screen's backdrop: longships under the northern lights, beneath a carved arch. */
 export function titleScene(): string {

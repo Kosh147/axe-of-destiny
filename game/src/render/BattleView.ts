@@ -7,6 +7,7 @@ import { tileHash } from '../core/rng';
 import { TERRAIN } from '../data/terrain';
 import { drawFigure, type Race } from './figures';
 import { UNITS } from '../data/units';
+import { ELBOWROOM, HEADROOM, PASSING_OF, passing } from './passings';
 import { sound } from '../audio/sound';
 import { prefs } from '../ui/prefs';
 import { bark, sometimes } from '../content/humor';
@@ -129,10 +130,31 @@ export class BattleView {
     this.layout(b);
   }
 
+  /** Where the field stands on the screen: in the middle. */
+  private home(): { x: number; y: number } {
+    return { x: Math.floor((this.app.screen.width - this.cell * BW) / 2), y: Math.floor((this.app.screen.height - this.cell * BH) / 2) };
+  }
+
+  /** Slide the view so that a scene at the edge of the field is not cut off. */
+  private async makeRoom(x: number, y: number): Promise<void> {
+    const at = this.home(), unit = this.cell / 40, side = ELBOWROOM * unit;
+    await this.slideTo({
+      x: at.x + Math.max(0, side - (at.x + x)) - Math.max(0, at.x + x + side - this.app.screen.width),
+      y: at.y + Math.max(0, HEADROOM * unit - (at.y + y)),
+    });
+  }
+
+  private async slideTo(to: { x: number; y: number }): Promise<void> {
+    const { x, y } = this.field.position;
+    if (Math.abs(to.x - x) + Math.abs(to.y - y) >= 1) await this.tween(260, (k) => this.field.position.set(x + (to.x - x) * k, y + (to.y - y) * k), easeInOutSine);
+    this.field.position.set(to.x, to.y);
+  }
+
   private layout(b: Battle): void {
     const w = this.app.screen.width, h = this.app.screen.height;
     this.cell = Math.floor(Math.min((w - 40) / BW, (h - 40) / BH, 84));
-    this.field.position.set(Math.floor((w - this.cell * BW) / 2), Math.floor((h - this.cell * BH) / 2));
+    const at = this.home();
+    this.field.position.set(at.x, at.y);
     this.drawGround(b);
     this.drawWall(b);
     for (const g of this.ladderGs) g.destroy();
@@ -418,7 +440,7 @@ export class BattleView {
   }
 
   /** Something left on the ground: a fallen warrior's shield and weapon, or a spent arrow. */
-  private decal(kind: 'fallen' | 'arrow', x: number, y: number, color = 0x888888, who?: { type: UnitType; side: 0 | 1 }, headless = false): void {
+  private decal(kind: 'fallen' | 'arrow', x: number, y: number, color = 0x888888, who?: { type: UnitType; side: 0 | 1 }, headless = false): Graphics | null {
     const g = this.decals, c = this.cell;
     const a = Math.random() * Math.PI * 2;
     if (kind === 'fallen') {
@@ -440,6 +462,7 @@ export class BattleView {
         body.scale.set(1, 0.85);
         body.alpha = 0.92;
         this.bodies.addChild(body);
+        return body;
       } else {
         g.circle(x - c * 0.08, y + c * 0.16, c * 0.13).fill(shade(color, -0.35)).stroke({ width: 1.2, color: 0x2b1a0c });
         g.moveTo(x - Math.cos(a) * c * 0.22, y + c * 0.2 - Math.sin(a) * c * 0.1).lineTo(x + Math.cos(a) * c * 0.22, y + c * 0.2 + Math.sin(a) * c * 0.1).stroke({ width: 2, color: 0x6b4423 });
@@ -449,6 +472,7 @@ export class BattleView {
       g.moveTo(ax, ay).lineTo(ax + Math.cos(a) * 9, ay + Math.sin(a) * 4).stroke({ width: 1.4, color: 0x6b4423 });
       g.circle(ax + Math.cos(a) * 9, ay + Math.sin(a) * 4, 1.6).fill(0xe8e0d0);
     }
+    return null;
   }
 
   /** Spatters of blood on the ground under a wounded warrior. */
@@ -808,6 +832,7 @@ export class BattleView {
     const killerTok = killer ? this.tokens.get(killer.id) : undefined;
     if (sometimes(0.18)) { this.say(tok, u, 'dying', true); await this.tween(700, () => {}); }
     const beheaded = gore && this.beheaded.has(u.id);
+    const remains: Graphics[] = [];
     if (UNITS[u.type].magic) {
       // A wizard goes up in a puff of smoke, leaving only the hat.
       for (let i = 0; i < 3; i++) this.burst(x0, y0 - this.cell * 0.15, i % 2 ? 0xb07cff : 0xd8d0e8, 10);
@@ -857,10 +882,11 @@ export class BattleView {
       rest.position.set(hx + vx, land - 2);
       rest.rotation = fall * 1.9;
       this.bodies.addChild(rest);
+      remains.push(rest);
       this.bloodDecal(hx + vx, land - this.cell * 0.2, 6);
       await this.tween(260, (k) => { const e2 = k * k; tok.body.rotation = fall * e2 * 1.45; tok.root.y = y0 + e2 * this.cell * 0.12; });
       this.dust(tok.root.x, tok.root.y + this.cell * 0.2, 5);
-      this.decal('fallen', z.x, z.y, this.colors[u.side], { type: u.type, side: u.side }, true);
+      remains.push(this.decal('fallen', z.x, z.y, this.colors[u.side], { type: u.type, side: u.side }, true)!);
       await this.tween(140, (k) => { tok.root.alpha = 1 - k; });
     } else {
       // Topple backwards, or spin round and crumple, or be thrown back by a heavy blow.
@@ -875,8 +901,26 @@ export class BattleView {
       }
       if (gore) this.bloodDecal(tok.root.x, tok.root.y, 8);
       this.dust(tok.root.x, tok.root.y + this.cell * 0.2, 4);
-      this.decal('fallen', tok.root.x, z.y, this.colors[u.side], { type: u.type, side: u.side });
+      remains.push(this.decal('fallen', tok.root.x, z.y, this.colors[u.side], { type: u.type, side: u.side })!);
       await this.tween(160, (k) => { tok.root.alpha = 1 - k; });
+    }
+    // A hero does not simply lie there: their gods, or worse, come for them.
+    const fate = PASSING_OF[u.type];
+    if (fate) {
+      const spirit = new Graphics();
+      const r = this.cell * 0.36 * 1.2 / (this.cell / 40);
+      drawFigure(spirit, u.type, this.colors[u.side], r, u.side === 0 ? 1 : -1, 0, -r * 0.9, this.races[u.side]);
+      const y = z.y + this.cell * 0.22;
+      await this.makeRoom(z.x, y);
+      await passing(fate, {
+        fx: this.fx, ground: this.bodies, cell: this.cell, x: z.x, y,
+        // Ride out over the nearer edge, so that the arrival is seen in full.
+        dir: u.x < BW / 2 ? -1 : 1,
+        spirit, remains, sea: this.battle?.terrain === 'ocean',
+        tween: (ms, step) => this.tween(ms, step), play: (s) => sound.play(s),
+      });
+      for (const g of remains) g.destroy();
+      await this.slideTo(this.home());
     }
     // The killer boasts, now and then.
     if (killer && killerTok && killer.state !== 'dead' && sometimes(0.35)) this.say(killerTok, killer, 'kill');

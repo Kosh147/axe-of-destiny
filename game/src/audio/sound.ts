@@ -1,14 +1,16 @@
-// All sound is synthesised with the Web Audio API: no audio files to load or license.
-// Effects are short envelopes over oscillators and filtered noise. The music is a composed main
-// theme for the title, and for each people a theme of its own (mode, lead instrument, motif and
-// the sound beneath) that wanders generatively on the map and drives its drums in battle.
+// Effects are synthesised with the Web Audio API: short envelopes over oscillators and filtered noise.
+// The music is recorded (see music.ts). When a track cannot be loaded, synthesised music takes its
+// place: a composed main theme for the title, and for each people a theme of its own (mode, lead
+// instrument, motif and the sound beneath) that wanders on the map and drives its drums in battle.
 
 export type Sfx =
   | 'click' | 'march' | 'sail' | 'clash' | 'arrow' | 'hit' | 'death' | 'spell' | 'heal'
   | 'coins' | 'build' | 'horn' | 'victory' | 'defeat' | 'quest' | 'turn' | 'thunder'
-  | 'war' | 'peace' | 'conquest' | 'fanfare' | 'dirge';
+  | 'war' | 'peace' | 'conquest' | 'fanfare' | 'dirge'
+  | 'valkyrie' | 'freyja' | 'hel' | 'halls';
 
 import type { PathId } from '../core/types';
+import { MusicPlayer, type CueId, type Track } from './music';
 
 export type Mood = 'none' | 'map' | 'battle' | 'title';
 
@@ -24,6 +26,16 @@ function loadSettings(): AudioSettings {
   }
 }
 
+/** Events with music of their own, played once over the map. */
+const INTERLUDES: Partial<Record<Sfx, CueId>> = {
+  victory: 'victory', defeat: 'defeat', war: 'war', quest: 'quest', peace: 'feast', conquest: 'feast',
+};
+/** Seconds the music steps back for the longer calls. */
+const DUCK: Partial<Record<Sfx, number>> = {
+  horn: 2, victory: 3, defeat: 3, quest: 3, war: 3, peace: 3, conquest: 3, fanfare: 5, dirge: 5,
+  valkyrie: 3, freyja: 3, hel: 3, halls: 4,
+};
+
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
 class SoundEngine {
@@ -36,6 +48,12 @@ class SoundEngine {
   private noiseBuf!: AudioBuffer;
   private mood: Mood = 'none';
   private theme: PathId = 'aesir';
+  private cue: CueId | null = null;
+  private player: MusicPlayer | null = null;
+  private trackBus!: GainNode;
+  private duckBus!: GainNode;
+  /** Whether the synthesised music is standing in for a track. */
+  private synth = false;
   private moodNodes: { stop: () => void } | null = null;
   private melodyTimer: number | null = null;
 
@@ -65,10 +83,12 @@ class SoundEngine {
     this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = this.noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.trackBus = ctx.createGain();
+    this.duckBus = ctx.createGain();
+    this.duckBus.connect(this.trackBus).connect(this.master);
+    this.player = new MusicPlayer(ctx, this.duckBus, (on) => this.setSynth(on));
     this.applyVolumes();
-    const want = this.mood;
-    this.mood = 'none';
-    if (want !== 'none') this.setMood(want, this.theme);
+    this.player.setCue(this.cue);
   }
 
   setVolumes(v: Partial<AudioSettings>): void {
@@ -83,6 +103,8 @@ class SoundEngine {
     this.master.gain.setTargetAtTime(this.settings.muted ? 0 : 1, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(this.settings.sfx * 0.9, t, 0.05);
     this.musicBus.gain.setTargetAtTime(this.settings.music * 0.35, t, 0.3);
+    this.trackBus.gain.setTargetAtTime(this.settings.music * 0.8, t, 0.1);
+    this.player?.setSilent(this.settings.muted || this.settings.music === 0);
   }
 
   private impulse(seconds: number, decay: number): AudioBuffer {
@@ -150,6 +172,8 @@ class SoundEngine {
     if (!this.ctx || this.settings.muted) return;
     const t = this.ctx.currentTime + 0.01;
     const r = Math.random;
+    if (DUCK[name]) this.duck(DUCK[name]);
+    if (INTERLUDES[name]) this.player?.playInterlude(INTERLUDES[name]);
     switch (name) {
       case 'click':
         this.tone('triangle', 660, t, 0.003, 0.15, 0.06);
@@ -206,6 +230,36 @@ class SoundEngine {
         break;
       case 'defeat':
         this.horn(t, [50, 49, 45], [0.5, 0.5, 1.6]);
+        break;
+      // A fallen hero is fetched (see render/passings.ts).
+      case 'valkyrie':
+        // Wingbeats, a far horn, and women's voices rising.
+        for (let k = 0; k < 9; k++) this.noise(t + k * 0.33, 0.08, 0.22, 0.2, 'lowpass', 420);
+        this.horn(t + 0.15, [62, 69], [0.4, 1.2], this.sfxBus, 0.12);
+        this.choir([62, 69], t + 0.7, 1.2, 0.13, this.sfxBus, 'ah');
+        this.choir([69, 74, 78], t + 1.8, 1.5, 0.14, this.sfxBus, 'ah');
+        break;
+      case 'freyja':
+        // Little bells on the harness, a flute, and a purr.
+        for (let k = 0; k < 12; k++) this.bell(midi([79, 83, 86, 91][k % 4]), t + k * 0.24, 0.06, this.sfxBus);
+        [74, 76, 79, 78, 83].forEach((n, k) => this.flute(midi(n), t + 0.5 + k * 0.42, 0.42, 0.13, this.sfxBus));
+        for (let k = 0; k < 26; k++) this.noise(t + 0.9 + k * 0.045, 0.004, 0.12, 0.03, 'lowpass', 160);
+        this.choir([67, 74], t + 1.6, 1.6, 0.09, this.sfxBus, 'oo');
+        break;
+      case 'hel':
+        // The earth splits; a cold wind and a voice from below; the hand closes.
+        this.noise(t, 0.01, 0.8, 1.1, 'lowpass', 260, 1, 60);
+        this.noise(t + 0.3, 0.9, 0.22, 1.8, 'bandpass', 900, 5, 380);
+        this.throat(38, t + 0.4, 2.4, 0.16, this.sfxBus);
+        this.drum(t + 1.55, 46, 0.8, this.sfxBus, 1.1);
+        break;
+      case 'halls':
+        // Stone on stone, three blows on the anvil, the fathers humming; the doors slam.
+        this.noise(t, 0.2, 0.7, 0.75, 'lowpass', 200, 2, 120);
+        for (let k = 0; k < 3; k++) this.anvil(t + 0.95 + k * 0.4, 0.14, this.sfxBus, k === 2 ? 1.12 : 1);
+        this.choir([45, 52, 57], t + 1.1, 1.8, 0.16, this.sfxBus, 'mm');
+        this.drum(t + 2.65, 60, 0.8, this.sfxBus, 0.7);
+        this.noise(t + 2.8, 0.1, 0.55, 0.7, 'lowpass', 180);
         break;
       case 'thunder':
         // The crack, then the long roll across the fjord.
@@ -439,17 +493,46 @@ class SoundEngine {
 
   // ─── Music ───────────────────────────────────────────────────────────────
 
-  /** Change the music. The map and battle music follow a Path's theme. */
-  setMood(mood: Mood, path?: PathId): void {
+  /** The recorded track now heard, if any. */
+  get nowPlaying(): Track | null { return this.player?.playing ?? null; }
+
+  /** Change the music. The map music follows a Path's theme; `cue` names the music of a particular occasion. */
+  setMood(mood: Mood, path?: PathId, cue?: CueId): void {
     const theme = path ?? this.theme;
-    if (mood === this.mood && theme === this.theme) return;
+    const changed = mood !== this.mood || theme !== this.theme;
     this.mood = mood;
     this.theme = theme;
-    if (!this.ctx) return; // started on unlock
+    this.cue = cue ?? (mood === 'none' ? null : mood === 'map' ? `map.${theme}` : mood === 'battle' ? 'battle.field' : 'title');
+    this.player?.setCue(this.cue); // or started on unlock
+    if (changed && this.synth) this.startSynth();
+  }
+
+  /** The recorded music steps back for a moment, so that a call can be heard. */
+  private duck(seconds: number): void {
+    const t = this.ctx!.currentTime;
+    const g = this.duckBus.gain;
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(0.25, t, 0.08);
+    g.setTargetAtTime(1, t + seconds, 0.5);
+  }
+
+  private setSynth(on: boolean): void {
+    if (on === this.synth) return;
+    this.synth = on;
+    if (on) this.startSynth();
+    else this.stopSynth();
+  }
+
+  private stopSynth(): void {
     this.moodNodes?.stop();
     this.moodNodes = null;
     if (this.melodyTimer !== null) clearTimeout(this.melodyTimer);
     this.melodyTimer = null;
+  }
+
+  private startSynth(): void {
+    this.stopSynth();
+    const { mood, theme } = this;
     if (mood === 'none') return;
     const th = THEMES[theme];
     if (mood === 'title') this.moodNodes = this.drone(50, 0.22, 380);
@@ -469,6 +552,7 @@ class SoundEngine {
       this.voice(th, n, t, b * beat, 0.3, this.sfxBus);
       t += b * beat;
     }
+    this.duck(t - this.ctx.currentTime);
     if (path === 'dvergar') this.anvil(this.ctx.currentTime + 0.05, 0.12, this.sfxBus);
     if (path === 'jotnar') this.drum(this.ctx.currentTime + 0.05, 55, 0.45, this.sfxBus, 0.8);
     if (path === 'vanir') this.bell(midi(th.motif[th.motif.length - 1][0] + 12), t, 0.1, this.sfxBus);

@@ -249,18 +249,37 @@ describe('archers first, and retreat', () => {
   const field = (s: GameState, att: UnitType[], def: UnitType[]) =>
     createBattle(s, units(s, att), units(s, def), { terrain: 'grass', wall: 0, humanSide: null });
 
-  it('with more bowmen the attackers’ warriors wait for the foe; with equal bows they go in', async () => {
+  it('with equal bows the warriors go in', async () => {
     const { chooseAction } = await import('./battle');
     const s = game();
-    const more = field(s, ['swordsman', 'archer', 'archer'], ['swordsman', 'swordsman', 'archer']);
-    more.obstacles = [];
-    more.side = 0;
-    const sw = fighters(more, 0).find((u) => u.type === 'swordsman')!;
-    expect(chooseAction(more, s, sw).kind).toBe('wait');
     const equal = field(s, ['swordsman', 'archer'], ['swordsman', 'archer']);
     equal.obstacles = [];
     const sw2 = fighters(equal, 0).find((u) => u.type === 'swordsman')!;
     expect(chooseAction(equal, s, sw2).kind).toBe('move');
+  });
+
+  it('with more bowmen the warriors walk ahead of them as a screen, and no bowman outruns it', () => {
+    for (const side of [0, 1] as const)
+      for (let seed = 1; seed <= 12; seed++) {
+        const s = newGame({ mapSize: 'small', seed, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
+        const many: UnitType[] = ['swordsman', 'swordsman', 'hero', 'archer', 'archer', 'archer'], few: UnitType[] = ['swordsman', 'swordsman', 'swordsman', 'archer'];
+        const b = side === 0 ? field(s, many, few) : field(s, few, many);
+        const ahead = (x: number) => (side === 0 ? x : 11 - x);
+        const start = Math.max(...fighters(b, side).filter((u) => !u.st.missile).map((u) => ahead(u.x)));
+        let moved = false;
+        for (let k = 0; k < 2000 && !b.over && b.round < 10; k++) {
+          const ev = aiStep(b, s);
+          const warriors = fighters(b, side).filter((u) => !u.st.missile);
+          if (!warriors.length) break;
+          const front = Math.max(...warriors.map((u) => ahead(u.x)));
+          if (front > start) moved = true;
+          for (const e of ev) {
+            const u = e.t === 'move' ? unitById(b, e.id)! : null;
+            if (u && u.side === side && u.st.missile && !b.retreat?.[side]) expect(ahead(u.x)).toBeLessThan(front);
+          }
+        }
+        expect(moved).toBe(true);
+      }
   });
 
   it('never stalls: battles with more, equal or no bows on either side are decided', () => {

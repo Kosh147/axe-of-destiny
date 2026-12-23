@@ -100,6 +100,14 @@ export const EPITAPHS = [
   '{who} has made a skald very happy.',
 ];
 
+/** Where a fallen hero goes: shown in the log as their gods come for them. */
+export const HERO_FATES: Partial<Record<UnitType, string>> = {
+  hero: 'A Valkyrie comes for {who}. There is a seat kept in Valhalla.',
+  elfLord: 'Freyja herself comes for {who}, and the cats are in a hurry.',
+  jotun: 'The hand of Hel closes on {who}. She was not going to wait.',
+  thane: 'The gate of the ancestors opens for {who}. Mind the step.',
+};
+
 export const BEHEADED = [
   '{who} loses their head over it.',
   '{who} is a head shorter now.',

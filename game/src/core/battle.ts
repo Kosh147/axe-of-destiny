@@ -510,16 +510,69 @@ function retreatAction(b: Battle, u: BUnit): BattleAction {
 
 const bowmen = (us: BUnit[]) => us.filter((u) => u.st.missile > 0).length;
 
-/** With more bowmen than the foe, the warriors need not rush in: they stand guard and let the arrows do the
- * work, closing only with those who come to them. Never with equal bows (both would stand and stare), and
+/** With more bowmen than the foe, the warriors need not rush in: they screen the bowmen (see screen) and let
+ * the arrows do the work, closing only with those who come to them. Never with equal bows (both would stand and stare), and
  * not for ever: from round 10 they go in regardless. Behind walls the defenders have their own rules. */
 function holdBack(b: Battle, u: BUnit): boolean {
   if (u.st.missile > 0 || b.round >= 10) return false;
-  if (u.side === 1 && b.wallX !== null && !b.sally) return false;
+  if (u.side === 1 && b.wallX !== null) return false;
   const mine = fighters(b, u.side), theirs = fighters(b, u.side === 0 ? 1 : 0);
   if (bowmen(mine) <= bowmen(theirs)) return false;
   // Arrows must actually be flying: some bowman of ours has a mark, or is still walking into range.
   return mine.some((m) => m.st.missile > 0);
+}
+
+/** How far a square lies towards the foe. */
+const ahead = (side: Side, x: number) => (side === 0 ? x : BW - 1 - x);
+/** Before a wall held against them, the attackers' front rank stops two squares short. */
+const lineLimit = (b: Battle, side: Side) => (side === 0 && b.wallX !== null && !b.sally ? b.wallX - 2 : BW - 1);
+
+/** Would this step take a bowman level with, or past, the foremost of his own warriors? He waits for them. */
+function outrunsScreen(b: Battle, u: BUnit, x: number): boolean {
+  if (b.round >= 10) return false;
+  const warriors = fighters(b, u.side).filter((f) => f.st.missile === 0);
+  if (!warriors.length) return false;
+  const front = Math.max(...warriors.map((f) => ahead(u.side, f.x)));
+  // The warriors have gone as far as they will: bowmen still out of range must find their own way.
+  if (front >= lineLimit(b, u.side)) return false;
+  return ahead(u.side, x) >= front && ahead(u.side, x) > ahead(u.side, u.x);
+}
+
+/** The shield line: warriors keep a step ahead of their bowmen, each before one of them, and lead the way
+ * until the foe is in range. Then they stand, and let the foe come to them and take the first blow. */
+function screen(b: Battle, u: BUnit, foes: BUnit[]): BattleAction {
+  const mine = fighters(b, u.side);
+  const bows = mine.filter((f) => f.st.missile > 0);
+  // Someone has got through to the bowmen: at him.
+  const through = foes.filter((f) => bows.some((a) => dist(a, f) === 1));
+  if (through.length) {
+    const field = distanceField(b, u, through);
+    const step = legalMoves(b, u).sort((p, q) => field[p.y * BW + p.x] - field[q.y * BW + q.x])[0];
+    if (step && field[step.y * BW + step.x] < field[u.y * BW + u.x]) return { kind: 'move', x: step.x, y: step.y };
+  }
+  const lead = Math.max(...bows.map((a) => ahead(u.side, a.x)));
+  const inRange = bows.some((a) => foes.some((f) => dist(a, f) <= a.range));
+  const front = Math.min(lead + (inRange ? 1 : 2), lineLimit(b, u.side));
+  const x = u.side === 0 ? front : BW - 1 - front;
+  // Places in the line: before each bowman first, the foremost bowmen before the others, then beside them.
+  const rows = [...bows].sort((p, q) => ahead(u.side, q.x) - ahead(u.side, p.x)).map((a) => a.y);
+  const places = [...new Set([...rows, ...rows.flatMap((y) => [y - 1, y + 1]), ...Array.from({ length: BH }, (_, y) => y)])]
+    .filter((y) => inField(x, y) && !b.obstacles.includes(y * BW + x));
+  const warriors = mine.filter((f) => f.st.missile === 0);
+  const taken = places.slice(0, warriors.length);
+  let post: number | undefined;
+  for (const w of warriors) {
+    const y = taken.reduce<number | undefined>((best, p) => (best === undefined || Math.abs(p - w.y) < Math.abs(best - w.y) ? p : best), undefined);
+    if (w === u) { post = y; break; }
+    if (y !== undefined) taken.splice(taken.indexOf(y), 1);
+  }
+  if (post === undefined) return { kind: 'wait' };
+  const far = (p: { x: number; y: number }) => Math.max(0, front - ahead(u.side, p.x)) * 2 + Math.abs(p.y - post);
+  // Not into the arms of a foe who can strike: whoever steps up gives the other the first blow.
+  const step = legalMoves(b, u)
+    .filter((m) => ahead(u.side, m.x) <= Math.max(front, ahead(u.side, u.x)) && !foes.some((f) => f.st.missile === 0 && dist(m, f) === 1))
+    .sort((p, q) => far(p) - far(q))[0];
+  return step && far(step) < far(u) ? { kind: 'move', x: step.x, y: step.y } : { kind: 'wait' };
 }
 
 /** An AI side sounds the retreat when the day is plainly lost and its warriors can still get away. */
@@ -560,7 +613,7 @@ export function chooseAction(b: Battle, s: GameState, u: BUnit): BattleAction {
   if (adjacent.length) return { kind: 'melee', target: adjacent[0].id };
 
   const nearest = foes.reduce((best, f) => (dist(u, f) < dist(u, best) ? f : best));
-  if (holdBack(b, u)) return { kind: 'wait' };
+  if (holdBack(b, u)) return screen(b, u, foes);
   // Defenders behind walls man them, unless they have decided to march out.
   if (u.side === 1 && b.wallX !== null && !b.sally) return holdTheWall(b, u);
   // Shooters advance only until something is in range.
@@ -571,7 +624,7 @@ export function chooseAction(b: Battle, s: GameState, u: BUnit): BattleAction {
   const here = field[u.y * BW + u.x];
   // A shut gate on the way: batter it down.
   for (const y of b.gates) if (canBash(b, u, y) && field[y * BW + b.wallX!] < here) return { kind: 'bash', y };
-  const moves = legalMoves(b, u).sort((p, q) =>
+  const moves = legalMoves(b, u).filter((m) => u.st.missile === 0 || !outrunsScreen(b, u, m.x)).sort((p, q) =>
     field[p.y * BW + p.x] - field[q.y * BW + q.x] || dist(p, nearest) - dist(q, nearest));
   if (moves.length && field[moves[0].y * BW + moves[0].x] < here) return { kind: 'move', x: moves[0].x, y: moves[0].y };
   return { kind: 'wait' };
