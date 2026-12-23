@@ -1,12 +1,10 @@
 // Effects are synthesised with the Web Audio API: short envelopes over oscillators and filtered noise.
-// The music is recorded (see music.ts). When a track cannot be loaded, synthesised music takes its
-// place: a composed main theme for the title, and for each people a theme of its own (mode, lead
-// instrument, motif and the sound beneath) that wanders on the map and drives its drums in battle.
+// The music is all recorded (see music.ts); when a track cannot be loaded there is silence.
 
 export type Sfx =
   | 'click' | 'march' | 'sail' | 'clash' | 'arrow' | 'hit' | 'death' | 'spell' | 'heal'
   | 'coins' | 'build' | 'horn' | 'victory' | 'defeat' | 'quest' | 'turn' | 'thunder'
-  | 'war' | 'peace' | 'conquest' | 'fanfare' | 'dirge'
+  | 'war' | 'peace' | 'conquest'
   | 'valkyrie' | 'freyja' | 'hel' | 'halls';
 
 import type { PathId } from '../core/types';
@@ -14,15 +12,15 @@ import { MusicPlayer, type CueId, type Track } from './music';
 
 export type Mood = 'none' | 'map' | 'battle' | 'title';
 
-interface AudioSettings { music: number; sfx: number; muted: boolean }
+interface AudioSettings { music: number; sfx: number; voice: number; muted: boolean }
 
 const KEY = 'oathbound.audio';
 
 function loadSettings(): AudioSettings {
   try {
-    return { music: 0.5, sfx: 0.7, muted: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
+    return { music: 0.5, sfx: 0.7, voice: 0.9, muted: false, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') };
   } catch {
-    return { music: 0.5, sfx: 0.7, muted: false };
+    return { music: 0.5, sfx: 0.7, voice: 0.9, muted: false };
   }
 }
 
@@ -31,10 +29,7 @@ const INTERLUDES: Partial<Record<Sfx, CueId>> = {
   victory: 'victory', defeat: 'defeat', war: 'war', quest: 'quest', peace: 'feast', conquest: 'feast',
 };
 /** Seconds the music steps back for the longer calls. */
-const DUCK: Partial<Record<Sfx, number>> = {
-  horn: 2, victory: 3, defeat: 3, quest: 3, war: 3, peace: 3, conquest: 3, fanfare: 5, dirge: 5,
-  valkyrie: 3, freyja: 3, hel: 3, halls: 4,
-};
+const DUCK: Partial<Record<Sfx, number>> = { horn: 2, valkyrie: 3, freyja: 3, hel: 3, halls: 4 };
 
 const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
@@ -43,20 +38,18 @@ class SoundEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
   private sfxBus!: GainNode;
-  private musicBus!: GainNode;
   private reverb!: ConvolverNode;
   private noiseBuf!: AudioBuffer;
-  private mood: Mood = 'none';
   private theme: PathId = 'aesir';
   private cue: CueId | null = null;
   private player: MusicPlayer | null = null;
   private trackBus!: GainNode;
   private duckBus!: GainNode;
-  /** Whether the synthesised music is standing in for a track. */
-  private synth = false;
-  private moodNodes: { stop: () => void } | null = null;
-  private melodyTimer: number | null = null;
-
+  private voiceBus!: GainNode;
+  private lines = new Map<string, Promise<ArrayBuffer | null>>();
+  private speaking: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  /** Counts the calls to the narrator, so that a line still loading gives way to a newer one. */
+  private call = 0;
   /** Browsers only allow audio after a user gesture: call from the first click or key. */
   unlock(): void {
     if (this.ctx) {
@@ -70,14 +63,11 @@ class SoundEngine {
     this.master = ctx.createGain();
     this.master.connect(ctx.destination);
     this.sfxBus = ctx.createGain();
-    this.musicBus = ctx.createGain();
     this.reverb = ctx.createConvolver();
     this.reverb.buffer = this.impulse(2.6, 2.2);
     const wet = ctx.createGain();
     wet.gain.value = 0.35;
     this.sfxBus.connect(this.master);
-    this.musicBus.connect(this.master);
-    this.musicBus.connect(this.reverb);
     this.sfxBus.connect(wet).connect(this.reverb);
     this.reverb.connect(this.master);
     this.noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
@@ -86,7 +76,9 @@ class SoundEngine {
     this.trackBus = ctx.createGain();
     this.duckBus = ctx.createGain();
     this.duckBus.connect(this.trackBus).connect(this.master);
-    this.player = new MusicPlayer(ctx, this.duckBus, (on) => this.setSynth(on));
+    this.voiceBus = ctx.createGain();
+    this.voiceBus.connect(this.master);
+    this.player = new MusicPlayer(ctx, this.duckBus);
     this.applyVolumes();
     this.player.setCue(this.cue);
   }
@@ -102,7 +94,7 @@ class SoundEngine {
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(this.settings.muted ? 0 : 1, t, 0.05);
     this.sfxBus.gain.setTargetAtTime(this.settings.sfx * 0.9, t, 0.05);
-    this.musicBus.gain.setTargetAtTime(this.settings.music * 0.35, t, 0.3);
+    this.voiceBus.gain.setTargetAtTime(this.settings.voice * 1.3, t, 0.05);
     this.trackBus.gain.setTargetAtTime(this.settings.music * 0.8, t, 0.1);
     this.player?.setSilent(this.settings.muted || this.settings.music === 0);
   }
@@ -226,10 +218,12 @@ class SoundEngine {
         this.horn(t, [50, 50], [0.9, 1.4]);
         break;
       case 'victory':
-        this.horn(t, [50, 57, 62], [0.35, 0.35, 1.3]);
+        // The cheer is the recorded march (see INTERLUDES); the drum only marks the moment.
+        this.drum(t, 85, 0.5, this.sfxBus);
+        this.drum(t + 0.25, 85, 0.6, this.sfxBus);
         break;
       case 'defeat':
-        this.horn(t, [50, 49, 45], [0.5, 0.5, 1.6]);
+        this.drum(t, 55, 0.6, this.sfxBus, 1);
         break;
       // A fallen hero is fetched (see render/passings.ts).
       case 'valkyrie':
@@ -268,35 +262,11 @@ class SoundEngine {
         this.tone('sine', 52, t + 0.05, 0.15, 0.4, 2.6, this.sfxBus, 32);
         break;
       case 'war':
-        // War drums gather, then two low horns answer each other.
+        // War drums gather under the recorded music.
         for (let k = 0; k < 6; k++) this.drum(t + k * 0.28, 70, 0.25 + k * 0.06, this.sfxBus, 0.4);
-        this.horn(t + 1.5, [38, 45], [0.9, 1.6], this.sfxBus, 0.25);
-        break;
-      case 'peace':
-        for (let k = 0; k < 5; k++) this.lyre(midi([62, 66, 69, 74, 78][k]), t + k * 0.16, 0.18, this.sfxBus);
-        this.choir([50, 57, 66], t + 0.3, 2.2, 0.08, this.sfxBus, 'oo');
         break;
       case 'conquest':
         this.drum(t, 85, 0.45, this.sfxBus);
-        this.horn(t + 0.05, [57, 62, 66, 69], [0.25, 0.25, 0.25, 1.2], this.sfxBus, 0.2);
-        break;
-      case 'fanfare':
-        // The saga's end in triumph: the main theme's last line, grand, on horns and voices.
-        this.horn(t, [62, 65, 64, 60], [0.5, 0.5, 0.5, 0.5], this.sfxBus, 0.2);
-        this.horn(t + 1.9, [62, 69, 74], [0.6, 0.6, 2.6], this.sfxBus, 0.24);
-        this.choir([50, 57, 62, 66], t + 1.9, 3.4, 0.12, this.sfxBus, 'ah');
-        for (const b of [0, 1, 1.9, 2.5, 3.1]) this.drum(t + b, 80, 0.4, this.sfxBus, 0.5);
-        break;
-      case 'dirge':
-        this.choir([50, 57, 62], t, 2.4, 0.1, this.sfxBus, 'oo');
-        this.choir([46, 53, 62], t + 2.2, 3.2, 0.1, this.sfxBus, 'oo');
-        this.horn(t + 0.3, [57, 58, 57, 53, 50], [0.8, 0.8, 0.8, 0.8, 2.4], this.sfxBus, 0.14);
-        this.drum(t, 55, 0.4, this.sfxBus, 1);
-        this.drum(t + 2.2, 55, 0.4, this.sfxBus, 1);
-        break;
-      case 'quest':
-        for (let k = 0; k < 4; k++) this.lyre(midi([62, 69, 74, 77][k]), t + k * 0.12, 0.25, this.sfxBus);
-        this.horn(t + 0.5, [62], [1.2]);
         break;
     }
   }
@@ -330,12 +300,6 @@ class SoundEngine {
       o.stop(at + d + 0.2); vib.stop(at + d + 0.2);
       at += d * 0.92;
     });
-  }
-
-  /** A plucked lyre string: a triangle with a fast decay and a brief bright attack. */
-  private lyre(freq: number, t: number, peak: number, out: AudioNode): void {
-    this.tone('triangle', freq, t, 0.004, peak, 1.6, out, undefined, 2600);
-    this.tone('sine', freq * 2, t, 0.002, peak * 0.3, 0.5, out);
   }
 
   // ─── Instruments ─────────────────────────────────────────────────────────
@@ -481,301 +445,70 @@ class SoundEngine {
     o.stop(t + dur + 0.6);
   }
 
-  /** One note on a theme's lead instrument. */
-  private voice(th: Theme, n: number, t: number, dur: number, peak: number, out: AudioNode): void {
-    switch (th.lead) {
-      case 'lyre': this.lyre(midi(n), t, peak, out); break;
-      case 'flute': this.flute(midi(n), t, dur * 0.95, peak * 0.8, out); break;
-      case 'horn': this.horn(t, [n], [dur * 1.05], out, peak * 0.7); break;
-      case 'choir': this.choir([n], t, dur * 0.95, peak * 0.9, out, 'oo'); break;
-    }
-  }
-
   // ─── Music ───────────────────────────────────────────────────────────────
 
   /** The recorded track now heard, if any. */
   get nowPlaying(): Track | null { return this.player?.playing ?? null; }
 
+  /** How far the music of an occasion has played, or null if it is not the one heard. */
+  musicTime(cue: CueId): number | null { return this.player?.time(cue) ?? null; }
+
   /** Change the music. The map music follows a Path's theme; `cue` names the music of a particular occasion. */
   setMood(mood: Mood, path?: PathId, cue?: CueId): void {
     const theme = path ?? this.theme;
-    const changed = mood !== this.mood || theme !== this.theme;
-    this.mood = mood;
     this.theme = theme;
     this.cue = cue ?? (mood === 'none' ? null : mood === 'map' ? `map.${theme}` : mood === 'battle' ? 'battle.field' : 'title');
     this.player?.setCue(this.cue); // or started on unlock
-    if (changed && this.synth) this.startSynth();
+  }
+
+  /** Fetch a line of the narrator (public/voice/<language>/<line>.m4a) ahead of its time. */
+  loadLine(line: string): Promise<ArrayBuffer | null> {
+    let got = this.lines.get(line);
+    if (!got) {
+      got = fetch(`${import.meta.env.BASE_URL}voice/${line}.m4a`).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+      this.lines.set(line, got);
+      void got.then((b) => { if (!b) this.lines.delete(line); });
+    }
+    return got;
+  }
+
+  /** Let the narrator read a line, in place of any line being read. `music` is how much of the music stays. */
+  async say(line: string, music = 0.45): Promise<void> {
+    this.hush();
+    if (!this.ctx || this.settings.muted || !this.settings.voice) return;
+    const call = this.call, ctx = this.ctx;
+    const data = await this.loadLine(line);
+    if (!data || call !== this.call) return;
+    const buffer = await ctx.decodeAudioData(data.slice(0)).catch(() => null);
+    if (!buffer || call !== this.call) return;
+    const src = ctx.createBufferSource(), gain = ctx.createGain();
+    src.buffer = buffer;
+    src.connect(gain).connect(this.voiceBus);
+    src.onended = () => { if (this.speaking?.src === src) this.speaking = null; };
+    this.speaking = { src, gain };
+    src.start();
+    this.duck(Math.max(0.5, buffer.duration - 1), music);
+  }
+
+  /** The narrator falls silent. */
+  hush(): void {
+    this.call++;
+    if (!this.speaking || !this.ctx) return;
+    const { src, gain } = this.speaking, t = this.ctx.currentTime;
+    this.speaking = null;
+    gain.gain.setTargetAtTime(0, t, 0.06);
+    src.stop(t + 0.4);
+    this.duck(0);
   }
 
   /** The recorded music steps back for a moment, so that a call can be heard. */
-  private duck(seconds: number): void {
+  private duck(seconds: number, to = 0.25): void {
     const t = this.ctx!.currentTime;
     const g = this.duckBus.gain;
     g.cancelScheduledValues(t);
-    g.setTargetAtTime(0.25, t, 0.08);
+    if (seconds) g.setTargetAtTime(to, t, 0.08);
     g.setTargetAtTime(1, t + seconds, 0.5);
   }
-
-  private setSynth(on: boolean): void {
-    if (on === this.synth) return;
-    this.synth = on;
-    if (on) this.startSynth();
-    else this.stopSynth();
-  }
-
-  private stopSynth(): void {
-    this.moodNodes?.stop();
-    this.moodNodes = null;
-    if (this.melodyTimer !== null) clearTimeout(this.melodyTimer);
-    this.melodyTimer = null;
-  }
-
-  private startSynth(): void {
-    this.stopSynth();
-    const { mood, theme } = this;
-    if (mood === 'none') return;
-    const th = THEMES[theme];
-    if (mood === 'title') this.moodNodes = this.drone(50, 0.22, 380);
-    else this.moodNodes = this.drone(th.root - (mood === 'battle' ? 12 : 0), th.drone * (mood === 'battle' ? 1.3 : 1), th.cutoff);
-    if (mood === 'title') this.scheduleTitle();
-    else if (mood === 'battle') this.scheduleBattle(theme);
-    else this.scheduleMap(theme);
-  }
-
-  /** A Path's motif, short: heard as a chieftain's turn begins. */
-  motif(path: PathId): void {
-    if (!this.ctx || this.settings.muted) return;
-    const th = THEMES[path];
-    let t = this.ctx.currentTime + 0.05;
-    const beat = 60 / th.bpm * 0.6;
-    for (const [n, b] of th.motif) {
-      this.voice(th, n, t, b * beat, 0.3, this.sfxBus);
-      t += b * beat;
-    }
-    this.duck(t - this.ctx.currentTime);
-    if (path === 'dvergar') this.anvil(this.ctx.currentTime + 0.05, 0.12, this.sfxBus);
-    if (path === 'jotnar') this.drum(this.ctx.currentTime + 0.05, 55, 0.45, this.sfxBus, 0.8);
-    if (path === 'vanir') this.bell(midi(th.motif[th.motif.length - 1][0] + 12), t, 0.1, this.sfxBus);
-  }
-
-  /** Two detuned saws and a fifth, low-passed, breathing slowly. */
-  private drone(root: number, level: number, cutoff = 420): { stop: () => void } {
-    const ctx = this.ctx!;
-    const out = ctx.createGain();
-    out.gain.setValueAtTime(0.0001, ctx.currentTime);
-    out.gain.exponentialRampToValueAtTime(level, ctx.currentTime + 4);
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.frequency.value = cutoff;
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.07;
-    const lfoG = ctx.createGain();
-    lfoG.gain.value = cutoff * 0.4;
-    lfo.connect(lfoG).connect(f.frequency);
-    f.connect(out).connect(this.musicBus);
-    const oscs = [root, root + 0.08, root + 7, root - 12].map((n) => {
-      const o = ctx.createOscillator();
-      o.type = n === root - 12 ? 'sine' : 'sawtooth';
-      o.frequency.value = midi(n);
-      const g = ctx.createGain();
-      g.gain.value = n === root - 12 ? 0.5 : 0.18;
-      o.connect(g).connect(f);
-      o.start();
-      return o;
-    });
-    lfo.start();
-    return {
-      stop: () => {
-        const t = ctx.currentTime;
-        out.gain.cancelScheduledValues(t);
-        out.gain.setValueAtTime(out.gain.value, t);
-        out.gain.exponentialRampToValueAtTime(0.0001, t + 2);
-        for (const o of [...oscs, lfo]) o.stop(t + 2.1);
-      },
-    };
-  }
-
-  /** The main theme, the same every time: lyre first, then horn and voices, over drum and drone. */
-  private scheduleTitle(): void {
-    const ctx = this.ctx!;
-    const beat = 60 / 70;
-    let pass = 0;
-    const play = () => {
-      if (this.mood !== 'title' || !this.ctx) return;
-      const t0 = ctx.currentTime + 0.2;
-      let t = t0;
-      const grand = pass % 2 === 1;
-      TITLE_THEME.forEach(([n, b], i) => {
-        if (grand) {
-          this.horn(t, [n], [b * beat * 1.02], this.musicBus, 0.13);
-          this.lyre(midi(n), t, 0.08, this.musicBus);
-        } else this.lyre(midi(n), t, 0.17, this.musicBus);
-        if (i === 0 || (i > 0 && b >= 2)) this.lyre(midi(n - 12), t, 0.08, this.musicBus);
-        t += b * beat;
-      });
-      // Chords under the tune, one per four-beat bar.
-      TITLE_CHORDS.forEach((ch, bar) => {
-        const tb = t0 + bar * 4 * beat;
-        if (grand) this.choir(ch, tb, 4 * beat, 0.09, this.musicBus, 'ah');
-        else this.choir(ch, tb, 4 * beat, 0.05, this.musicBus, 'mm');
-        this.drum(tb, 80, grand ? 0.35 : 0.22, this.musicBus, 0.5);
-        if (grand) this.drum(tb + 2.5 * beat, 80, 0.15, this.musicBus, 0.3);
-      });
-      pass++;
-      this.melodyTimer = window.setTimeout(play, (t - t0 + 4) * 1000);
-    };
-    this.melodyTimer = window.setTimeout(play, 1200);
-  }
-
-  /** A Path's map music: its motif now and then, wandering phrases in its mode, its own colour beneath. */
-  private scheduleMap(path: PathId): void {
-    const ctx = this.ctx!;
-    const th = THEMES[path];
-    const beat = 60 / th.bpm;
-    let pos = Math.floor(th.scale.length / 2);
-    let count = 0;
-    const phrase = () => {
-      if (this.mood !== 'map' || this.theme !== path || !this.ctx) return;
-      const t0 = ctx.currentTime + 0.1;
-      let t = t0;
-      if (count % 3 === 0) {
-        for (const [n, b] of th.motif) { this.voice(th, n, t, b * beat, 0.16, this.musicBus); t += b * beat; }
-        t += beat;
-      }
-      const notes = 4 + Math.floor(Math.random() * 5);
-      for (let k = 0; k < notes; k++) {
-        pos = Math.max(0, Math.min(th.scale.length - 1, pos + [-2, -1, -1, 1, 1, 2, 0][Math.floor(Math.random() * 7)]));
-        const n = th.scale[pos];
-        const b = [1, 1, 1.5, 2, 3][Math.floor(Math.random() * 5)];
-        this.voice(th, n, t, b * beat, 0.14, this.musicBus);
-        t += b * beat;
-      }
-      this.voice(th, th.root + 12 + th.home, t, 3 * beat, 0.12, this.musicBus);
-      t += 3 * beat;
-      this.colour(path, t0, t, beat, count);
-      count++;
-      this.melodyTimer = window.setTimeout(phrase, (t - t0 + 3 + Math.random() * 6) * 1000);
-    };
-    this.melodyTimer = window.setTimeout(phrase, 2500);
-  }
-
-  /** What sounds beneath a Path's melody. */
-  private colour(path: PathId, t0: number, t1: number, beat: number, count: number): void {
-    const out = this.musicBus;
-    const th = THEMES[path];
-    switch (path) {
-      case 'aesir':
-        // A heartbeat on the frame drum, and a far horn every other phrase.
-        this.drum(t0, 85, 0.22, out);
-        this.drum(t0 + beat * 0.75, 85, 0.12, out);
-        if (count % 2) this.horn(t1 - beat * 2, [th.root + 12, th.root + 19], [beat * 1.5, beat * 2.5], out, 0.06);
-        break;
-      case 'vanir':
-        // Bells like light on water; no drums in Vanaheim.
-        for (let k = 0; k < 4; k++) {
-          const n = th.scale[Math.floor(Math.random() * th.scale.length)] + 12;
-          this.bell(midi(n), t0 + Math.random() * (t1 - t0), 0.05, out);
-        }
-        this.choir([th.root + 12, th.root + 19], t0, t1 - t0, 0.035, out, 'oo');
-        break;
-      case 'jotnar':
-        // The great drum, slow as a glacier, and a giant singing in his throat.
-        for (let tb = t0; tb < t1; tb += beat * 4) this.drum(tb, 50, 0.4, out, 0.9);
-        if (count % 2 === 0) this.throat(th.root, t0, Math.max(4, t1 - t0), 0.07, out);
-        break;
-      case 'dvergar':
-        // The forge: hammer, hammer-hammer, under a low hum of voices.
-        for (let tb = t0, k = 0; tb < t1; tb += beat, k++)
-          if (k % 4 !== 3) this.anvil(tb, k % 4 === 0 ? 0.07 : 0.035, out, k % 4 === 0 ? 1 : 1.06);
-        this.choir([th.root, th.root + 7], t0, t1 - t0, 0.06, out, 'mm');
-        break;
-    }
-  }
-
-  /** Battle: each people fights to its own drums. */
-  private scheduleBattle(path: PathId): void {
-    const ctx = this.ctx!;
-    const th = THEMES[path];
-    let count = 0;
-    const phrase = () => {
-      if (this.mood !== 'battle' || this.theme !== path || !this.ctx) return;
-      const t0 = ctx.currentTime + 0.1;
-      const out = this.musicBus;
-      let len = 6;
-      switch (path) {
-        case 'aesir':
-          for (let bar = 0; bar < 2; bar++)
-            for (const [beat, amp] of [[0, 0.5], [0.75, 0.25], [1.5, 0.35], [2.25, 0.2]] as const)
-              this.drum(t0 + bar * 3 + beat, 90, amp, out);
-          if (count % 2) this.horn(t0 + 1, [50, 57, 62], [0.6, 0.6, 1.4], out, 0.12);
-          break;
-        case 'vanir':
-          // Quick and light, like hooves: a lilting six.
-          for (let k = 0; k < 24; k++) if (k % 6 !== 4) this.drum(t0 + k * 0.22, 140, k % 6 === 0 ? 0.42 : 0.18, out, 0.18);
-          len = 24 * 0.22;
-          if (count % 2) th.motif.forEach(([n], i) => this.flute(midi(n + 12), t0 + 1 + i * 0.22, 0.24, 0.16, out));
-          break;
-        case 'jotnar':
-          for (const [b, amp] of [[0, 0.5], [1.6, 0.35], [3.2, 0.5], [4, 0.3], [4.8, 0.35]] as const) this.drum(t0 + b, 48, amp, out, 1);
-          len = 6.4;
-          if (count % 2) this.horn(t0 + 0.4, [40, 41, 40], [1.2, 0.8, 2.6], out, 0.14);
-          else this.throat(th.root, t0, 5.5, 0.08, out);
-          break;
-        case 'dvergar':
-          for (let k = 0; k < 16; k++) {
-            if (k % 4 === 0) this.drum(t0 + k * 0.375, 75, 0.45, out);
-            if (k % 2 === 1) this.anvil(t0 + k * 0.375, 0.06, out, k % 4 === 1 ? 1 : 1.12);
-          }
-          if (count % 2) this.choir([57, 64], t0, 3, 0.1, out, 'ah');
-          else this.choir([55, 62], t0 + 3, 3, 0.1, out, 'ah');
-          break;
-      }
-      count++;
-      this.melodyTimer = window.setTimeout(phrase, len * 1000);
-    };
-    this.melodyTimer = window.setTimeout(phrase, 600);
-  }
 }
-
-/** How each people's music is made. MIDI note numbers; motif notes are [note, beats]. */
-interface Theme {
-  root: number;
-  drone: number;
-  cutoff: number;
-  bpm: number;
-  lead: 'lyre' | 'flute' | 'horn' | 'choir';
-  scale: number[];
-  /** Where phrases come home to, in semitones above the root's octave. */
-  home: number;
-  motif: [number, number][];
-}
-
-const THEMES: Record<PathId, Theme> = {
-  // Men of Asgard: D dorian on the lyre, the horn of the hall, a steady heart.
-  aesir: { root: 50, drone: 0.3, cutoff: 420, bpm: 84, lead: 'lyre', home: 0,
-    scale: [62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79],
-    motif: [[62, 1], [69, 1], [67, 0.5], [69, 0.5], [74, 2]] },
-  // Elves of Vanaheim: G lydian, flutes and bells, sea and summer fields.
-  vanir: { root: 55, drone: 0.16, cutoff: 300, bpm: 96, lead: 'flute', home: 12,
-    scale: [67, 69, 71, 73, 74, 76, 78, 79, 81, 83, 86],
-    motif: [[74, 0.5], [76, 0.5], [79, 1], [78, 0.5], [76, 0.5], [74, 2]] },
-  // Giants of frost and fire: E phrygian in the depths, slow, with a tritone's chill.
-  jotnar: { root: 40, drone: 0.3, cutoff: 260, bpm: 54, lead: 'horn', home: 0,
-    scale: [52, 53, 55, 57, 58, 59, 60, 62, 64],
-    motif: [[52, 1], [53, 1], [52, 1], [58, 2], [52, 2]] },
-  // Dwarves under the mountain: A aeolian in close voices, to the rhythm of the forge.
-  dvergar: { root: 45, drone: 0.3, cutoff: 340, bpm: 72, lead: 'choir', home: 0,
-    scale: [57, 59, 60, 62, 64, 65, 67, 69, 72],
-    motif: [[57, 1], [60, 1], [59, 0.5], [57, 0.5], [64, 2]] },
-};
-
-/** "The Axe of Destiny": the main theme, D minor, 32 beats. */
-const TITLE_THEME: [number, number][] = [
-  [57, 1], [62, 1], [64, 1], [65, 1],   [64, 1.5], [62, 0.5], [60, 2],
-  [65, 1], [67, 1], [69, 1], [72, 1],   [69, 3], [67, 1],
-  [74, 1.5], [72, 0.5], [69, 1], [67, 1], [65, 1], [67, 1], [64, 2],
-  [62, 1], [65, 1], [64, 1], [60, 1],   [62, 4],
-];
-const TITLE_CHORDS: number[][] = [[50, 57, 62], [48, 55, 64], [53, 60, 65], [45, 57, 64], [50, 57, 65], [48, 55, 64], [46, 53, 62], [50, 57, 62]];
 
 export const sound = new SoundEngine();

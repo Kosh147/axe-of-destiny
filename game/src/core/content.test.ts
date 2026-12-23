@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { QUESTS, QUEST_BY_ID } from '../content/quests';
+import { QUESTS } from '../content/quests';
 import { endTurn, isOpenSea } from './actions';
 import { newGame } from './newGame';
 import { economy } from './settlement';
@@ -14,15 +14,16 @@ describe('quest trees', () => {
     expect(qs.find((q) => q.final)!.tier).toBe(6);
     for (const q of qs) {
       expect(q.id.startsWith(`${path}.`)).toBe(true);
-      if (q.tier === 1) expect(q.requires).toEqual([]);
-      for (const r of q.requires) {
-        const dep = QUEST_BY_ID.get(r);
-        expect(dep, `${q.id} requires ${r}`).toBeDefined();
-        expect(dep!.path).toBe(path);
-        expect(dep!.tier).toBeLessThanOrEqual(q.tier);
-        expect(dep!.id).not.toBe(q.id);
-      }
     }
+    // Every tier has its gods, and the same kind of task asks for more the higher it stands.
+    for (let t = 1; t <= 6; t++) expect(qs.some((q) => q.tier === t), `tier ${t}`).toBe(true);
+    const asks = new Map<string, { tier: number; n: number; id: string }[]>();
+    for (const q of qs) {
+      const o = q.objective, kind = o.type === 'stat' ? o.stat : o.type;
+      asks.set(kind, [...(asks.get(kind) ?? []), { tier: q.tier, n: 'percent' in o ? o.percent : (o as { count: number }).count, id: q.id }]);
+    }
+    for (const list of asks.values()) for (const a of list) for (const b of list)
+      if (a.tier < b.tier) expect(b.n, `${b.id} after ${a.id}`).toBeGreaterThan(a.n);
   });
 });
 

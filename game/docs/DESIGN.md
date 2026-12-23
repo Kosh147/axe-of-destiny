@@ -87,7 +87,7 @@ Everyone starts with the same human Viking troops. The Path only decides which q
 - **Production** = sum of the 3×3 terrain yields around the settlement × size.
 - **Growth:** population grows with food, up to a cap.
 - **Storehouse (treasury):** goods fill it each turn up to a cap. The owner's tax income is proportional to **how full the storehouse is**, so raiding a city hurts its owner's income for several turns.
-- **Militia:** defenders grow by **1 unit per turn** up to a cap that depends on size. Hamlets raise farmers and a shooter; villages add warriors (swordsmen). Forts and strongholds add **Knights** (mounted, melee 5, 5 hp, militia only) and sometimes a **Wizard**: every great town, about a third of strongholds and a few forts. About 40% of places are **archer towns**: their shooters are archers, elsewhere slingers. Even an archer town keeps at most two archers; slingers make up the rest. Which towns have bows or a wizard is fixed by their position on the map.
+- **Militia:** defenders grow by **1 unit per turn** up to a cap that depends on size. Hamlets raise farmers and a shooter; villages add warriors (swordsmen) and a bowman. From forts up there are **no farmers** (0.21), but swordsmen, housecarls, many archers and **Knights** (mounted, melee 5, 5 hp, militia only) and sometimes a **Wizard**: every great town, about a third of strongholds and a few forts. About 40% of places are **archer towns**: they keep still more bowmen. Which towns have bows or a wizard is fixed by their position on the map.
 - An **empty settlement** (population 0) is a rune-stone site that anyone can colonise.
 
 ### Victory at a settlement
@@ -121,6 +121,7 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 
 ### Warriors and the look of battle
 - **Figures:** every warrior is a small inked figure, lit from the front. The armoured wear mail, shields are painted boards with an iron rim and boss, and weapons have a glint.
+- **Each unit its own silhouette (0.19):** no two units may look alike, in any army. Archer: hood and leather jerkin, short bow. Elf Archer: loose pale hair, feathers, leaf mantle, tall white bow drawn to the cheek. Elf-lord: antler crown. Berserker: two axes. Dwarf Axeman: great axe, breastplate, no shield. Thane: rune-hammer. Jotun: ice-blue, with a frozen boulder for a maul.
 - **Peoples:** a player's Path decides how their warriors look. Men have halved shields and spangenhelms. Elves are slim, fair and long-haired, with leaf helms and a leaf on the shield. Giant-kin are big and grey-green, with tusks, hide caps and a jagged band on the shield. Dwarves are short and broad, with beards to the belt, horned helms and quartered shields. Independents wear homespun ochre.
 - **Specials:** berserkers fight bare-chested and painted with woad under a bear's head. Archers carry quivers and an arrow on the string.
 - **On the field:**
@@ -160,14 +161,14 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 
 | Unit | Melee | Missile (range) | HP | Move | Cost | Notes |
 |---|---|---|---|---|---|---|
-| Hero | 6 | – | 6 | 12 | 100 | Carries magic items. Rare in the recruit pool |
-| Swordsman | 4 | – | 3 | 10 | 40 | Can colonise |
-| Archer | 2 | 4 (4) | 2 | 10 | 50 | Can colonise |
+| Hero | 6 | – | 6 | 12 | 150 | Carries magic items. Rare in the recruit pool |
+| Swordsman | 4 | – | 3 | 10 | 60 | Can colonise |
+| Archer | 2 | 4 (4) | 2 | 10 | 80 | Can colonise |
 | Longship | – | – | – | 18 at sea | 300 | Transport |
-| *Berserker* | 7 | – | 4 | 10 | 60 | Aesir special |
-| *Elf archer* | 2 | 5 (5) | 2 | 12 | 60 | Vanir special, forest-walk |
-| *Troll* | 6 | – | 5 | 9 | 60 | Jotnar special, regenerates 1 HP per round |
-| *Dwarf axeman* | 5 | – | 4 | 10 | 60 | Dvergar special, fast in hills and mountains |
+| *Berserker* | 7 | – | 4 | 10 | 95 | Aesir special |
+| *Elf archer* | 2 | 5 (4) | 2 | 12 | 130 | Vanir special, forest-walk, few volunteers |
+| *Troll* | 6 | – | 5 | 9 | 100 | Jotnar special, regenerates 1 HP per round |
+| *Dwarf axeman* | 5 | – | 4 | 10 | 95 | Dvergar special, fast in hills and mountains |
 | Farmer / Slinger / Housecarl | 2 / 1 / 4 | – / 2 (2) / – | 1 / 1 / 3 | – | – | Militia |
 | Knight | 5 | – | 5 | – | – | Militia of forts and strongholds, mounted |
 
@@ -175,7 +176,8 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 
 ### Recruiting
 - Volunteers gather in your **capital**. The pool grows each turn with your honour and fame, and from raids.
-- You pay gold to hire them. New troops appear at the capital, or next to it if it is occupied.
+- You pay gold to hire them. New troops gather in the capital in a group of their own with no movement until next month (0.21), so warriors already waiting there are not held back.
+- **Glory** (points for completed quests) draws +0.5% volunteers a point, up to +50%, and ranks the chieftains at the end.
 
 ## 7. Battles
 Battles are fought on a tactical screen (`src/core/battle.ts` for the rules, `src/ui/battleScreen.ts` for the screen). The attack dialog also offers **Auto-resolve**, which runs the same engine with the AI commanding both sides.
@@ -211,13 +213,14 @@ Implemented in `src/core/building.ts`.
   | Mead-hall | 150 | +3 militia |
 
   Burning a settlement destroys all its buildings. Seizing one keeps them.
-- **Roads:** built from a settlement panel to another of your settlements, at 6 gold per new tile, over explored land. Moving along a road costs 1 on any land, and roads bridge rivers.
+- **Roads:** built from a settlement panel to another of your settlements, at 20 gold per new tile, over explored land. Moving along a road costs 1 on any land, and roads bridge rivers.
+- **Meetings in the wild (0.21, `src/core/encounters.ts`):** off the roads, each tile marched has a small chance (forest 4%, mountains 6%, hills 2.5%, tundra 1.5%, open sea 1.2%, scaled by difficulty) of a meeting, once a month at most for each army. The number of beasts follows the size of the army. The player fights, auto-resolves or slips away (which ends the march; impossible at sea). Winners take gold and sometimes a treasure.
 - **Castles:** an army builds one where it stands, for 250 gold, using up the rest of its year. A castle cannot be within 3 tiles of another.
   - Its garrison fights behind stone walls.
   - Its tower sees 5 tiles.
   - An enemy who walks into an empty castle takes it. Attacking a castle counts like attacking a settlement for diplomacy.
 - **Computer chieftains** lay roads from their capital, then build markets, palisades, mead-halls and walls with spare gold. They save gold when their quest calls for a hoard.
-- **Later:** castle garrisons that sally out at nearby enemies (radius 2, 4 or 6 by castle size).
+- **Independent castles (0.21):** 40% of independent forts, 70% of strongholds and every town keep a castle beside them (small, medium, large), except within reach of a chieftain's capital. The garrison rides out against groups that come near, as a chieftain's does (radius 2, 4 or 6), and is made good month by month.
 
 ## 9. Gods and quests (the heart of the game)
 
@@ -227,10 +230,10 @@ Implemented in `src/core/building.ts`.
 | Path | Crown god | Final quest |
 |---|---|---|
 | Aesir | Odin | Keep 6 artefacts |
-| Vanir | Njörd | Rule 10 settlements |
+| Vanir | Njörd | Rule 12 settlements |
 | Jotnar | Surt | Burn 10 settlements (Ragnarök) |
-| Dvergar | Mótsognir | Hold 3,000 gold |
-- Completing a quest unlocks the gods above it. Each quest is worth **victory points** according to its tier.
+| Dvergar | Mótsognir | Hold 4,000 gold |
+- A tier opens only when **every god of the tiers below** is satisfied (0.21). Where a kind of task comes back higher up the tree it always asks for more; a test checks this. Each quest is worth **victory points** according to its tier.
 - You have **one active quest at a time**. You pick it at the start of a turn, and it is checked at the end of the turn.
 - Some gods appear in several Paths (e.g. Tyr, Thor, Frigg, Hermod) but give Path-specific rewards.
 - **Rewards follow the original's table:** a god gives the Path's own warriors (berserkers for Men, elf archers for Elves, trolls for Giants, dwarves for Dwarves) and heroes, never common troops.
@@ -246,7 +249,6 @@ id: aesir.volund.bride
 path: aesir
 god: volund
 tier: 1
-requires: []                     # quest ids that must be complete
 title: "The Smith's Bride"
 text: >
   Völund the smith grows lonely in his forge. Send him a daughter of your house…
@@ -341,7 +343,7 @@ They see only what they have explored and play by the same rules.
   | Dwarf Thane | Dwarves | 7 | – | 7 | 11 | Swift in hills and mountains |
 
   Quests, recruiting and the starting army give your own people's hero. Old saves convert their heroes.
-- **Wizards:** melee 1, missile 5 at range 5, HP 3, cost 90.
+- **Wizards:** melee 1, missile 5 at range 5, HP 3, cost 140.
   - Their bolts are not stopped by anyone in the way, and walls give no cover against them.
   - They are unlocked by Gróa the Seeress (Aesir), Heid the Völva (Vanir), Angrboda (Jotnar) and Völund (Dvergar).
   - Volunteers are rare: a 10% chance a year, at most two waiting.
@@ -404,7 +406,8 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **v0.1** draws everything procedurally (no art files) so it is playable now. Sprites can replace the drawn shapes later without changing any rules.
 
 
-- **Opening film:** under the saga text a 21-second film plays, drawn live on a canvas (`src/ui/sagaFilm.ts`, no video files). Night with the northern lights; dawn and Odin's ravens; the chieftains' longships row out under their own sail colours; Thor's storm, lightning and thunder; the clouds part and the Axe of Destiny burns in the sky above the title. It then holds on that scene, still moving.
+- **Opening film (0.20, `src/ui/opening.ts`):** a new game opens with a full-screen film of about a minute. Eight nineteenth-century paintings of the North (`docs/paintings/`) move slowly under snow, sparks and rain, and the saga is told in captions: the northern lights, a Viking funeral, a storm, Thor, the Wild Hunt, a chieftain at the helm for each human player's oath, a Valkyrie, and the Axe of Destiny burning over North Cape. It is cut to its music, Gjallar, and follows the music's clock: the storm breaks on the first drum (10.5 s), Thor strikes on the swell (14.3 s). A click goes on to the next picture; “Raise the sail” starts the game at any moment. The title screen shows the Wild Hunt with rising sparks. Those who ask their system for less motion get still pictures.
+- **Narrator (0.20, `docs/voice/`):** a deep recorded voice reads the film's captions, and a god's name and title when the player clicks the god in the pantheon, in English or Russian. The music steps back while it speaks. It has its own volume beside music and effects.
 
 - **Peoples of the gods:** every god belongs to a people (`src/content/gods.ts`). On the Gods screen a Path's own gods grow up the middle of the tree, and gods of two neighbouring peoples stand at its sides, as the myths tie them together: Aesir with Völund (elf) and Jörd, Ægir, Loki (giants); Vanir with Ullr, Tyr, Thor (men) and Skadi (giant); Jotnar with Höd, Hermod (men) and the dwarf Andvari; Dvergar with Idunn (elf) and Tyr, Thor (men).
 - **Faction looks:** portraits follow the god's people. Elves are slender with long swept ears, tilted green eyes, no beards, leaf circlets and glowing marks, with fireflies about them. Giants are broad, with heavy brows, crooked noses, tusks, horns, glowing eyes, pelts and tooth necklaces. Dwarves are stocky, with low heads, round red noses, bushy brows, huge beards braided and ringed with gold, and rune-cut iron helms.
@@ -423,36 +426,23 @@ Battle results, the choice over a captured settlement, messengers, completed que
 
 | Event | Music |
 |---|---|
-| Title / saga intro | Viking Intro, The Vikings / The Pyre |
-| Map, Aesir | Gjallar, Battle of the Creek |
+| Title / opening film | Viking Intro, The Vikings / Gjallar |
+| Map, Aesir | Battle of the Creek, Gjallar |
 | Map, Vanir | Skye Cuillin, Village Ambiance, Folk Round |
 | Map, Jotnar | Vetur Frosti, Cold Journey |
 | Map, Dvergar | Crowd Hammer, Lord of the Land |
 | Map, December to February | Frost, Cold Journey |
-| Battle: field / settlement / lair or serpent | Fólkvangr, Achaidh Cheide / The Great Battle / Wild West Vikings |
+| Battle: field / settlement / lair or serpent | Fólkvangr, Achaidh Cheide / The Great Battle, The Pyre / Wild West Vikings |
 | War declared, battle won, battle lost, quest done | Strength of the Titans, Viking March, Ancient Rite, Temple of the Manes |
 | Peace made, town settled | Master of the Feast |
 | End of the game: won / lost | The Vikings, Master of the Feast / Ancient Rite |
 
 - **Map music** resumes where it stopped after a battle or an event. Event pieces play once, for at most 90 seconds. Tracks of one cue take turns.
-- **Loading:** one track is streamed at a time, and none while the music is off. If a track fails or takes over 8 seconds, the synthesised music below stands in.
+- **Loading:** one track is streamed at a time, and none while the music is off. If a track cannot be loaded there is silence, and it is tried again after a minute.
 - **Adding a track:** put an `.m4a` (about −18 LUFS, 80 kbit/s AAC) in `public/music`, and add it to `TRACKS`, `CUES` and `CREDITS.md`. A test checks that the three agree.
 
-### Synthesised sound (milestone 0.7)
-The effects, the peoples' motifs and the stand-in music are synthesised live with the Web Audio API.
-- **Effects:** sword clash, arrow, hit, death, spells, coins, building, march, sail, and horn calls for attacks, victory and defeat.
-- **Title theme:** "The Axe of Destiny", a fixed 32-beat melody in D minor. It plays first on the lyre over hummed chords, then on horns with full voices and drum, and repeats.
-- **A theme for each people.** The map music follows the chieftain whose turn it is, and that people's motif sounds as the turn begins. A click on a shield in the New game screen plays it.
-
-  | People | Mode | Lead | Beneath | Battle |
-  |---|---|---|---|---|
-  | Men (Aesir) | D dorian | Lyre | Frame-drum heartbeat, a far horn | Frame drum, horn calls |
-  | Elves (Vanir) | G lydian | Flute | Bells, soft "oo" voices; no drums | Quick light drums in six, flute runs |
-  | Giants (Jotnar) | E phrygian, with a tritone | Low horn | A great slow drum, throat-singing | Huge slow drums, groaning horns |
-  | Dwarves (Dvergar) | A aeolian | Hummed voices | Hammer on anvil, a low hum | Drum and anvil, sung chords |
-
-  Each map theme alternates its motif with phrases that wander in its mode, so the music never quite repeats.
-- **Event cues:** war declared (gathering drums, two low horns), peace accepted (lyre and voices), a town taken (horn call), a town burnt (thunder), a quest done, victory and defeat in battle, and at the end of the game a fanfare for a human winner or a dirge.
+### Synthesised effects
+Only the effects are synthesised live with the Web Audio API: sword clash, arrow, hit, death, spells, coins, building, march, sail, thunder, drums and the horn that calls to battle. The synthesised title theme, peoples' themes and fanfares of 0.7 were removed in 0.21: all music is recorded. A click on a shield in the New game screen plays that people's map music.
 
 ### Path lore
 - **Each people has** a saying, a short lore and a line about its music, in `src/content/lore.ts`.
@@ -512,6 +502,9 @@ src/
 | **0.11 Saga life** ✅ | Warriors come alive in battle, gore settings, barks and humour, armies that face their march |
 | **0.12 Two games, two tongues** ✅ | Separate menu buttons for Classic and Extended games; Russian interface and texts |
 | **0.18 Music and fallen heroes** ✅ | Fallen heroes are fetched by Valkyrie, Freyja, Hel or the ancestors. Recorded music that changes with events: peoples, winter, kinds of battle, war, peace, victory and defeat |
+| **0.19 New figures** ✅ | Every unit told apart by its outline; more detail on dress and weapons; troll, wolf, wyrm, sea serpent and horse redrawn (`src/render/figures.ts`) |
+| **0.20 The opening film** ✅ | Full-screen opening of public-domain paintings cut to the music; painted title screen; a narrator reads the saga and the gods' names |
+| **0.21 Towns that bite back** ✅ | Dearer troops and roads, garrisons with many archers and no farmers from forts up, more and larger towns, castles beside independent towns; meetings in the wild (giant spiders, giants, bears, the dead, a kraken); whole tiers of gods to complete, with harder tasks; Norse month names; sources of income in the treasury tooltip; glory draws volunteers; marches always shown walking; den names on the map; recorded music only. Save v14 |
 | **0.17 Wounds and bows** ✅ | Wounds last until the owner's next turn; elf-lords and wizards shoot one tile farther than archers (5); the elf-lord carries a bow |
 | **0.16 Months and gods** ✅ | A turn is a month (from March 793; the date shows in the top bar), quests speak of months' march, Classic defenders climb out over their own walls leaving ladders, defenders outranged by the foe's bows march out, quests give each people's own warriors, wizards only at tier 5 from a neighbouring god, two more neighbour-god quests per tree |
 | **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |

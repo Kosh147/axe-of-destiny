@@ -249,16 +249,14 @@ export function executeHostage(s: GameState, holder: number, of: number): string
 
 // ─── Yearly ────────────────────────────────────────────────────────────────
 
-export function tradeIncome(s: GameState, p: number): number {
+/** What each trading partner brings in every month. */
+export function tradeSources(s: GameState, p: number): { name: string; amount: number }[] {
   const tax = (id: number) => s.settlements.filter((t) => t.owner === id).reduce((n, t) => n + economy(s, t).income, 0);
-  let total = 0;
-  for (const o of s.players) {
-    if (o.id === p || !o.alive) continue;
-    const lvl = tradeLevel(s, p, o.id);
-    if (lvl > 0) total += Math.round((tax(p) + tax(o.id)) * TRADE_MULT[lvl]);
-  }
-  return total;
+  return s.players.filter((o) => o.id !== p && o.alive && tradeLevel(s, p, o.id) > 0)
+    .map((o) => ({ name: o.name, amount: Math.round((tax(p) + tax(o.id)) * TRADE_MULT[tradeLevel(s, p, o.id)]) }));
 }
+
+export const tradeIncome = (s: GameState, p: number): number => tradeSources(s, p).reduce((n, t) => n + t.amount, 0);
 
 /**
  * Honour grows by 1 a year while you keep at least one peace treaty, up to 60 plus 10 for

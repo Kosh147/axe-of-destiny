@@ -203,9 +203,9 @@ function placeSites(r: Rng, w: number, h: number, terrain: TerrainId[], rivers: 
     }
 
   candidates.sort((a, b) => b.score - a.score);
-  const target = Math.max(12, Math.round(land / 50));
+  const target = Math.max(12, Math.round(land / 38));
   const sites: Point[] = [];
-  const minDist = 4;
+  const minDist = 3.6;
   for (const c of candidates) {
     if (sites.length >= target) break;
     if (sites.every((s) => Math.hypot(s.x - c.p.x, s.y - c.p.y) >= minDist)) sites.push(c.p);

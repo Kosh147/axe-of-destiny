@@ -78,7 +78,9 @@ export class BattleScreen {
     window.addEventListener('keydown', this.keyHandler);
     const promise = new Promise<BattleResult>((resolve) => (this.done = resolve));
     this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, before ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
-    if (b.terrain === 'ocean') this.say('A sea serpent rises beside the ship! There is nowhere to run: kill it or drown.');
+    if (b.terrain === 'ocean') this.say(b.units.some((u) => u.type === 'kraken')
+      ? 'A kraken has the ship in its arms! There is nowhere to run: kill it or drown.'
+      : 'A sea serpent rises beside the ship! There is nowhere to run: kill it or drown.');
     if (b.wallX !== null) this.say(b.gated
       ? (b.humanSide === 1
         ? 'Your gates open for you: march out if their archers outshoot yours. Throw down any who climb the wall.'
@@ -259,7 +261,7 @@ export class BattleScreen {
         case 'die': {
           // A killing blow with a blade may take the head (full gore only; never for beasts).
           const u = unitById(this.b, e.id);
-          const headed = u && !UNITS[u.type].magic && !['wolf', 'wyrm', 'troll', 'draugr', 'knight'].includes(u.type);
+          const headed = u && !UNITS[u.type].magic && !['wolf', 'wyrm', 'troll', 'draugr', 'knight', 'spider', 'bear', 'giant', 'kraken'].includes(u.type);
           const off = blade && headed && prefs.gore === 'full' && sometimes(0.3);
           if (off) this.view.beheaded.add(e.id);
           const fate = u && HERO_FATES[u.type];

@@ -22,10 +22,12 @@ export const questsForPath = (p: Player, s?: GameState) => QUESTS.filter((q) => 
 export function questStatus(p: Player, q: QuestDef): QuestStatus {
   if (p.quest.completed.includes(q.id)) return 'completed';
   if (p.quest.active === q.id) return 'active';
-  const done = (id: string) => p.quest.completed.includes(id);
-  const open = !q.requires.length || (q.requireAll ? q.requires.every(done) : q.requires.some(done));
-  return open ? 'available' : 'locked';
+  return missingFor(p, q).length ? 'locked' : 'available';
 }
+
+/** The gods still to be satisfied before this one will speak: everyone on the tiers below. */
+export const missingFor = (p: Player, q: QuestDef): QuestDef[] =>
+  QUESTS.filter((o) => o.path === q.path && o.tier < q.tier && !p.quest.completed.includes(o.id));
 
 export const availableQuests = (p: Player, s?: GameState) => questsForPath(p, s).filter((q) => questStatus(p, q) === 'available');
 

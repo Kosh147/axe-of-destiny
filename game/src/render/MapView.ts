@@ -6,7 +6,9 @@ import { idx, inBounds } from '../core/grid';
 import { tileHash } from '../core/rng';
 import { sizeOf, wallFactor } from '../core/settlement';
 import { relation } from '../core/diplomacy';
-import type { GameState, Point } from '../core/types';
+import { lairName } from '../core/lairs';
+import { translate } from '../i18n/i18n';
+import type { GameState, Lair, Point } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
 import { FogArt } from './fogArt';
 import { drawTerrainArt, seaCanvas } from './terrainArt';
@@ -42,12 +44,18 @@ interface ArmySprite {
   x: number;
   y: number;
   atSea: boolean;
+  /** Merged into another group: it walks up to them, then is gone. */
+  leaving?: boolean;
   anim: { pts: [number, number][]; t0: number; dur: number; pop: boolean } | null;
   /** 1 facing right, −1 facing left: armies turn to face where they march. */
   face: number;
   /** When the last puff of dust was kicked up. */
   lastPuff: number;
 }
+
+const routeLength = (pts: [number, number][]) => pts.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]), 0);
+/** Milliseconds for a march over so many pixels: about a third of a second a tile. */
+const marchTime = (len: number) => Math.max(420, Math.min(3600, (len / TILE) * 320));
 
 export class MapView {
   readonly app = new Application();
@@ -70,6 +78,7 @@ export class MapView {
   private armyLabels = new Container();
   private armyLayer = new Container();
   private sprites = new Map<number, ArmySprite>();
+  private lairLabels = new Map<number, Text>();
   /** Dust kicked up by marching armies. */
   private puffs: { g: Graphics; t0: number }[] = [];
   private moveHints = new Map<number, Point[]>();
@@ -196,6 +205,8 @@ export class MapView {
     s.terrain.forEach((t, i) => { if (t === 'ocean' && tileHash(i % s.width, Math.floor(i / s.width)) > 0.45) this.waveTiles.push(i); });
     for (const t of this.labelById.values()) t.destroy();
     this.labelById.clear();
+    for (const t of this.lairLabels.values()) t.destroy();
+    this.lairLabels.clear();
     for (const st of s.settlements) {
       const label = new Text({
         text: st.name,
@@ -344,7 +355,7 @@ export class MapView {
     for (const c of s.castles) {
       if (!explored[idx(s, c.x, c.y)]) continue;
       const cx = c.x * TILE + TILE / 2, cy = c.y * TILE + TILE / 2;
-      const color = s.players[c.owner]?.color ?? NEUTRAL;
+      const color = c.owner === null ? NEUTRAL : s.players[c.owner]?.color ?? NEUTRAL;
       const lv = c.level ?? 2;
       if (lv === 1) {
         // A small castle: a timber tower inside a palisade.
@@ -375,8 +386,10 @@ export class MapView {
       if (sh.sky) for (const sd of [-1, 1]) g.poly([cx + sd * 3, cy - 4, cx + sd * 12, cy - 9, cx + sd * 9, cy - 3]).fill({ color: 0xf4efe2, alpha: 0.9 }).stroke({ width: 0.8, color: 0x6a6050 });
       drawLongship(g, cx, cy, s.players[sh.owner]?.color ?? NEUTRAL, 0.5, 1);
     }
+    for (const [id, label] of this.lairLabels) if (!s.lairs.some((l) => l.id === id)) { label.destroy(); this.lairLabels.delete(id); }
     for (const l of s.lairs) {
       if (!explored[idx(s, l.x, l.y)]) continue;
+      this.nameLair(l);
       const cx = l.x * TILE + TILE / 2, cy = l.y * TILE + TILE / 2;
       switch (l.kind) {
         case 'wolves':
@@ -405,6 +418,24 @@ export class MapView {
           break;
       }
     }
+  }
+
+  /** The name of a den under it, once it has been found. */
+  private nameLair(l: Lair): void {
+    let label = this.lairLabels.get(l.id);
+    if (!label) {
+      label = new Text({
+        text: '',
+        style: { fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: 11, lineHeight: 12, align: 'center', wordWrap: true, wordWrapWidth: TILE * 3, fill: 0xffe6b0, stroke: { color: 0x1a0803, width: 3.5 } },
+      });
+      label.anchor.set(0.5, 0);
+      label.position.set(l.x * TILE + TILE / 2, l.y * TILE + TILE - 7);
+      this.siteLabels.addChild(label);
+      this.lairLabels.set(l.id, label);
+    }
+    // The language may have changed since the last look.
+    const name = translate(lairName(l));
+    label.text = name.charAt(0).toUpperCase() + name.slice(1);
   }
 
   private drawArmies(s: GameState, v: ViewState, vis: Uint8Array): void {
@@ -495,25 +526,49 @@ export class MapView {
         const from: [number, number] = sp.anim ? [sp.root.x, sp.root.y] : [sp.x, sp.y];
         const mid = (hint ?? []).slice(1, -1).map((p) => [p.x * TILE + TILE / 2, p.y * TILE + TILE / 2] as [number, number]);
         const pts: [number, number][] = [from, ...mid, [cx, cy]];
-        let len = 0;
-        for (let i = 1; i < pts.length; i++) len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        const len = routeLength(pts);
         // Face the way of the march.
         const dxm = cx - from[0];
         if (Math.abs(dxm) > 2) sp.face = dxm > 0 ? 1 : -1;
-        if (len > TILE * 14) { sp.anim = null; sp.root.position.set(cx, cy); }
-        else sp.anim = { pts, t0: now, dur: Math.max(260, Math.min(1900, (len / TILE) * 220)), pop: false };
+        // Only a stranger's leap between two glimpses of it is not walked.
+        if (!hint && len > TILE * 14) { sp.anim = null; sp.root.position.set(cx, cy); }
+        else sp.anim = { pts, t0: now, dur: marchTime(len), pop: false };
       }
       sp.x = cx;
       sp.y = cy;
       if (!sp.anim) sp.root.position.set(cx, cy);
     }
     for (const [id, sp] of this.sprites)
-      if (!seen.has(id)) { sp.root.destroy({ children: true }); this.sprites.delete(id); }
+      if (!seen.has(id) && !sp.leaving) {
+        const route = this.moveHints.get(id);
+        this.moveHints.delete(id);
+        if (!route) { sp.root.destroy({ children: true }); this.sprites.delete(id); continue; }
+        // It has joined another group: it still walks there before it is gone.
+        const pts = route.map((p) => [p.x * TILE + TILE / 2, p.y * TILE + TILE / 2] as [number, number]);
+        pts[0] = [sp.root.x, sp.root.y];
+        [sp.x, sp.y] = pts[pts.length - 1];
+        sp.leaving = true;
+        sp.anim = { pts, t0: now, dur: marchTime(routeLength(pts)), pop: false };
+      }
   }
 
   /** Tell the view the route an army just marched, so it can walk it rather than glide. */
   hintMove(armyId: number, route: Point[]): void {
     this.moveHints.set(armyId, route);
+  }
+
+  /** Settles when an army has walked its march to the end on the map (at once if it is not walking). */
+  arrived(armyId: number): Promise<void> {
+    const t0 = performance.now();
+    return new Promise((done) => {
+      const look = () => {
+        const a = this.sprites.get(armyId)?.anim;
+        // A page in the background draws no frames: never wait for ever.
+        if (!a || a.pop || performance.now() - t0 > a.dur + 1500) done();
+        else window.setTimeout(look, 40);
+      };
+      look();
+    });
   }
 
   /** Per frame: walking armies step along their routes with a little bounce; ships rock on the swell. */
@@ -573,6 +628,11 @@ export class MapView {
             this.puffs.push({ g, t0: now });
           }
         }
+      }
+      if (k >= 1 && sp.leaving) {
+        sp.root.destroy({ children: true });
+        this.sprites.delete(id);
+        continue;
       }
       if (k >= 1) {
         sp.anim = null;

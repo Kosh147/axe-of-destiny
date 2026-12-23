@@ -1,3 +1,4 @@
+import { UNITS } from '../data/units';
 import { dateOf } from './calendar';
 import { describe, expect, it } from 'vitest';
 import { applyVictory, attack, colonize, endTurn, moveArmy, recruit } from './actions';
@@ -98,16 +99,16 @@ describe('battles', () => {
 });
 
 describe('turns', () => {
-  it('cycles players; each round is a month, from March, and the year turns in January', () => {
+  it('cycles players; each round is a Norse month, from Einmánuðr (March), and the year turns with Þorri', () => {
     const s = game();
     const year = s.year;
-    expect(dateOf(s).month).toBe('March');
+    expect(dateOf(s).month).toBe('Einmánuðr');
     for (let i = 0; i < 4; i++) endTurn(s);
     expect(s.current).toBe(0);
     expect(s.turn).toBe(2);
-    expect(dateOf(s)).toEqual({ month: 'April', year });
+    expect(dateOf(s)).toMatchObject({ month: 'Gaukmánuðr', year });
     s.turn = 11;
-    expect(dateOf(s)).toEqual({ month: 'January', year: year + 1 });
+    expect(dateOf(s)).toMatchObject({ month: 'Þorri', year: year + 1 });
   });
 
   it('recruits into the capital', () => {
@@ -119,7 +120,11 @@ describe('turns', () => {
     const cap = settlementById(s, p.capitalId)!;
     const units = s.armies.filter((a) => a.owner === 0 && a.x === cap.x && a.y === cap.y).flatMap((a) => a.units);
     expect(units.some((u) => u.type === 'swordsman')).toBe(true);
-    expect(p.gold).toBe(960);
+    expect(p.gold).toBe(1000 - UNITS.swordsman.cost);
+    // They cannot march yet, and those who stood ready in the capital still can.
+    const here = s.armies.filter((a) => a.owner === 0 && a.x === cap.x && a.y === cap.y);
+    expect(here).toHaveLength(2);
+    expect(here.map((a) => a.moves > 0).sort()).toEqual([false, true]);
   });
 
   it('eliminates a player with no settlements', () => {
@@ -145,27 +150,10 @@ describe('saves', () => {
 });
 
 describe('quests', () => {
-  it('quest trees reference real quests and every Path has starting quests', () => {
-    const ids = new Set(QUESTS.map((q) => q.id));
-    expect(ids.size).toBe(QUESTS.length);
-    for (const q of QUESTS) for (const r of q.requires) expect(ids.has(r), `${q.id} → ${r}`).toBe(true);
+  it('every quest has its own id and every Path has starting quests', () => {
+    expect(new Set(QUESTS.map((q) => q.id)).size).toBe(QUESTS.length);
     const s = game();
     for (const p of s.players) expect(availableQuests(p).length).toBeGreaterThan(0);
-  });
-
-  it('every Aesir quest can be reached from the roots', () => {
-    const aesir = QUESTS.filter((q) => q.path === 'aesir');
-    const done = new Set<string>();
-    let grew = true;
-    while (grew) {
-      grew = false;
-      for (const q of aesir) {
-        if (done.has(q.id)) continue;
-        const ok = !q.requires.length || (q.requireAll ? q.requires.every((r) => done.has(r)) : q.requires.some((r) => done.has(r)));
-        if (ok) { done.add(q.id); grew = true; }
-      }
-    }
-    expect(done.size).toBe(aesir.length);
   });
 
   it("Völund's quest: give a daughter, get an artefact sword that a hero picks up", () => {
@@ -200,8 +188,11 @@ describe('quests', () => {
     expect(artefactCount(s, 0)).toBe(1);
     expect(unequipItem(s, sword.id)).toBeNull();
     expect(itemsOnTile(s, cap.x, cap.y)).toContain(sword);
-    // Next tier opens up.
+    // The next tier opens only when every god of the first is satisfied.
+    expect(availableQuests(p).map((q) => q.tier)).toEqual([1, 1]);
+    p.quest.completed.push('aesir.tjalfi', 'aesir.ratatosk');
     expect(availableQuests(p).map((q) => q.id)).toContain('aesir.groa');
+    expect(availableQuests(p).every((q) => q.tier === 2)).toBe(true);
   });
 
   it('stat objectives count from when the quest was accepted', () => {
@@ -219,11 +210,11 @@ describe('quests', () => {
   it('offerings take gold up to what the god asks', () => {
     const s = game();
     const p = s.players[0];
-    p.quest.completed.push('aesir.volund');
+    p.quest.completed.push('aesir.volund', 'aesir.tjalfi', 'aesir.ratatosk');
     expect(chooseQuest(s, 0, 'aesir.groa')).toBeNull();
     p.gold = 500;
     expect(makeOffering(s, 0)).toBeNull();
-    expect(p.gold).toBe(380);
+    expect(p.gold).toBe(300);
     expect(checkQuest(s, 0)?.id).toBe('aesir.groa');
   });
 

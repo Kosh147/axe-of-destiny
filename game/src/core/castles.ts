@@ -2,17 +2,19 @@
 //
 // After a chieftain has moved, the garrisons of other chieftains' castles strike at that chieftain's
 // armies within reach (2, 4 or 6 tiles for a small, medium or large castle), unless the two are at peace.
+// Castles that guard independent towns do the same to anyone who comes near.
 // At war they also fall on the chieftain's villages. They leave lone warriors alone (a lure, most
 // likely), go only where they can march over land, and are back behind their walls the same day.
 
-import { CASTLE_LEVELS } from './building';
+import { CASTLE_LEVELS, castleName, garrisonUnit } from './building';
 import { resolveBattle } from './combat';
 import { onAttack, relation } from './diplomacy';
 import { idx, neighbors } from './grid';
 import { dropItemsOfDead } from './items';
 import { sizeOf, wallFactor } from './settlement';
 import type { Castle, GameState, Point, Unit } from './types';
-import { castleAt, settlementAt, woundedBy } from './world';
+import type { Rng } from './rng';
+import { castleAt, newId, settlementAt, woundedBy } from './world';
 import { UNITS } from '../data/units';
 
 const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
@@ -41,7 +43,7 @@ function reach(s: GameState, c: Castle): Set<number> {
 interface Target { x: number; y: number; units: Unit[]; settlementId?: number }
 
 function targetsFor(s: GameState, c: Castle, victim: number): Target[] {
-  const rel = relation(s, c.owner, victim);
+  const rel = c.owner === null ? 'neutral' : relation(s, c.owner, victim);
   if (rel === 'peace') return [];
   const area = reach(s, c);
   const out: Target[] = [];
@@ -66,7 +68,7 @@ function targetsFor(s: GameState, c: Castle, victim: number): Target[] {
 /** Every castle not belonging to `victim` may make one sally against them. */
 export function castleSallies(s: GameState, victim: number): void {
   for (const c of s.castles) {
-    if (c.owner === victim || !s.players[c.owner]?.alive || !c.garrison.length) continue;
+    if (c.owner === victim || (c.owner !== null && !s.players[c.owner]?.alive) || !c.garrison.length) continue;
     const mine = power(c.garrison);
     // The garrison picks the foe it can best beat, and does not ride out to its doom.
     const t = targetsFor(s, c, victim)
@@ -78,8 +80,9 @@ export function castleSallies(s: GameState, victim: number): void {
 
 function sally(s: GameState, c: Castle, victim: number, t: Target): void {
   const st = t.settlementId != null ? s.settlements.find((x) => x.id === t.settlementId) : undefined;
-  const lord = s.players[c.owner].name;
-  onAttack(s, c.owner, victim, st ? 'settlement' : 'army');
+  const lord = c.owner, castle = castleName(s, c);
+  const tell = (msg: string) => { if (lord !== null) report(s, lord, msg); };
+  if (lord !== null) onAttack(s, lord, victim, st ? 'settlement' : 'army');
   const battle = resolveBattle(s, c.garrison, t.units, st ? wallFactor(st) : 0, s.terrain[idx(s, t.x, t.y)]);
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => woundedBy(u, battle));
   const dead = new Set([...c.garrison, ...t.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
@@ -89,8 +92,8 @@ function sally(s: GameState, c: Castle, victim: number, t: Target): void {
   s.armies = s.armies.filter((a) => a.units.length > 0);
   const place = st ? st.name : 'your army';
   if (!battle.attackerWon) {
-    report(s, victim, `The garrison of ${lord}’s castle rode out against ${place} and was beaten back.`);
-    report(s, c.owner, `Your castle’s garrison rode out and was beaten back.`);
+    report(s, victim, `The garrison of ${castle} rode out against ${place} and was beaten back.`);
+    tell(`Your castle’s garrison rode out and was beaten back.`);
     return;
   }
   if (st) {
@@ -98,11 +101,34 @@ function sally(s: GameState, c: Castle, victim: number, t: Target): void {
     const loot = Math.floor(st.treasury * 0.25);
     st.treasury -= loot;
     st.pop = Math.max(1, st.pop - Math.ceil(st.pop * 0.1));
-    s.players[c.owner].gold += loot;
-    report(s, victim, `The garrison of ${lord}’s castle raided ${st.name} and carried off ${loot} gold.`);
-    report(s, c.owner, `Your castle’s garrison raided ${st.name}: +${loot} gold.`);
+    if (lord !== null) s.players[lord].gold += loot;
+    report(s, victim, `The garrison of ${castle} raided ${st.name} and carried off ${loot} gold.`);
+    tell(`Your castle’s garrison raided ${st.name}: +${loot} gold.`);
   } else {
-    report(s, victim, `The garrison of ${lord}’s castle fell upon your army and destroyed it.`);
-    report(s, c.owner, `Your castle’s garrison rode out and destroyed an army of ${s.players[victim].name}.`);
+    report(s, victim, `The garrison of ${castle} fell upon your army and destroyed it.`);
+    tell(`Your castle’s garrison rode out and destroyed an army of ${s.players[victim].name}.`);
+  }
+}
+
+/** Independent forts and towns keep a castle close by: the greater the place, the likelier and the bigger. */
+export function guardTowns(s: GameState, r: Rng, capitals: Point[]): void {
+  for (const st of s.settlements) {
+    const size = sizeOf(st.pop);
+    if (st.owner !== null || st.monastery || size < 3) continue;
+    if (r() > [0, 0, 0, 0.4, 0.7, 1][size]) continue;
+    const level = (size === 3 ? 1 : size === 4 ? 2 : 3) as Castle['level'];
+    const far = (p: Point, q: Point) => Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
+    // The chieftains' own halls lie well out of their reach.
+    if (capitals.some((c) => far(c, st) <= CASTLE_LEVELS[level].radius + 2)) continue;
+    const spots = [...neighbors(s, st.x, st.y)].filter((n) => {
+      const t = s.terrain[idx(s, n.x, n.y)];
+      return t !== 'ocean' && t !== 'mountains' && !settlementAt(s, n.x, n.y) && !s.castles.some((c) => far(c, n) < 3);
+    });
+    if (!spots.length) continue;
+    const at = spots[Math.floor(r() * spots.length)];
+    const c: Castle = { id: newId(s), owner: null, x: at.x, y: at.y, level, garrison: [], raised: 0 };
+    while (c.garrison.length < CASTLE_LEVELS[level].garrison) c.garrison.push(garrisonUnit(s, c));
+    s.castles.push(c);
+    s.roads[idx(s, at.x, at.y)] = 1;
   }
 }

@@ -1,5 +1,6 @@
 import { startTurn } from './actions';
 import { newDiplomacy } from './diplomacy';
+import { guardTowns } from './castles';
 import { placeLairs } from './lairs';
 import { generateMap, makeNames } from './mapgen';
 import { EUROPE, europeMap } from './europe';
@@ -66,11 +67,11 @@ export function newGame(settings: GameSettings): GameState {
   };
 
   s.settlements = map.sites.map((p, i): Settlement => {
-    // Mostly hamlets and villages, a few larger places. On the map of Europe, the great cities are great.
+    // Hamlets and villages, a fair number of forts and strongholds, and a few true towns. On the map of Europe, the great cities are great.
     const roll = r();
     const size = europe?.towns[i].size;
-    const pop = size === 3 ? 34 + Math.floor(r() * 20) : size === 2 ? 12 + Math.floor(r() * 14) : size === 1 ? 3 + Math.floor(r() * 8)
-      : roll < 0.45 ? 2 + Math.floor(r() * 8) : roll < 0.85 ? 10 + Math.floor(r() * 15) : 25 + Math.floor(r() * 30);
+    const pop = size === 3 ? 70 + Math.floor(r() * 45) : size === 2 ? 18 + Math.floor(r() * 24) : size === 1 ? 3 + Math.floor(r() * 8)
+      : roll < 0.36 ? 2 + Math.floor(r() * 8) : roll < 0.72 ? 10 + Math.floor(r() * 15) : roll < 0.9 ? 25 + Math.floor(r() * 25) : roll < 0.96 ? 50 + Math.floor(r() * 35) : 100 + Math.floor(r() * 20);
     const st: Settlement = { id: newId(s), name: names[i], x: p.x, y: p.y, owner: null, pop, treasury: 0, militia: [], sacked: 0, built: [] };
     if (europe?.towns[i].monastery) { st.monastery = true; st.pop = 6 + Math.floor(r() * 7); }
     return st;
@@ -133,6 +134,8 @@ export function newGame(settings: GameSettings): GameState {
     const size = sizeOf(st.pop);
     for (let k = 0; k < e.militiaCap; k++) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(k, size, st)));
   }
+
+  guardTowns(s, r, capitals);
 
   // Monster dens in both rulesets: the original had its dragons lying on their hoards.
   placeLairs(s, r);

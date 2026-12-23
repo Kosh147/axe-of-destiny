@@ -4,12 +4,13 @@
 import { createBattle, type Battle, type Side } from './battle';
 import { resolveBattle, type BattleResult } from './combat';
 import { idx, neighbors } from './grid';
-import { CASTLE_BOUNTY, castleWall, repairGarrisons, seizeCastle } from './building';
+import { CASTLE_BOUNTY, castleName, castleWall, repairGarrisons, seizeCastle } from './building';
 import { castleSallies } from './castles';
 import { burnShipsAt, joinShips } from './ships';
+import { rollEncounter, type EncounterKind } from './encounters';
 import { openSeaPeril, storm } from './sea';
 import { yearOf } from './calendar';
-import { onAttack, tradeIncome, yearlyDiplomacy } from './diplomacy';
+import { onAttack, tradeIncome, tradeSources, yearlyDiplomacy } from './diplomacy';
 import { lairName } from './lairs';
 import { dropItemsOfDead, pickUpItems } from './items';
 import { difficultyOf } from '../data/difficulty';
@@ -35,6 +36,8 @@ export type MoveResult =
   | { kind: 'moved'; steps: number; armyId: number; arrived: boolean }
   /** A sea serpent rose beside the ship in open water: it must be fought (see sea.ts). */
   | { kind: 'serpent'; steps: number; armyId: number }
+  /** Something in the wild bars the way (see encounters.ts). */
+  | { kind: 'encounter'; steps: number; armyId: number; foe: EncounterKind }
   | { kind: 'attack'; steps: number; armyId: number; x: number; y: number };
 
 /** Walk along a path as far as movement points allow. Stops before a hostile tile and reports it. */
@@ -80,6 +83,12 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
       const serpent = openSeaPeril(s, a);
       if (!a.units.length) return { kind: 'moved', steps, armyId: a.id, arrived: false };
       if (serpent) { a.dest = { x: goal.x, y: goal.y }; return { kind: 'serpent', steps, armyId: a.id }; }
+    }
+    const foe = rollEncounter(s, a);
+    if (foe) {
+      pickUpItems(s, a);
+      a.dest = isLast ? undefined : { x: goal.x, y: goal.y };
+      return { kind: 'encounter', steps, armyId: a.id, foe };
     }
   }
   const arrived = a.x === goal.x && a.y === goal.y;
@@ -186,7 +195,7 @@ export function targetNameAt(s: GameState, attacker: number, x: number, y: numbe
   const d = defendersAt(s, attacker, x, y);
   if (d.settlement) return d.settlement.name;
   if (d.lair) return lairName(d.lair);
-  if (d.castle) return `${s.players[d.castle.owner].name}\u2019s castle`;
+  if (d.castle) return castleName(s, d.castle);
   if (d.armies[0]) return `${s.players[d.armies[0].owner].name}\u2019s army`;
   return 'the enemy';
 }
@@ -223,7 +232,7 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   const targetName = targetNameAt(s, a.owner, x, y);
   // Diplomatic consequences: attacking a settlement is war; attacking armies is less grave.
   if (d.settlement?.owner != null) onAttack(s, a.owner, d.settlement.owner, 'settlement');
-  if (d.castle) onAttack(s, a.owner, d.castle.owner, 'settlement');
+  if (d.castle?.owner != null) onAttack(s, a.owner, d.castle.owner, 'settlement');
   for (const o of new Set(d.armies.map((x) => x.owner))) if (o !== d.settlement?.owner && o !== d.castle?.owner) onAttack(s, a.owner, o, 'army');
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => woundedBy(u, battle));
   const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
@@ -261,12 +270,13 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   s.players[a.owner].stats.battlesWon++;
   a.x = x;
   a.y = y;
+  const castle = d.castle && castleName(s, d.castle);
   if (d.lair) clearLair(s, a, d.lair);
   // As in the original, beating a castle's defenders pays.
   if (d.castle && manned) {
     const gold = CASTLE_BOUNTY * d.castle.level;
     s.players[a.owner].gold += gold;
-    report(s, a.owner, `Your warriors took the castle of ${s.players[d.castle.owner].name}: +${gold} gold.`);
+    report(s, a.owner, `Your warriors took ${castle}: +${gold} gold.`);
   }
   seizeCastle(s, a);
   reveal(s, a.owner);
@@ -419,6 +429,15 @@ export function canColonizeHere(s: GameState, a: Army): boolean {
 
 // ─── Recruiting ────────────────────────────────────────────────────────────
 
+/** What `player` may expect at the start of next month: taxes place by place, the richest first, and trade. */
+export function incomeOf(s: GameState, player: number) {
+  const taxes = s.settlements.filter((t) => t.owner === player && t.pop > 0)
+    .map((t) => ({ name: t.name, amount: economy(s, t).income })).sort((a, b) => b.amount - a.amount);
+  const trade = tradeSources(s, player);
+  const total = [...taxes, ...trade].reduce((n, x) => n + x.amount, 0);
+  return { taxes, trade, total };
+}
+
 export function recruit(s: GameState, player: number, type: UnitType): string | null {
   const p = s.players[player];
   const cap = settlementById(s, p.capitalId);
@@ -427,7 +446,9 @@ export function recruit(s: GameState, player: number, type: UnitType): string | 
   if (!recruitableFor(s, player).includes(type)) return `${def.plural} will not serve you yet.`;
   if ((p.volunteers[type] ?? 0) <= 0) return `No ${def.name.toLowerCase()} volunteers are waiting.`;
   if (p.gold < def.cost) return 'Not enough gold.';
-  let army = armiesAt(s, cap.x, cap.y).find((o) => o.owner === player && o.units.length < ARMY_MAX);
+  // New warriors cannot march until next month. They gather in a group of their own, so that those who
+  // stand ready in the capital are not held back by them.
+  let army = armiesAt(s, cap.x, cap.y).find((o) => o.owner === player && o.moves <= 0 && o.units.length < ARMY_MAX);
   if (!army && armiesAt(s, cap.x, cap.y).some((o) => o.owner !== player)) return 'Your capital is occupied.';
   p.gold -= def.cost;
   p.volunteers[type] = (p.volunteers[type] ?? 0) - 1;
@@ -436,7 +457,6 @@ export function recruit(s: GameState, player: number, type: UnitType): string | 
     s.armies.push(army);
   }
   army.units.push(makeUnit(s, type));
-  // New recruits need the rest of the year to get ready: the army they join waits.
   exhaust(army);
   return null;
 }
@@ -446,7 +466,9 @@ export function buyShip(s: GameState, player: number): string | null {
   const cap = settlementById(s, p.capitalId);
   if (!cap) return 'You have no capital.';
   if (p.gold < SHIP_COST) return 'Not enough gold.';
-  const army = armiesAt(s, cap.x, cap.y).find((o) => o.owner === player && !o.ship);
+  // Rested warriors sail first, and the larger band before the smaller.
+  const army = armiesAt(s, cap.x, cap.y).filter((o) => o.owner === player && !o.ship)
+    .sort((a, b) => Number(b.moves > 0) - Number(a.moves > 0) || b.units.length - a.units.length)[0];
   if (!army) return 'A longship needs a crew without a ship waiting in the capital.';
   p.gold -= SHIP_COST;
   army.ship = true;
@@ -493,10 +515,13 @@ function growSettlement(s: GameState, st: Settlement): number {
   return economy(s, st).income;
 }
 
+/** Glory draws warriors: half a percent more volunteers for every point, up to half as many again. */
+export const gloryDraw = (p: { victoryPoints: number }) => 1 + Math.min(0.5, p.victoryPoints / 200);
+
 function gainVolunteers(s: GameState, playerId: number): void {
   const p = s.players[playerId];
   // Warriors flock to an honourable chieftain.
-  const fame = 0.6 + p.honour / 125;
+  const fame = (0.6 + p.honour / 125) * gloryDraw(p);
   // A wider realm draws a few more warriors: +10% for every settlement beyond the first, up to double.
   const realm = s.settlements.filter((t) => t.owner === playerId).length;
   const reach = Math.min(2, 1 + 0.1 * Math.max(0, realm - 1));
@@ -508,7 +533,9 @@ function gainVolunteers(s: GameState, playerId: number): void {
   add(HERO_OF_PATH[p.path], 0.06, 2);
   // Wizards are few: one comes now and then, and never more than two wait at a time.
   for (const t of p.unlocked) {
-    if (t !== 'wizard') add(t, 0.45, 4);
+    // Elf archers are the finest bowmen there are, and there are not many of them.
+    if (t === 'elfArcher') add(t, 0.28, 3);
+    else if (t !== 'wizard') add(t, 0.45, 4);
     // Fame and a wide realm do not make more of them.
     else if (rand(s) < 0.1) p.volunteers.wizard = Math.min(2, (p.volunteers.wizard ?? 0) + 1);
   }
@@ -597,6 +624,8 @@ export function endTurn(s: GameState): void {
       // Independent towns and the beasts in their lairs lick their wounds once a month.
       for (const st of s.settlements) if (st.owner === null) healUnits(st.militia);
       for (const l of s.lairs) healUnits(l.units);
+      repairGarrisons(s, null);
+      for (const c of s.castles) if (c.owner === null) healUnits(c.garrison);
       // Neutral settlements grow every month.
       for (const st of s.settlements) if (st.owner === null) growSettlement(s, st);
     }

@@ -4,7 +4,7 @@
 import { prefs, savePrefs } from './prefs';
 import { lang, LANGS, setLang, t, translate, type Lang } from '../i18n/i18n';
 import { pick, sometimes, VICTORY_QUIPS, DEFEAT_QUIPS, RAID_QUIPS, SACK_QUIPS, BURN_QUIPS, SETTLE_QUIPS, SAYINGS, NO_ROUTE, NO_MOVES } from '../content/humor';
-import { godEmblem, icon, shieldSvg, titleScene, worldTreeSvg } from './art';
+import { godEmblem, icon, shieldSvg, worldTreeSvg } from './art';
 import { eventScene, newsScene, PEACE_NEWS, WAR_NEWS } from './scenes';
 import { figureImg } from './figureIcons';
 import { logoSvg } from './logo';
@@ -17,10 +17,10 @@ import { applyTheme, dividerSvg } from './ornaments';
 import { portrait } from './portraits';
 import { tip } from './tooltip';
 import { sayingFor } from '../content/sayings';
-import { playSagaFilm } from './sagaFilm';
+import { PAINTINGS, playOpening, storyboard, titleScene, wakeTitleScene } from './opening';
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
-  finishAttack, joinAll, prepareBattle, recruit, recruitableFor, splitAll, splitArmy, targetNameAt, VICTORY_INFO, type VictoryChoice,
+  finishAttack, gloryDraw, incomeOf, joinAll, prepareBattle, recruit, recruitableFor, splitAll, splitArmy, targetNameAt, VICTORY_INFO, type VictoryChoice,
 } from '../core/actions';
 import { BattleScreen } from './battleScreen';
 import { DIFFICULTIES } from '../data/difficulty';
@@ -29,10 +29,11 @@ import { playAiTurn } from '../core/ai';
 import { sound } from '../audio/sound';
 import { LICENSE_URL, TRACKS } from '../audio/music';
 import {
-  BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
+  BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, castleName, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
 } from '../core/building';
 import { beachedAt, leaveShip, takeShip } from '../core/ships';
 import { dateOf, monthOf } from '../core/calendar';
+import { canSlipAway, encounterFoes, ENCOUNTERS, finishEncounter, prepareEncounter, settleEncounter, slipAway, type EncounterKind, type EncounterOutcome } from '../core/encounters';
 import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import {
@@ -44,7 +45,7 @@ import { godHome, PEOPLE } from '../content/gods';
 import { artefactCount, describeItem, equipItem, itemsOf, itemsOnTile, unequipItem } from '../core/items';
 import {
   activeQuest, availableQuests, chooseQuest, describeObjective, describeReward, giveDaughter, makeOffering,
-  extendedRules, progress, questInPlay, questsForPath, questStatus, victoryPointsFor,
+  extendedRules, missingFor, progress, questInPlay, questsForPath, questStatus, victoryPointsFor,
 } from '../core/quests';
 import { idx, inBounds, neighbors } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
@@ -66,6 +67,8 @@ interface ModalButton {
   label: string;
   cls?: string;
   disabled?: boolean;
+  /** Escape presses it, as it does Cancel and Close. */
+  cancel?: boolean;
   /** Return false to keep the dialog open. */
   onClick?: () => void | boolean | Promise<void | boolean>;
 }
@@ -159,6 +162,9 @@ export class Controller {
     return this.s;
   }
   private get me() { return this.game.players[this.game.current]; }
+  /** While an army walks to a fight, the map takes no orders. */
+  private marching = false;
+
   private get selected(): Army | undefined {
     const a = armyById(this.game, this.selectedArmyId);
     return a && a.owner === this.game.current ? a : undefined;
@@ -201,7 +207,7 @@ export class Controller {
     const humansAlive = s.players.filter((p) => p.kind === 'human' && p.alive).length;
     sound.setMood('map', this.me.path, this.seasonCue());
     if (this.me.quest.justCompleted.length) sound.play('quest');
-    else sound.motif(this.me.path);
+    else sound.play('turn');
     if (announce && humansAlive > 1) this.showHandoff();
     else this.showReports();
     // Now and then a skald has a word of advice for the new year.
@@ -235,7 +241,7 @@ export class Controller {
   }
 
   private async endTurnClicked(): Promise<void> {
-    if (!this.s || this.modalOpen) return;
+    if (!this.s || this.modalOpen || this.marching) return;
     endTurn(this.s);
     await this.finishTurn();
   }
@@ -265,7 +271,7 @@ export class Controller {
   // ─── Input ─────────────────────────────────────────────────────────────
 
   private onAction(action: string): void {
-    if (action !== 'menu' && this.modalOpen) return;
+    if (action !== 'menu' && (this.modalOpen || this.marching)) return;
     switch (action) {
       case 'recruit': return this.showRecruit();
       case 'gods': return this.showGods();
@@ -279,7 +285,7 @@ export class Controller {
   }
 
   private onTile(x: number, y: number, button: number, shift = false): void {
-    if (!this.s || this.modalOpen) return;
+    if (!this.s || this.modalOpen || this.marching) return;
     const s = this.s;
     const mine = armiesAt(s, x, y).filter((a) => a.owner === s.current);
     const sel = this.selected;
@@ -298,8 +304,8 @@ export class Controller {
     }
 
     // With an army selected, a click elsewhere plans a march (merging if friends stand there).
-    // Out of movement, orders are still taken for next year; then a click on another army selects it.
-    if (sel && (!mine.length || sel.moves > 0 || shift)) {
+    // An army that can march no more still takes orders for next month, but a click on another army selects that one.
+    if (sel && (!mine.length || canStillMove(s, sel) || shift)) {
       if (this.pending && this.pending.target.x === x && this.pending.target.y === y) return this.execute(this.pending.path);
       const path = findPath(s, this.moverOf(sel), x, y);
       if (!path) {
@@ -329,7 +335,7 @@ export class Controller {
       }
       return;
     }
-    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    if ((e.target as HTMLElement).tagName === 'INPUT' || this.marching) return;
     const dir = KEY_DIRS[e.key];
     if (dir) {
       e.preventDefault();
@@ -382,27 +388,44 @@ export class Controller {
     this.skipped.delete(mover.id);
     const start = { x: mover.x, y: mover.y }, id = mover.id;
     const r = moveArmy(s, mover.id, path);
-    if (r.steps > 0 && r.armyId === id) this.view.hintMove(id, [start, ...path.slice(0, r.steps)]);
+    if (r.steps > 0) this.view.hintMove(id, [start, ...path.slice(0, r.steps)]);
     this.selectedArmyId = r.armyId;
     this.pending = null;
     if (r.steps > 0) {
       const moved = armyById(s, r.armyId);
       sound.play(moved && s.terrain[idx(s, moved.x, moved.y)] === 'ocean' ? 'sail' : 'march');
     }
-    if (r.kind === 'attack') {
-      this.render();
-      return this.confirmAttack(r.armyId, r.x, r.y);
-    }
-    if (r.kind === 'serpent') {
-      this.render();
-      return void this.fightSerpent(r.armyId);
-    }
+    // Whatever waits at the end of the march waits until it has been walked.
+    if (r.kind === 'attack') return void this.afterMarch(r.armyId, () => this.confirmAttack(r.armyId, r.x, r.y));
+    if (r.kind === 'serpent') return void this.afterMarch(r.armyId, () => void this.fightSerpent(r.armyId));
+    if (r.kind === 'encounter') return void this.afterMarch(r.armyId, () => this.showEncounter(r.armyId, r.foe));
     if (r.steps === 0) {
       const after = armyById(s, r.armyId);
       this.toast(after?.dest ? 'Orders given: the march goes on next month.' : 'Not enough movement left this turn.');
     } else if (r.armyId !== id) this.toast('The armies join.');
     this.previewDest();
+    this.letGo();
     this.render();
+  }
+
+  /** An army with nothing left to do this month is let go, so that the next click picks another. */
+  private letGo(): void {
+    const a = this.selected;
+    if (!a || canStillMove(this.game, a)) return;
+    // On an empty site it may still found a colony.
+    if (settlementAt(this.game, a.x, a.y)?.pop === 0 && canColonizeHere(this.game, a)) return;
+    this.selectedArmyId = null;
+    this.pending = null;
+    this.picked.clear();
+  }
+
+  /** Show the march to its end, taking no other orders meanwhile, and then go on. */
+  private async afterMarch(armyId: number, then: () => void): Promise<void> {
+    const s = this.game;
+    this.marching = true;
+    this.render();
+    try { await this.view.arrived(armyId); } finally { this.marching = false; }
+    if (this.s === s && !this.modalOpen) then();
   }
 
   /** Ask which warrior should put down his weapons and farm, unless there is no real choice. */
@@ -560,12 +583,28 @@ export class Controller {
     const path = PATHS.find((x) => x.id === p.path)!;
     $('turn-info').innerHTML = `
       <span class="tb-who" ${tip(`${p.name}|${path.name} · ${path.title}`)}>${shieldSvg(hex(p.color), p.path, 'shield tb')}<b>${esc(p.name)}</b></span>
-      ${chip('hourglass', this.dateText(), 'Date|Each turn is one month')}
-      ${chip('gold', String(p.gold), 'Gold|Paid as tax by your settlements each month', 'gold')}
-      ${chip('glory', String(p.victoryPoints), 'Glory|Earned by completing quests')}
+      ${chip('hourglass', this.dateText(), `${dateOf(s).month}|${dateOf(s).note}|Each turn is one month`)}
+      ${chip('gold', String(p.gold), this.incomeTip(), 'gold')}
+      ${chip('glory', String(p.victoryPoints), this.gloryTip())}
       ${this.questChip()}
       <span class="rules-tag ${s.settings.rules}" ${tip(extendedRules(s) ? 'Extended rules|Settlement buildings, shut gates and ladders' : 'Classic rules|Kept close to the original game')}>${extendedRules(s) ? 'Extended' : 'Classic'}</span>`;
     $('turn-info').querySelector('[data-quest]')?.addEventListener('click', () => this.showGods());
+  }
+
+  /** Where the gold comes from: the richest settlements by name, the rest together, and each trading partner. */
+  private incomeTip(): string {
+    const { taxes, trade, total } = incomeOf(this.game, this.me.id);
+    const top = taxes.slice(0, taxes.length > 9 ? 8 : 9), rest = taxes.slice(top.length);
+    return ['Treasury', `Next month: +${total} gold`,
+      ...top.map((x) => `${x.name}: +${x.amount}`),
+      ...(rest.length ? [`${rest.length} more settlements: +${rest.reduce((n, x) => n + x.amount, 0)}`] : []),
+      ...trade.map((x) => `Trade with ${x.name}: +${x.amount}`),
+      'Bigger settlements, markets and trade treaties bring more; raids bring gold at once'].join('|');
+  }
+
+  private gloryTip(): string {
+    const more = Math.round((gloryDraw(this.me) - 1) * 100);
+    return `Glory|Earned by completing quests: the higher the god, the more|It cannot be spent: it draws warriors to you|Now: +${more}% volunteers in your capital each month (at most +50%)|At the end of the saga it ranks the chieftains`;
   }
 
   private questChip(): string {
@@ -848,11 +887,12 @@ export class Controller {
       const lair = lairAt(s, p.x, p.y);
       if (c) {
         const lv = CASTLE_LEVELS[c.level];
-        html += `<div class="ph">${shieldSvg(hex(s.players[c.owner].color), s.players[c.owner].path)}<div class="ph-t"><h3>${lv.name}</h3>
-        <div class="chips">${chip('castle', s.players[c.owner].name, `${lv.name}|Its garrison rides out against foes within ${lv.radius} tiles and is back the same day|It leaves lone warriors alone|Its tower sees far|Beat its defenders, or walk into it empty, to take it`)}
+        const lord = c.owner === null ? null : s.players[c.owner];
+        html += `<div class="ph">${shieldSvg(hex(lord?.color ?? INDEPENDENT_COLOR), lord?.path ?? '')}<div class="ph-t"><h3>${lv.name}</h3>
+        <div class="chips">${chip('castle', lord?.name ?? capFirst(castleName(s, c)), `${lv.name}|Its garrison rides out against foes within ${lv.radius} tiles and is back the same day|It leaves lone warriors alone|Its tower sees far|Beat its defenders, or walk into it empty, to take it`)}
           ${chip('wall', `−${lv.wall * 100}%`, `${lv.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${lv.wall * 100}% less often`)}
           ${chip('army', `${c.garrison.length}/${lv.garrison}`, 'Garrison|One more warrior each month, up to the castle’s strength')}</div></div></div>
-        ${visible || c.owner === this.me.id ? this.figureRow(c.garrison, s.players[c.owner].color) : '<span class="muted small">Not in sight</span>'}`;
+        ${visible || c.owner === this.me.id ? this.figureRow(c.garrison, lord?.color ?? INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
       }
       else if (lair) html += `<div class="ph"><div class="ph-t"><h3>${esc(lairName(lair).replace(/^the /, 'The '))}</h3>
         <div class="muted small">${esc(LAIRS[lair.kind].name)}</div>
@@ -904,14 +944,14 @@ export class Controller {
     const s = this.game, p = this.me;
     const path = PATHS.find((x) => x.id === p.path)!;
     const owned = s.settlements.filter((t) => t.owner === p.id);
-    const income = owned.reduce((sum, t) => sum + economy(s, t).income, 0);
     const armies = s.armies.filter((a) => a.owner === p.id);
     return `
       <div class="ph">${shieldSvg(hex(p.color), p.path)}<div class="ph-t"><h3>${esc(p.name)}</h3><div class="muted small">${path.name} · ${path.title}</div></div>
         <span class="help" ${tip('Controls|Drag to pan, scroll to zoom|N next army · C centre · R recruit|G gods · D diplomacy · M mute|Enter end turn')}>${icon('help')}</span></div>
       ${dividerSvg()}
       <div class="chips">
-        ${chip('gold', `${p.gold}`, `Gold|+${income} a month in taxes`, 'gold')}
+        ${chip('gold', `${p.gold}`, this.incomeTip(), 'gold')}
+        ${chip('glory', String(p.victoryPoints), this.gloryTip())}
         ${chip('hut', String(owned.length), 'Settlements')}
         ${chip('army', `${armies.length}·${armies.reduce((n, a) => n + a.units.length, 0)}`, 'Armies · warriors')}
         ${chip('honour', String(p.honour), 'Honour|Kept oaths bring volunteers and trust|Breaking peace costs honour')}
@@ -1050,12 +1090,15 @@ export class Controller {
 
   // ─── Dialogs ───────────────────────────────────────────────────────────
 
-  private modal(html: string, buttons: ModalButton[], opts: { opaque?: boolean } = {}): HTMLElement {
+  private modal(html: string, buttons: ModalButton[], opts: { opaque?: boolean; look?: 'start' | 'cinema' } = {}): HTMLElement {
     const backdrop = $('modal-backdrop');
     const box = $('modal');
     backdrop.classList.remove('hidden');
     if (!backdrop.querySelector('.title-scene')) backdrop.insertAdjacentHTML('afterbegin', titleScene());
     backdrop.classList.toggle('opaque', !!opts.opaque);
+    backdrop.classList.toggle('start', opts.look === 'start');
+    backdrop.classList.toggle('cinema', opts.look === 'cinema');
+    if (opts.opaque && opts.look !== 'cinema') wakeTitleScene(backdrop.querySelector<HTMLElement>('.title-scene')!);
     box.innerHTML = `${html}<div class="buttons"></div>`;
     const bar = box.querySelector('.buttons')!;
     for (const b of buttons) {
@@ -1064,7 +1107,7 @@ export class Controller {
       btn.innerHTML = `${ic ? icon(ic) : ''}${esc(b.label)}`;
       if (b.cls) btn.className = b.cls;
       if (b.disabled) btn.disabled = true;
-      if (b.label === 'Cancel' || b.label === 'Close') btn.dataset.cancel = '1';
+      if (b.cancel || b.label === 'Cancel' || b.label === 'Close') btn.dataset.cancel = '1';
       btn.addEventListener('click', async () => {
         const keep = (await b.onClick?.()) === false;
         if (!keep && box.contains(btn)) this.closeModal();
@@ -1109,8 +1152,9 @@ export class Controller {
         </div>
         <div class="langs" data-raw>${LANGS.map((l) => `<button type="button" data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.name}</button>`).join('')}</div>
         <div class="disclaimer">Inspired by <i>Hammer of the Gods</i> (1994) · Not affiliated with it or its makers</div>
+        <div class="disclaimer copyright"><span data-raw>© 2026 Kosh147</span> · Music, pictures and voices belong to their authors (see Sound &amp; battle)</div>
         <div class="version muted" data-raw>${__APP_VERSION__}</div>
-      </div>`, [], { opaque: !inGame });
+      </div>`, [], { opaque: !inGame, look: inGame ? undefined : 'start' });
     const on = (t: string, fn: () => void) => box.querySelector(`[data-t="${t}"]`)?.addEventListener('click', fn);
     on('resume', () => this.closeModal());
     on('new-core', () => this.showNewGame('core'));
@@ -1143,6 +1187,7 @@ export class Controller {
       <div class="form">
         <label>Music</label><input id="vol-music" type="range" min="0" max="1" step="0.05" value="${st.music}" />
         <label>Effects</label><input id="vol-sfx" type="range" min="0" max="1" step="0.05" value="${st.sfx}" />
+        <label>Narrator</label><input id="vol-voice" type="range" min="0" max="1" step="0.05" value="${st.voice}" />
         <label>Mute all</label><input id="vol-mute" type="checkbox" ${st.muted ? 'checked' : ''} />
         <label>Blood and gore</label><select id="pref-gore"><option value="full" ${prefs.gore === 'full' ? 'selected' : ''}>Full saga: heads may roll</option><option value="mild" ${prefs.gore === 'mild' ? 'selected' : ''}>Mild: a little red</option></select>
         <label>Warriors talk</label><input id="pref-barks" type="checkbox" ${prefs.barks ? 'checked' : ''} />
@@ -1153,63 +1198,65 @@ export class Controller {
         <p class="muted">The tracks were compressed and levelled for the game.</p>
         <ul data-raw>${Object.values(TRACKS).map((t) => `<li>“${esc(t.title)}” — <a href="${t.url}" target="_blank" rel="noopener">${esc(t.by)}</a>, <a href="${LICENSE_URL[t.license]}" target="_blank" rel="noopener">${t.license}</a></li>`).join('')}</ul>
       </details>
+      <p class="muted small">The narrator’s voice is computer-made, with the free Kokoro and Piper voices.</p>
       <details class="small music-credits"><summary>Picture credits</summary>
         <p class="muted">The event pictures were drawn for the 1899 Norwegian edition of Snorri’s Sagas of the Kings. They are in the public domain, and were cropped and tinted for the game.</p>
+        <p class="muted">The title screen and the opening film show paintings of the old North, also in the public domain.</p>
+        <ul data-raw>${Object.values(PAINTINGS).map((q) => `<li><i>${esc(q.title)}</i>${q.year ? `, ${q.year}` : ''} — ${esc(q.by)}</li>`).join('')}</ul>
         <p data-raw>Halfdan Egedius · Christian Krohg · Gerhard Munthe · Erik Werenskiold · Wilhelm Wetlesen</p>
       </details>`,
     [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }]);
     const read = () => sound.setVolumes({
       music: Number(box.querySelector<HTMLInputElement>('#vol-music')!.value),
       sfx: Number(box.querySelector<HTMLInputElement>('#vol-sfx')!.value),
+      voice: Number(box.querySelector<HTMLInputElement>('#vol-voice')!.value),
       muted: box.querySelector<HTMLInputElement>('#vol-mute')!.checked,
     });
-    box.querySelectorAll('input[id^="vol-"]').forEach((i) => i.addEventListener('input', () => { read(); sound.play('clash'); }));
+    box.querySelectorAll('input[id^="vol-"]').forEach((i) => i.addEventListener('input', () => { read(); if (i.id !== 'vol-voice') sound.play('clash'); }));
+    box.querySelector('#vol-voice')!.addEventListener('change', () => void sound.say(`${lang}/god/aesir.odin`));
     box.querySelector<HTMLSelectElement>('#pref-gore')!.addEventListener('change', (e) => { prefs.gore = (e.target as HTMLSelectElement).value as 'full' | 'mild'; savePrefs(); });
     box.querySelector<HTMLInputElement>('#pref-barks')!.addEventListener('change', (e) => { prefs.barks = (e.target as HTMLInputElement).checked; savePrefs(); });
   }
 
-  /** The saga intro, told once when a new game begins. */
+  /** The opening film, shown once when a new game begins. */
   private showIntro(s: GameState): void {
     const humans = s.players.filter((p) => p.kind === 'human');
-    const lines = [
-      `It is the year ${s.year}. The longships are tarred, the oars are new, and the gods are watching.`,
-      'In the halls of the North four chieftains drink to the same dream: that skalds will sing of them when the world is burnt and born again.',
-      ...humans.map((p) => {
-        const path = PATHS.find((x) => x.id === p.path)!;
-        return `${p.name} of the ${path.name}, ${path.title.toLowerCase()}, has sworn an oath at the high seat. “${PATH_LORE[p.path].motto}”`;
-      }),
-      'Raid, trade, build and bargain. Win the favour of the gods, one quest at a time, and you may yet be named the Chosen of the Gods.',
-    ];
-    this.modal(`
-      <div class="saga-intro">
-        <div class="rune-row">ᛟ ᚨ ᚦ ᛒ ᛟ ᚢ ᚾ ᛞ</div>
-        <h1>The Saga Begins</h1>
-        ${lines.map((l, i) => `<p style="animation-delay:${0.4 + i * 1.1}s">${esc(l)}</p>`).join('')}
-        <canvas class="saga-film" aria-label="The longships of the four chieftains sail out under the northern lights, through Thor's storm, towards the Axe of Destiny"></canvas>
+    const year = `It is the year ${s.year}. The longships are tarred, the oars are new, and the gods are watching.`;
+    const dream = 'In the halls of the North four chieftains drink to the same dream: that skalds will sing of them when the world is burnt and born again.';
+    const thunder = 'Then thunder rolls over the mountains, and the gods ride out to see who is worthy.';
+    const oaths = humans.map((p) => {
+      const path = PATHS.find((x) => x.id === p.path)!;
+      return {
+        text: `${p.name} of the ${path.name}, ${path.title.toLowerCase()}, has sworn an oath at the high seat. “${PATH_LORE[p.path].motto}”`,
+        // The narrator knows the four chieftains' own names; anyone else is “a chieftain”.
+        line: `oath-${p.name === DEFAULT_NAMES[PATHS.indexOf(path)] ? '' : 'any-'}${p.path}`,
+      };
+    });
+    const quest = 'Raid, trade, build and bargain. Win the favour of the gods, one quest at a time, and you may yet be named the Chosen of the Gods.';
+    const box = this.modal(`
+      <div class="opening" aria-label="The saga is told over paintings of the old North">
+        <div class="op-shots"></div>
+        <canvas class="op-sky"></canvas>
+        <div class="op-title"><b>AXE OF DESTINY</b><i>the saga begins</i></div>
+        <p class="op-line" aria-live="polite"></p>
+        <div class="op-hint">Click for the next picture</div>
       </div>`,
     [{ label: 'Raise the sail', cls: 'primary', onClick: () => { this.startGame(s); return false; } }],
-    { opaque: true });
+    { opaque: true, look: 'cinema' });
     sound.setMood('title', undefined, 'intro');
     sound.play('horn');
-    const film = $('modal').querySelector<HTMLCanvasElement>('canvas.saga-film');
-    if (film) {
-      const order = [...humans, ...s.players.filter((p) => p.kind !== 'human')];
-      playSagaFilm(film, { colors: order.map((p) => p.color), onThunder: () => sound.play('thunder') });
-      // The film takes whatever height the text leaves, so the whole intro fits without scrolling.
-      const fit = () => {
-        if (!film.isConnected) return window.removeEventListener('resize', fit);
-        const box = $('modal');
-        const rest = box.scrollHeight - film.offsetHeight;
-        const byWidth = (film.parentElement!.clientWidth - 12) * (300 / 640);
-        let h = Math.round(Math.max(100, Math.min(byWidth, window.innerHeight * 0.94 - rest - 4)));
-        film.style.height = `${h}px`;
-        // Padding and borders: trim by whatever still overflows.
-        const over = box.scrollHeight - box.clientHeight;
-        if (over > 0) { h = Math.max(100, h - over - 2); film.style.height = `${h}px`; }
-      };
-      fit();
-      window.addEventListener('resize', fit);
-    }
+    const spoken = (line: string) => `${lang}/film/${line}`;
+    const plan = storyboard({
+      year: { text: year, line: 'year' }, dream: { text: dream, line: 'dream' }, thunder: { text: thunder, line: 'thunder' },
+      oaths, quest: { text: quest, line: 'quest' },
+    });
+    plan.captions.forEach((c) => void sound.loadLine(spoken(c.line)));
+    playOpening(box.querySelector<HTMLElement>('.opening')!, {
+      plan,
+      music: () => sound.musicTime('intro'),
+      onThunder: () => sound.play('thunder'),
+      onCaption: (c) => { if (c) void sound.say(spoken(c.line), 0.6); else sound.hush(); },
+    });
   }
 
   private showNewGame(rules: Rules): void {
@@ -1294,7 +1341,7 @@ export class Controller {
       const id = c.dataset.path as PathId;
       c.addEventListener('mouseenter', () => showLore(id));
       c.addEventListener('focusin', () => showLore(id));
-      c.querySelector('svg.shield')?.addEventListener('click', () => { showLore(id); sound.motif(id); });
+      c.querySelector('svg.shield')?.addEventListener('click', () => { showLore(id); sound.setMood('title', undefined, `map.${id}`); });
     });
   }
 
@@ -1339,7 +1386,7 @@ export class Controller {
     const d = defendersAt(s, a.owner, x, y);
     const target = targetNameAt(s, a.owner, x, y);
     const wall = d.wall;
-    const defOwner = d.armies[0]?.owner ?? d.settlement?.owner ?? null;
+    const defOwner = d.armies[0]?.owner ?? d.settlement?.owner ?? d.castle?.owner ?? null;
     const defenderColor = defOwner != null ? s.players[defOwner].color : INDEPENDENT_COLOR;
     const defenderHex = hex(defenderColor);
     const defenderPath = defOwner != null ? s.players[defOwner].path : '';
@@ -1390,13 +1437,70 @@ export class Controller {
     [{ label: 'Close', cls: 'primary' }]);
   }
 
+  /** Something in the wild bars the way: fight, let the skalds tell of it, or slip away. */
+  private showEncounter(armyId: number, kind: EncounterKind): void {
+    const s = this.game, a = armyById(s, armyId);
+    if (!a) return;
+    const def = ENCOUNTERS[kind], foes = encounterFoes(s, a, kind);
+    const auto = () => { this.closeModal(); this.encounterOver(armyId, kind, settleEncounter(s, armyId, kind, foes, true)!); return false; };
+    sound.play('horn');
+    this.modal(`
+      <h2>${def.name}!</h2>
+      ${dividerSvg()}
+      <p>${esc(def.text)}</p>
+      <div class="versus">
+        <div class="side">${shieldSvg(hex(this.me.color), this.me.path)}${this.figureRow(a.units, this.me.color)}</div>
+        <div class="vs">${icon('sword', 'ico big')}</div>
+        <div class="side">${this.figureRow(foes, 0x7a2a22)}</div>
+      </div>
+      <p class="muted small">${def.treasure ? `Prize: ${def.gold[0]} to ${def.gold[1]} gold, and perhaps a treasure.` : `Prize: ${def.gold[0]} to ${def.gold[1]} gold.`}${canSlipAway(kind) ? ' Slipping away costs the rest of this month’s march.' : ''}</p>`,
+    [
+      ...(canSlipAway(kind) ? [{ label: 'Slip away', cancel: true, onClick: () => { slipAway(s, armyId); this.previewDest(); this.letGo(); this.render(); } }] : []),
+      { label: 'Auto-resolve', onClick: auto },
+      { label: 'Fight!', cls: 'primary', onClick: () => { void this.fightEncounter(armyId, kind, foes); return false; } },
+    ]);
+  }
+
+  private async fightEncounter(armyId: number, kind: EncounterKind, foes: Unit[]): Promise<void> {
+    const s = this.game;
+    if (!armyById(s, armyId) || this.battleScreen.running) return;
+    const b = prepareEncounter(s, armyId, foes, 0);
+    this.closeModal();
+    this.modalOpen = true;
+    sound.setMood('battle', this.me.path, 'battle.monster');
+    const result = await this.battleScreen.run(s, b, {
+      attackerName: this.me.name,
+      attackerColor: this.me.color,
+      defenderName: translate(ENCOUNTERS[kind].name),
+      defenderColor: 0x7a2a22,
+      attackerRace: RACE_OF_PATH[this.me.path],
+    });
+    this.modalOpen = false;
+    sound.setMood('map', this.me.path, this.seasonCue());
+    this.encounterOver(armyId, kind, finishEncounter(s, armyId, kind, result));
+  }
+
+  private encounterOver(armyId: number, kind: EncounterKind, out: EncounterOutcome): void {
+    const s = this.game, left = !!armyById(s, armyId), sea = kind === 'kraken';
+    this.selectedArmyId = left ? armyId : null;
+    this.previewDest();
+    this.letGo();
+    this.render();
+    sound.play(out.won ? 'victory' : 'defeat');
+    this.modal(`${eventScene(out.won ? (sea ? 'serpent' : 'lair') : sea ? 'drowned' : left ? 'defeat' : 'slain', hex(this.me.color))}
+      <h2>${out.won ? 'Victory!' : 'Defeat'}</h2>
+      <p>${out.won ? `The way is clear, and your warriors carry off ${out.gold} gold.` : left ? 'Your warriors were driven back.' : 'None of them came home.'}</p>
+      ${out.treasure ? `<p>★ ${esc(out.treasure)}</p>` : ''}`,
+    [{ label: 'Close', cls: 'primary' }]);
+  }
+
   /** Fight the battle on the tactical screen. */
   private async fight(armyId: number, x: number, y: number): Promise<void> {
     const s = this.game;
     const a = armyById(s, armyId);
     if (!a || this.battleScreen.running) return;
     const d = defendersAt(s, a.owner, x, y);
-    const defOwner = d.armies[0]?.owner ?? d.settlement?.owner ?? null;
+    const defOwner = d.armies[0]?.owner ?? d.settlement?.owner ?? d.castle?.owner ?? null;
     const b = prepareBattle(s, armyId, x, y, 0);
     this.closeModal();
     this.modalOpen = true; // block map input while the battle screen is up
@@ -1411,17 +1515,19 @@ export class Controller {
     });
     this.modalOpen = false;
     sound.setMood('map', this.me.path, this.seasonCue());
-    this.showBattleOutcome(armyId, finishAttack(s, armyId, x, y, result));
+    void this.showBattleOutcome(armyId, finishAttack(s, armyId, x, y, result));
   }
 
   private resolveAttack(armyId: number, x: number, y: number): void {
     if (this.battleScreen.running) return;
-    this.showBattleOutcome(armyId, attack(this.game, armyId, x, y));
+    this.closeModal();
+    void this.showBattleOutcome(armyId, attack(this.game, armyId, x, y));
   }
 
-  private showBattleOutcome(armyId: number, out: ReturnType<typeof attack>): void {
+  private async showBattleOutcome(armyId: number, out: ReturnType<typeof attack>): Promise<void> {
     const s = this.game;
-    this.render();
+    // The victors are seen to march in before the news covers the map.
+    await new Promise<void>((done) => void this.afterMarch(armyId, done));
     const b = out.battle;
     sound.play(out.won ? 'victory' : 'defeat');
     const html = `
@@ -1464,6 +1570,7 @@ export class Controller {
       const msg = applyVictory(s, armyId, settlementId, choice, colonistId);
       sound.play(choice === 'settle' ? 'conquest' : choice === 'burn' ? 'thunder' : 'coins');
       if (!armyById(s, armyId)) this.selectedArmyId = null;
+      this.letGo();
       this.render();
       const quips = { raid: RAID_QUIPS, sack: SACK_QUIPS, burn: BURN_QUIPS, settle: SETTLE_QUIPS }[choice];
       this.modal(`${eventScene(choice, hex(this.me.color))}<h2>${esc(st.name)}</h2><p>${esc(msg)}</p><p class="muted small quip">${esc(pick(quips))}</p>`, [{ label: 'Close', cls: 'primary' }]);
@@ -1504,7 +1611,7 @@ export class Controller {
     }).join('');
     const crewWithoutShip = armiesAt(s, cap.x, cap.y).some((a) => a.owner === p.id && !a.ship);
     const box = this.modal(`
-      <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each month; raids and glory draw more|New warriors make their army wait until next month')}>${icon('help')}</span></h2>
+      <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each month; honour, glory and a wide realm draw more|New warriors can march next month')}>${icon('help')}</span></h2>
       ${dividerSvg()}
       <div class="rcards">${rows}${lockedRows}
       <div class="rcard ship" ${tip(`Longship|${crewWithoutShip ? 'For an army without a ship in the capital' : 'Needs an army without a ship in the capital'}`)}>
@@ -1617,7 +1724,8 @@ export class Controller {
     };
     const status = questStatus(p, sel);
     const pr = progress(s, p.id, sel.objective);
-    const needs = sel.requires.map((id) => translate(QUEST_BY_ID.get(id)!.god)).join(` ${t(sel.requireAll ? 'and' : 'or')} `);
+    const missing = missingFor(p, sel);
+    const needs = missing.length > 5 ? `Every god of the tiers below: ${missing.length} still to be satisfied` : missing.map((q) => translate(q.god)).join(', ');
     const pathInfo = PATHS.find((x) => x.id === p.path)!;
     let action = '';
     if (status === 'available' && !active) action = '<button data-q="choose" class="primary">Accept this quest</button>';
@@ -1661,7 +1769,7 @@ export class Controller {
       </div></div>`,
     [{ label: 'Close', cls: active ? 'primary' : '' }]);
     box.querySelectorAll<HTMLButtonElement>('[data-god]').forEach((b) =>
-      b.addEventListener('click', () => this.showGods(b.dataset.god)));
+      b.addEventListener('click', () => { this.showGods(b.dataset.god); void sound.say(`${lang}/god/${b.dataset.god}`); }));
     box.querySelector('[data-q="choose"]')?.addEventListener('click', () => {
       const err = chooseQuest(s, p.id, sel.id);
       if (err) this.toast(err);
@@ -1800,7 +1908,6 @@ export class Controller {
     const s = this.game;
     const w = s.winner != null ? s.players[s.winner] : null;
     sound.setMood('none', undefined, w && w.kind === 'human' ? 'triumph' : 'lament');
-    sound.play(w && w.kind === 'human' ? 'fanfare' : 'dirge');
     this.modal(`
       <div class="title-screen">
         ${eventScene(w && w.kind === 'human' ? 'triumph' : 'lament', w ? hex(w.color) : '#888')}
