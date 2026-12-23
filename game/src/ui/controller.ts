@@ -4,7 +4,8 @@
 import { prefs, savePrefs } from './prefs';
 import { lang, LANGS, setLang, t, translate, type Lang } from '../i18n/i18n';
 import { pick, sometimes, VICTORY_QUIPS, DEFEAT_QUIPS, RAID_QUIPS, SACK_QUIPS, BURN_QUIPS, SETTLE_QUIPS, SAYINGS, NO_ROUTE, NO_MOVES } from '../content/humor';
-import { eventScene, godEmblem, icon, shieldSvg, titleScene, worldTreeSvg } from './art';
+import { godEmblem, icon, shieldSvg, titleScene, worldTreeSvg } from './art';
+import { eventScene, newsScene, PEACE_NEWS, WAR_NEWS } from './scenes';
 import { figureImg } from './figureIcons';
 import { logoSvg } from './logo';
 import { PATH_LORE } from '../content/lore';
@@ -26,11 +27,12 @@ import { DIFFICULTIES } from '../data/difficulty';
 import type { Difficulty, Rules } from '../core/types';
 import { playAiTurn } from '../core/ai';
 import { sound } from '../audio/sound';
+import { LICENSE_URL, TRACKS } from '../audio/music';
 import {
   BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
 } from '../core/building';
 import { beachedAt, leaveShip, takeShip } from '../core/ships';
-import { dateOf } from '../core/calendar';
+import { dateOf, monthOf } from '../core/calendar';
 import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import {
@@ -166,7 +168,7 @@ export class Controller {
 
   private startGame(s: GameState, announce = true): void {
     this.s = s;
-    sound.setMood('map');
+    sound.setMood('map', (s.players.find((p) => p.kind === 'human') ?? this.me).path, this.seasonCue());
     this.view.setState(s);
     this.selectedArmyId = null;
     this.pending = null;
@@ -176,6 +178,11 @@ export class Controller {
     // If the computer leads the first Path, let it move before the first human.
     if (s.players[s.current].kind === 'ai') void this.finishTurn();
     else this.beginHumanTurn(announce);
+  }
+
+  /** Winter has music of its own; the rest of the year belongs to the chieftain. */
+  private seasonCue(): 'winter' | undefined {
+    return [11, 0, 1].includes(monthOf(this.game.turn)) ? 'winter' : undefined;
   }
 
   /** Called whenever control passes to a (human) player. */
@@ -192,7 +199,7 @@ export class Controller {
     if (focus) this.view.centerOn(focus.x, focus.y);
     this.render();
     const humansAlive = s.players.filter((p) => p.kind === 'human' && p.alive).length;
-    sound.setMood('map', this.me.path);
+    sound.setMood('map', this.me.path, this.seasonCue());
     if (this.me.quest.justCompleted.length) sound.play('quest');
     else sound.motif(this.me.path);
     if (announce && humansAlive > 1) this.showHandoff();
@@ -1130,6 +1137,7 @@ export class Controller {
 
   private showSoundSettings(): void {
     const st = sound.settings;
+    const now = sound.nowPlaying;
     const box = this.modal(`
       <h2>Sound &amp; battle</h2>
       <div class="form">
@@ -1139,7 +1147,16 @@ export class Controller {
         <label>Blood and gore</label><select id="pref-gore"><option value="full" ${prefs.gore === 'full' ? 'selected' : ''}>Full saga: heads may roll</option><option value="mild" ${prefs.gore === 'mild' ? 'selected' : ''}>Mild: a little red</option></select>
         <label>Warriors talk</label><input id="pref-barks" type="checkbox" ${prefs.barks ? 'checked' : ''} />
       </div>
-      <p class="muted small">All music and sound are made live by your browser. Press <b>M</b> at any time to mute or unmute.</p>`,
+      <p class="muted small">Press <b>M</b> at any time to mute or unmute.</p>
+      ${now ? `<p class="muted small"><span>Now playing</span>: <b data-raw>${esc(now.title)} — ${esc(now.by)}</b></p>` : ''}
+      <details class="small music-credits"><summary>Music credits</summary>
+        <p class="muted">The tracks were compressed and levelled for the game.</p>
+        <ul data-raw>${Object.values(TRACKS).map((t) => `<li>“${esc(t.title)}” — <a href="${t.url}" target="_blank" rel="noopener">${esc(t.by)}</a>, <a href="${LICENSE_URL[t.license]}" target="_blank" rel="noopener">${t.license}</a></li>`).join('')}</ul>
+      </details>
+      <details class="small music-credits"><summary>Picture credits</summary>
+        <p class="muted">The event pictures were drawn for the 1899 Norwegian edition of Snorri’s Sagas of the Kings. They are in the public domain, and were cropped and tinted for the game.</p>
+        <p data-raw>Halfdan Egedius · Christian Krohg · Gerhard Munthe · Erik Werenskiold · Wilhelm Wetlesen</p>
+      </details>`,
     [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }]);
     const read = () => sound.setVolumes({
       music: Number(box.querySelector<HTMLInputElement>('#vol-music')!.value),
@@ -1172,7 +1189,7 @@ export class Controller {
       </div>`,
     [{ label: 'Raise the sail', cls: 'primary', onClick: () => { this.startGame(s); return false; } }],
     { opaque: true });
-    sound.setMood('title');
+    sound.setMood('title', undefined, 'intro');
     sound.play('horn');
     const film = $('modal').querySelector<HTMLCanvasElement>('canvas.saga-film');
     if (film) {
@@ -1308,9 +1325,10 @@ export class Controller {
     };
     if (!msgs.length) { if (next()) this.closeModal(); return; }
     const questDone = this.me.quest.justCompleted.length > 0;
-    if (msgs.some((m) => /declared war on you/.test(m))) sound.play('war');
-    else if (!questDone && msgs.some((m) => /accepts peace/.test(m))) sound.play('peace');
-    this.modal(`${questDone ? eventScene('quest', hex(this.me.color)) : ''}<h2>News of ${esc(this.dateText())}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
+    if (msgs.some((m) => WAR_NEWS.test(m))) sound.play('war');
+    else if (!questDone && msgs.some((m) => PEACE_NEWS.test(m))) sound.play('peace');
+    const scene = questDone ? 'quest' : newsScene(msgs);
+    this.modal(`${scene ? eventScene(scene, hex(this.me.color)) : ''}<h2>News of ${esc(this.dateText())}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
       [{ label: 'Close', cls: 'primary', onClick: next }]);
   }
 
@@ -1352,7 +1370,7 @@ export class Controller {
     const b = prepareSerpentBattle(s, armyId, serpentsFor(s), 0);
     this.closeModal();
     this.modalOpen = true;
-    sound.setMood('battle', this.me.path);
+    sound.setMood('battle', this.me.path, 'battle.monster');
     const result = await this.battleScreen.run(s, b, {
       attackerName: this.me.name,
       attackerColor: this.me.color,
@@ -1361,12 +1379,12 @@ export class Controller {
       attackerRace: RACE_OF_PATH[this.me.path],
     });
     this.modalOpen = false;
-    sound.setMood('map', this.me.path);
+    sound.setMood('map', this.me.path, this.seasonCue());
     const out = finishSerpentBattle(s, armyId, result);
     this.selectedArmyId = out.won ? armyId : null;
     this.render();
     sound.play(out.won ? 'victory' : 'defeat');
-    this.modal(`${eventScene(out.won ? 'victory' : 'defeat', hex(this.me.color))}
+    this.modal(`${eventScene(out.won ? 'serpent' : 'drowned', hex(this.me.color))}
       <h2>${out.won ? 'The serpent is slain!' : 'Lost at sea'}</h2>
       <p>${out.won ? `Your warriors slew a sea serpent in the open sea: +${out.gold} gold, and great honour.` : 'A sea serpent dragged your longship and all its crew into the deep.'}</p>`,
     [{ label: 'Close', cls: 'primary' }]);
@@ -1382,7 +1400,7 @@ export class Controller {
     const b = prepareBattle(s, armyId, x, y, 0);
     this.closeModal();
     this.modalOpen = true; // block map input while the battle screen is up
-    sound.setMood('battle', this.me.path);
+    sound.setMood('battle', this.me.path, d.lair ? 'battle.monster' : d.settlement ? 'battle.siege' : 'battle.field');
     const result = await this.battleScreen.run(s, b, {
       attackerName: this.me.name,
       attackerColor: this.me.color,
@@ -1392,7 +1410,7 @@ export class Controller {
       defenderRace: defOwner != null ? RACE_OF_PATH[s.players[defOwner].path] : 'man',
     });
     this.modalOpen = false;
-    sound.setMood('map', this.me.path);
+    sound.setMood('map', this.me.path, this.seasonCue());
     this.showBattleOutcome(armyId, finishAttack(s, armyId, x, y, result));
   }
 
@@ -1407,7 +1425,7 @@ export class Controller {
     const b = out.battle;
     sound.play(out.won ? 'victory' : 'defeat');
     const html = `
-      ${eventScene(out.won ? (out.lairCleared ? 'lair' : 'victory') : 'defeat', hex(this.me.color))}
+      ${eventScene(out.won ? (out.lairCleared ? 'lair' : 'victory') : armyById(s, armyId) ? 'defeat' : 'slain', hex(this.me.color))}
       <h2>${out.won ? 'Victory!' : 'Defeat'}</h2>
       <p>${out.won ? `${esc(capFirst(out.targetName))} has fallen after ${b.rounds} round${b.rounds === 1 ? '' : 's'} of slaughter.` : `Your warriors could not overcome ${esc(out.targetName)}.`}</p>
       <div class="kv">
@@ -1688,6 +1706,7 @@ export class Controller {
       ? `offers <b>peace</b>${p.hostage ? ', and sends a son as hostage to guarantee it' : ''}.`
       : `proposes <b>${TRADE_NAMES[tradeLevel(s, p.from, p.to) + 1].toLowerCase()} trade</b> between your peoples.`;
     this.modal(`
+      ${eventScene('envoy', hex(from.color))}
       <h2>A messenger from ${esc(from.name)}</h2>
       <p><span class="banner" style="background:${hex(from.color)}"></span>${esc(from.name)} ${what}</p>
       <p class="muted small">Their honour: ${from.honour} / 100.</p>`,
@@ -1780,11 +1799,11 @@ export class Controller {
   private showGameOver(): void {
     const s = this.game;
     const w = s.winner != null ? s.players[s.winner] : null;
-    sound.setMood('none');
+    sound.setMood('none', undefined, w && w.kind === 'human' ? 'triumph' : 'lament');
     sound.play(w && w.kind === 'human' ? 'fanfare' : 'dirge');
     this.modal(`
       <div class="title-screen">
-        ${eventScene(w ? 'victory' : 'defeat', w ? hex(w.color) : '#888')}
+        ${eventScene(w && w.kind === 'human' ? 'triumph' : 'lament', w ? hex(w.color) : '#888')}
         <h2>${w ? `${esc(w.name)} is victorious` : 'The saga ends'}</h2>
         <p>${esc(s.winReason ?? (w ? `The skalds will sing of ${w.name}.` : 'No human chieftain remains.'))}</p>
       </div>`,

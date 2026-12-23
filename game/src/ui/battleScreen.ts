@@ -1,7 +1,7 @@
 // The tactical battle screen: input, HUD and the AI's turns, on top of BattleView.
 
 import { prefs } from './prefs';
-import { pick, sometimes, EPITAPHS, BEHEADED } from '../content/humor';
+import { pick, sometimes, EPITAPHS, BEHEADED, HERO_FATES } from '../content/humor';
 import {
   canBash, act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canRetreat, canShoot, charmsOf, fighters, isAiTurn,
   legalMoves, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
@@ -262,7 +262,9 @@ export class BattleScreen {
           const headed = u && !UNITS[u.type].magic && !['wolf', 'wyrm', 'troll', 'draugr', 'knight'].includes(u.type);
           const off = blade && headed && prefs.gore === 'full' && sometimes(0.3);
           if (off) this.view.beheaded.add(e.id);
-          this.say(cap(pick(off ? BEHEADED : EPITAPHS).replace('{who}', this.name(e.id))));
+          const fate = u && HERO_FATES[u.type];
+          if (off || !fate) this.say(cap(pick(off ? BEHEADED : EPITAPHS).replace('{who}', this.name(e.id))));
+          if (fate) this.say(fate.replace('{who}', this.name(e.id)));
           break;
         }
         case 'flee': this.say(`${cap(this.name(e.id))} flees the field.`); break;

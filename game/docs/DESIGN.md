@@ -316,7 +316,7 @@ They see only what they have explored and play by the same rules.
 - **After a sack (Classic):** the town is never left empty: a quarter of its defenders (a third after a raid) take up arms again at once. In both rulesets defenders come back a quarter of the full muster a year; Extended leaves a sacked town without defenders for two years.
 - **Ships left on land (both rulesets):** a group can draw its longship or flying ship up on land and walk on without the +1 per land step of carrying it; any group of the same owner can take it up again. A foe (not at peace) who walks onto an unguarded ship burns it. Two groups with ships joining on land keep one and leave the other on the shore.
 - **Defenders leave their walls** at once when out-bowed but able to win hand to hand, and as soon as arrows fall on them with no bowmen of their own left to answer.
-- **Archers first (AI):** a side with more bowmen than the foe keeps its warriors back and lets the arrows work, fighting only those who come to it. Never with equal bows (both would wait), and not past round 10.
+- **Shield line (AI, 0.18):** a side with more bowmen than the foe walks its warriors ahead of the bowmen, each before one of them. Once the foe is in bowshot they stand and let the arrows work, fighting only those who come to them or break through to the bowmen. With equal bows or fewer the warriors charge (otherwise both sides would wait). Either way no bowman steps level with or past the foremost warrior. From round 10 everyone goes in.
 - **Retreat:** a side whose warriors come from a chieftain's army (player or computer) can sound the retreat; they make for their edge and leave the field alive, kept for the next battle. Beaten defenders who got away fall back to a free neighbouring tile. Townsfolk, castle garrisons and monsters cannot retreat. The AI retreats when half its warriors are dead and it has under a third of the foe's might.
 - **Auto in battle** can be switched on and off (button or A).
 - **Version** (package version, commit, build date) is shown on the title screen.
@@ -385,6 +385,15 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **Harder fights (0.10):** both sides now get three blows in a melee exchange (the attacker strikes first); militias are larger (4/6/9/12/15 by size) with housecarls from towns up, farmers and slingers are sturdier. With the starting army, an unwalled village is won with light losses, a palisaded town about two times in three at heavy cost, and stone walls need a real host.
 - **Battlefield life (0.10):** grass tufts, flowers, stones, snow patches or fallen needles; trodden ways to the gates; flags waving on the towers and torches at the gates; drifting cloud shadows; crows crossing; falling snow, leaves or seeds. Fallen warriors leave their shields, missed arrows stay in the ground, battered gates throw splinters and shake the field. Auto plays the battle out at speed (Faster, Skip).
 - **Warriors come alive (0.11):** at rest everyone breathes out of step and now and then hops, swings or glances back. The wounded stoop, breathe hard and drip. The unit whose turn it is bounces on its toes. Moving is a crouch, a spring, two strides and a squash on landing; warriors turn round to walk away from the foe. A blow is a crouch, a stretched lunge, a heartbeat's pause on impact and a white ring. Archers lean back to draw. A hit flashes white then red, knocks the target back, and pops a damage number (heavy blows shake the field). Arrows that hit stay stuck in the warrior. Deaths vary: a topple, a spin and crumple, a body thrown back by the blow; wizards vanish in smoke and leave their hat.
+- **Fallen heroes (0.18):** each people's hero is fetched from the field by their own (`src/render/passings.ts`), with a sound and a line in the battle log, and something stays where they fell. The view slides over if they fell at the edge.
+
+  | Hero | Fetched by | Left on the field |
+  |---|---|---|
+  | Jarl | A Valkyrie on a winged horse, down the northern lights, to Valhalla | Sword and shield |
+  | Elf-lord | Freyja's chariot, drawn by two cats, to Fólkvangr | Flowers |
+  | Jotun | The hand of Hel, half living and half dead, out of a rift | A frozen scar |
+  | Dwarf Thane | The gate of the ancestors, opening on the forge-light | A runestone |
+
 - **Gore (0.11):** heavy blows throw gobbets that stay on the ground. A killing blade blow may take the head (about one in three when gore is full; never beasts, knights or wizards): the head spins away trailing blood and rolls to a stop, the neck fountains three times, and the body falls with a stump. **Sound & battle** settings switch gore between *Full saga* and *Mild* (a little red, nothing severed), stored in the browser.
 - **Humour (0.11):** warriors speak up in speech bubbles: a word from each side at the start, boasts after a kill, yelps when hurt, taunts after a miss, last words, excuses when fleeing, cries from the ladders, and a shout when the garrison sallies. Lines depend on the unit (farmers worry about their pigs, berserkers have eaten the mushrooms) and its people (dwarves defend their beards, elves their cloaks, giants are hungry). The battle log varies its epitaphs; outcome and raid/sack/burn/settle dialogs end with a wry aside; a skald offers a saying at the start of some years; refusals have dry variants. Speech can be turned off in the settings. All lines are original (`src/content/humor.ts`).
 - **Armies on the map (0.11):** an army faces the way it marches (ships too), its leader is followed by a couple of its war band, it kicks up dust as it walks and breathes at rest.
@@ -406,8 +415,31 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
 - **Where it appears:** the title screen, the top bar (the medallion alone) and the browser tab (a bolder, simpler medallion).
 - **Code and files:** drawn in `src/ui/logo.ts`. Standalone copies are in `docs/logo/`: `logo.svg`, `emblem.svg`, `icon.svg`, and `logo-card.svg` (1200×630, for sharing).
 
-### Sound (milestone 0.7)
-Everything is synthesised live with the Web Audio API, so there are no audio files to license or download.
+### Event pictures (0.18)
+Battle results, the choice over a captured settlement, messengers, completed quests, the end of the game and grave news (a town burned, war declared, peace made) show a pen drawing from the 1899 Norwegian edition of Snorri's sagas, printed in one style and framed in a chieftain's colour. Code: `src/ui/scenes.ts`. Sources and the styling script: `docs/scenes/`.
+
+### Recorded music (0.18)
+22 freely licensed tracks (CC BY 4.0 and CC0) play on events. The table of cues is in `src/audio/music.ts`; files are in `public/music`, credits in `public/music/CREDITS.md` and in the game under **Sound & battle**.
+
+| Event | Music |
+|---|---|
+| Title / saga intro | Viking Intro, The Vikings / The Pyre |
+| Map, Aesir | Gjallar, Battle of the Creek |
+| Map, Vanir | Skye Cuillin, Village Ambiance, Folk Round |
+| Map, Jotnar | Vetur Frosti, Cold Journey |
+| Map, Dvergar | Crowd Hammer, Lord of the Land |
+| Map, December to February | Frost, Cold Journey |
+| Battle: field / settlement / lair or serpent | Fólkvangr, Achaidh Cheide / The Great Battle / Wild West Vikings |
+| War declared, battle won, battle lost, quest done | Strength of the Titans, Viking March, Ancient Rite, Temple of the Manes |
+| Peace made, town settled | Master of the Feast |
+| End of the game: won / lost | The Vikings, Master of the Feast / Ancient Rite |
+
+- **Map music** resumes where it stopped after a battle or an event. Event pieces play once, for at most 90 seconds. Tracks of one cue take turns.
+- **Loading:** one track is streamed at a time, and none while the music is off. If a track fails or takes over 8 seconds, the synthesised music below stands in.
+- **Adding a track:** put an `.m4a` (about −18 LUFS, 80 kbit/s AAC) in `public/music`, and add it to `TRACKS`, `CUES` and `CREDITS.md`. A test checks that the three agree.
+
+### Synthesised sound (milestone 0.7)
+The effects, the peoples' motifs and the stand-in music are synthesised live with the Web Audio API.
 - **Effects:** sword clash, arrow, hit, death, spells, coins, building, march, sail, and horn calls for attacks, victory and defeat.
 - **Title theme:** "The Axe of Destiny", a fixed 32-beat melody in D minor. It plays first on the lyre over hummed chords, then on horns with full voices and drum, and repeats.
 - **A theme for each people.** The map music follows the chieftain whose turn it is, and that people's motif sounds as the turn begins. A click on a shield in the New game screen plays it.
@@ -479,6 +511,7 @@ src/
 | **0.10 Pantheons** ✅ | Picture-stone portraits with rune bands, shared high gods across Paths, icons on battle dialogs, woodcut cards for victory choices, rivers that end at the shore and keep clear of trees |
 | **0.11 Saga life** ✅ | Warriors come alive in battle, gore settings, barks and humour, armies that face their march |
 | **0.12 Two games, two tongues** ✅ | Separate menu buttons for Classic and Extended games; Russian interface and texts |
+| **0.18 Music and fallen heroes** ✅ | Fallen heroes are fetched by Valkyrie, Freyja, Hel or the ancestors. Recorded music that changes with events: peoples, winter, kinds of battle, war, peace, victory and defeat |
 | **0.17 Wounds and bows** ✅ | Wounds last until the owner's next turn; elf-lords and wizards shoot one tile farther than archers (5); the elf-lord carries a bow |
 | **0.16 Months and gods** ✅ | A turn is a month (from March 793; the date shows in the top bar), quests speak of months' march, Classic defenders climb out over their own walls leaving ladders, defenders outranged by the foe's bows march out, quests give each people's own warriors, wizards only at tier 5 from a neighbouring god, two more neighbour-god quests per tree |
 | **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |
