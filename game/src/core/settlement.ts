@@ -67,25 +67,28 @@ export function economy(s: GameState, st: Settlement): Economy {
 }
 
 export function militiaCap(size: number): number {
-  return [0, 4, 6, 9, 12, 15][size] ?? 15;
+  return [0, 4, 6, 8, 11, 13][size] ?? 13;
 }
 
-/** Some towns are famed for their bowmen; only those keep archers. */
+/** Some towns are famed for their bowmen. */
 export const archerTown = (st: Pick<Settlement, 'x' | 'y'>) => tileHash(st.x, st.y, 37) < 0.4;
 /** Some of the great places keep a wizard. */
 export const wizardTown = (st: Pick<Settlement, 'x' | 'y'>, size: number) =>
   size >= 5 || (size === 4 && tileHash(st.x, st.y, 41) < 0.3) || (size === 3 && tileHash(st.x, st.y, 41) < 0.1);
 
-/** Who defends a settlement, by place in the muster: farmers in hamlets; warriors in villages; knights and
- * warriors in forts, strongholds and towns, with a wizard in some of the greatest. Archers only in archer towns. */
+/** Who defends a settlement, by place in the muster: farmers and a slinger in hamlets; farmers, a warrior and
+ * a bowman in villages; and from forts up no farmers at all, but knights, warriors and many bowmen, with a
+ * wizard in some of the greatest. Towns famed for their bowmen keep still more of them. */
 export function militiaTypeFor(index: number, size: number, st?: Pick<Settlement, 'x' | 'y'>): UnitType {
   const bows = !!st && archerTown(st);
   const shot: UnitType = bows ? 'archer' : 'slinger';
   if (size <= 1) return (['farmer', 'farmer', shot, 'farmer'] as UnitType[])[index % 4];
-  if (size === 2) return (['swordsman', 'farmer', shot, 'farmer', 'farmer', shot] as UnitType[])[index % 6];
-  const wiz: UnitType = st && wizardTown(st, size) ? 'wizard' : 'farmer';
-  // Bowmen are few and precious: two at most, slingers fill the rest.
-  const muster: UnitType[] = ['knight', 'swordsman', shot, 'farmer', 'farmer', 'slinger', wiz, 'farmer', 'farmer', shot, 'farmer', 'knight', 'swordsman', 'knight', 'slinger'];
+  if (size === 2) return (['swordsman', 'farmer', 'archer', 'farmer', shot, 'farmer'] as UnitType[])[index % 6];
+  const wiz: UnitType = st && wizardTown(st, size) ? 'wizard' : 'swordsman';
+  const guard: UnitType = bows ? 'archer' : 'housecarl';
+  // A fort has a third of its men on the wall with bows; only bigger places can feed several knights.
+  if (size === 3) return (['swordsman', 'archer', 'swordsman', 'archer', 'knight', guard, 'archer', 'swordsman'] as UnitType[])[index % 8];
+  const muster: UnitType[] = ['knight', 'archer', 'swordsman', 'archer', guard, 'archer', wiz, 'housecarl', 'archer', 'archer', 'knight', guard, 'archer', 'swordsman', 'archer'];
   // Only one wizard to a town.
   const t = muster[index % muster.length];
   return t === 'wizard' && index >= muster.length ? 'swordsman' : t;

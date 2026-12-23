@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 13;
+export const SAVE_VERSION = 14;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -9,7 +9,7 @@ export type UnitType =
   | 'hero' | 'elfLord' | 'jotun' | 'thane' | 'swordsman' | 'archer' | 'wizard'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
   | 'farmer' | 'slinger' | 'housecarl' | 'knight'
-  | 'wolf' | 'draugr' | 'wyrm' | 'serpent';
+  | 'wolf' | 'draugr' | 'wyrm' | 'serpent' | 'spider' | 'bear' | 'giant' | 'kraken';
 
 export type SailMode = 'coast' | 'mid' | 'open';
 
@@ -45,6 +45,8 @@ export interface Army {
   /** How boldly its ship sails: hugging the coast, within sight of land, or across the open sea, where
    * storms and sea serpents are. Unset: within sight of land. */
   sail?: SailMode;
+  /** The turn it last met something in the wild: once a month is enough. */
+  met?: number;
 }
 
 export interface Settlement {
@@ -71,7 +73,8 @@ export type BuildingId = 'palisade' | 'stoneWalls' | 'market' | 'meadHall';
 /** A stone keep raised in the wild. Armies inside fight behind stone walls. */
 export interface Castle {
   id: number;
-  owner: number;
+  /** null: it guards an independent town (see core/castles.ts). */
+  owner: number | null;
   x: number;
   y: number;
   /** 1 small (wooden walls), 2 medium, 3 large (stone walls). */
@@ -98,6 +101,8 @@ export type LairKind = 'wolves' | 'barrow' | 'trollDen' | 'wyrm';
 export interface Lair {
   id: number;
   kind: LairKind;
+  /** Which of its kind's names it bears (core/lairs.ts); older saves have none. */
+  name?: number;
   x: number;
   y: number;
   units: Unit[];

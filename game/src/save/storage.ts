@@ -128,6 +128,15 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
   11: (s) => ({ ...s, saveVersion: 12, beached: s.beached ?? [] }),
   // 0.16: a turn is a month, not a year.
   12: (s) => ({ ...s, saveVersion: 13, year: yearOf(s.turn ?? 1) }),
+  // 0.21: no farmers or slingers on the walls of forts and towns.
+  13: (s) => ({
+    ...s,
+    saveVersion: 14,
+    settlements: s.settlements.map((t: any) => (t.pop < 25 || t.monastery ? t : {
+      ...t,
+      militia: t.militia.map((u: any, k: number) => (u.type === 'farmer' || u.type === 'slinger' ? { ...u, type: k % 2 ? 'archer' : 'swordsman', hp: k % 2 ? 2 : 3 } : u)),
+    })),
+  }),
 };
 
 const QUEST_RENAMES_V9: Record<string, string> = {

@@ -113,20 +113,20 @@ const TITLES: Record<string, string> = {
 };
 
 const TEXTS: Record<string, string> = {
-  'The giantess came down from the mountains in mail to avenge her father, and took a husband of the gods instead. She still loves the hunt more than the hall: clear two monster lairs, and her wild hunters will run with your berserkers.':
-    'Великанша спустилась с гор в кольчуге, чтобы отомстить за отца, а взяла вместо этого мужа из богов. Охоту она по-прежнему любит больше чертога: очистите два логова чудовищ, и её дикие охотники побегут рядом с вашими берсерками.',
-  'It was Freya of the Vanir who first taught seidr to the Aesir, and Odin himself sat at her feet to learn it. She teaches only those whose halls are rich: hold 600 gold, and a wizard of your people will learn the wind-craft.':
-    'Это Фрейя из ванов первой научила асов сейду, и сам Один сидел у её ног, постигая его. Учит она лишь тех, чьи чертоги богаты: соберите 600 золота, и чародей вашего народа овладеет искусством ветра.',
-  'Freyr gave away his own sword to win Gerd, daughter of the sea-giant Gymir, and the giant has respected the Vanir ever since. He respects strength above all: win four battles, and the archers of the woods will follow your banner.':
-    'Фрейр отдал собственный меч, чтобы добыть Герд, дочь морского великана Гюмира, и с тех пор великан уважает ванов. Превыше всего он чтит силу: выиграйте четыре битвы, и лесные лучники пойдут за вашим знаменем.',
+  'The giantess came down from the mountains in mail to avenge her father, and took a husband of the gods instead. She still loves the hunt more than the hall: clear three monster lairs, and her wild hunters will run with your berserkers.':
+    'Великанша спустилась с гор в кольчуге, чтобы отомстить за отца, а взяла вместо этого мужа из богов. Охоту она по-прежнему любит больше чертога: очистите три логова чудовищ, и её дикие охотники побегут рядом с вашими берсерками.',
+  'It was Freya of the Vanir who first taught seidr to the Aesir, and Odin himself sat at her feet to learn it. She teaches only those whose halls are rich: hold 1,500 gold, and a wizard of your people will learn the wind-craft.':
+    'Это Фрейя из ванов первой научила асов сейду, и сам Один сидел у её ног, постигая его. Учит она лишь тех, чьи чертоги богаты: соберите 1500 золота, и чародей вашего народа овладеет искусством ветра.',
+  'Freyr gave away his own sword to win Gerd, daughter of the sea-giant Gymir, and the giant has respected the Vanir ever since. He respects strength above all: win five battles, and the archers of the woods will follow your banner.':
+    'Фрейр отдал собственный меч, чтобы добыть Герд, дочь морского великана Гюмира, и с тех пор великан уважает ванов. Превыше всего он чтит силу: выиграйте пять битв, и лесные лучники пойдут за вашим знаменем.',
   "The Vanir cut off Mímir's head when the hostage-peace soured, and Odin kept it alive with herbs and charms. From his well beneath the world-tree the head still whispers wisdom. Know half the world, and he will teach a wizard of your people.":
     'Ваны отрубили Мимиру голову, когда мир заложников расстроился, и Один сохранил её живой травами и заговорами. Из источника под Мировым древом голова всё ещё шепчет мудрость. Познайте полмира, и он обучит чародея вашего народа.',
   'The dwarves Fjalar and Galar drowned the giant Gilling and paid for it with the Mead of Poetry, which Suttung hid in his mountain. Fjalar has never forgiven the giants that bargain. Burn three settlements for him, and he will send trolls who owe him a debt.':
     'Гномы Фьялар и Галар утопили великана Гиллинга и заплатили за это мёдом поэзии, который Суттунг спрятал в своей горе. Фьялар так и не простил великанам этой сделки. Сожгите для него три поселения, и он пришлёт троллей, что у него в долгу.',
-  'The All-father of the Aesir comes among giants in a wide hat, calling himself Gagnrad, and stakes his head on riddles. Beat his riddles with deeds: sack three settlements, and he will leave one of his secrets behind with a wizard of your kin.':
-    'Всеотец асов приходит к великанам в широкополой шляпе, называя себя Гагнрадом, и ставит голову на загадки. Ответьте на его загадки делами: разорите три поселения, и он оставит одну из своих тайн чародею вашего рода.',
-  "Odin's spear Gungnir came from the forge of the sons of Ivaldi, and his ring Draupnir from Brokkr's. The All-father pays for craft with glory: win four battles under his eye, and he will send dwarves who long to be sung of.":
-    'Копьё Одина Гунгнир вышло из кузни сыновей Ивальди, а кольцо Драупнир из кузни Брокка. Всеотец платит за мастерство славой: выиграйте четыре битвы у него на глазах, и он пришлёт гномов, жаждущих песен о себе.',
+  'The All-father of the Aesir comes among giants in a wide hat, calling himself Gagnrad, and stakes his head on riddles. Beat his riddles with deeds: sack six settlements, and he will leave one of his secrets behind with a wizard of your kin.':
+    'Всеотец асов приходит к великанам в широкополой шляпе, называя себя Гагнрадом, и ставит голову на загадки. Ответьте на его загадки делами: разорите шесть поселений, и он оставит одну из своих тайн чародею вашего рода.',
+  "Odin's spear Gungnir came from the forge of the sons of Ivaldi, and his ring Draupnir from Brokkr's. The All-father pays for craft with glory: win six battles under his eye, and he will send dwarves who long to be sung of.":
+    'Копьё Одина Гунгнир вышло из кузни сыновей Ивальди, а кольцо Драупнир из кузни Брокка. Всеотец платит за мастерство славой: выиграйте шесть битв у него на глазах, и он пришлёт гномов, жаждущих песен о себе.',
   'Four dwarf smiths forged the Brisingamen, and Freya of the Vanir paid their price to wear it. She has not forgotten the smoke of their forge. Hold four artefacts of dwarf-craft, and she will send a wizard who knows the fire-craft.':
     'Четыре гнома-кузнеца выковали Брисингамен, и Фрейя из ванов заплатила их цену, чтобы его носить. Дым их кузни она не забыла. Владейте четырьмя артефактами гномьей работы, и она пришлёт чародея, знающего искусство огня.',
   'Völund has hammered alone in his smoke-black forge since the swan-maiden flew from him. Send him a daughter of your house to keep his hearth, and he will send back a blade fit for a chieftain.':
@@ -145,18 +145,18 @@ const TEXTS: Record<string, string> = {
     'Вали родился, чтобы отомстить за Бальдра, и возмужал за один день. В диких местах живут чудовища, убивавшие ваших людей. Очистите два логова.',
   'Vidar speaks to no one until the day he avenges his father. Found two new colonies on empty land, and the bear-shirted warriors who serve him in silence will answer your call.':
     'Видар ни с кем не говорит до дня, когда отомстит за отца. Основайте два новых поселения на пустой земле, и воины в медвежьих рубахах, молча служащие ему, откликнутся на ваш зов.',
-  'Ullr hunts on bone skis and never misses. He asks for smoke on the horizon: burn two settlements to the ground.':
-    'Улль охотится на костяных лыжах и никогда не промахивается. Он просит дыма на горизонте: сожгите дотла два поселения.',
+  'Ullr hunts on bone skis and never misses. He asks for smoke on the horizon: burn three settlements to the ground.':
+    'Улль охотится на костяных лыжах и никогда не промахивается. Он просит дыма на горизонте: сожгите дотла три поселения.',
   'Heimdall hears the grass grow and sees a hundred leagues by night. Let your ships see a quarter of the world, and he will gift you a blade from Bifröst’s gate.':
     'Хеймдалль слышит, как растёт трава, и видит ночью на сотню лиг. Пусть ваши корабли увидят четверть мира, и он подарит вам клинок от врат Биврёста.',
   'Bragi has runes carved on his tongue. No song is made of small bands. Gather sixteen warriors under your banner.':
     'У Браги на языке вырезаны руны. О малых отрядах песен не слагают. Соберите под своим знаменем шестнадцать воинов.',
-  'In Glitnir’s silver hall Forseti settles every quarrel. Peace needs a full treasury: hold 600 gold at once.':
-    'В серебряном чертоге Глитнир Форсети разрешает любой спор. Миру нужна полная казна: имейте сразу 600 золота.',
-  'Idunn came to Asgard from the elves, and her apples keep the gods from growing old. She wants to see the young flourish in Midgard too: rule over 80 families.':
-    'Идунн пришла в Асгард от альвов, и её яблоки не дают богам стареть. Она хочет, чтобы и в Мидгарде цвела молодость: правьте восемьюдесятью семьями.',
-  'Hermod rode nine nights through darkness to bargain with Hel herself. He favours the bold who take what they want: sack three settlements.':
-    'Хермод девять ночей скакал во тьме, чтобы торговаться с самой Хель. Он благоволит смелым, что берут своё: разорите три поселения.',
+  'In Glitnir’s silver hall Forseti settles every quarrel. Peace needs a full treasury: hold 800 gold at once.':
+    'В серебряном чертоге Глитнир Форсети разрешает любой спор. Миру нужна полная казна: имейте сразу 800 золота.',
+  'Idunn came to Asgard from the elves, and her apples keep the gods from growing old. She wants to see the young flourish in Midgard too: rule over 100 families.':
+    'Идунн пришла в Асгард от альвов, и её яблоки не дают богам стареть. Она хочет, чтобы и в Мидгарде цвела молодость: правьте сотней семей.',
+  'Hermod rode nine nights through darkness to bargain with Hel herself. He favours the bold who take what they want: sack five settlements.':
+    'Хермод девять ночей скакал во тьме, чтобы торговаться с самой Хель. Он благоволит смелым, что берут своё: разорите пять поселений.',
   'Ægir brews ale for the gods in a kettle a mile deep. His feasts are for great lords: rule seven settlements, and he will lend you a ship that rides the clouds.':
     'Эгир варит пиво для богов в котле глубиной в милю. Его пиры для великих владык: владейте семью поселениями, и он одолжит вам корабль, что ходит по облакам.',
   'Loki loves nothing like a great one brought low. Take, sack or burn the capital of a rival chieftain.':
@@ -185,22 +185,22 @@ const TEXTS: Record<string, string> = {
     'Скирнир проскакал сквозь мерцающий огонь, чтобы добыть своему господину дочь великана. Отдайте дочь вашего дома замуж туда, где это принесёт мир.',
   'Freyr was given Alfheim, the home of the light elves, as a tooth-gift. Rule five settlements, and the elves will march for you, and Skíðblaðnir, the ship that sails the sky, will carry your army.':
     'Фрейру подарили на первый зуб Альвхейм, дом светлых альвов. Владейте пятью поселениями, и альвы пойдут за вас, а Скидбладнир, корабль, что плывёт по небу, понесёт ваше войско.',
-  'Sjöfn turns hearts toward love and households toward plenty. Gather 500 gold, and she will see your people want for nothing.':
-    'Сьёвн обращает сердца к любви, а дома к достатку. Соберите 500 золота, и она позаботится, чтобы ваш народ ни в чём не нуждался.',
-  'Freyr’s little servant brews and bakes, and boasts of it loudly. Rule 90 families to eat his bread.':
-    'Маленький слуга Фрейра варит пиво и печёт хлеб и громко этим хвастает. Правьте девяноста семьями, чтобы было кому есть его хлеб.',
-  'Without Idunn’s apples the gods grow grey and old. Plant four new colonies, and she will share her fruit with your champions.':
-    'Без яблок Идунн боги седеют и старятся. Основайте четыре новых поселения, и она поделится плодами с вашими героями.',
-  'The wandering seeress sings spells over the high seat. She will teach your warriors her craft if they first prove they can win: six battles.':
-    'Странствующая провидица поёт заклинания над высоким престолом. Она научит ваших воинов своему искусству, если сперва они докажут, что умеют побеждать: шесть битв.',
-  'The Aesir burned Gullveig three times and three times she was reborn. It started the first war in the world. Offer her 300 gold.':
-    'Асы трижды сжигали Гулльвейг, и трижды она возрождалась. С этого началась первая война в мире. Пожертвуйте ей 300 золота.',
+  'Sjöfn turns hearts toward love and households toward plenty. Gather 800 gold, and she will see your people want for nothing.':
+    'Сьёвн обращает сердца к любви, а дома к достатку. Соберите 800 золота, и она позаботится, чтобы ваш народ ни в чём не нуждался.',
+  'Freyr’s little servant brews and bakes, and boasts of it loudly. Rule 100 families to eat his bread.':
+    'Маленький слуга Фрейра варит пиво и печёт хлеб и громко этим хвастает. Правьте сотней семей, чтобы было кому есть его хлеб.',
+  'Without Idunn’s apples the gods grow grey and old. Plant five new colonies, and she will share her fruit with your champions.':
+    'Без яблок Идунн боги седеют и старятся. Основайте пять новых поселений, и она поделится плодами с вашими героями.',
+  'The wandering seeress sings spells over the high seat. She will teach your warriors her craft if they first prove they can win: eight battles.':
+    'Странствующая провидица поёт заклинания над высоким престолом. Она научит ваших воинов своему искусству, если сперва они докажут, что умеют побеждать: восемь битв.',
+  'The Aesir burned Gullveig three times and three times she was reborn. It started the first war in the world. Offer her 600 gold.':
+    'Асы трижды сжигали Гулльвейг, и трижды она возрождалась. С этого началась первая война в мире. Пожертвуйте ей 600 золота.',
   'When Gerd raised her arms, light shone over sea and sky, and Freyr gave away his sword to win her from the giants. She asks what the elves would give for a lasting peace: rule 200 families who sleep without fear.':
     'Когда Герд поднимала руки, свет разливался над морем и небом, и Фрейр отдал свой меч, чтобы добыть её у великанов. Она спрашивает, что альвы отдали бы за прочный мир: правьте двумястами семьями, что спят без страха.',
   'Mjölnir, Sif’s golden hair, Freyr’s folding ship: the gods keep their treasures close. Show the Thunderer you can do the same. Keep three artefacts.':
     'Мьёльнир, золотые волосы Сив, складной корабль Фрейра: боги держат свои сокровища при себе. Покажите Громовержцу, что и вы так умеете. Храните три артефакта.',
-  'In the Ship-yard, Njörd stills the sea and fills the nets. Rule ten settlements along the shores of the world, and the Vanir will sing your saga forever.':
-    'В Корабельном дворе Ньёрд усмиряет море и наполняет сети. Владейте десятью поселениями на берегах мира, и ваны будут вечно петь вашу сагу.',
+  'In the Ship-yard, Njörd stills the sea and fills the nets. Rule twelve settlements along the shores of the world, and the Vanir will sing your saga forever.':
+    'В Корабельном дворе Ньёрд усмиряет море и наполняет сети. Владейте двенадцатью поселениями на берегах мира, и ваны будут вечно петь вашу сагу.',
   'The giant Suttung hid the mead of poetry inside a mountain. He hates the halls of men. Burn one to the ground.':
     'Великан Суттунг спрятал мёд поэзии в горе. Он ненавидит чертоги людей. Сожгите один дотла.',
   'Blind Höd threw the mistletoe dart without knowing whom it would kill. Win two battles.':
@@ -215,8 +215,8 @@ const TEXTS: Record<string, string> = {
     'Локи отнял у карлика Андвари золото и кольцо, что проклинает каждого владельца, и теперь на рассеянном кладе свернулись звери. Прогоните их из двух логов, и Андвари поделится тайной кольца.',
   'When the gods could not shift Baldr’s burning ship, the giantess rode in on a wolf bridled with vipers and pushed it out with one shove. Raid four settlements.':
     'Когда боги не смогли сдвинуть горящую ладью Бальдра, великанша прискакала на волке с уздой из гадюк и столкнула её одним толчком. Совершите набеги на четыре поселения.',
-  'Thor once slept in Skrýmir’s glove, thinking it a hall. Sack three settlements, and the trolls of the fells will call you kin.':
-    'Тор однажды заночевал в рукавице Скрюмира, приняв её за чертог. Разорите три поселения, и тролли с горных пустошей назовут вас родичем.',
+  'Thor once slept in Skrýmir’s glove, thinking it a hall. Sack four settlements, and the trolls of the fells will call you kin.':
+    'Тор однажды заночевал в рукавице Скрюмира, приняв её за чертог. Разорите четыре поселения, и тролли с горных пустошей назовут вас родичем.',
   'Thiazi stole Idunn in the shape of an eagle and died with his feathers alight. Burn three settlements in his memory.':
     'Тьяцци в обличье орла похитил Идунн и погиб с горящими перьями. Сожгите три поселения в его память.',
   'When the gods killed his son Otr, the dwarf-king Hreidmar bound them until they paid an otter-skin filled with gold. He respects only those who take what they are owed: win six battles.':
@@ -225,10 +225,10 @@ const TEXTS: Record<string, string> = {
     'Локи рождён от великанов и никогда этого не забывал. Он ходит всеми дорогами в сотне обличий. Следуйте за ним: исследуйте треть мира, и он отдаст вам Нагльфар, корабль мертвецов, что плывёт по ветру.',
   'Hel’s hall is set with Hunger for a plate and Famine for a knife. She is always ready for more guests. Burn five settlements.':
     'В чертоге Хель вместо блюда Голод, а вместо ножа Нужда. Она всегда рада новым гостям. Сожгите пять поселений.',
-  'Hermod rode nine nights down to Hel’s gate to beg for Baldr’s life, and Hel named her price. The Jotnar respect a hard bargain: rule 60 families.':
-    'Хермод девять ночей скакал вниз к вратам Хель, чтобы вымолить жизнь Бальдра, и Хель назвала свою цену. Ётуны уважают жёсткий торг: правьте шестьюдесятью семьями.',
-  'The wolf bit off Tyr’s hand when he realized the ribbon would hold. Gather twenty warriors, a pack worthy of him.':
-    'Волк откусил руку Тюра, когда понял, что лента его удержит. Соберите двадцать воинов, стаю, достойную его.',
+  'Hermod rode nine nights down to Hel’s gate to beg for Baldr’s life, and Hel named her price. The Jotnar respect a hard bargain: rule 100 families.':
+    'Хермод девять ночей скакал вниз к вратам Хель, чтобы вымолить жизнь Бальдра, и Хель назвала свою цену. Ётуны уважают жёсткий торг: правьте сотней семей.',
+  'The wolf bit off Tyr’s hand when he realized the ribbon would hold. Gather twenty-eight warriors, a pack worthy of him.':
+    'Волк откусил руку Тюра, когда понял, что лента его удержит. Соберите двадцать восемь воинов, стаю, достойную его.',
   'The serpent rings the world and bites its own tail. Seize the hall of a rival chieftain.':
     'Змей опоясывает мир и кусает собственный хвост. Захватите чертог вождя-соперника.',
   'At the end of days Surt will ride out of Muspelheim with a sword brighter than the sun and set the world alight. Burn ten settlements, and the giants will call your age the end of the gods.':
@@ -245,26 +245,26 @@ const TEXTS: Record<string, string> = {
     'Брокк поставил свою голову против головы Локи и не бросал мехов, хотя муха жалила ему веко. Разорите два поселения, чтобы наполнить его тигель.',
   'Völund, lord of the elves, was the only smith whose work the dwarves ever envied. He forged in exile, far from home. Before he shares his secrets he wants to see you rooted in the land: hold three settlements.':
     'Вёлунд, владыка альвов, был единственным кузнецом, чьей работе завидовали гномы. Он ковал в изгнании, вдали от дома. Прежде чем открыть свои тайны, он хочет видеть, что вы пустили корни: владейте тремя поселениями.',
-  'Dvalin taught the dwarves to carve runes. Rule four settlements, and his people will leave their halls to serve you.':
-    'Двалин научил гномов резать руны. Владейте четырьмя поселениями, и его народ покинет свои чертоги, чтобы служить вам.',
-  'Eitri laid the pigskin in the forge and pulled out a boar with golden bristles. Hold 800 gold and he will string you a bow.':
-    'Эйтри положил в горн свиную шкуру и вынул вепря с золотой щетиной. Имейте 800 золота, и он натянет вам лук.',
+  'Dvalin taught the dwarves to carve runes. Rule five settlements, and his people will leave their halls to serve you.':
+    'Двалин научил гномов резать руны. Владейте пятью поселениями, и его народ покинет свои чертоги, чтобы служить вам.',
+  'Eitri laid the pigskin in the forge and pulled out a boar with golden bristles. Hold 1,000 gold and he will string you a bow.':
+    'Эйтри положил в горн свиную шкуру и вынул вепря с золотой щетиной. Имейте 1000 золота, и он натянет вам лук.',
   'When the giant Thiazi stole Idunn and her apples, the gods grew grey and old until she was won back. Win five battles, and the dwarves who carved her casket will call her safe.':
     'Когда великан Тьяцци похитил Идунн и её яблоки, боги седели и старились, пока её не вернули. Выиграйте пять битв, и гномы, вырезавшие её ларец, скажут, что она в безопасности.',
   'Ivaldi’s sons made Sif’s golden hair, the ship Skidbladnir and Odin’s spear. Keep three artefacts to show them you value fine work, and a ship of their making will fly for you.':
     'Сыновья Ивальди сделали золотые волосы Сив, корабль Скидбладнир и копьё Одина. Храните три артефакта, чтобы показать, что цените тонкую работу, и корабль их работы полетит для вас.',
-  'Durin shaped the dwarves out of earth, as Mótsognir told him. Rule 100 families.':
-    'Дурин вылепил гномов из земли, как велел ему Мотсогнир. Правьте сотней семей.',
+  'Durin shaped the dwarves out of earth, as Mótsognir told him. Rule 130 families.':
+    'Дурин вылепил гномов из земли, как велел ему Мотсогнир. Правьте ста тридцатью семьями.',
   'Regin forged the sword that slew his own brother, the dragon. Sack five settlements to feed his greed.':
     'Регин выковал меч, что сразил его собственного брата, дракона. Разорите пять поселений, чтобы накормить его алчность.',
   'Fáfnir killed his own father for the otter-gold and became a dragon to lie on it. Clear four lairs, and learn where such hoards are hidden.':
     'Фафнир убил родного отца ради выдрина золота и стал драконом, чтобы на нём лежать. Очистите четыре логова и узнайте, где прячут такие клады.',
-  'The fetter that bound Fenrir was made by dwarves from the roots of a mountain and the breath of a fish, and Tyr paid for it with his hand. Offer 500 gold to the forge that made it.':
-    'Путы, сковавшие Фенрира, гномы сделали из корней горы и дыхания рыбы, а Тюр заплатил за них рукой. Пожертвуйте 500 золота кузне, что их сделала.',
-  'Brokkr and Eitri forged Mjölnir while a fly stung them, and its handle came out short. Thor never complained. Gather twenty-four warriors to guard the forge.':
-    'Брокк и Эйтри ковали Мьёльнир, пока их жалила муха, и рукоять вышла короткой. Тор ни разу не жаловался. Соберите двадцать четыре воина, чтобы охранять кузню.',
-  'Mótsognir was the first and mightiest of the dwarves, woken from the blood and bones of the giant. Gather a hoard of 3,000 gold, and every forge under the mountains will ring your name.':
-    'Мотсогнир был первым и сильнейшим из гномов, пробуждённым из крови и костей великана. Соберите клад в 3000 золота, и каждая кузня под горами будет звенеть вашим именем.',
+  'The fetter that bound Fenrir was made by dwarves from the roots of a mountain and the breath of a fish, and Tyr paid for it with his hand. Offer 1,000 gold to the forge that made it.':
+    'Путы, сковавшие Фенрира, гномы сделали из корней горы и дыхания рыбы, а Тюр заплатил за них рукой. Пожертвуйте 1000 золота кузне, что их сделала.',
+  'Brokkr and Eitri forged Mjölnir while a fly stung them, and its handle came out short. Thor never complained. Gather twenty-eight warriors to guard the forge.':
+    'Брокк и Эйтри ковали Мьёльнир, пока их жалила муха, и рукоять вышла короткой. Тор ни разу не жаловался. Соберите двадцать восемь воинов, чтобы охранять кузню.',
+  'Mótsognir was the first and mightiest of the dwarves, woken from the blood and bones of the giant. Gather a hoard of 4,000 gold, and every forge under the mountains will ring your name.':
+    'Мотсогнир был первым и сильнейшим из гномов, пробуждённым из крови и костей великана. Соберите клад в 4000 золота, и каждая кузня под горами будет звенеть вашим именем.',
 };
 
 const ITEMS: Record<string, string> = {

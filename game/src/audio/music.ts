@@ -46,15 +46,16 @@ export type CueId =
 /** What plays when. Tracks of a cue take turns. */
 export const CUES: Record<CueId, TrackId[]> = {
   title: ['viking-intro-loop', 'the-vikings'],
-  intro: ['the-pyre'],
+  // The opening film is cut to this track (src/ui/opening.ts).
+  intro: ['gjallar'],
   // The map follows the chieftain whose turn it is; from December to February winter has its own music.
-  'map.aesir': ['gjallar', 'battle-of-the-creek'],
+  'map.aesir': ['battle-of-the-creek', 'gjallar'],
   'map.vanir': ['skye-cuillin', 'village-ambiance', 'folk-round'],
   'map.jotnar': ['vetur-frosti', 'cold-journey'],
   'map.dvergar': ['crowd-hammer', 'lord-of-the-land'],
   winter: ['frost', 'cold-journey'],
   'battle.field': ['folkvangr', 'achaidh-cheide'],
-  'battle.siege': ['the-great-battle'],
+  'battle.siege': ['the-great-battle', 'the-pyre'],
   'battle.monster': ['wild-west-vikings'],
   // Interludes: played once over the map, which then takes up where it left off.
   victory: ['viking-march'],
@@ -72,11 +73,9 @@ const resumes = (cue: CueId) => cue.startsWith('map.') || cue === 'winter';
 
 const FADE_IN = 1.5;
 const FADE_OUT = 1.8;
-/** An interlude waits for the event's own fanfare, and gives way to the map after this long. */
-const INTERLUDE_DELAY = 2.2;
+/** An interlude follows close on its event, and gives way to the map after this long. */
+const INTERLUDE_DELAY = 0.4;
 const INTERLUDE_MAX = 90;
-/** With nothing heard after this long, the built-in music steps in until the track arrives. */
-const SLOW_MS = 8000;
 const RETRY_MS = 60_000;
 
 interface Deck { cue: CueId; index: number; track: TrackId; from: number; el: HTMLAudioElement; gain: GainNode; timers: number[]; heard: boolean }
@@ -91,10 +90,15 @@ export class MusicPlayer {
   /** Tracks that would not load, and when to try them again. */
   private bad = new Map<TrackId, number>();
 
-  /** `fallback` is told when no track can be heard (true) and when one is heard again (false). */
-  constructor(private ctx: AudioContext, private out: AudioNode, private fallback: (on: boolean) => void) {}
+  constructor(private ctx: AudioContext, private out: AudioNode) {}
 
   get playing(): Track | null { return this.deck?.heard && !this.deck.el.paused ? TRACKS[this.deck.track] : null; }
+
+  /** Seconds into the track of `cue`, or null while it is not the one heard. */
+  time(cue: CueId): number | null {
+    const d = this.deck;
+    return d?.cue === cue && d.heard && !d.el.paused ? d.el.currentTime : null;
+  }
 
   /** The lasting music. On the map a passing interlude is allowed to finish. */
   setCue(cue: CueId | null): void {
@@ -132,7 +136,6 @@ export class MusicPlayer {
     }
     this.retire();
     if (want) this.start(want);
-    else this.fallback(false);
   }
 
   private start(cue: CueId): void {
@@ -141,7 +144,9 @@ export class MusicPlayer {
     const now = Date.now();
     const step = list.findIndex((_, k) => (this.bad.get(list[(place.index + k) % list.length]) ?? 0) <= now);
     if (step < 0) {
-      if (cue === this.interlude) { this.interlude = null; this.sync(); } else this.fallback(true);
+      if (cue === this.interlude) { this.interlude = null; this.sync(); }
+      // Nothing of this cue will load (offline, perhaps): silence, and another try in a while.
+      else window.setTimeout(() => { if (!this.deck && this.base === cue) this.request(); }, RETRY_MS + 500);
       return;
     }
     const index = (place.index + step) % list.length;
@@ -159,7 +164,6 @@ export class MusicPlayer {
     el.addEventListener('playing', () => {
       if (this.deck !== d || d.heard) return;
       d.heard = true;
-      this.fallback(false);
       const t = this.ctx.currentTime;
       gain.gain.setValueAtTime(0, t);
       gain.gain.linearRampToValueAtTime(1, t + FADE_IN);
@@ -174,7 +178,6 @@ export class MusicPlayer {
     });
     if (once) later(INTERLUDE_DELAY * 1000, () => { if (!this.silent) this.play(d); });
     else this.play(d);
-    later(SLOW_MS, () => { if (!d.heard && !this.silent) this.fallback(true); });
   }
 
   private play(d: Deck): void {

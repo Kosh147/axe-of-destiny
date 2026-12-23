@@ -104,36 +104,6 @@ export function worldTreeSvg(): string {
     </g>`, 'world-tree');
 }
 
-// ─── Event scenes ──────────────────────────────────────────────────────────
-
-const SHIP = (x: number, y: number, sail = '#d04a3a') =>
-  `<g transform="translate(${x} ${y})"><path d="M-40 0 Q0 18 40 0 L36 6 Q0 20 -36 6Z" fill="#6b3f1d"/><path d="M40 0 Q50 -10 44 -18" fill="none" stroke="#6b3f1d" stroke-width="4"/>
-   <path d="M0 4 V-40" stroke="#3a2412" stroke-width="2.5"/><path d="M-18 -38 H18 L16 -8 H-16Z" fill="#f4efe2"/><path d="M-10 -38 H-3 V-8 H-10Z M4 -38 H11 V-8 H4Z" fill="${sail}"/>
-   ${[-24, -12, 0, 12, 24].map((s) => `<circle cx="${s}" cy="4" r="4" fill="${s % 24 ? '#f4efe2' : sail}" stroke="#2b1a0c"/>`).join('')}</g>`;
-
-/** The title screen's backdrop: longships under the northern lights, beneath a carved arch. */
-export function titleScene(): string {
-  const stars = Array.from({ length: 70 }, (_, i) => `<circle cx="${(i * 137) % 800}" cy="${(i * 71) % 260}" r="${i % 5 ? 0.9 : 1.6}" fill="#fff" opacity="${0.4 + (i % 3) * 0.2}"/>`).join('');
-  const ships = [[160, 360, 1.5, '#d04a3a'], [420, 330, 1.1, '#3d7fe0'], [610, 372, 1.7, '#e0a92a']]
-    .map(([x, y, k, c]) => `<g transform="translate(${x} ${y}) scale(${k})">${SHIP(0, 0, c as string)}</g>`).join('');
-  return `<svg class="title-scene" viewBox="0 0 800 450" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <defs><linearGradient id="ts-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070b18"/><stop offset="0.6" stop-color="#1a2440"/><stop offset="1" stop-color="#3a3a52"/></linearGradient>
-      <linearGradient id="ts-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e3448"/><stop offset="1" stop-color="#0a141e"/></linearGradient>
-      <filter id="ts-blur"><feGaussianBlur stdDeviation="8"/></filter></defs>
-    <rect width="800" height="450" fill="url(#ts-sky)"/>${stars}
-    <g filter="url(#ts-blur)" opacity="0.55">
-      <path d="M-20 170 Q150 60 330 130 T680 80 T840 120" stroke="#5affc0" stroke-width="34" fill="none"/>
-      <path d="M-20 210 Q200 120 400 170 T840 150" stroke="#8a6aff" stroke-width="22" fill="none" opacity="0.7"/>
-    </g>
-    <path d="M640 66 A24 24 0 1 0 662 104 A19 19 0 1 1 640 66Z" fill="#f4ecd0" opacity="0.92"/><circle cx="634" cy="92" r="40" fill="#f4ecd0" opacity="0.06"/>
-    <path d="M0 300 L80 250 L150 290 L230 230 L320 300 Z" fill="#141a26"/><path d="M500 300 L600 236 L680 280 L760 240 L800 260 V300Z" fill="#141a26"/>
-    <path d="M230 230 L246 244 L222 248Z M600 236 L616 250 L592 252Z" fill="#c8d4e0" opacity="0.7"/>
-    <rect y="298" width="800" height="152" fill="url(#ts-sea)"/>
-    <g stroke="#9ab8d0" opacity="0.25" fill="none">${Array.from({ length: 18 }, (_, i) => `<path d="M${(i * 97) % 800} ${310 + (i * 23) % 130} q12 -5 24 0 t24 0"/>`).join('')}</g>
-    ${ships}
-  </svg>`;
-}
-
 // ─── Interface icons ───────────────────────────────────────────────────────
 
 // Icons are drawn on a 24-unit grid in currentColor: a tinted body (T), solid parts (S) and fine lines (L).

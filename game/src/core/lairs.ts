@@ -42,6 +42,9 @@ const WYRM_HOARD: ItemTemplate[] = [
   { name: 'Dragon-tooth Sword', slot: 'weapon', melee: 2, strikes: 1, artefact: true },
 ];
 
+/** Something from a common hoard. */
+export const hoardTreasure = (r: Rng): ItemTemplate => ({ ...HOARD[Math.floor(r() * HOARD.length)] });
+
 const between = (r: Rng, [lo, hi]: [number, number]) => lo + Math.floor(r() * (hi - lo + 1));
 
 function pickKind(r: Rng, t: TerrainId): LairKind | null {
@@ -81,6 +84,9 @@ export function placeLairs(s: GameState, r: Rng): void {
     if (kind === 'wyrm') wyrms++;
     s.lairs.push(makeLair(s, r, kind, x, y));
   }
+  // Names go round each kind's list, so that none is heard twice until all have been.
+  const next: Partial<Record<LairKind, number>> = {};
+  for (const l of s.lairs) next[l.kind] = l.name = (next[l.kind] ?? Math.floor(r() * 12)) + 1;
 }
 
 // ─── Lore ──────────────────────────────────────────────────────────────────
@@ -88,7 +94,7 @@ export function placeLairs(s: GameState, r: Rng): void {
 /** Each lair has its own name and its own trouble, told by the people who live near it. */
 const LORE: Record<LairKind, { names: string[]; woes: string[] }> = {
   wolves: {
-    names: ['the Grey Pack of Járnvid', 'Sköll’s brood', 'the wolves of the Iron Wood', 'the Moon-howlers', 'the pack of Old One-ear', 'the Hel-hounds of the fells'],
+    names: ['the Grey Pack of Járnvid', 'Sköll’s brood', 'the wolves of the Iron Wood', 'the Moon-howlers', 'the pack of Old One-ear', 'the Hel-hounds of the fells', 'the Red-jaws', 'the pack of Lame Hati', 'the Ice-river pack', 'the grey guests', 'Angrboda’s hounds', 'the Night-runners'],
     woes: [
       'They have learned to take children from the summer pastures.',
       'A she-wolf as big as a horse leads them; folk say she is Angrboda’s get.',
@@ -97,7 +103,7 @@ const LORE: Record<LairKind, { names: string[]; woes: string[] }> = {
     ],
   },
   barrow: {
-    names: ['the howe of Kár the Old', 'Glám’s howe', 'the mound of Thráin the Restless', 'the howe of the Nine Brothers', 'Hrapp’s grave', 'the barrow of the Drowned Jarl'],
+    names: ['the howe of Kár the Old', 'Glám’s howe', 'the mound of Thráin the Restless', 'the howe of the Nine Brothers', 'Hrapp’s grave', 'the barrow of the Drowned Jarl', 'the howe of Queen Ása', 'Sigurd Snake-foot’s grave', 'the ship-mound of Hálf', 'the Silent Howe', 'the grave of the Twin Spears', 'Thorolf Halt-foot’s howe'],
     woes: [
       'The dead jarl walks at night, and cattle die of fright in their byres.',
       'Lights burn on the mound at midwinter; those who go to look are found frozen in the morning.',
@@ -106,7 +112,7 @@ const LORE: Record<LairKind, { names: string[]; woes: string[] }> = {
     ],
   },
   trollDen: {
-    names: ['Grýla’s cave', 'the den of Skrám Stone-hand', 'the Troll-wives’ hollow', 'the cave under the Hanging Jaw', 'Bergbúi’s hall', 'the Trolls of Kjölr'],
+    names: ['Grýla’s cave', 'the den of Skrám Stone-hand', 'the Troll-wives’ hollow', 'the cave under the Hanging Jaw', 'Bergbúi’s hall', 'the Trolls of Kjölr', 'the hole under Ravenstone', 'Hallmund’s cave', 'the Bone Kitchen', 'the den of Surly Gyda', 'the Drip-stone hall', 'Kráka’s hole'],
     woes: [
       'Trolls come down at dusk and carry off sheep and shepherds alike.',
       'They have dammed the river with boulders, and the valley farms go thirsty.',
@@ -115,7 +121,7 @@ const LORE: Record<LairKind, { names: string[]; woes: string[] }> = {
     ],
   },
   wyrm: {
-    names: ['Fáfnir’s get', 'the wyrm Grafvitnir', 'Orm the Gold-sleeper', 'Nidhogg’s whelp'],
+    names: ['Fáfnir’s get', 'the wyrm Grafvitnir', 'Orm the Gold-sleeper', 'Nidhogg’s whelp', 'the Ash-breather', 'old Ring-belly'],
     woes: [
       'It sleeps coiled on the gold of drowned kings and poisons the springs.',
       'Its breath has blackened the high pastures for three winters.',
@@ -127,7 +133,7 @@ const LORE: Record<LairKind, { names: string[]; woes: string[] }> = {
 const pickBy = <T>(list: T[], n: number) => list[Math.abs(n) % list.length];
 
 /** The lair's own name: "Glám’s howe". */
-export const lairName = (l: Lair) => pickBy(LORE[l.kind].names, l.id * 7 + l.x);
+export const lairName = (l: Lair) => pickBy(LORE[l.kind].names, l.name ?? l.id * 7 + l.x);
 
 /** What is wrong there, as the locals tell it. */
 export const lairWoe = (l: Lair) => pickBy(LORE[l.kind].woes, l.id * 3 + l.y);

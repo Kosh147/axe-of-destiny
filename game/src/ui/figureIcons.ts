@@ -16,7 +16,8 @@ export function figureUrl(type: UnitType, color: number, race: Race = 'man'): st
   if (hit) return hit;
   if (!renderer) return '';
   const g = new Graphics();
-  drawFigure(g, type, color, 17, 1, 24, 27, race);
+  // The great beasts spread wider than a warrior: draw them smaller, so wings and tails fit.
+  drawFigure(g, type, color, ['wyrm', 'serpent', 'spider', 'bear', 'giant', 'kraken'].includes(type) ? 13.4 : 17, 1, type === 'wyrm' ? 23 : 24, 27, race);
   const canvas = renderer.extract.canvas({ target: g, frame: new Rectangle(0, 0, 48, 48), resolution: 2 }) as HTMLCanvasElement;
   const url = canvas.toDataURL();
   g.destroy();

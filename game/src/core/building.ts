@@ -26,7 +26,7 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 
 export const BUILDING_ORDER: BuildingId[] = ['palisade', 'stoneWalls', 'market', 'meadHall'];
 
-export const ROAD_COST_PER_TILE = 6;
+export const ROAD_COST_PER_TILE = 20;
 
 const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
 
@@ -169,7 +169,7 @@ export function garrisonUnit(s: GameState, c: Castle): Unit {
 }
 
 /** A castle's garrison mends: one more warrior each of its owner's turns. */
-export function repairGarrisons(s: GameState, owner: number): void {
+export function repairGarrisons(s: GameState, owner: number | null): void {
   for (const c of s.castles)
     if (c.owner === owner && c.garrison.length < CASTLE_LEVELS[c.level].garrison) c.garrison.push(garrisonUnit(s, c));
 }
@@ -183,14 +183,21 @@ export function castleWall(s: GameState, x: number, y: number, attacker: number)
 }
 
 /** An army that walks into an empty enemy castle takes it. */
+/** "Björn's castle", or for one that guards an independent town, "the castle of Paris". */
+export function castleName(s: GameState, c: Castle): string {
+  if (c.owner !== null) return `${s.players[c.owner].name}\u2019s castle`;
+  const near = [...s.settlements].sort((p, q) => Math.hypot(p.x - c.x, p.y - c.y) - Math.hypot(q.x - c.x, q.y - c.y))[0];
+  return `the castle of ${near?.name ?? '…'}`;
+}
+
 export function seizeCastle(s: GameState, a: Army): Castle | null {
   const c = castleAt(s, a.x, a.y);
   if (!c || c.owner === a.owner) return null;
   if (c.garrison.length || armiesAt(s, a.x, a.y).some((o) => o.owner === c.owner)) return null;
   const prev = c.owner;
-  onAttack(s, a.owner, prev, 'settlement');
+  if (prev !== null) onAttack(s, a.owner, prev, 'settlement');
   c.owner = a.owner;
-  report(s, prev, `${s.players[a.owner].name} has taken your castle.`);
+  if (prev !== null) report(s, prev, `${s.players[a.owner].name} has taken your castle.`);
   reveal(s, a.owner);
   return c;
 }

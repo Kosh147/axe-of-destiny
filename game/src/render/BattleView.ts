@@ -1100,7 +1100,7 @@ export class BattleView {
           await this.tween(70, (k) => tok.body.scale.set(0.92 + 0.08 * k, 1.07 - 0.07 * k), easeOut);
           tok.body.scale.set(1);
           this.lastBlow = { x: (home.x + z.x) / 2 + (z.x - home.x) * 0.3, y: (home.y + z.y) / 2 - this.cell * 0.1, dir };
-          if (u && ['berserker', 'troll', 'wyrm', 'dwarf'].includes(u.type)) void this.shake(3, 140);
+          if (u && ['berserker', 'troll', 'wyrm', 'dwarf', 'giant', 'bear', 'kraken'].includes(u.type)) void this.shake(3, 140);
           await this.tween(220, (k) => { tok.body.rotation = dir * 0.28 * (1 - k); tok.root.position.set(home.x + (z.x - home.x) * 0.45 * (1 - k), home.y + (z.y - home.y) * 0.45 * (1 - k)); }, easeInOut);
           tok.root.position.set(home.x, home.y);
           tok.body.rotation = 0;

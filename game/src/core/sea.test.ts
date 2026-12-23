@@ -95,7 +95,7 @@ describe('sailing', () => {
     const s = game(3, 'mythic');
     const [, open] = seaStep(s, 2);
     let serpents = 0, sunk = 0;
-    for (let k = 0; k < 60; k++) {
+    for (let k = 0; k < 240; k++) {
       const a = armyAt(s, open.x, open.y, true, ['hero', 'swordsman', 'berserker', 'archer']);
       a.sail = 'open';
       const [n] = [...neighbors(s, a.x, a.y)].filter((p) => s.terrain[idx(s, p.x, p.y)] === 'ocean' && distToLand(s, idx(s, p.x, p.y)) >= 3);

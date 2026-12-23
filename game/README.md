@@ -2,7 +2,7 @@
 
 A browser turn-based strategy game about Viking chieftains and the Norse gods. It is inspired by *Hammer of the Gods* (1994).
 
-> **Not affiliated with** *Hammer of the Gods*, New World Computing, Holistic Design or their successors. Axe of Destiny is a fan project: all of its code, art, sound effects and text are original, the music is freely licensed ([credits](public/music/CREDITS.md)), the event pictures are public-domain drawings from 1899 ([sources](docs/scenes/README.md)), and none of the original game's files are used.
+> **Not affiliated with** *Hammer of the Gods*, New World Computing, Holistic Design or their successors. Axe of Destiny is a fan project: all of its code, art, sound effects and text are original, the music is freely licensed ([credits](public/music/CREDITS.md)), the event pictures are public-domain drawings from 1899 ([sources](docs/scenes/README.md)), the title screen and opening film show public-domain paintings ([sources](docs/paintings/README.md)), the narrator is a computer-made voice from free models ([sources](docs/voice/README.md)), and none of the original game's files are used.
 The design is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Run

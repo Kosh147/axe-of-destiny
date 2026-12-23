@@ -70,6 +70,10 @@ const BY_TYPE: Partial<Record<UnitType, Partial<Record<Moment, string[]>>>> = {
   draugr: { start: ['Join… us…', 'Ssso cold…'], kill: ['One more for the barrow…'] },
   wyrm: { start: ['*smoke curls*', 'Mine. All mine.'], kill: ['*burp*'] },
   serpent: { start: ['*hisss*', '*the sea boils*'], kill: ['*gulp*'] },
+  spider: { start: ['*click click*'], kill: ['*wraps it up for later*'], hurt: ['*skreee*'] },
+  bear: { start: ['ROAARRR!'], kill: ['*sniffs, unimpressed*'], hurt: ['GRRRAAH!'] },
+  giant: { start: ['Fee, fi, fo… Norsemen.', 'Who stepped on my hill?'], kill: ['Hm. Crunchy.'], hurt: ['Was that a bee?'] },
+  kraken: { start: ['*the arms come up*'], kill: ['*drags him under*'], hurt: ['*black ink spreads*'] },
 };
 
 /** Every bark there is, for checking translations. */

@@ -119,8 +119,11 @@ describe('core rules', () => {
     a.x = spot.x; a.y = spot.y;
     s.players[0].gold = 1000;
     expect(cannotBuildCastle(s, a)).toBeNull();
+    // Castles guard some of the larger independent towns, never close to a chieftain's hall.
+    expect(s.castles.length).toBeGreaterThan(0);
+    expect(s.castles.every((c) => c.owner === null && c.garrison.length > 0)).toBe(true);
     expect(buildCastle(s, a.id)).toBeNull();
-    expect(s.castles).toHaveLength(1);
+    expect(s.castles.filter((c) => c.owner === 0)).toHaveLength(1);
     for (const p of s.players)
       expect(questsForPath(p, s).some((q) => q.objective.type === 'stat' && q.objective.stat === 'lairsCleared')).toBe(true);
   });
@@ -140,6 +143,7 @@ describe('castles as in the original', () => {
     const a = s.armies[0];
     a.x = 20; a.y = 20; a.ship = false;
     s.players[0].gold = 5000;
+    s.castles = [];
     return { s, a };
   };
 

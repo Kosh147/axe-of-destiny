@@ -7,6 +7,8 @@ import { SAYINGS } from '../content/sayings';
 import { PATH_LORE } from '../content/lore';
 import { allBarks, BEHEADED, BURN_QUIPS, DEFEAT_QUIPS, EPITAPHS, HERO_FATES, NO_MOVES, NO_ROUTE, RAID_QUIPS, SACK_QUIPS, SAYINGS as SKALD, SETTLE_QUIPS, VICTORY_QUIPS } from '../content/humor';
 import { lairTexts } from '../core/lairs';
+import { encounterTexts } from '../core/encounters';
+import { MONTH_NOTES, MONTHS } from '../core/calendar';
 import { UNITS } from '../data/units';
 import { TERRAIN } from '../data/terrain';
 import { BUILDINGS } from '../core/building';
@@ -29,7 +31,7 @@ describe('Russian', () => {
       ...QUESTS.flatMap((q) => q.rewards.flatMap((r) => (r.type === 'item' ? [r.item.name] : r.type === 'blessing' ? [r.blessing.name] : []))),
       ...SAYINGS, ...Object.values(PATH_LORE).flatMap((l) => [l.motto, l.lore, l.music]),
       ...allBarks(), ...EPITAPHS, ...Object.values(HERO_FATES), ...BEHEADED, ...VICTORY_QUIPS, ...DEFEAT_QUIPS, ...RAID_QUIPS, ...SACK_QUIPS, ...BURN_QUIPS,
-      ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(),
+      ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(), ...encounterTexts(), ...MONTHS, ...MONTH_NOTES,
       ...Object.values(UNITS).flatMap((u) => [u.name, u.plural]),
       ...Object.values(TERRAIN).map((x) => x.name),
       ...Object.values(BUILDINGS).flatMap((b) => [b.name, b.text]),

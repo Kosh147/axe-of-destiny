@@ -2,9 +2,10 @@
 // Each Path has a temperament: the Jotnar burn, the Vanir settle, the Dvergar and Aesir plunder.
 
 import { fightSerpent } from './sea';
+import { settleEncounter } from './encounters';
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, moveArmy, recruit, recruitableFor,
-  type VictoryChoice,
+  joinAll, type VictoryChoice,
 } from './actions';
 import { BUILDINGS, build, buildRoad, cannotBuild, planRoad, roadCost } from './building';
 import { answerProposal, aiAccepts, declareWar, propose, relation, strength } from './diplomacy';
@@ -34,6 +35,9 @@ export function playAiTurn(s: GameState): void {
   answerMail(s, me);
   diplomacy(s, me);
   quests(s, me);
+  // Last month's recruits join the band waiting in the capital.
+  const hall = settlementById(s, s.players[me].capitalId);
+  if (hall) joinAll(s, me, hall.x, hall.y);
   recruiting(s, me);
   building(s, me);
   for (const a of s.armies.filter((x) => x.owner === me)) {
@@ -175,6 +179,7 @@ function armyStep(s: GameState, me: number, id: number): boolean {
     fightSerpent(s, r.armyId);
     return false;
   }
+  if (r.kind === 'encounter') return !!settleEncounter(s, r.armyId, r.foe)?.won && armyById(s, r.armyId)!.moves > 0;
   if (r.kind === 'attack') {
     const out = attack(s, r.armyId, r.x, r.y);
     if (out.won && out.settlementId != null) applyVictory(s, r.armyId, out.settlementId, victoryChoice(s, me, r.armyId, out.settlementId));
@@ -215,7 +220,7 @@ function choosePlan(s: GameState, me: number, a: Army): Plan | null {
     if (path) return { path, goal: 'home' };
   }
   // Wait in the capital for recruits if very weak.
-  if (cap && a.x === cap.x && a.y === cap.y && a.units.length < 3 && p.gold >= 40) return null;
+  if (cap && a.x === cap.x && a.y === cap.y && a.units.length < 3 && p.gold >= UNITS.swordsman.cost) return null;
 
   const dist = (t: { x: number; y: number }) => Math.hypot(t.x - a.x, t.y - a.y);
   const candidates: { st: Settlement; score: number; goal: Plan['goal'] }[] = [];
