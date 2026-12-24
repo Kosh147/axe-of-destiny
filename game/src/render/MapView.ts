@@ -1,6 +1,7 @@
 // Draws the GameState with PixiJS. It only reads state, never changes it.
 // v0.1 draws everything procedurally; sprites can replace these shapes later.
 
+import { screenResolution } from '../touch';
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
 import { tileHash } from '../core/rng';
@@ -89,13 +90,15 @@ export class MapView {
 
   onTile: (x: number, y: number, button: number, shift: boolean) => void = () => {};
   onHover: (p: Point | null) => void = () => {};
+  /** How much of each side of the map lies under bars and panels (phones only). */
+  covered = { top: 0, right: 0, bottom: 0, left: 0 };
 
   async init(parent: HTMLElement): Promise<void> {
     await this.app.init({
       resizeTo: parent,
       background: FOG,
       antialias: true,
-      resolution: window.devicePixelRatio || 1,
+      resolution: screenResolution(),
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
@@ -236,8 +239,8 @@ export class MapView {
   centerOn(x: number, y: number): void {
     const sc = this.world.scale.x;
     this.placeWorld(
-      this.app.screen.width / 2 - (x * TILE + TILE / 2) * sc,
-      this.app.screen.height / 2 - (y * TILE + TILE / 2) * sc,
+      (this.app.screen.width + this.covered.left - this.covered.right) / 2 - (x * TILE + TILE / 2) * sc,
+      (this.app.screen.height + this.covered.top - this.covered.bottom) / 2 - (y * TILE + TILE / 2) * sc,
     );
   }
 
@@ -698,7 +701,9 @@ export class MapView {
     let drag: { x: number; y: number; wx: number; wy: number; moved: boolean } | null = null;
     let lastHover = '';
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    this.bindTouch(canvas);
     canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') return;
       if (e.button === 2) {
         const t = this.tileAt(e.clientX, e.clientY);
         if (t) this.onTile(t.x, t.y, 2, e.shiftKey);
@@ -709,6 +714,7 @@ export class MapView {
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
       if (drag) {
         const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
         if (Math.abs(dx) + Math.abs(dy) > 5) drag.moved = true;
@@ -737,12 +743,71 @@ export class MapView {
       e.preventDefault();
       const rect = canvas.getBoundingClientRect();
       const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-      const old = this.world.scale.x;
-      const next = Math.max(0.35, Math.min(2.5, old * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
-      const k = next / old;
-      this.world.scale.set(next);
-      this.placeWorld(mx - (mx - this.world.x) * k, my - (my - this.world.y) * k);
+      this.zoom(e.deltaY < 0 ? 1.12 : 1 / 1.12, mx, my);
     }, { passive: false });
+  }
+
+  /** Zoom about a point of the screen. */
+  private zoom(by: number, mx: number, my: number): void {
+    const old = this.world.scale.x;
+    const next = Math.max(0.35, Math.min(2.5, old * by));
+    const k = next / old;
+    this.world.scale.set(next);
+    this.placeWorld(mx - (mx - this.world.x) * k, my - (my - this.world.y) * k);
+  }
+
+  /** Fingers: tap to order, press and hold for what a right-click does, one finger drags, two zoom. */
+  private bindTouch(canvas: HTMLCanvasElement): void {
+    const down = new Map<number, { x: number; y: number }>();
+    let start = { x: 0, y: 0 };
+    let mode: 'tap' | 'drag' | 'done' = 'done';
+    let hold = 0;
+    const middle = () => {
+      const p = [...down.values()];
+      const x = p.reduce((n, q) => n + q.x, 0) / p.length, y = p.reduce((n, q) => n + q.y, 0) / p.length;
+      return { x, y, r: p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0 };
+    };
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      canvas.setPointerCapture(e.pointerId);
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      clearTimeout(hold);
+      if (down.size > 1) { mode = 'drag'; return; }
+      mode = 'tap';
+      start = { x: e.clientX, y: e.clientY };
+      hold = window.setTimeout(() => {
+        mode = 'done';
+        const t = this.tileAt(start.x, start.y);
+        navigator.vibrate?.(12);
+        if (t) this.onTile(t.x, t.y, 2, false);
+      }, 450);
+    });
+    canvas.addEventListener('pointermove', (e) => {
+      if (!down.has(e.pointerId)) return;
+      const was = middle();
+      down.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (mode === 'tap') {
+        // A fingertip is never quite still.
+        if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10) return;
+        clearTimeout(hold);
+        mode = 'drag';
+        this.placeWorld(this.world.x + e.clientX - start.x, this.world.y + e.clientY - start.y);
+      } else if (mode === 'drag') {
+        const now = middle(), rect = canvas.getBoundingClientRect();
+        this.placeWorld(this.world.x + now.x - was.x, this.world.y + now.y - was.y);
+        if (was.r > 0 && now.r > 0) this.zoom(now.r / was.r, now.x - rect.left, now.y - rect.top);
+      }
+    });
+    const lift = (e: PointerEvent) => {
+      if (!down.delete(e.pointerId)) return;
+      clearTimeout(hold);
+      const tapped = mode === 'tap' && e.type === 'pointerup';
+      if (!down.size) mode = 'done';
+      const t = tapped ? this.tileAt(start.x, start.y) : null;
+      if (t) this.onTile(t.x, t.y, 0, false);
+    };
+    canvas.addEventListener('pointerup', lift);
+    canvas.addEventListener('pointercancel', lift);
   }
 
   pan(dx: number, dy: number): void {
@@ -755,11 +820,14 @@ export class MapView {
     const s = this.state;
     if (!s) { this.world.position.set(x, y); return; }
     const sc = this.world.scale.x, margin = 120;
-    const clamp = (v: number, size: number, view: number) => {
+    // What lies under bars and panels (phones only) does not count as view.
+    const clamp = (v: number, size: number, full: number, before: number, after: number) => {
+      const view = full - before - after, at = v - before;
       const lo = Math.min(view - size - margin, margin), hi = Math.max(margin, view - size - margin);
-      return size + 2 * margin > view ? Math.min(margin, Math.max(view - size - margin, v)) : Math.min(hi, Math.max(lo, v));
+      return before + (size + 2 * margin > view ? Math.min(margin, Math.max(view - size - margin, at)) : Math.min(hi, Math.max(lo, at)));
     };
-    this.world.position.set(clamp(x, s.width * TILE * sc, this.app.screen.width), clamp(y, s.height * TILE * sc, this.app.screen.height));
+    const c = this.covered;
+    this.world.position.set(clamp(x, s.width * TILE * sc, this.app.screen.width, c.left, c.right), clamp(y, s.height * TILE * sc, this.app.screen.height, c.top, c.bottom));
   }
 }
 

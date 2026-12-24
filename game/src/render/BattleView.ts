@@ -1,5 +1,6 @@
 // Draws a tactical battle and animates its events. Reads the Battle, never changes it.
 
+import { isPhone, screenResolution } from '../touch';
 import { Application, Container, Graphics, Text } from 'pixi.js';
 import { BH, BW, type Battle, type BattleEvent, type BUnit, unitById } from '../core/battle';
 import type { UnitType } from '../core/types';
@@ -88,7 +89,7 @@ export class BattleView {
 
   async init(parent: HTMLElement): Promise<void> {
     if (this.ready) return;
-    await this.app.init({ resizeTo: parent, backgroundAlpha: 0, antialias: true, resolution: window.devicePixelRatio || 1, autoDensity: true });
+    await this.app.init({ resizeTo: parent, backgroundAlpha: 0, antialias: true, resolution: screenResolution(), autoDensity: true });
     parent.appendChild(this.app.canvas);
     this.field.addChild(this.ground, this.decals, this.bodies, this.wallG, this.hl, this.tokensLayer, this.flagsG, this.fx, this.ambient);
     this.app.stage.addChild(this.field);
@@ -101,7 +102,13 @@ export class BattleView {
     };
     canvas.addEventListener('pointerdown', (e) => {
       const c = cellAt(e);
+      // A finger first shows the square under it, and may still slide to another before it is lifted.
+      if (e.pointerType === 'touch') { if (c) this.onHoverCell(c.x, c.y); return; }
       if (c && e.button === 0) this.onCell(c.x, c.y);
+    });
+    canvas.addEventListener('pointerup', (e) => {
+      const c = e.pointerType === 'touch' && e.isPrimary ? cellAt(e) : null;
+      if (c) this.onCell(c.x, c.y);
     });
     canvas.addEventListener('pointermove', (e) => {
       const c = cellAt(e);
@@ -110,6 +117,8 @@ export class BattleView {
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.app.ticker.add(() => { this.pulse(); this.animateField(); });
     window.addEventListener('resize', () => this.battle && this.layout(this.battle));
+    // Turning a phone round: the canvas takes its new size a moment after the window does.
+    this.app.renderer.on('resize', () => { if (isPhone() && this.battle) this.layout(this.battle); });
     this.ready = true;
   }
 
@@ -152,7 +161,8 @@ export class BattleView {
 
   private layout(b: Battle): void {
     const w = this.app.screen.width, h = this.app.screen.height;
-    this.cell = Math.floor(Math.min((w - 40) / BW, (h - 40) / BH, 84));
+    const rim = isPhone() ? 8 : 40;
+    this.cell = Math.floor(Math.min((w - rim) / BW, (h - rim) / BH, 84));
     const at = this.home();
     this.field.position.set(at.x, at.y);
     this.drawGround(b);

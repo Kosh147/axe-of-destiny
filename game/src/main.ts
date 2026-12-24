@@ -1,4 +1,5 @@
 import './style.css';
+import './mobile.css';
 import './mods/looks';
 import { MapView } from './render/MapView';
 import { Controller } from './ui/controller';
@@ -34,6 +35,8 @@ async function boot() {
   // Browsers start audio only after a user gesture; every button gives a soft click.
   const unlock = () => sound.unlock();
   window.addEventListener('pointerdown', unlock);
+  // A finger counts as a gesture only once it is lifted.
+  window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') unlock(); });
   window.addEventListener('keydown', unlock);
   document.addEventListener('click', (e) => {
     if ((e.target as HTMLElement).closest('button')) sound.play('click');

@@ -7,6 +7,7 @@
 // match a number. A translation can pick a plural form by number: {n|день|дня|дней}.
 // Text caught by a {name} placeholder is itself translated when the dictionary knows it.
 
+import { fingerWords, isTouch } from '../touch';
 import { activeMod, allMods, moddable, onModChange } from '../core/mods';
 
 export type Lang = 'en' | 'ru';
@@ -251,7 +252,7 @@ function doText(n: Text): void {
   const rec = source.get(n);
   // Our own last write: nothing new to translate.
   const en = rec && rec.shown === v ? rec.en : v;
-  const out = translate(en);
+  const out = isTouch() ? fingerWords(translate(en)) : translate(en);
   if (out !== v) n.nodeValue = out;
   if (out !== en) source.set(n, { en, shown: out });
   else if (rec) source.delete(n);
