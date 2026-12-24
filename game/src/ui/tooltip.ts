@@ -3,7 +3,7 @@
 // A tip may have a bold first line: "Heading|body text".
 
 import { translate } from '../i18n/i18n';
-import { fingerWords, isTouch } from '../touch';
+import { fingerWords, isPhone, isTouch } from '../touch';
 
 let tipEl: HTMLDivElement | null = null;
 let current: HTMLElement | null = null;
@@ -99,7 +99,7 @@ function touchTips(tipped: (at: EventTarget | null) => HTMLElement | null, hide:
     if (performance.now() - touched > 900) return;
     if (swallow) { swallow = false; e.preventDefault(); e.stopImmediatePropagation(); return; }
     const at = e.target as HTMLElement, el = tipped(at);
-    if (el && !at.closest('button, a, input, select, summary, [data-panel], [data-uid], [data-path] svg')) show(el);
+    if (el && !at.closest('button, a, input, select, summary, [data-panel], [data-uid]') && (isPhone() || !at.closest('[data-path] svg'))) show(el);
   }, true);
 }
 

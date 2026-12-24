@@ -730,6 +730,8 @@ export const UI: Record<string, string> = {
   'The saga is told over paintings of the old North': 'Сага звучит под картины старого Севера',
 
   // ─── 0.24: score, hall of fame, cloud saves ───
+  'All the gods': 'Все боги',
+  'Back to the god': 'Назад к богу',
   'Hall of fame': 'Зал славы',
   'Cloud saves': 'Облачные сохранения',
   'Lairs cleared': 'Очищенные логова',
