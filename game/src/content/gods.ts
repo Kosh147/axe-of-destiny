@@ -5,6 +5,7 @@
 // and the dwarf Andvari's cursed gold passes into the hands of giants.
 
 import type { PathId } from '../core/types';
+import { moddable, onModChange } from '../core/mods';
 
 const HOMES: Record<PathId, string[]> = {
   aesir: ['Ratatosk', 'Thjalfi', 'Gróa', 'Nanna', 'Magni', 'Váli', 'Vidar', 'Ullr', 'Heimdall', 'Bragi', 'Forseti',
@@ -17,9 +18,7 @@ const HOMES: Record<PathId, string[]> = {
     'Regin', 'Fáfnir', 'Andvari', 'Mótsognir', 'Hreidmar'],
 };
 
-export const GOD_HOME: Record<string, PathId> = Object.fromEntries(
-  (Object.entries(HOMES) as [PathId, string[]][]).flatMap(([path, gods]) => gods.map((g) => [g, path])),
-);
+export const GOD_HOME: Record<string, PathId> = {};
 
 /** The people a god belongs to; gods without an entry belong to the Path that worships them. */
 export const godHome = (god: string, fallback: PathId): PathId => GOD_HOME[god] ?? fallback;
@@ -31,3 +30,11 @@ export const PEOPLE: Record<PathId, { kin: string; plural: string }> = {
   jotnar: { kin: 'Jotnar', plural: 'Giants' },
   dvergar: { kin: 'Dvergar', plural: 'Dwarves' },
 };
+
+// What a modification may change (see core/mods.ts).
+moddable('homes', HOMES);
+moddable('people', PEOPLE);
+onModChange(() => {
+  for (const g of Object.keys(GOD_HOME)) delete GOD_HOME[g];
+  for (const [path, gods] of Object.entries(HOMES) as [PathId, string[]][]) for (const g of gods) GOD_HOME[g] = path;
+});

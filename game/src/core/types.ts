@@ -1,7 +1,7 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -161,7 +161,10 @@ export interface Proposal {
   id: number;
   from: number;
   to: number;
-  kind: 'peace' | 'trade';
+  /** 'tribute': the sender wants gold, or there may be war. */
+  kind: 'peace' | 'trade' | 'tribute';
+  /** The gold demanded as tribute. */
+  amount?: number;
   /** The sender offers one of their sons as a hostage. */
   hostage: boolean;
 }
@@ -177,6 +180,23 @@ export interface Diplomacy {
   attitude: number[][];
   hostages: { holder: number; of: number }[];
   proposals: Proposal[];
+}
+
+/** What a computer chieftain remembers from month to month. Records are by the other player's id. */
+export interface Mind {
+  /** The turn its last war ended (or the game began). */
+  restedSince: number;
+  /** When it last demanded tribute of each rival, and when that was refused. */
+  asked: Record<number, number>;
+  refused: Record<number, number>;
+  /** No war before this turn: tribute was paid, or a war has just ended. */
+  truce: Record<number, number>;
+  /** War bands that found nothing to do last month. */
+  idle: number;
+  /** The stronghold its bands are gathering against, and the turn they give up. */
+  siege?: { x: number; y: number; until: number };
+  /** Nothing more can be reached on foot. */
+  wantShip?: boolean;
 }
 
 export interface Player {
@@ -202,6 +222,8 @@ export interface Player {
   victoryPoints: number;
   /** 0–100. Falls when treaties are broken; rises while they are kept. */
   honour: number;
+  /** Computer chieftains only. */
+  mind?: Mind;
 }
 
 export type Difficulty = 'easy' | 'normal' | 'hard' | 'mythic';
@@ -221,6 +243,8 @@ export interface GameSettings {
   rules: Rules;
   /** 'random': a new world from the seed. 'europe': the Viking-age map of Europe (fixed). */
   world?: World;
+  /** Extended only: the modification played by (src/mods). Absent: the Northern saga. */
+  mod?: string;
 }
 
 export type World = 'random' | 'europe';

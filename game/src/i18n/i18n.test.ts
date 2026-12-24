@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { plural, setDictionary, t, translate } from './i18n';
 import * as i18n from './i18n';
 import { RU } from './ru/index';
+import { BASE, useMod } from '../core/mods';
+import '../mods/looks';
+import { FILM } from '../ui/opening';
 import { QUESTS } from '../content/quests';
 import { SAYINGS } from '../content/sayings';
 import { PATH_LORE } from '../content/lore';
@@ -15,31 +18,36 @@ import { BUILDINGS } from '../core/building';
 import { DIFFICULTIES } from '../data/difficulty';
 import { SPELLS } from '../data/spells';
 import { SIZE_NAMES } from '../core/settlement';
-import { PATHS } from '../core/newGame';
+import { DEFAULT_NAMES, PATHS } from '../core/newGame';
 import { VICTORY_INFO } from '../core/actions';
+import { RIVAL_WORDS, TEMPERS } from '../content/rivals';
 
 async function russian() {
   await i18n.setLang('ru');
   setDictionary(RU);
 }
 
+/** Every text of the game being played that is not part of a screen. */
+const allTexts = (): string[] => [
+  ...QUESTS.flatMap((q) => [q.god, q.epithet, q.title, q.text, `${q.god} ${q.epithet}`]),
+  ...QUESTS.flatMap((q) => q.rewards.flatMap((r) => (r.type === 'item' ? [r.item.name] : r.type === 'blessing' ? [r.blessing.name] : []))),
+  ...SAYINGS, ...Object.values(PATH_LORE).flatMap((l) => [l.motto, l.lore, l.music]),
+  ...allBarks(), ...EPITAPHS, ...Object.values(HERO_FATES), ...BEHEADED, ...VICTORY_QUIPS, ...DEFEAT_QUIPS, ...RAID_QUIPS, ...SACK_QUIPS, ...BURN_QUIPS,
+  ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(), ...encounterTexts(), ...MONTHS, ...MONTH_NOTES,
+  ...Object.values(UNITS).flatMap((u) => [u.name, u.plural]),
+  ...Object.values(TERRAIN).map((x) => x.name),
+  ...Object.values(BUILDINGS).flatMap((b) => [b.name, b.text]),
+  ...Object.values(DIFFICULTIES).flatMap((d) => [d.name, d.blurb]),
+  ...Object.values(SPELLS).flatMap((x) => [x.name, x.text]),
+  ...Object.values(VICTORY_INFO).flatMap((v) => [v.label, v.text]),
+  ...Object.values(TEMPERS).flatMap((x) => [x.name, x.blurb]), ...Object.values(RIVAL_WORDS).flatMap((x) => Object.values(x)),
+  ...SIZE_NAMES, ...PATHS.flatMap((p) => [p.name, p.title, p.title.toLowerCase(), PATH_LORE[p.id].blurb]),
+];
+
 describe('Russian', () => {
   it('has every text of the saga', async () => {
     await russian();
-    const texts = [
-      ...QUESTS.flatMap((q) => [q.god, q.epithet, q.title, q.text, `${q.god} ${q.epithet}`]),
-      ...QUESTS.flatMap((q) => q.rewards.flatMap((r) => (r.type === 'item' ? [r.item.name] : r.type === 'blessing' ? [r.blessing.name] : []))),
-      ...SAYINGS, ...Object.values(PATH_LORE).flatMap((l) => [l.motto, l.lore, l.music]),
-      ...allBarks(), ...EPITAPHS, ...Object.values(HERO_FATES), ...BEHEADED, ...VICTORY_QUIPS, ...DEFEAT_QUIPS, ...RAID_QUIPS, ...SACK_QUIPS, ...BURN_QUIPS,
-      ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(), ...encounterTexts(), ...MONTHS, ...MONTH_NOTES,
-      ...Object.values(UNITS).flatMap((u) => [u.name, u.plural]),
-      ...Object.values(TERRAIN).map((x) => x.name),
-      ...Object.values(BUILDINGS).flatMap((b) => [b.name, b.text]),
-      ...Object.values(DIFFICULTIES).flatMap((d) => [d.name, d.blurb]),
-      ...Object.values(SPELLS).flatMap((x) => [x.name, x.text]),
-      ...Object.values(VICTORY_INFO).flatMap((v) => [v.label, v.text]),
-      ...SIZE_NAMES, ...PATHS.flatMap((p) => [p.name, p.title]),
-    ];
+    const texts = allTexts();
     const missing = [...new Set(texts)].filter((x) => translate(x) === x);
     expect(missing).toEqual([]);
   });
@@ -73,5 +81,35 @@ describe('Russian', () => {
     await russian();
     expect(translate('Hrafnsey')).toBe('Hrafnsey');
     expect(translate('  Village  ')).toBe('  Деревня  ');
+  });
+});
+
+describe('The Slavic tale', () => {
+  const inTale = async (l: 'en' | 'ru', fn: () => void) => { await i18n.setLang(l); useMod('slavic'); try { fn(); } finally { useMod(BASE); await i18n.setLang('en'); } };
+  const texts = () => [...new Set([...allTexts(), ...DEFAULT_NAMES, FILM.title, FILM.aria, FILM.year.replace('{year}', '862'), FILM.dream, FILM.thunder, FILM.quest])];
+
+  it('has every text in Russian', () => inTale('ru', () => {
+    expect(texts().filter((x) => /[A-Za-z]{2}/.test(translate(x).replace(/\{\w+\}/g, '')))).toEqual([]);
+    expect(translate('Ratibor of the Polyane, path of men, has taken a clod of earth in hand and sworn. “The dead know no shame.”'))
+      .toBe('Ратибор из рода полян, путь людей, берёт в руку ком земли и клянётся. «Мёртвые сраму не имут.»');
+    expect(translate('5 Upyrs')).toBe('5 упырей');
+    expect(translate('Your bogatyr attacks their upyr.')).toBe('Ваш богатырь атакует их упыря.');
+    expect(translate('You need a longship to cross the sea.')).toBe('Чтобы пересечь море, нужен струг.');
+  }));
+
+  it('is told without the gods and words of the North', async () => {
+    const north = /\b(Odin|Thor|Freya|Freyr|Loki|Hel|Asgard|Midgard|Valhalla|Valkyr\w*|Norns?|jarls?|skalds?|longships?|runes?|Vikings?|sagas?|elf|elves|jotuns?|J\u00f6tnar|\u00c6sir|Vanir|Dvergar|trolls?|draugr|berserkers?|Ragnar\u00f6k|Yggdrasil|dwar(f|ves))\b/i;
+    await inTale('en', () => expect(texts().map((x) => translate(x)).filter((x) => north.test(x))).toEqual([]));
+    const polnoch = /(?<!\p{L})(Один(а|у|ом)(?!\p{L})|Тор(?!\p{L})|Фрей|Локи|Асгард|Вальхалл|валькири|норн|ярл|скальд|драккар|рун(а|ы|ный)|викинг|саг(а|и|у)|альв|ётун|цверг|тролл|драуг|берсерк)/iu;
+    await inTale('ru', () => expect(texts().map((x) => translate(x)).filter((x) => polnoch.test(x))).toEqual([]));
+  });
+
+  it('leaves the saga its own words', async () => {
+    await inTale('ru', () => {});
+    await i18n.setLang('ru');
+    expect(translate('You need a longship to cross the sea.')).toBe('Чтобы пересечь море, нужен драккар.');
+    expect(translate('Slavic tale')).toBe('Славянская быль');
+    await i18n.setLang('en');
+    expect(translate('The skalds will sing of Bjorn.')).toBe('The skalds will sing of Bjorn.');
   });
 });

@@ -24,3 +24,18 @@ To add one: save the scan as `src_img/<number>.jpg` beside the script, add a lin
 | war | War declared on you | 69 | Halfdan Egedius | [Olav den helliges saga - Bondehaeren - H. Egedius.jpg](https://commons.wikimedia.org/wiki/File:Olav_den_helliges_saga_-_Bondehaeren_-_H._Egedius.jpg) |
 | peace | Peace accepted | 117 | Christian Krohg | [Olav den helliges saga-Olav Ragnvald-C. Krohg.jpg](https://commons.wikimedia.org/wiki/File:Olav_den_helliges_saga-Olav_Ragnvald-C._Krohg.jpg) |
 | envoy | A messenger with an offer | 93 | Christian Krohg | [Olav den helliges saga CK4.jpg](https://commons.wikimedia.org/wiki/File:Olav_den_helliges_saga_CK4.jpg) |
+
+## The Slavic tale
+
+`engrave.py` turns paintings into pen drawings of the same series: `python3 engrave.py <folder of scans> ../../src/assets/scenes [names]`. The paintings are the ones listed in `docs/paintings/README.md`, and one more, all in the public domain. The events not listed keep the pictures above.
+
+| Picture | Event | Painting |
+|---|---|---|
+| bogatyrs | A battle won | Vasnetsov, Bogatyrs |
+| field | A battle lost | Vasnetsov, After Prince Igor’s Battle with the Polovtsy |
+| eagles | A hero slain | The same, its right side |
+| gamayun | A quest fulfilled | Vasnetsov, Gamayun |
+| zmey | A monster’s lair | Vasnetsov, Dobrynya’s Fight with the Zmey |
+| wave | A sea serpent | Aivazovsky, The Ninth Wave |
+| princesses | The tale lost | Vasnetsov, Three Princesses of the Underground Kingdom: [Wiktor Michajlowitsch Wassnezow 001.jpg](https://commons.wikimedia.org/wiki/File:Wiktor_Michajlowitsch_Wassnezow_001.jpg) |
+| carpet | The tale won | Vasnetsov, The Flying Carpet |

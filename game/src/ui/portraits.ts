@@ -4,6 +4,7 @@
 // Each god is described by a small spec: hair, beard, headgear, what they hold, and so on.
 
 import type { PathId } from '../core/types';
+import { moddable } from '../core/mods';
 import { EMBLEMS } from './art';
 import { godHome } from '../content/gods';
 
@@ -25,9 +26,9 @@ type Skin = keyof typeof SKIN;
 type Race = 'man' | 'elf' | 'giant' | 'dwarf';
 const RACE_OF: Record<PathId, Race> = { aesir: 'man', vanir: 'elf', jotnar: 'giant', dvergar: 'dwarf' };
 type Hair = keyof typeof HAIR;
-type Beast = 'wolf' | 'bloodwolf' | 'chainwolf' | 'serpent' | 'dragon' | 'squirrel' | 'eagle' | 'pike';
+export type Beast = 'wolf' | 'bloodwolf' | 'chainwolf' | 'serpent' | 'dragon' | 'squirrel' | 'eagle' | 'pike';
 
-interface Spec {
+export interface Spec {
   race?: Race;
   f?: boolean;
   old?: boolean;
@@ -37,13 +38,13 @@ interface Spec {
   style?: 'short' | 'long' | 'braids' | 'none' | 'wild';
   beard?: 'none' | 'short' | 'long' | 'braid' | 'fork';
   head?: 'none' | 'helm' | 'wing' | 'crown' | 'hood' | 'cap' | 'diadem' | 'horns' | 'flames' | 'veil' | 'garland' | 'frost' | 'hat'
-    | 'dhelm' | 'leafhelm' | 'leaves';
+    | 'dhelm' | 'leafhelm' | 'leaves' | (string & {});
   robe?: string;
   cloak?: string;
   hold?: string;
   eye?: 'patch' | 'blind' | 'glow';
   extra?: 'ravens' | 'cats' | 'halfdead' | 'wolves' | 'stump' | 'apron' | 'hoard';
-  beast?: Beast;
+  beast?: Beast | (string & {});
   /** The realm painted behind the god. */
   scene?: Scene;
   /** Wears a mail shirt. */
@@ -52,7 +53,7 @@ interface Spec {
   pets?: ('ravens' | 'wolves' | 'goats' | 'cats' | 'boar')[];
 }
 
-type Scene = 'storm' | 'sea' | 'night' | 'sun' | 'grove' | 'snow' | 'forge' | 'cave' | 'fire' | 'hel' | 'bifrost' | 'war' | 'ice' | 'runes' | 'meadow';
+export type Scene = 'storm' | 'sea' | 'night' | 'sun' | 'grove' | 'snow' | 'forge' | 'cave' | 'fire' | 'hel' | 'bifrost' | 'war' | 'ice' | 'runes' | 'meadow';
 
 /** Each god's realm; others take their Path's. */
 const SCENE_OF: Record<string, Scene> = {
@@ -153,7 +154,7 @@ const SPECS: Record<string, Spec> = {
 
 // ─── Parts ─────────────────────────────────────────────────────────────────
 
-const ln = (w = 1.4) => `stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+export const ln = (w = 1.4) => `stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
 
 function body(p: Spec): string {
   const robe = p.robe ?? '#5a4a3a';
@@ -364,7 +365,12 @@ function dwarfBeard(b: string, hair: string): string {
   return out;
 }
 
+/** Drawings a modification adds: whole beasts by name, and headgear by name (given the cloak's colour). */
+const BEASTS: Record<string, () => string> = moddable('beastArt', {});
+const HEADGEAR: Record<string, (cloak: string) => string> = moddable('headgearArt', {});
+
 function headgear(p: Spec): string {
+  if (p.head && HEADGEAR[p.head]) return HEADGEAR[p.head](p.cloak ?? '#4a3a5a');
   const cloak = p.cloak ?? '#4a3a2a';
   switch (p.head) {
     case 'helm':
@@ -599,7 +605,8 @@ function pets(p: Spec): string {
 
 // ─── Beasts ────────────────────────────────────────────────────────────────
 
-function beast(kind: Beast): string {
+function beast(kind: string): string {
+  if (BEASTS[kind]) return BEASTS[kind]();
   switch (kind) {
     case 'wolf':
     case 'bloodwolf':
@@ -662,6 +669,7 @@ function beast(kind: Beast): string {
         <path d="M54 80 L60 66 L68 82" fill="#6a8a5a" ${ln(0.9)}/>
         <circle cx="60" cy="46" r="12" fill="none" stroke="${INK}" stroke-width="7"/><circle cx="60" cy="46" r="12" fill="none" stroke="${GOLD}" stroke-width="4.5"/>
         <path d="M30 130 Q40 126 50 130 M70 136 Q80 132 90 136" stroke="#bfe2f2" stroke-width="1.4" fill="none"/>`;
+    default: return '';
   }
 }
 
@@ -672,6 +680,12 @@ const RUNES: Record<string, string> = {
   o: 'ᛟ', p: 'ᛈ', q: 'ᚲ', r: 'ᚱ', s: 'ᛊ', t: 'ᛏ', u: 'ᚢ', v: 'ᚹ', w: 'ᚹ', x: 'ᚲᛊ', y: 'ᛁ', z: 'ᛉ', þ: 'ᚦ', ð: 'ᚦ', æ: 'ᚨ', ø: 'ᛟ',
 };
 
+moddable('letters', RUNES);
+moddable('portraits', SPECS);
+moddable('godRealms', SCENE_OF);
+moddable('pathRealms', PATH_SCENE);
+moddable('portraitRaces', RACE_OF);
+
 /** A name written in the elder runes (a loose transliteration, as a carver might). */
 export function toRunes(name: string): string {
   const plain = name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/th/g, 'þ');
@@ -681,7 +695,7 @@ export function toRunes(name: string): string {
 
 /** A god's portrait, carved and painted on a picture stone with a rune band around the edge. */
 export function portrait(god: string, path: PathId, cls = 'portrait'): string {
-  const race = RACE_OF[godHome(god, path)];
+  const race = SPECS[god]?.race ?? RACE_OF[godHome(god, path)];
   const p = withRace(SPECS[god] ?? { hair: 'brown', beard: 'short', robe: '#5a4a3a' }, race);
   const sc = p.scene ?? SCENE_OF[god] ?? PATH_SCENE[path];
   const [s0, s1, light] = SKY[sc];

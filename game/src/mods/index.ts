@@ -1,0 +1,7 @@
+// The modifications the game knows: their rules and texts. Drawings are added in looks.ts, for the
+// page only, so that the rules stay free of it.
+
+import { addMod } from '../core/mods';
+import { SLAVIC } from './slavic';
+
+addMod(SLAVIC);

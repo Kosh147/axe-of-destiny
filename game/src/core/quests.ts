@@ -39,6 +39,8 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
   if (questStatus(p, q) !== 'available') return 'That god will not speak with you yet.';
   p.quest.active = id;
   p.quest.baseline = { ...p.stats };
+  if (q.final) for (const o of s.players) if (o.id !== player && o.alive)
+    (s.reports[o.id] ??= []).push(`${q.god} has set ${p.name} the last task of all: \u201c${describeObjective(q.objective)}\u201d. Once it is done, the saga is theirs.`);
   // A god who asks for monsters slain shows where they lair.
   if (q.objective.type === 'stat' && q.objective.stat === 'lairsCleared') {
     const home = settlementById(s, p.capitalId);

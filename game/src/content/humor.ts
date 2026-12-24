@@ -3,6 +3,7 @@
 
 import type { UnitType } from '../core/types';
 import type { Race } from '../render/figures';
+import { moddable } from '../core/mods';
 
 export const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs.length)];
 /** True with chance p: for "sometimes" jokes, so they stay fresh. */
@@ -171,3 +172,20 @@ export const SAYINGS = [
 /** Wry variants of the plain refusals. */
 export const NO_ROUTE = ['Your army cannot get there.', 'Your army looks at the map, then at you.', 'Not even a goat could find a way there.'];
 export const NO_MOVES = ['This army has no movement left.', 'Your warriors are resting their feet. Loudly.', 'They have marched enough for one month.'];
+
+// What a modification may change (see core/mods.ts).
+moddable('barks', COMMON);
+moddable('barksByRace', BY_RACE);
+moddable('barksByType', BY_TYPE);
+moddable('epitaphs', EPITAPHS);
+moddable('heroFates', HERO_FATES);
+moddable('beheaded', BEHEADED);
+moddable('victoryQuips', VICTORY_QUIPS);
+moddable('defeatQuips', DEFEAT_QUIPS);
+moddable('raidQuips', RAID_QUIPS);
+moddable('sackQuips', SACK_QUIPS);
+moddable('burnQuips', BURN_QUIPS);
+moddable('settleQuips', SETTLE_QUIPS);
+moddable('advice', SAYINGS);
+moddable('noRoute', NO_ROUTE);
+moddable('noMoves', NO_MOVES);

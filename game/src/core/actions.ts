@@ -24,6 +24,7 @@ import {
   armiesAt, armyById, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
 } from './world';
 import { ARMY_MAX, HERO_OF_PATH, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
+import { moddable } from './mods';
 
 export const recruitableFor = (s: GameState, player: number): UnitType[] =>
   [...RECRUITABLE.map((t) => ownKind(s.players[player].path, t)), ...s.players[player].unlocked.filter((t) => !RECRUITABLE.includes(t))];
@@ -60,8 +61,11 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
     // Stepping aboard a ship at sea ends a march on foot.
     const boarding = !a.ship && !a.sky && s.terrain[idx(s, step.x, step.y)] === 'ocean';
     if (boarding && !isLast) break;
-    const friend = boarding ? shipToBoard(s, a, step.x, step.y) : armiesAt(s, step.x, step.y).find((o) => o.owner === a.owner);
-    if (friend && isLast) {
+    const friend = boarding ? shipToBoard(s, a, step.x, step.y) : armiesAt(s, step.x, step.y).filter((o) => o.owner === a.owner)
+      .sort((p, q) => Number(q.units.length + a.units.length <= ARMY_MAX) - Number(p.units.length + a.units.length <= ARMY_MAX))[0];
+    // One's own town has room for any number of war bands, side by side.
+    const beside = !!friend && friend.units.length + a.units.length > ARMY_MAX && settlementAt(s, step.x, step.y)?.owner === a.owner;
+    if (friend && isLast && !beside) {
       if (friend.units.length + a.units.length > ARMY_MAX) break;
       spendMoves(a, cost);
       takeUnits(friend, a);
@@ -637,3 +641,6 @@ export function endTurn(s: GameState): void {
 export function settlementLabel(st: Settlement): string {
   return `${st.name} (${SIZE_NAMES[sizeOf(st.pop)]})`;
 }
+
+// What a modification may change (see core/mods.ts).
+moddable('victoryChoices', VICTORY_INFO);

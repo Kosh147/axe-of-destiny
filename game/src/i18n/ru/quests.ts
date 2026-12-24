@@ -1,6 +1,8 @@
 // The gods and their quests in Russian.
 
-import { QUESTS } from '../../content/quests';
+import '../../content/quests';
+import type { QuestDef } from '../../content/quests';
+import { tableOf } from '../../core/mods';
 
 export const GODS: Record<string, string> = {
   'Mímir': 'Мимир',
@@ -323,7 +325,7 @@ const ITEMS: Record<string, string> = {
 export function questEntries(): Record<string, string> {
   const d: Record<string, string> = { ...GODS, ...EPITHETS, ...TITLES, ...TEXTS, ...ITEMS };
   // "Völund the Smith": a god with an epithet, as the reports and tips write them.
-  for (const q of QUESTS) {
+  for (const q of tableOf<QuestDef[]>('quests')) {
     const god = GODS[q.god] ?? q.god, ep = EPITHETS[q.epithet] ?? q.epithet;
     d[`${q.god} ${q.epithet}`] = `${god} ${ep}`;
   }

@@ -3,6 +3,7 @@
 // embers. Dvergar: stepped key pattern and rune stones.
 
 import type { PathId } from '../core/types';
+import { moddable, onModChange } from '../core/mods';
 
 interface Theme { band: string; line: string; accent: string; gem: string; edge: string; corner: string }
 
@@ -47,6 +48,10 @@ const THEMES: Record<PathId | 'neutral', Theme> = {
       <path d="M8 6 V14 M8 6 L12 9 M8 10 L12 13" stroke="#e0a92a" stroke-width="1.4" fill="none"/>`,
   },
 };
+
+moddable('themes', THEMES);
+// The frames are drawn anew when another game is played.
+onModChange(() => { if (typeof document !== 'undefined') delete document.documentElement.dataset.path; });
 
 function frameSvg(path: PathId | 'neutral'): string {
   const c = THEMES[path];

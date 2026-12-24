@@ -5,6 +5,7 @@
 import { RIVER_DIRS } from './mapgen';
 import { tileHash } from './rng';
 import type { PathId, TerrainId } from './types';
+import { moddable } from './mods';
 
 export const EUROPE = { width: 96, height: 64 } as const;
 const LON0 = -12, LON1 = 42, LAT0 = 71, LAT1 = 35;
@@ -346,3 +347,6 @@ export function europeMap(): EuropeMap {
   }
   return { terrain, rivers, towns };
 }
+
+// What a modification may change (see core/mods.ts).
+moddable('europeTowns', EUROPE_TOWNS);

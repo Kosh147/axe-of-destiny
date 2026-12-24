@@ -1,6 +1,7 @@
 import { type Rng, pick } from './rng';
 import type { Point, TerrainId } from './types';
 import { TERRAIN } from '../data/terrain';
+import { moddable } from './mods';
 
 export interface MapGenOptions {
   width: number;
@@ -224,3 +225,7 @@ export function makeNames(r: Rng, count: number): string[] {
   while (names.size < count) names.add(`New ${pick(r, PREFIX)}${pick(r, SUFFIX)} ${n++}`);
   return [...names];
 }
+
+// What a modification may change (see core/mods.ts).
+moddable('placeBeginnings', PREFIX);
+moddable('placeEndings', SUFFIX);

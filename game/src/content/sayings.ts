@@ -1,5 +1,6 @@
 // Sayings in the manner of the old Norse wisdom poems. Written for this game.
 
+import { moddable } from '../core/mods';
 export const SAYINGS: string[] = [
   'Cattle die, kinsmen die, and you will die too; only the name you win does not die.',
   'Look well at every doorway before you walk in: you never know where a foe sits on the bench.',
@@ -30,3 +31,6 @@ export const SAYINGS: string[] = [
 export function sayingFor(n: number): string {
   return SAYINGS[((n % SAYINGS.length) + SAYINGS.length) % SAYINGS.length];
 }
+
+// What a modification may change (see core/mods.ts).
+moddable('sayings', SAYINGS);

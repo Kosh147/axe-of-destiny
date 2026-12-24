@@ -6,6 +6,7 @@ import { idx, neighbors } from './grid';
 import { sizeOf } from './settlement';
 import type { Army, BuildingId, Castle, GameState, Point, Settlement, Unit } from './types';
 import { armiesAt, armyById, castleAt, exhaust, lairAt, makeUnit, newId, reveal, settlementAt, settlementById } from './world';
+import { moddable } from './mods';
 
 export interface BuildingDef {
   name: string;
@@ -204,3 +205,6 @@ export function seizeCastle(s: GameState, a: Army): Castle | null {
 
 /** Gold for each level of a manned castle whose defenders are beaten. */
 export const CASTLE_BOUNTY = 40;
+
+// What a modification may change (see core/mods.ts).
+moddable('buildings', BUILDINGS);

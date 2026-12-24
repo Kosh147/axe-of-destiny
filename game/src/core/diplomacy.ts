@@ -8,6 +8,7 @@ import { economy } from './settlement';
 import type { Diplomacy, GameState, Relation } from './types';
 import { newId } from './world';
 import { UNITS } from '../data/units';
+import { TEMPERS } from '../content/rivals';
 
 export const TRADE_NAMES = ['None', 'Limited', 'Partial', 'Full'] as const;
 /** Share of the two partners' combined tax income that each of them earns from trade. */
@@ -124,6 +125,11 @@ function makePeace(s: GameState, from: number, to: number, hostage: boolean): vo
   }
   changeAttitude(s, to, from, 15);
   changeAttitude(s, from, to, 15);
+  // A computer chieftain keeps the peace it made for a good while.
+  for (const [a, b] of [[from, to], [to, from]]) {
+    const m = s.players[a].mind;
+    if (m) { m.truce[b] = s.turn + 2 * TRUCE; m.restedSince = s.turn; }
+  }
 }
 
 function raiseTrade(s: GameState, a: number, b: number): void {
@@ -140,13 +146,17 @@ export function strength(s: GameState, p: number): number {
 }
 
 /** Would computer player `ai` accept this offer from `from`? */
-export function aiAccepts(s: GameState, ai: number, from: number, kind: 'peace' | 'trade', hostage: boolean): boolean {
+export function aiAccepts(s: GameState, ai: number, from: number, kind: 'peace' | 'trade' | 'tribute', hostage: boolean): boolean {
+  if (kind === 'tribute') return s.players[ai].gold > 60 && strength(s, from) > strength(s, ai) * 1.6;
   let score = attitude(s, ai, from) + (s.players[from].honour - 50) / 2;
   if (kind === 'peace') {
     if (hostage) score += 25;
     if (strength(s, ai) < strength(s, from)) score += 15;
     // A fresh war is not given up lightly.
     if (relation(s, ai, from) === 'war' && s.diplomacy.declaredWar[ai][from] >= 0 && s.turn - s.diplomacy.declaredWar[ai][from] < 3) score -= 30;
+    // A long war wears out the will to fight, sooner in some than in others.
+    const began = Math.max(s.diplomacy.declaredWar[ai][from], s.diplomacy.declaredWar[from][ai]);
+    if (relation(s, ai, from) === 'war' && began >= 0 && s.turn - began > TEMPERS[s.players[ai].path].patience) score += 35;
     return score >= 10;
   }
   return score >= -10;
@@ -179,15 +189,47 @@ export function propose(s: GameState, from: number, to: number, kind: 'peace' | 
   return `Your messenger sails to ${pt.name}. You will hear the answer soon.`;
 }
 
-function applyProposal(s: GameState, from: number, to: number, kind: 'peace' | 'trade', hostage: boolean): void {
+function applyProposal(s: GameState, from: number, to: number, kind: 'peace' | 'trade' | 'tribute', hostage: boolean): void {
   if (kind === 'peace') makePeace(s, from, to, hostage);
-  else raiseTrade(s, from, to);
+  else if (kind === 'trade') raiseTrade(s, from, to);
+}
+
+/** Months without war that a tribute buys. */
+export const TRUCE = 12;
+
+/** What `to` could be asked for: a fifth of the treasury, in tens. */
+export const tributeOf = (s: GameState, to: number) => Math.max(30, Math.round(s.players[to].gold * 0.02) * 10);
+
+/** A computer chieftain asks for gold and hints at war. Another one pays only when clearly weaker. */
+export function demandTribute(s: GameState, from: number, to: number): void {
+  const amount = tributeOf(s, to);
+  if (s.diplomacy.proposals.some((p) => p.from === from && p.to === to && p.kind === 'tribute')) return;
+  const p = { id: newId(s), from, to, kind: 'tribute' as const, hostage: false, amount };
+  s.diplomacy.proposals.push(p);
+  if (s.players[to].kind === 'ai') answerProposal(s, p.id, s.players[to].gold >= amount && strength(s, from) > strength(s, to) * 1.6);
+}
+
+function answerTribute(s: GameState, from: number, to: number, amount: number, accept: boolean): void {
+  const pf = s.players[from], pt = s.players[to];
+  if (accept && pt.gold >= amount) {
+    pt.gold -= amount;
+    pf.gold += amount;
+    changeAttitude(s, from, to, 10);
+    if (pf.mind) { pf.mind.truce[to] = s.turn + TRUCE; delete pf.mind.refused[to]; }
+    report(s, from, `${pt.name} paid you a tribute of ${amount} gold.`);
+  } else {
+    changeAttitude(s, from, to, -15);
+    changeHonour(s, to, 1);
+    if (pf.mind) pf.mind.refused[to] = s.turn;
+    report(s, from, `${pt.name} refused to pay you tribute.`);
+  }
 }
 
 export function answerProposal(s: GameState, id: number, accept: boolean): void {
   const p = s.diplomacy.proposals.find((x) => x.id === id);
   if (!p) return;
   s.diplomacy.proposals = s.diplomacy.proposals.filter((x) => x !== p);
+  if (p.kind === 'tribute') return answerTribute(s, p.from, p.to, p.amount ?? 0, accept);
   const to = s.players[p.to];
   if (accept && (p.kind === 'trade' ? tradeLevel(s, p.from, p.to) < maxTrade(s, p.from, p.to) : relation(s, p.from, p.to) !== 'peace')) {
     applyProposal(s, p.from, p.to, p.kind, p.hostage);

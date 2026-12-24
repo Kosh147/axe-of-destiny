@@ -326,6 +326,17 @@ They see only what they have explored and play by the same rules.
 - **Two games (0.12):** the main menu starts each ruleset from its own button, *New Classic game* and *New Extended game*, because they will keep growing apart. The ruleset is shown as a tag in the top bar and in the list of saved games.
 - **New features:** anything new that the original did not have goes into Extended only. Interface and look (grouping armies, peace and war dots, figures and battle effects) are the same in both.
 
+### Computer chieftains (0.22, `src/core/ai.ts`)
+
+They play by the player's rules and act only on lands they have explored. Easy gives them 25% less income, Hard 20% more and Mythic 40% more.
+
+- **Tempers** (`src/content/rivals.ts`): the Path of Men hunts whoever stands highest with the gods, the Elves settle and build castles, the Giants fall on the weakest, the Dwarves ask for silver first. The diplomacy screen shows the temper and what travellers say of their plans.
+- **War:** a chieftain weighs greed, grudges, envy of a leader and the wishes of the gods against distance, friendship, trade and treaties (`warDesire`). Below Mythic, one war at a time, and none before turn 30, 18, 12 or 8 by difficulty. They do not all fall on one victim, unless that one is close to winning. Wars end when a side is beaten or weary.
+- **Tribute:** a stronger chieftain may demand a fifth of the treasury. Paying buys twelve months without war; refusing is remembered for six.
+- **War bands** muster in the capital and go for what is worth most for the way: towns, lairs, castles, enemy bands, empty sites, unknown lands. The odds come from some nine hundred measured battles, and from Normal up they think a doubtful fight through first. Strongholds too big for one band are besieged by several.
+- **The last task** of a Path is announced to everyone, so that a leader can still be stopped.
+
+
 ### From the original (both rulesets)
 - **The map of Europe in 793:** chosen as a world in the new-game form, the same in every game.
   - It covers Ireland to the Volga lands and the North Cape to Africa, on 96×64 tiles.
@@ -505,6 +516,7 @@ src/
 | **0.19 New figures** ✅ | Every unit told apart by its outline; more detail on dress and weapons; troll, wolf, wyrm, sea serpent and horse redrawn (`src/render/figures.ts`) |
 | **0.20 The opening film** ✅ | Full-screen opening of public-domain paintings cut to the music; painted title screen; a narrator reads the saga and the gods' names |
 | **0.21 Towns that bite back** ✅ | Dearer troops and roads, garrisons with many archers and no farmers from forts up, more and larger towns, castles beside independent towns; meetings in the wild (giant spiders, giants, bears, the dead, a kraken); whole tiers of gods to complete, with harder tasks; Norse month names; sources of income in the treasury tooltip; glory draws volunteers; marches always shown walking; den names on the map; recorded music only. Save v14 |
+| **0.22 A set of games** ✅ | Extended opens a choice of games: modifications that may change any table of the game and never touch Classic (docs/MODS.md). The first is the Slavic tale: four peoples, 76 quests of 59 gods and heroes, its own warriors, portraits, frames, hero endings, map of Europe in 862, film over paintings by Vasnetsov and Aivazovsky, and narrator, in English and Russian. Knights redrawn, a horse for each people. Computer chieftains rethought: tempers, tribute, sieges, castles, scouting, wars that end; capitals always have neighbours by land |
 | **0.17 Wounds and bows** ✅ | Wounds last until the owner's next turn; elf-lords and wizards shoot one tile farther than archers (5); the elf-lord carries a bow |
 | **0.16 Months and gods** ✅ | A turn is a month (from March 793; the date shows in the top bar), quests speak of months' march, Classic defenders climb out over their own walls leaving ladders, defenders outranged by the foe's bows march out, quests give each people's own warriors, wizards only at tier 5 from a neighbouring god, two more neighbour-god quests per tree |
 | **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |

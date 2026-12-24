@@ -5,6 +5,7 @@ import type { Rng } from './rng';
 import type { GameState, Lair, LairKind, TerrainId, UnitType } from './types';
 import { makeUnit, newId } from './world';
 import type { ItemTemplate } from '../content/quests';
+import { moddable } from './mods';
 
 export interface LairDef {
   name: string;
@@ -156,3 +157,9 @@ export const lairTexts = (): string[] => [
   ...Object.values(LORE).flatMap((l) => [...l.names, ...l.woes]),
   ...[...HOARD, ...WYRM_HOARD].map((i) => i.name),
 ];
+
+// What a modification may change (see core/mods.ts).
+moddable('lairs', LAIRS);
+moddable('hoard', HOARD);
+moddable('wyrmHoard', WYRM_HOARD);
+moddable('lairLore', LORE);

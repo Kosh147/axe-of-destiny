@@ -2,10 +2,15 @@
 // [one, of one / two to four (genitive singular), five or more (genitive plural), many (nominative plural)].
 // Every unit here is a masculine living being, so its accusative is its genitive.
 
-import { UNITS } from '../../data/units';
+import '../../data/units';
+import type { UnitDef } from '../../data/units';
+import { tableOf } from '../../core/mods';
 import type { UnitType } from '../../core/types';
 
-const FORMS: Record<UnitType, [string, string, string, string]> = {
+/** One, two to four, five or more, many. */
+export type Forms = [string, string, string, string];
+
+const FORMS: Record<UnitType, Forms> = {
   hero: ['ярл', 'ярла', 'ярлов', 'ярлы'],
   elfLord: ['князь альвов', 'князя альвов', 'князей альвов', 'князья альвов'],
   jotun: ['ётун', 'ётуна', 'ётунов', 'ётуны'],
@@ -37,13 +42,15 @@ const SHORT: Partial<Record<UnitType, string>> = {
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-export function unitEntries(): Record<string, string> {
+/** The dictionary of a game's warriors: their Russian forms, and short names where they have one. */
+export function unitEntries(mod?: string, own: Partial<Record<UnitType, Forms>> = FORMS, short = SHORT): Record<string, string> {
+  const UNITS = tableOf<Record<UnitType, UnitDef>>('units', mod);
   const d: Record<string, string> = {};
-  for (const [type, [one, few, many, pl]] of Object.entries(FORMS) as [UnitType, [string, string, string, string]][]) {
+  for (const [type, [one, few, many, pl]] of Object.entries(own) as [UnitType, Forms][]) {
     const u = UNITS[type];
     d[u.name] = cap(one);
     d[u.plural] = cap(pl);
-    if (SHORT[type]) d[u.short] = SHORT[type]!;
+    if (short[type]) d[u.short] = short[type]!;
     const count = `{n} {n|${one}|${few}|${many}}`;
     d[`{n} ${u.name}`] = count;
     d[`{n} ${u.plural}`] = count;
