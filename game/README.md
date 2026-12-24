@@ -34,6 +34,8 @@ There is no server and no accounts. Saves stay in each player's browser and can 
 | D | Diplomacy |
 | M | Mute or unmute sound |
 
+On a phone or tablet: tap to select and give orders, press and hold for what a right-click does (or to read what a button is for), drag with one finger, zoom with two. "Add to Home Screen" in the browser menu runs the game full-screen.
+
 ## Code layout
 
 - `src/core/`: pure game rules (no DOM). All state changes go through `actions.ts`.

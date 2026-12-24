@@ -1,0 +1,172 @@
+/* Phones. Every rule here sits inside a query for touch screens, so a laptop never sees any of it.
+   The first query must stay the same as PHONE in src/touch.ts. */
+
+@media (pointer: coarse) {
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
+  #map canvas, #battle-field canvas { touch-action: none; }
+  button, select, summary, .ucard, .chip { touch-action: manipulation; }
+}
+
+@media (pointer: coarse) and (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  :root { --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px); }
+  .frame { border-width: 7px; }
+
+  /* ─── The bars ─── */
+  #topbar { top: var(--st); left: var(--sl); right: var(--sr); padding: 1px 3px; gap: 5px; }
+  #topbar .brand, #topbar .spacer, #turn-info .rules-tag, .tb-who b { display: none; }
+  #turn-info { gap: 5px; flex: 1; min-width: 0; }
+  #turn-info .chip { font-size: 13px; padding: 4px 7px 4px 5px; }
+  #turn-info .quest-chip { min-height: 38px; font-size: 13px; line-height: 1.1; padding: 2px 8px 2px 5px; }
+  #topbar button[data-action] { min-width: 40px; height: 38px; padding: 0; justify-content: center; }
+  #bottombar { left: var(--sl); right: var(--sr); bottom: var(--sb); padding: 1px 3px; gap: 5px; }
+  #bottombar .spacer, #hint { display: none; }
+  #bottombar button { flex: 1; min-height: 42px; justify-content: center; padding: 4px 6px; font-size: 14px; line-height: 1.1; }
+  #bottombar button.primary { flex: 1.25; }
+  #bottombar.busy button { opacity: 0.45; }
+
+  /* ─── The panel: a sheet that folds down to its heading and its orders ─── */
+  #panel { display: flex; flex-flow: row wrap; align-content: flex-start; gap: 5px; padding: 3px 5px 5px; overscroll-behavior: contain; }
+  #panel > * { flex: 0 0 100%; min-width: 0; margin-top: 0; margin-bottom: 0; order: 5; }
+  #panel > svg.divider { display: none; }
+  #panel > .ph { order: 0; padding-right: 42px; min-height: 40px; }
+  #panel > .ph .chips { margin: 0; }
+  #panel > .ph svg.shield { width: 32px; height: 32px; }
+  #panel > .iconbar { display: contents; }
+  #panel > .iconbar .ibtn { order: 1; flex: 1 0 40px; max-width: 64px; height: 42px; padding: 0; justify-content: center; }
+  #panel > .iconbar.orders .ibtn { order: 0; }
+  #panel > .iconbar.orders .ibtn[data-panel="go"] { flex: 3 0 76px; max-width: none; }
+  /* What cannot be done now takes no room; Go stays, as the place to look for it. */
+  #panel > .iconbar .ibtn:disabled:not([data-panel="go"]) { display: none; }
+  #panel > .sail { order: 2; }
+  #panel .sail button { min-height: 36px; font-size: 12px; }
+  #panel > .ucards { order: 3; display: flex; overflow-x: auto; gap: 5px; overscroll-behavior: contain; }
+  #panel > .ucards .ucard { flex: 0 0 66px; }
+  #panel > .cnt { order: 4; }
+  #panel .build-row button, #panel .road-row button, #panel .btile { min-height: 40px; }
+  #panel .ph .help { right: 74px; top: 8px; }
+  #panel .ph:has(.ph-close) .help { margin-right: 0; }
+  #panel .ph-close { right: 40px; top: 4px; width: 32px; height: 32px; font-size: 20px; }
+  #panel > .fold { position: absolute; right: 5px; top: 5px; width: 36px; height: 36px; padding: 0; order: 0; flex: none; z-index: 1; font-size: 15px; line-height: 1; justify-content: center; }
+  #panel.folded > :not(.ph, .fold, .iconbar) { display: none; }
+  #panel.folded { overflow: hidden; }
+  /* A finger on the heading opens and closes the sheet, so what is written there gives way to buttons. */
+  #panel .ph h3 { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 58px; }
+
+  #toast { bottom: auto; top: calc(var(--st) + 104px); width: max-content; max-width: 88vw; text-align: center; }
+  #tip { max-width: min(290px, 84vw); font-size: 14px; z-index: 120; }
+
+  /* ─── Dialogs ─── */
+  #modal#modal { min-width: 0; width: calc(100vw - 8px - var(--sl) - var(--sr)); max-width: 640px; max-height: calc(100dvh - 8px - var(--st) - var(--sb));
+    border-width: 10px; padding: 10px 12px 0; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  #modal h2 { font-size: 20px; }
+  #modal button { min-height: 40px; }
+  #modal input:not([type="checkbox"], [type="range"]), #modal select { font-size: 16px; min-height: 40px; }
+  #modal input[type="checkbox"] { width: 24px; height: 24px; }
+  #modal input[type="range"] { height: 34px; }
+  #modal summary { padding: 8px 0; }
+  /* The answers stay in reach of the thumb, however long the page. */
+  #modal > .buttons { position: sticky; bottom: 0; z-index: 3; margin: 12px -12px 0; padding: 8px 12px; gap: 8px; background: linear-gradient(180deg, #e6d5a800, #e6d5a8 10px); }
+  #modal > .buttons:empty { padding: 0 0 10px; background: none; }
+  #modal > .buttons button { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+  .help svg.ico { width: 22px; height: 22px; }
+
+  .title-screen .menu { width: min(320px, 100%); gap: 8px; }
+  .title-screen .langs button { min-height: 36px; min-width: 92px; }
+  .path-card .who button { min-height: 38px; font-size: 12px; }
+  .path-card svg.shield.lg { width: 46px; height: 46px; }
+  .path-lore { min-height: 0; }
+  .rcards { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+  .rcard button { min-height: 38px; }
+  .dip-actions button, .tabs button { flex: 1 1 auto; justify-content: center; }
+  .dip-actions .gift { flex: 1 1 100%; }
+  .choices:has(.card) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .choice.card { min-width: 0; }
+  .choice.card .clabel { flex-wrap: wrap; }
+  .slot-acts button { font-size: 13px; padding: 2px 10px; }
+
+  .saves tr { display: block; padding: 8px 0; border-top: 1px solid #2b1d1022; }
+  .saves td { display: block; border: none; }
+  #modal .saves td { border: none; padding: 3px 0; }
+  .saves td:last-child { display: flex; gap: 6px; }
+  .saves td:last-child button { flex: 1; }
+
+  /* The gods: the chosen god first, the tree below, and the answers always in reach. */
+  .tree .tier { gap: 4px; grid-template-columns: minmax(58px, 1fr) auto minmax(58px, 1fr); }
+  .tree .tier .mid, .tree .tier .side { gap: 4px; }
+  .tree { padding: 8px 4px; }
+  #modal .god { min-width: 54px; min-height: 0; padding: 3px 2px 2px; }
+  .tree .god svg.portrait.node { height: 46px; }
+  .tree .god.final svg.portrait.node { height: 60px; }
+  .god .gname { font-size: 11px; }
+  #modal .gods-layout .quest-detail .buttons { position: sticky; bottom: 0; z-index: 3; margin: 0; padding: 8px 0; gap: 8px; background: linear-gradient(180deg, #e6d5a800, #e6d5a8 10px); }
+  #modal .gods-layout .quest-detail .buttons button { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+
+  /* The film. */
+  .opening { --bar: 5dvh; }
+  .op-hint { display: none; }
+  #modal-backdrop.cinema #modal#modal { width: auto; max-width: none; max-height: none; padding: 0; border: none; }
+  #modal-backdrop.cinema #modal > .buttons { position: absolute; right: calc(10px + var(--sr)); bottom: calc(8px + var(--sb)); left: auto; background: none; padding: 0; margin: 0; }
+  #modal-backdrop.start #modal#modal { border: none; padding: 14px 16px 8px; width: min(420px, calc(100vw - 28px)); }
+
+  /* ─── Battle ─── */
+  #battle-top { top: var(--st); gap: 12px; padding: 1px 8px; font-size: 13px; white-space: nowrap; }
+  #battle-hud { left: var(--sl); right: var(--sr); bottom: var(--sb); padding: 4px 6px; gap: 5px; }
+  #b-buttons { gap: 6px; }
+  #b-buttons button { flex: 1 0 44px; max-width: 80px; height: 44px; padding: 0 6px; justify-content: center; }
+  .bunit img.fig.lg { width: 46px; height: 46px; }
+  .bunit .chips { margin: 2px 0; }
+  .bunit > div { min-width: 0; }
+  .hpbar { max-width: 100%; }
+
+  @media (orientation: portrait) {
+    #topbar { flex-wrap: wrap; }
+    #turn-info { flex: 0 0 100%; }
+    #turn-info .quest-chip { margin-left: auto; }
+    #turn-info .quest-chip:has(> svg.ico) { flex: 0 1 auto; min-width: 0; font-size: 12px; gap: 2px; padding: 2px 5px 2px 3px; }
+    #turn-info { gap: 4px; }
+    #turn-info .chip { padding: 4px 5px 4px 4px; }
+    #topbar button[data-action] { flex: 1; }
+    #panel { top: auto; left: var(--sl); right: var(--sr); width: auto; bottom: calc(60px + var(--sb)); max-height: 48dvh; }
+    #modal-backdrop.start { align-items: center; }
+    .path-cards { grid-template-columns: 1fr 1fr; }
+    .gods-layout { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .gods-layout .quest-detail { display: contents; }
+    .gods-layout .tree { order: 1; }
+    #modal .gods-layout .quest-detail .buttons { order: 2; }
+    .gear-hero { flex-direction: column; }
+    .gear-hero .gh-fig { width: auto; }
+    .gear-hero .slots { grid-template-columns: 1fr 1fr; }
+    .versus { gap: 4px; }
+    .choice.card img.scene { height: 84px; }
+    #battle-top { left: var(--sl); right: var(--sr); transform: none; justify-content: space-between; }
+    #battle-field { top: calc(40px + var(--st)); bottom: calc(172px + var(--sb)); }
+    #battle-hud { height: 168px; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; font-size: 13px; }
+    #b-log { min-height: 0; }
+  }
+
+  @media (orientation: landscape) {
+    /* Everything but the bar on top stands in one column at the right. */
+    #panel { top: calc(54px + var(--st)); right: var(--sr); width: 268px; max-height: calc(100dvh - 114px - var(--st) - var(--sb)); }
+    #bottombar { left: auto; width: 268px; }
+    #toast { top: calc(var(--st) + 62px); }
+    #modal#modal { max-width: 760px; }
+    #modal-backdrop.start { justify-content: center; }
+    #modal-backdrop.start #modal#modal { margin: 0; width: min(640px, calc(100vw - 28px)); }
+    .title-screen .menu, .title-screen .mode-pair { width: 100%; grid-template-columns: 1fr 1fr; }
+    .title-screen .mode-pair, .title-screen .menu > [data-t="resume"] { grid-column: 1 / -1; }
+    .title-screen .logo { max-height: 84px; }
+    .title-screen .tagline { display: none; }
+    .title-screen .disclaimer { margin-top: 6px; }
+    .gods-lore { display: none; }
+    .gods-layout { grid-template-columns: minmax(0, 1fr) 280px; height: calc(100dvh - 82px - var(--st) - var(--sb)); }
+    .gods-layout .tree, .gods-layout .quest-detail { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+    #panel .ph .help { display: none; }
+    #panel .ph h3 { padding-right: 36px; }
+    img.scene { max-height: 34dvh; }
+    #battle-top { left: auto; right: var(--sr); width: 210px; transform: none; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+    #battle-top > .gold { order: 3; flex: 0 0 100%; text-align: center; }
+    #battle-field { top: 0; bottom: 0; left: var(--sl); right: calc(210px + var(--sr)); }
+    #battle-hud { left: auto; top: calc(64px + var(--st)); width: 210px; height: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; font-size: 12.5px; }
+  }
+}

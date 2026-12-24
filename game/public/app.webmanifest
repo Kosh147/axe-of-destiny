@@ -1,0 +1,14 @@
+{
+  "name": "Axe of Destiny",
+  "short_name": "Axe of Destiny",
+  "description": "A saga of chieftains and gods",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#0a0f15",
+  "theme_color": "#0a0f15",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

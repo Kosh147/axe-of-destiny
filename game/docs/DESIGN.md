@@ -297,6 +297,18 @@ Implemented in `src/core/diplomacy.ts`; open the screen with **D** or the Diplom
   - Computer chieftains weigh it when they answer your offers.
 - **Answers:** computer chieftains answer at once, based on how they feel about you, your honour and the balance of strength. Human players get a messenger at the start of their next turn.
 
+### Phones (0.23, `src/touch.ts`, `src/mobile.css`)
+
+The game is designed for a laptop first. All phone styles sit in `mobile.css`, inside queries for touch screens; code asks `isPhone()` (a small touch screen) or `isTouch()` (tablets too), and both say no on a laptop.
+
+- **Map:** tap to order, press and hold for what a right-click does, one finger drags, two zoom. The map centres on what the bars and the panel leave free.
+- **Tips:** press and hold a button to read its tip without pressing it; tap a chip. Words about clicks and keys are turned into words about fingers (`fingerWords`).
+- **Panel:** folds to its heading and orders; at the bottom of an upright phone, at the right of one on its side.
+- **Battle:** the square under the finger lights up, and the order is given when the finger is lifted.
+- **Between turns** the screen is drawn after each computer chieftain, and the month is autosaved when the page is hidden.
+- `app.webmanifest` lets the game be added to the home screen and run without the browser's bars.
+
+
 ### Computer chieftains (`src/core/ai.ts`)
 They see only what they have explored and play by the same rules.
 
@@ -517,6 +529,7 @@ src/
 | **0.20 The opening film** ✅ | Full-screen opening of public-domain paintings cut to the music; painted title screen; a narrator reads the saga and the gods' names |
 | **0.21 Towns that bite back** ✅ | Dearer troops and roads, garrisons with many archers and no farmers from forts up, more and larger towns, castles beside independent towns; meetings in the wild (giant spiders, giants, bears, the dead, a kraken); whole tiers of gods to complete, with harder tasks; Norse month names; sources of income in the treasury tooltip; glory draws volunteers; marches always shown walking; den names on the map; recorded music only. Save v14 |
 | **0.22 A set of games** ✅ | Extended opens a choice of games: modifications that may change any table of the game and never touch Classic (docs/MODS.md). The first is the Slavic tale: four peoples, 76 quests of 59 gods and heroes, its own warriors, portraits, frames, hero endings, map of Europe in 862, film over paintings by Vasnetsov and Aivazovsky, and narrator, in English and Russian. Knights redrawn, a horse for each people. Computer chieftains rethought: tempers, tribute, sieges, castles, scouting, wars that end; capitals always have neighbours by land |
+| **0.23 In the hand** | The game on a phone: finger gestures, folding panel, layouts for both ways of holding it, home-screen icon. The laptop version is unchanged |
 | **0.17 Wounds and bows** ✅ | Wounds last until the owner's next turn; elf-lords and wizards shoot one tile farther than archers (5); the elf-lord carries a bow |
 | **0.16 Months and gods** ✅ | A turn is a month (from March 793; the date shows in the top bar), quests speak of months' march, Classic defenders climb out over their own walls leaving ladders, defenders outranged by the foe's bows march out, quests give each people's own warriors, wizards only at tier 5 from a neighbouring god, two more neighbour-god quests per tree |
 | **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |

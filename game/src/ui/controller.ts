@@ -16,6 +16,7 @@ import { RACE_OF_PATH, type Race } from '../render/figures';
 const INDEPENDENT_COLOR = 0xb08a52;
 import { applyTheme, dividerSvg } from './ornaments';
 import { portrait } from './portraits';
+import { breath, isPhone, isTouch, isUpright } from '../touch';
 import { tip } from './tooltip';
 import { sayingFor } from '../content/sayings';
 import { FILM, PAINTINGS, paintingUrl, playOpening, storyboard, setTitleScene, titleScene, wakeTitleScene } from './opening';
@@ -152,6 +153,54 @@ export class Controller {
       btn.addEventListener('click', () => this.onAction(btn.dataset.action!)));
     window.addEventListener('keydown', (e) => this.onKey(e));
     $('import-file').addEventListener('change', (e) => this.onImport(e));
+    if (isTouch()) this.bindPhone();
+  }
+
+  // ─── Phones ────────────────────────────────────────────────────────────
+
+  /** Which kinds of panel are folded down to their heading. */
+  private folded = { army: true, info: false, overview: true };
+
+  private bindPhone(): void {
+    // Phones close pages they do not show, without a word: keep the month's work.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'hidden' || !this.s || this.s.over || this.modalOpen || this.marching || this.battleScreen.running) return;
+      saveGame(AUTOSAVE, this.s).catch((err) => console.warn('Autosave failed', err));
+    });
+    // Turned round: what was being looked at stays in view.
+    this.view.app.renderer.on('resize', () => {
+      const at = this.s && (this.selected ?? this.info ?? settlementById(this.s, this.me.capitalId));
+      if (at) this.focusOn(at.x, at.y);
+    });
+  }
+
+  /** Center the map on a tile, in the part of it that a phone's bars and panel leave free. */
+  private focusOn(x: number, y: number): void {
+    this.view.centerOn(x, y);
+    // The panel may be about to change: look again once this step is done.
+    if (isPhone()) queueMicrotask(() => { this.measureCover(); this.view.centerOn(x, y); });
+  }
+
+  private measureCover(): void {
+    const none = { top: 0, right: 0, bottom: 0, left: 0 };
+    if (!isPhone()) { this.view.covered = none; return; }
+    const top = $('topbar').getBoundingClientRect().bottom, panel = $('panel').getBoundingClientRect();
+    this.view.covered = isUpright() ? { ...none, top, bottom: window.innerHeight - panel.top } : { ...none, top, right: window.innerWidth - panel.left };
+  }
+
+  /** The handle that folds the panel away, and its heading too. */
+  private foldPanel(el: HTMLElement): void {
+    const kind = this.selected ? 'army' : this.info ? 'info' : 'overview';
+    const set = () => {
+      el.classList.toggle('folded', this.folded[kind]);
+      el.querySelector('.fold')!.textContent = this.folded[kind] ? '▲' : '▼';
+      this.measureCover();
+    };
+    el.insertAdjacentHTML('afterbegin', `<button class="fold" aria-label="${translate('Details')}"></button>`);
+    const flip = () => { this.folded[kind] = !this.folded[kind]; el.scrollTop = 0; set(); };
+    el.querySelector('.fold')!.addEventListener('click', flip);
+    el.querySelector('.ph h3')?.addEventListener('click', flip);
+    set();
   }
 
   // ─── Accessors ─────────────────────────────────────────────────────────
@@ -202,7 +251,7 @@ export class Controller {
     this.checkOrders();
     this.selectNextArmy(false);
     const focus = this.selected ?? settlementById(s, this.me.capitalId) ?? s.armies.find((a) => a.owner === s.current);
-    if (focus) this.view.centerOn(focus.x, focus.y);
+    if (focus) this.focusOn(focus.x, focus.y);
     this.render();
     const humansAlive = s.players.filter((p) => p.kind === 'human' && p.alive).length;
     sound.setMood('map', this.me.path, this.seasonCue());
@@ -250,9 +299,17 @@ export class Controller {
   private async finishTurn(): Promise<void> {
     const s = this.game;
     let guard = 0;
-    while (!s.over && s.players[s.current].kind === 'ai' && guard++ < 16) {
-      playAiTurn(s);
-      endTurn(s);
+    const slow = isTouch();
+    if (slow) { this.marching = true; $('bottombar').classList.add('busy'); }
+    try {
+      while (!s.over && s.players[s.current].kind === 'ai' && guard++ < 16) {
+        // A phone thinks slowly: let it draw between one chieftain and the next.
+        if (slow) { await breath(); if (this.s !== s) return; }
+        playAiTurn(s);
+        endTurn(s);
+      }
+    } finally {
+      if (slow) { this.marching = false; $('bottombar').classList.remove('busy'); }
     }
     if (!s.players.some((p) => p.kind === 'human' && p.alive)) s.over = true;
     if (s.over) {
@@ -351,7 +408,7 @@ export class Controller {
       case 'o': return this.goArmy();
       case 'c': {
         const a = this.selected;
-        if (a) this.view.centerOn(a.x, a.y);
+        if (a) this.focusOn(a.x, a.y);
         return;
       }
       case 'r': return this.showRecruit();
@@ -483,7 +540,7 @@ export class Controller {
     this.info = null;
     this.picked.clear();
     this.previewDest();
-    if (wrap) this.view.centerOn(next.x, next.y);
+    if (wrap) this.focusOn(next.x, next.y);
   }
 
   /** Space: this army does nothing more this turn. */
@@ -637,6 +694,8 @@ export class Controller {
         if (this.picked.has(id)) this.picked.delete(id); else this.picked.add(id);
         this.render();
       }));
+    if (isPhone()) this.foldPanel(el);
+    else el.classList.remove('folded');
   }
 
   /** The chosen warriors of the selected army, kept only while that army stays selected. */
@@ -1064,7 +1123,7 @@ export class Controller {
           if (!msg) sound.play('build');
           this.toast(msg ?? 'The road is laid.');
         } else if (kind === 'goto') {
-          this.view.centerOn(Number(x), Number(y));
+          this.focusOn(Number(x), Number(y));
           this.info = { x: Number(x), y: Number(y) };
           this.selectedArmyId = null;
           this.pending = null;
@@ -1101,6 +1160,7 @@ export class Controller {
     setTitleScene(backdrop.querySelector<HTMLImageElement>('.title-scene img')!);
     if (opts.opaque && opts.look !== 'cinema') wakeTitleScene(backdrop.querySelector<HTMLElement>('.title-scene')!);
     box.innerHTML = `${html}<div class="buttons"></div>`;
+    if (isPhone()) box.scrollTop = 0;
     const bar = box.querySelector('.buttons')!;
     for (const b of buttons) {
       const btn = document.createElement('button');
@@ -1196,7 +1256,7 @@ export class Controller {
         <label>Blood and gore</label><select id="pref-gore"><option value="full" ${prefs.gore === 'full' ? 'selected' : ''}>Full saga: heads may roll</option><option value="mild" ${prefs.gore === 'mild' ? 'selected' : ''}>Mild: a little red</option></select>
         <label>Warriors talk</label><input id="pref-barks" type="checkbox" ${prefs.barks ? 'checked' : ''} />
       </div>
-      <p class="muted small">Press <b>M</b> at any time to mute or unmute.</p>
+      ${isTouch() ? '' : '<p class="muted small">Press <b>M</b> at any time to mute or unmute.</p>'}
       ${now ? `<p class="muted small"><span>Now playing</span>: <b data-raw>${esc(now.title)} — ${esc(now.by)}</b></p>` : ''}
       <details class="small music-credits"><summary>Music credits</summary>
         <p class="muted">The tracks were compressed and levelled for the game.</p>

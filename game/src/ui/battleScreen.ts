@@ -1,5 +1,6 @@
 // The tactical battle screen: input, HUD and the AI's turns, on top of BattleView.
 
+import { isPhone, isTouch, isUpright } from '../touch';
 import { prefs } from './prefs';
 import { pick, sometimes, EPITAPHS, BEHEADED, HERO_FATES } from '../content/humor';
 import {
@@ -88,6 +89,7 @@ export class BattleScreen {
       : (b.humanSide === 1
         ? 'Hold the gateways with your warriors while your archers shoot over the wall. March out if theirs keep out of reach.'
         : 'Force your way through the open gateways, or shoot the defenders from out of reach. They will not wait to be shot for ever.'));
+    if (isPhone() && isUpright()) this.say('Turn the phone on its side for a bigger battlefield.');
     this.walkFrom = new Map(b.units.map((u) => [u.id, u.x]));
     this.refresh();
     this.busy = true;
@@ -137,6 +139,8 @@ export class BattleScreen {
     const ev = act(this.b, this.s, action);
     if (!ev) return;
     this.spellItem = null;
+    // A finger points at nothing once it is lifted.
+    if (isTouch()) this.hover = null;
     this.busy = true;
     await this.animate(ev);
     await this.continueAI();
@@ -340,7 +344,7 @@ export class BattleScreen {
     } else {
       const charms = charmsOf(this.s, u);
       btns.innerHTML = `
-        ${this.spellItem !== null ? '<span class="chip gold">Choose a target · Esc to cancel</span>' : ''}
+        ${this.spellItem !== null ? `<span class="chip gold">Choose a target · ${isTouch() ? 'tap elsewhere to cancel' : 'Esc to cancel'}</span>` : ''}
         <span class="help" ${tip('Orders|Green square: move|Red ring: strike|Gold ring: shoot|Orange: batter the gate|Archers shoot over walls|Click another warrior to command it')}>${icon('help')}</span>
         <button class="ibtn" data-b="wait" ${tip('Wait (Space)')}>${icon('wait')}</button>
         ${canFlee(b, u) ? `<button class="ibtn" data-b="flee" ${tip('Flee (F)|This warrior leaves the field and survives')}>${icon('boot')}</button>` : ''}
