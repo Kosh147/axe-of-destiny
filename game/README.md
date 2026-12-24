@@ -5,6 +5,8 @@ A browser turn-based strategy game about Viking chieftains and the Norse gods. I
 > **Not affiliated with** *Hammer of the Gods*, New World Computing, Holistic Design or their successors. Axe of Destiny is a fan project: all of its code, art, sound effects and text are original, the music is freely licensed ([credits](public/music/CREDITS.md)), the event pictures are public-domain drawings from 1899 ([sources](docs/scenes/README.md)), the title screen and opening film show public-domain paintings ([sources](docs/paintings/README.md)), the narrator is a computer-made voice from free models ([sources](docs/voice/README.md)), and none of the original game's files are used.
 The design is in [docs/DESIGN.md](docs/DESIGN.md).
 
+The Extended rules can be played as more than one game: the Northern saga, or the Slavic tale of Perun, Baba Yaga and Koschei. [docs/MODS.md](docs/MODS.md) tells how to make another.
+
 ## Run
 
 ```bash
@@ -35,6 +37,7 @@ There is no server and no accounts. Saves stay in each player's browser and can 
 ## Code layout
 
 - `src/core/`: pure game rules (no DOM). All state changes go through `actions.ts`.
+- `src/mods/`: other games played by the same rules, such as the Slavic tale.
 - `src/data/`: tables for terrain and units. Tune the balance here.
 - `src/render/`: PixiJS map view.
 - `src/ui/`: HTML panels and dialogs.

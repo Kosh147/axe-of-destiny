@@ -1,3 +1,5 @@
+import { BASE, useMod } from '../core/mods';
+import '../mods/looks';
 import { describe, expect, it } from 'vitest';
 import { PAINTINGS, paintingUrl, storyboard, titleScene, type Painting } from './opening';
 
@@ -12,6 +14,17 @@ describe('The opening film', () => {
       expect(credits).toContain(`| ${p} |`);
     }
     expect(titleScene()).toContain(paintingUrl('hunt'));
+  });
+  it('is told over pictures of its own in the Slavic tale', () => {
+    const before = plan(1);
+    useMod('slavic');
+    const { shots } = plan(1);
+    expect(titleScene()).toContain(paintingUrl('bogatyrs'));
+    useMod(BASE);
+    for (const s of shots) { expect(PAINTINGS[s.painting], s.painting).toBeTruthy(); expect(paintingUrl(s.painting)).toBeTruthy(); }
+    expect(shots.filter((s, i) => s.painting === before.shots[i].painting)).toEqual([]);
+    expect(shots.map((s) => [s.at, s.blend])).toEqual(before.shots.map((s) => [s.at, s.blend]));
+    expect(plan(1)).toEqual(before);
   });
   it('tells every chieftain’s oath, one caption at a time, with the shots in order', () => {
     for (const n of [0, 1, 4]) {

@@ -1,6 +1,7 @@
 // The recorded music: which track plays on which event, and a small player that fades between them.
 // Files live in public/music and are streamed one at a time, only when their moment comes.
 import type { PathId } from '../core/types';
+import { moddable } from '../core/mods';
 
 const NAKARADA = { by: 'Alexander Nakarada', url: 'https://creatorchords.com', license: 'CC BY 4.0' } as const;
 const MACLEOD = { by: 'Kevin MacLeod', url: 'https://incompetech.com', license: 'CC BY 4.0' } as const;
@@ -67,6 +68,8 @@ export const CUES: Record<CueId, TrackId[]> = {
   triumph: ['the-vikings', 'master-of-the-feast'],
   lament: ['ancient-rite'],
 };
+
+moddable('music', CUES);
 
 /** Map music is taken up again where it stopped; everything else starts from the top. */
 const resumes = (cue: CueId) => cue.startsWith('map.') || cue === 'winter';

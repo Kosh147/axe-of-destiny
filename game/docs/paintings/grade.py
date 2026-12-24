@@ -14,6 +14,15 @@ S = {
     'helm': ('0', 1920, (0.01, 0.01, 0.99, 0.99), 0.82, 0.72),
     'valkyrie': ('50', 1700, (0.01, 0.01, 0.99, 0.99), 0.84, 0.85),
     'cape': ('10', 1920, (0.01, 0.01, 0.99, 0.99), 1.05, 0.9),
+    # The Slavic tale
+    'gamayun': ('gamayun', 1262, (0.02, 0.02, 0.98, 0.98), 0.86, 0.9),
+    'igor': ('igor', 1920, (0.01, 0.01, 0.99, 0.99), 0.82, 0.85),
+    'wave': ('wave', 1920, (0.01, 0.01, 0.99, 0.99), 0.86, 0.88),
+    'zmey': ('zmey', 1500, (0.01, 0.01, 0.99, 0.985), 1.12, 0.95),
+    'greywolf': ('greywolf', 1300, (0.02, 0.02, 0.98, 0.98), 1.12, 0.92),
+    'bogatyrs': ('bogatyrs', 2200, (0.01, 0.01, 0.99, 0.985), 0.78, 0.85),
+    'sirin': ('sirin', 1920, (0.015, 0.03, 0.985, 0.97), 0.95, 0.9),
+    'carpet': ('carpet', 1920, (0.01, 0.01, 0.99, 0.99), 0.84, 0.88),
 }
 # The naked figures of the Wild Hunt are lost in cloud and shadow, so that the title screen suits everyone.
 # Points of a stroke and its radius, in fractions of the finished picture; then how much light is left,
@@ -68,7 +77,7 @@ for name, (scan, width, (l, t, r, b), bright, sat) in S.items():
     im = Image.open(Path(sys.argv[1]) / f'{scan}.jpg').convert('RGB')
     im = im.crop((int(l * im.width), int(t * im.height), int(r * im.width), int(b * im.height)))
     im = im.resize((width, round(im.height * width / im.width)), Image.LANCZOS)
-    if name == 'pyre':  # a small scan, enlarged
+    if name in ('pyre', 'zmey'):  # a small scan, enlarged
         im = im.filter(ImageFilter.UnsharpMask(1.6, 60, 2))
     a = np.asarray(im).astype(np.float32) / 255
     grey = (a @ np.array([0.3, 0.59, 0.11], np.float32))[..., None]

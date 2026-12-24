@@ -7,7 +7,19 @@
 // match a number. A translation can pick a plural form by number: {n|день|дня|дней}.
 // Text caught by a {name} placeholder is itself translated when the dictionary knows it.
 
+import { activeMod, allMods, moddable, onModChange } from '../core/mods';
+
 export type Lang = 'en' | 'ru';
+
+/**
+ * How a modification rewords the texts built into the screens and the rules. `phrases` are whole texts (with
+ * {placeholders}), in English; their translations belong in the modification's own dictionary, under the
+ * original text. `words` are put in everywhere, last of all, in each language.
+ */
+export const WORDING: { phrases: Record<string, string>; words: Record<Lang, [string, string][]> } =
+  moddable('wording', { phrases: {}, words: { en: [], ru: [] } });
+let words: [RegExp, string][] = [];
+let reworded = false;
 
 export const LANGS: { id: Lang; name: string }[] = [
   { id: 'en', name: 'English' },
@@ -70,6 +82,37 @@ export function setDictionary(dict: Record<string, string>): void {
   }
   // The most specific patterns (the most fixed text) are tried first.
   patterns.sort((a, b) => b.weight - a.weight);
+}
+
+let dictionary: Record<string, string> = {};
+let modDictionaries: Record<string, Record<string, string>> = {};
+
+/** Put the language and the wording of the game being played together. */
+function rebuild(): void {
+  words = WORDING.words[lang].map(([from, to]) => [new RegExp(from, 'gu'), to]);
+  reworded = words.length > 0 || Object.keys(WORDING.phrases).length > 0;
+  // Each game is known by its name in the others too.
+  const names = allMods().flatMap((m) => [m.name, m.blurb].filter((x) => modDictionaries[m.id]?.[x]).map((x) => [x, modDictionaries[m.id][x]]));
+  setDictionary(lang === 'en' ? WORDING.phrases : { ...dictionary, ...Object.fromEntries(names), ...modDictionaries[activeMod()] });
+}
+const reword = (text: string) => words.reduce((s, [re, to]) => s.replace(re, to), text);
+
+/** English in a modification's own words. */
+function ownWords(text: string): string {
+  const core = norm(text);
+  let out = cache.get(core);
+  if (out == null) {
+    let hit = exact.get(core);
+    if (hit === undefined)
+      for (const p of patterns) {
+        const m = p.re.exec(core);
+        if (m) { hit = fill(p.out, Object.fromEntries(p.names.map((name, i) => [name, m[i + 1]]))); break; }
+      }
+    out = reword(hit ?? text.trim());
+    if (cache.size > 20000) cache.clear();
+    cache.set(core, out);
+  }
+  return /^\s*/.exec(text)![0] + out + /\s*$/.exec(text)![0];
 }
 
 /** Russian plural forms: 1 день, 2 дня, 5 дней. */
@@ -156,12 +199,14 @@ function lookup(text: string, depth: number): string | null {
 
 /** Translate a whole text as shown, or return it as it is. Spacing around it is kept. */
 export function translate(text: string, depth = 0): string {
-  if (lang === 'en' || !text || !/[A-Za-z]/.test(text)) return text;
+  if (!text || !/[A-Za-z]/.test(text)) return text;
+  if (lang === 'en') return reworded && text.length <= 2000 ? ownWords(text) : text;
   if (text.length > 2000) return text;
   const core = norm(text);
   let out = cache.get(core);
   if (out === undefined) {
     out = lookup(core, depth);
+    if (out != null && words.length) out = reword(out);
     if (cache.size > 20000) cache.clear();
     cache.set(core, out);
   }
@@ -175,9 +220,12 @@ export function translate(text: string, depth = 0): string {
 
 /** Translate a text and fill its {placeholders}. */
 export function t(en: string, vals?: Record<string, string | number>): string {
-  if (lang === 'en') return vals ? fill(en, vals) : en;
+  if (lang === 'en') {
+    const own = exact.get(norm(en)) ?? en;
+    return reword(vals ? fill(own, vals) : own);
+  }
   const hit = exact.get(norm(en));
-  if (hit != null) return vals ? fill(hit, vals) : hit;
+  if (hit != null) return reword(vals ? fill(hit, vals) : hit);
   return translate(vals ? fill(en, vals) : en);
 }
 
@@ -256,10 +304,15 @@ export function translateDom(): void {
 /** Switch the language: loads its dictionary and retranslates the page. */
 export async function setLang(l: Lang): Promise<void> {
   // The dictionary first: until it is in, the page stays in the language it was.
-  const dict = l === 'ru' ? (await import('./ru/index')).RU : {};
+  const ru = l === 'ru' ? await import('./ru/index') : null;
   lang = l;
-  setDictionary(dict);
+  dictionary = ru?.RU ?? {};
+  modDictionaries = ru?.MOD_RU ?? {};
+  rebuild();
   try { localStorage.setItem(KEY, l); } catch { /* private mode */ }
   if (typeof document !== 'undefined') document.documentElement.lang = l;
   if (observing) translateDom();
 }
+
+// Another game speaks in other words: the page follows.
+onModChange(() => { rebuild(); if (observing) translateDom(); });

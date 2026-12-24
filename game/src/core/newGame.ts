@@ -10,6 +10,7 @@ import {
   SAVE_VERSION, type GameSettings, type GameState, type MapSize, type PathId, type Player, type Point, type Settlement,
 } from './types';
 import { makeUnit, newId, settlementById } from './world';
+import '../mods';
 import { HERO_OF_PATH } from '../data/units';
 import { disc, idx, neighbors } from './grid';
 
@@ -29,8 +30,10 @@ export const PATHS: { id: PathId; name: string; title: string; color: number }[]
 export const DEFAULT_NAMES = ['Ragnhild', 'Bjorn', 'Sigurd', 'Astrid'];
 export { START_YEAR } from './calendar';
 import { START_YEAR } from './calendar';
+import { moddable, modOf, useMod } from './mods';
 
 export function newGame(settings: GameSettings): GameState {
+  useMod(modOf(settings));
   const r = makeRng(settings.seed);
   const europe = settings.world === 'europe' ? europeMap() : null;
   const { width, height } = europe ? EUROPE : MAP_SIZES[settings.mapSize];
@@ -82,7 +85,11 @@ export function newGame(settings: GameSettings): GameState {
     [...neighbors(s, st.x, st.y)].some((n) => s.terrain[idx(s, n.x, n.y)] === 'ocean'));
   const interior = (st: Settlement) =>
     st.x >= width * 0.12 && st.x < width * 0.88 && st.y >= height * 0.12 && st.y < height * 0.88;
-  const pool = [coastal.filter(interior), coastal, s.settlements].find((p) => p.length >= 4)!;
+  // Nobody should begin on a rock in the sea: a capital has neighbours it can march to.
+  const lands = landmasses(s);
+  const roomy = (st: Settlement) => s.settlements.filter((o) => o !== st && lands[idx(s, o.x, o.y)] === lands[idx(s, st.x, st.y)]
+    && Math.max(Math.abs(o.x - st.x), Math.abs(o.y - st.y)) <= 14).length >= 3;
+  const pool = [coastal.filter(interior).filter(roomy), coastal.filter(roomy), coastal.filter(interior), coastal, s.settlements].find((p) => p.length >= 4)!;
   const capitals: Settlement[] = europe
     ? PATHS.map((path) => s.settlements[europe.towns.findIndex((t) => t.capital === path.id)])
     : [pool[Math.floor(r() * pool.length)]];
@@ -148,6 +155,26 @@ export function newGame(settings: GameSettings): GameState {
   }
   s.reports = {};
   return s;
+}
+
+/** The number of the island or continent that each tile belongs to (0 for the sea). */
+function landmasses(s: GameState): Int32Array {
+  const id = new Int32Array(s.width * s.height);
+  let n = 0;
+  for (let i = 0; i < id.length; i++) {
+    if (id[i] || s.terrain[i] === 'ocean') continue;
+    n++;
+    const next = [i];
+    id[i] = n;
+    while (next.length) {
+      const k = next.pop()!;
+      for (const q of neighbors(s, k % s.width, Math.floor(k / s.width))) {
+        const j = idx(s, q.x, q.y);
+        if (!id[j] && s.terrain[j] !== 'ocean') { id[j] = n; next.push(j); }
+      }
+    }
+  }
+  return id;
 }
 
 /** Player fields added in save version 2 (also used by the v1 → v2 migration). */
@@ -234,3 +261,9 @@ function landRoute(s: GameState, a: Point, b: Point): Point[] | null {
   for (let c = prev.get(goal)!; c !== start; c = prev.get(c)!) out.push({ x: c % s.width, y: Math.floor(c / s.width) });
   return out;
 }
+
+// What a modification may change (see core/mods.ts).
+moddable('mapSizes', MAP_SIZES);
+moddable('paths', PATHS);
+moddable('chieftains', DEFAULT_NAMES);
+moddable('monasteries', MONASTERY_NAMES);

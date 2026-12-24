@@ -1,4 +1,5 @@
 import './style.css';
+import './mods/looks';
 import { MapView } from './render/MapView';
 import { Controller } from './ui/controller';
 import { sound } from './audio/sound';

@@ -1,6 +1,8 @@
 // The pictures on the event windows: pen drawings made for the 1899 Norwegian edition of Snorri's
 // Sagas of the Kings, all in the public domain, printed here in one style (docs/scenes/README.md).
 
+import { moddable } from '../core/mods';
+
 export type SceneKind =
   | 'raid' | 'sack' | 'burn' | 'settle'
   | 'victory' | 'defeat' | 'slain' | 'lair' | 'serpent' | 'drowned'
@@ -8,8 +10,11 @@ export type SceneKind =
 
 const files = import.meta.glob<string>('../assets/scenes/*.webp', { query: '?url', import: 'default', eager: true });
 
+/** Pictures a game shows instead of these, by file name. */
+const SCENES: Partial<Record<SceneKind, string>> = moddable('scenes', {});
+
 /** Where a scene's picture is. */
-export const sceneUrl = (kind: SceneKind): string => files[`../assets/scenes/${kind}.webp`];
+export const sceneUrl = (kind: SceneKind): string => files[`../assets/scenes/${SCENES[kind] ?? kind}.webp`];
 
 /** A picture for an event window, framed in a chieftain's colour. */
 export const eventScene = (kind: SceneKind, color = '#8a6a3e'): string =>

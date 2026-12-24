@@ -1,4 +1,5 @@
 import type { SpellKind } from '../core/types';
+import { moddable } from '../core/mods';
 
 export interface SpellDef {
   name: string;
@@ -14,3 +15,6 @@ export const SPELLS: Record<SpellKind, SpellDef> = {
   heal: { name: 'Healing', range: 4, target: 'ally', chance: 1, text: 'Closes the wounds of an ally nearby.' },
   fear: { name: 'Dread', range: 5, target: 'enemy', chance: 0.7, text: 'Fills an enemy in sight with terror: it flees the field.' },
 };
+
+// What a modification may change (see core/mods.ts).
+moddable('spells', SPELLS);

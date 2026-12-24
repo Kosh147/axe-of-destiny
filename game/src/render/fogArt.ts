@@ -5,6 +5,8 @@
 
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
+import { activeMod, moddable } from '../core/mods';
+import { lang, translate } from '../i18n/i18n';
 import { makeRng, tileHash } from '../core/rng';
 import type { GameState } from '../core/types';
 import { mix, smoothNoise, TILE } from './terrainArt';
@@ -15,10 +17,13 @@ const INK = 0x4a3520;
 const RED = 0x9a3a2a;
 const GREEN = 0x4a6a3a;
 
-const FAKE_TOWNS = ['Thule', 'Skrælingja', 'Hvítraborg', 'Jómsborg', 'Svartheim', 'Gandvík', 'Bjarmaland', 'Kvenland',
-  'Risaland', 'Ísborg', 'Hálogi', 'Álfheim', 'Myrkvid', 'Glæsisvellir', 'Ódáinsakr', 'Járnvid'];
-const SEA_NAMES = ['MARE TENEBROSVM', 'Mare Glaciale', 'Oceanus Septentrionalis', 'Ginnungagap', 'Mare Pigrum', 'Hafsbotn'];
-const LAND_NAMES = ['TERRA INCOGNITA', 'Ultima Thule', 'Jötunheimr', 'Hvítramannaland', 'Terra Gigantum', 'Svartálfaheimr'];
+/** Names on the chart of lands nobody has been to. */
+const CHART = moddable('chart', {
+  towns: ['Thule', 'Skrælingja', 'Hvítraborg', 'Jómsborg', 'Svartheim', 'Gandvík', 'Bjarmaland', 'Kvenland',
+    'Risaland', 'Ísborg', 'Hálogi', 'Álfheim', 'Myrkvid', 'Glæsisvellir', 'Ódáinsakr', 'Járnvid'],
+  seas: ['MARE TENEBROSVM', 'Mare Glaciale', 'Oceanus Septentrionalis', 'Ginnungagap', 'Mare Pigrum', 'Hafsbotn'],
+  lands: ['TERRA INCOGNITA', 'Ultima Thule', 'Jötunheimr', 'Hvítramannaland', 'Terra Gigantum', 'Svartálfaheimr'],
+});
 
 export class FogArt {
   readonly root = new Container();
@@ -40,7 +45,7 @@ export class FogArt {
   reset(): void { this.chartFor = ''; this.key = ''; }
 
   draw(s: GameState, viewer: number, explored: number[], vis: Uint8Array): void {
-    const chartKey = `${s.settings.seed}:${s.settings.world ?? 'random'}:${s.width}x${s.height}`;
+    const chartKey = `${activeMod()}:${lang}:${s.settings.seed}:${s.settings.world ?? 'random'}:${s.width}x${s.height}`;
     if (chartKey !== this.chartFor) { this.buildChart(s); this.chartFor = chartKey; this.key = ''; }
     let a = 0, b = 0;
     for (let i = 0; i < explored.length; i++) {
@@ -192,7 +197,7 @@ export class FogArt {
     const labels: Text[] = [];
     const taken: [number, number][] = [...roses];
     const free = (x: number, y: number, d: number) => taken.every(([tx, ty]) => Math.hypot(tx - x, ty - y) >= d);
-    const towns = [...FAKE_TOWNS].sort(() => rng() - 0.5).slice(0, Math.max(3, Math.round((W * H) / 300)));
+    const towns = [...CHART.towns].sort(() => rng() - 0.5).slice(0, Math.max(3, Math.round((W * H) / 300)));
     for (const name of towns) {
       for (let tries = 0; tries < 60; tries++) {
         const x = 2 + rng() * (W - 4), y = 2 + rng() * (H - 4);
@@ -224,8 +229,8 @@ export class FogArt {
     }
 
     // Names of seas and lands that no one has seen.
-    const seaNames = [...SEA_NAMES].sort(() => rng() - 0.5);
-    const landNames = [...LAND_NAMES].sort(() => rng() - 0.5);
+    const seaNames = [...CHART.seas].sort(() => rng() - 0.5);
+    const landNames = [...CHART.lands].sort(() => rng() - 0.5);
     const nNames = Math.max(3, Math.round((W * H) / 400));
     for (let k = 0; k < nNames; k++) {
       for (let tries = 0; tries < 60; tries++) {
@@ -335,7 +340,7 @@ export class FogArt {
 
 function label(text: string, x: number, y: number, size: number, color: number, italic: boolean): Text {
   const t = new Text({
-    text,
+    text: translate(text),
     style: { fontFamily: 'Georgia, "Times New Roman", serif', fontSize: size, fontStyle: italic ? 'italic' : 'normal', fill: color, letterSpacing: 1 },
   });
   t.anchor.set(0.5);

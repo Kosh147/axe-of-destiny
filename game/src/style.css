@@ -608,3 +608,13 @@ button[data-action="end"].ready {
 .opening.titled .op-hint { display: none; }
 .opening.titled ~ .buttons button { animation: end-ready 1.8s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .title-scene img { animation: none; } }
+
+/* ─── 0.22: choosing a game ───────────────────────────────────────────── */
+.game-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 10px 0 14px; }
+#modal:has(.game-cards) { max-width: 680px; }
+#modal .game-card { display: flex; flex-direction: column; align-items: stretch; padding: 0; overflow: hidden; text-align: left; white-space: normal; }
+.game-card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: filter 0.2s; }
+.game-card:hover img, .game-card:focus-visible img { filter: brightness(1.2); }
+.game-text { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; }
+.game-text b { font-size: 17px; }
+.game-text small { font-weight: normal; font-size: 12.5px; line-height: 1.4; opacity: 0.85; }

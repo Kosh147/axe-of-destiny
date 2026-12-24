@@ -93,6 +93,16 @@ export function hostileAt(s: GameState, owner: number, x: number, y: number): bo
   return !!st && isHostileSettlement(st, owner);
 }
 
+/** Every tile that is `hostileAt` for this owner, for looking up many at once. */
+export function hostileMask(s: GameState, owner: number): Uint8Array {
+  const m = new Uint8Array(s.width * s.height);
+  for (const a of s.armies) if (a.owner !== owner) m[idx(s, a.x, a.y)] = 1;
+  for (const l of s.lairs) m[idx(s, l.x, l.y)] = 1;
+  for (const c of s.castles) if (c.owner !== owner && c.garrison.length) m[idx(s, c.x, c.y)] = 1;
+  for (const st of s.settlements) if (isHostileSettlement(st, owner)) m[idx(s, st.x, st.y)] = 1;
+  return m;
+}
+
 // ─── The sea ────────────────────────────────────────────────────────────────
 
 const landDist = new WeakMap<object, Uint8Array>();

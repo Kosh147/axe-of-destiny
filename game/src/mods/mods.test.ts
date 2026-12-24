@@ -1,0 +1,125 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { activeMod, addMod, allMods, BASE, modOf, moddable, tableNames, tableOf, useMod } from '../core/mods';
+import './looks';
+import { MONTHS } from '../core/calendar';
+import { EUROPE_TOWNS, europeMap } from '../core/europe';
+import { LAIRS } from '../core/lairs';
+import { isGreatRiver } from '../core/world';
+import { newGame, PATHS } from '../core/newGame';
+import { playAiTurn } from '../core/ai';
+import { endTurn } from '../core/actions';
+import { QUEST_BY_ID, QUESTS, type QuestDef } from '../content/quests';
+import { godHome } from '../content/gods';
+import '../content/humor';
+import '../content/lore';
+import '../content/sayings';
+import '../i18n/i18n';
+import '../ui/opening';
+import '../render/fogArt';
+import '../ui/ornaments';
+import { UNITS } from '../data/units';
+import { EMBLEMS } from '../ui/art';
+import { portrait } from '../ui/portraits';
+import { sceneUrl, type SceneKind } from '../ui/scenes';
+import { migrate } from '../save/storage';
+
+const opts = (over = {}) => ({ mapSize: 'small' as const, humans: 0, seed: 7, names: ['A', 'B', 'C', 'D'], goal: 'saga' as const, shortGoal: 10, difficulty: 'normal' as const, rules: 'extended' as const, ...over });
+const tables = () => JSON.stringify({ PATHS, UNITS, QUESTS, MONTHS, LAIRS, EUROPE_TOWNS, map: europeMap(), byId: [...QUEST_BY_ID.keys()], homes: QUESTS.map((q) => godHome(q.god, q.path)), faces: QUESTS.slice(0, 5).map((q) => portrait(q.god, q.path)) });
+const original = tables();
+
+afterEach(() => useMod(BASE));
+
+describe('Modifications', () => {
+  it('leave nothing behind', () => {
+    for (const m of allMods()) {
+      useMod(m.id);
+      expect(tables()).not.toBe(original);
+      useMod(BASE);
+      expect(tables()).toBe(original);
+    }
+  });
+
+  it('never touch Classic, whatever its settings say', () => {
+    const classic = JSON.stringify(newGame(opts({ rules: 'core' })));
+    useMod('slavic');
+    expect(JSON.stringify(newGame(opts({ rules: 'core' })))).toBe(classic);
+    expect(activeMod()).toBe(BASE);
+    expect(modOf({ rules: 'core', mod: 'slavic' })).toBe(BASE);
+  });
+
+  it('may change only tables that exist', () => {
+    for (const m of allMods()) expect(Object.keys(m.tables).filter((t) => !tableNames().includes(t)), m.id).toEqual([]);
+  });
+
+  it('merge objects, replace lists, and see a copy of the original', () => {
+    const t = moddable('test.table', { a: { x: 1, y: 2 }, list: [1, 2, 3] }), inner = t.a;
+    addMod({ id: 'test', name: 'Test', blurb: '', tables: { 'test.table': { a: { y: 5 }, list: [9] } } });
+    useMod('test');
+    expect(t).toEqual({ a: { x: 1, y: 5 }, list: [9] });
+    expect(t.a).toBe(inner);
+    addMod({ id: 'test', tables: { 'test.table': (b: typeof t) => { b.list.push(4); return { ...b, a: { x: 0, y: 0 } }; } } });
+    useMod(BASE);
+    useMod('test');
+    expect(t).toEqual({ a: { x: 0, y: 0 }, list: [1, 2, 3, 4] });
+    useMod(BASE);
+    expect(t).toEqual({ a: { x: 1, y: 2 }, list: [1, 2, 3] });
+    expect(() => useMod('nowhere')).toThrow();
+  });
+
+  it('are named in saves, and an unknown one is refused', () => {
+    const s = newGame(opts({ mod: 'slavic' }));
+    expect(migrate(JSON.parse(JSON.stringify(s))).settings.mod).toBe('slavic');
+    expect(() => migrate({ ...JSON.parse(JSON.stringify(s)), settings: { ...s.settings, mod: 'nowhere' } })).toThrow(/modification/);
+  });
+});
+
+describe('The Slavic tale', () => {
+  it('asks and gives exactly what the saga does', () => {
+    const base = tableOf<QuestDef[]>('quests'), own = tableOf<QuestDef[]>('quests', 'slavic');
+    const bones = (q: QuestDef) => ({ path: q.path, tier: q.tier, final: q.final, objective: q.objective, rewards: q.rewards.map((r) => (r.type === 'item' ? { ...r, item: { ...r.item, name: '' } } : r.type === 'blessing' ? { ...r, blessing: { ...r.blessing, name: '' } } : r)) });
+    expect(own.map(bones)).toEqual(base.map(bones));
+    expect(new Set(own.map((q) => q.id)).size).toBe(76);
+    expect(own.filter((q) => base.some((b) => b.id === q.id || b.god === q.god || b.title === q.title || b.text === q.text)).map((q) => q.id)).toEqual([]);
+    const strength = (mod?: string) => Object.values(tableOf<typeof UNITS>('units', mod)).map(({ name, plural, short, ...rest }) => rest);
+    expect(strength('slavic')).toEqual(strength());
+  });
+
+  it('gives every god a home, a face and a sign, and borrows few from other peoples', () => {
+    useMod('slavic');
+    const faces = tableOf<Record<string, object>>('portraits', 'slavic'), signs = tableOf<Record<string, string>>('godEmblems', 'slavic');
+    for (const q of QUESTS) {
+      expect(faces[q.god], q.god).toBeTruthy();
+      expect(EMBLEMS[signs[q.god]], q.god).toBeTruthy();
+      expect(portrait(q.god, q.path)).toMatch(/[Ⰰ-ⱞ]/);
+    }
+    for (const p of PATHS) expect(new Set(QUESTS.filter((q) => q.path === p.id).map((q) => godHome(q.god, p.id)).filter((h) => h !== p.id)).size, p.id).toBeLessThanOrEqual(2);
+    for (const k of Object.keys(tableOf<object>('scenes', 'slavic')) as SceneKind[]) expect(sceneUrl(k), k).toBeTruthy();
+  });
+
+  it('puts four capitals on the map of Europe', () => {
+    const s = newGame(opts({ mod: 'slavic', world: 'europe', mapSize: 'normal' }));
+    expect(PATHS.map((p) => s.settlements.find((t) => t.id === s.players.find((q) => q.path === p.id)!.capitalId)!.name)).toEqual(['Kyiv', 'Dubrovnik', 'Lukomorye', 'Zavolochye']);
+    expect(s.year).toBe(862);
+    // Every capital can send a ship out, down a great river if need be.
+    for (const p of s.players) {
+      const c = s.settlements.find((t) => t.id === p.capitalId)!, seen = new Set<number>(), next = [[c.x, c.y]];
+      while (next.length) {
+        const [x, y] = next.pop()!;
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+          const X = x + dx, Y = y + dy, i = Y * s.width + X;
+          if (X < 0 || Y < 0 || X >= s.width || Y >= s.height || seen.has(i) || (s.terrain[i] !== 'ocean' && !(s.rivers[i] && isGreatRiver(s, i)))) continue;
+          seen.add(i);
+          next.push([X, Y]);
+        }
+      }
+      expect(seen.size, c.name).toBeGreaterThan(40);
+    }
+  });
+
+  it('is played by the computer for three years', () => {
+    const s = newGame(opts({ mod: 'slavic' }));
+    for (let i = 0; i < 3 * 12 * 4 && !s.over; i++) { playAiTurn(s); endTurn(s); }
+    expect(s.players.some((p) => p.stats.battlesWon > 0)).toBe(true);
+    expect(s.players.flatMap((p) => p.quest.completed).every((q) => QUEST_BY_ID.has(q))).toBe(true);
+  }, 30000);
+});

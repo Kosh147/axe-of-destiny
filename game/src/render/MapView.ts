@@ -209,7 +209,7 @@ export class MapView {
     this.lairLabels.clear();
     for (const st of s.settlements) {
       const label = new Text({
-        text: st.name,
+        text: translate(st.name),
         style: { fontFamily: 'Georgia, serif', fontSize: 11, fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
       });
       label.anchor.set(0.5, 0);

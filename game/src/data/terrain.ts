@@ -1,4 +1,5 @@
 import type { TerrainId } from '../core/types';
+import { moddable } from '../core/mods';
 
 export interface TerrainDef {
   name: string;
@@ -26,3 +27,6 @@ export const PORTAGE_COST = 1;
 export const ROAD_COST = 1;
 /** Extra cost of fording a river on foot (none where a road bridges it). */
 export const RIVER_FORD_COST = 1;
+
+// What a modification may change (see core/mods.ts).
+moddable('terrain', TERRAIN);

@@ -7,6 +7,10 @@ import {
 import { newGame } from './newGame';
 import type { GameState } from './types';
 import { makeUnit } from './world';
+import { demandTribute, strength } from './diplomacy';
+import { idx } from './grid';
+import { chooseQuest, questsForPath } from './quests';
+import { warDesire, warMood } from './ai';
 
 const game = (humans: number, seed = 11): GameState =>
   newGame({ mapSize: 'small', seed, humans, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'extended' });
@@ -31,6 +35,74 @@ describe('computer chieftains', () => {
     expect(raids).toBeGreaterThan(3);
     expect(quests).toBeGreaterThan(2);
   }, 30000);
+});
+
+describe('rivals worth the name', () => {
+  /** Two chieftains who know each other's lands. */
+  const met = () => {
+    const s = game(1);
+    for (const p of s.players) p.explored.fill(1);
+    s.turn = 40;
+    return s;
+  };
+
+  it('grow, make war and please the gods within sixty months', () => {
+    const totals = { quests: 0, wars: 0, towns: 0 };
+    for (const seed of [3, 8]) {
+      const s = game(0, seed);
+      for (let i = 0; i < 240 && !s.over; i++) {
+        const before = s.players.map((_, a) => s.players.map((_, b) => relation(s, a, b)));
+        playAiTurn(s);
+        for (let b = 0; b < 4; b++) if (before[s.current][b] !== 'war' && relation(s, s.current, b) === 'war') totals.wars++;
+        endTurn(s);
+      }
+      totals.quests += Math.max(...s.players.map((p) => p.quest.completed.length));
+      totals.towns += s.settlements.filter((t) => t.owner !== null).length;
+    }
+    expect(totals.quests).toBeGreaterThanOrEqual(12);
+    expect(totals.wars).toBeGreaterThan(0);
+    expect(totals.towns).toBeGreaterThan(16);
+  }, 60000);
+
+  it('want war more with a slighted neighbour than with a friend', () => {
+    const s = met();
+    s.diplomacy.attitude[2][0] = 60;
+    const calm = warDesire(s, 2, 0).want;
+    s.diplomacy.attitude[2][0] = -60;
+    expect(warDesire(s, 2, 0).want).toBeGreaterThan(calm + 40);
+    expect(warDesire(s, 2, 0).why).toBe('grudge');
+    // A chieftain whose lands nobody has seen is left alone.
+    s.players[2].explored = s.players[2].explored.map((_, i) => (s.settlements.some((t) => t.owner === 0 && idx(s, t.x, t.y) === i) ? 0 : 1));
+    expect(warDesire(s, 2, 0).want).toBe(0);
+  });
+
+  it('turn against the one whom the gods have set the last task', () => {
+    const s = met();
+    const before = warDesire(s, 1, 0).want;
+    const last = questsForPath(s.players[0]).find((q) => q.final)!;
+    s.players[0].quest.completed = questsForPath(s.players[0]).filter((q) => !q.final).map((q) => q.id);
+    expect(chooseQuest(s, 0, last.id)).toBeNull();
+    expect(warDesire(s, 1, 0).want).toBeGreaterThan(before + 30);
+    expect(s.reports[1].some((m) => /the last task of all/.test(m))).toBe(true);
+  });
+
+  it('keep the peace for a year when tribute is paid, and remember a refusal', () => {
+    const s = met();
+    s.players[3].mind = { restedSince: 0, asked: {}, refused: {}, truce: {}, idle: 0 };
+    s.players[0].gold = 500;
+    demandTribute(s, 3, 0);
+    const p = s.diplomacy.proposals[0];
+    expect(p.amount).toBe(100);
+    answerProposal(s, p.id, true);
+    expect(s.players[0].gold).toBe(400);
+    expect(warMood(s, 3, 0)).toBe('truce');
+    const want = warDesire(s, 3, 0).want;
+    demandTribute(s, 3, 0);
+    answerProposal(s, s.diplomacy.proposals[0].id, false);
+    expect(s.players[0].gold).toBe(400);
+    expect(warDesire(s, 3, 0).want).toBeGreaterThan(want);
+    expect(strength(s, 3)).toBeGreaterThan(0);
+  });
 });
 
 describe('diplomacy', () => {

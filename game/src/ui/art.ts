@@ -1,6 +1,8 @@
 // Hand-made SVG art for the HTML screens: god emblems, the world tree, event scenes
 // and small interface icons. Everything is drawn here in code; no image files.
 
+import { moddable } from '../core/mods';
+
 const svg = (w: number, h: number, body: string, cls = '') =>
   `<svg class="${cls}" viewBox="0 0 ${w} ${h}" ${cls === 'scene' || cls === 'world-tree' ? 'preserveAspectRatio="xMidYMid slice"' : ''} xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${body}</svg>`;
 
@@ -59,6 +61,9 @@ const GOD_EMBLEM: Record<string, string> = {
   'Brokkr': 'bellows', 'Nýi': 'moon', 'Dvalin': 'moon', 'Eitri': 'anvil', 'Lit': 'jewel', 'The Sons of Ivaldi': 'ring',
   'Mímir': 'cup', 'Durin': 'mountain', 'Regin': 'sword', 'Fáfnir': 'serpent', 'Andvari': 'fish', 'Hreidmar': 'coins', 'Mótsognir': 'anvil',
 };
+
+moddable('emblems', EMBLEMS);
+moddable('godEmblems', GOD_EMBLEM);
 
 export function godEmblem(god: string, cls = 'emblem'): string {
   const shape = EMBLEMS[GOD_EMBLEM[god] ?? 'tree'];
@@ -171,6 +176,7 @@ export function icon(name: string, cls = 'ico'): string {
 // ─── Heraldry ──────────────────────────────────────────────────────────────
 
 const PATH_RUNE: Record<string, string> = { aesir: 'ᚨ', vanir: 'ᚹ', jotnar: 'ᚦ', dvergar: 'ᛞ' };
+moddable('pathSigns', PATH_RUNE);
 
 /** A round Viking shield in a colour, with the Path's rune on the boss. */
 export function shieldSvg(color: string, path = '', cls = 'shield'): string {

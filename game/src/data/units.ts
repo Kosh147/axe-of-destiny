@@ -1,4 +1,5 @@
 import type { PathId, TerrainId, UnitType } from '../core/types';
+import { moddable, moddableValue } from '../core/mods';
 
 export interface UnitDef {
   name: string;
@@ -63,5 +64,12 @@ export const isHero = (t: UnitType) => !!UNITS[t].hero;
 /** A Path's own version of a unit: 'hero' means its people's hero. */
 export const ownKind = (path: PathId, t: UnitType): UnitType => (t === 'hero' ? HERO_OF_PATH[path] : t);
 
-export const SHIP_COST = 300;
-export const ARMY_MAX = 8;
+export let SHIP_COST = 300;
+export let ARMY_MAX = 8;
+
+// What a modification may change (see core/mods.ts).
+moddable('units', UNITS);
+moddable('recruitable', RECRUITABLE);
+moddable('heroOfPath', HERO_OF_PATH);
+moddableValue('shipCost', SHIP_COST, (v) => { SHIP_COST = v; });
+moddableValue('armyMax', ARMY_MAX, (v) => { ARMY_MAX = v; });

@@ -8,10 +8,14 @@
 import { Container, Graphics } from 'pixi.js';
 import type { UnitType } from '../core/types';
 import type { Sfx } from '../audio/sound';
+import { moddable } from '../core/mods';
 
-export type Passing = 'valkyrie' | 'freyja' | 'hel' | 'halls';
+export type Passing = string;
+/** One ending: it plays on the stage, inside a scene of its own. */
+export type Ending = (st: Stage, scene: Container) => Promise<void>;
 
 export const PASSING_OF: Partial<Record<UnitType, Passing>> = { hero: 'valkyrie', elfLord: 'freyja', jotun: 'hel', thane: 'halls' };
+moddable('passings', PASSING_OF);
 
 /** Room a scene needs around the spot, in the same units: above, and to either side. */
 export const HEADROOM = 104;
@@ -41,11 +45,11 @@ export interface Stage {
 const INK = 0x1e140c;
 const GOLD = 0xd9b04a;
 const ink = (width = 1) => ({ width, color: INK, alpha: 0.85, join: 'round' as const, cap: 'round' as const });
-const smooth = (k: number) => k * k * (3 - 2 * k);
-const clamp = (k: number) => Math.max(0, Math.min(1, k));
+export const smooth = (k: number) => k * k * (3 - 2 * k);
+export const clamp = (k: number) => Math.max(0, Math.min(1, k));
 /** Progress of a part of an animation that runs from a to b. */
-const part = (k: number, a: number, b: number) => smooth(clamp((k - a) / (b - a)));
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+export const part = (k: number, a: number, b: number) => smooth(clamp((k - a) / (b - a)));
+export const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 const now = () => performance.now() / 1000;
 
 /** Play the ending. Resolves when the field is clear again. */
@@ -60,21 +64,24 @@ export async function passing(kind: Passing, st: Stage): Promise<void> {
   st.fx.addChild(scene);
   st.spirit.alpha = 0;
   st.spirit.tint = 0xcfe4ff;
-  st.play(kind);
+  st.play(PASSING_SOUND[kind] ?? 'valkyrie');
   void st.tween(400, (k) => { dusk.alpha = 0.42 * k; });
-  await { valkyrie, freyja, hel, halls }[kind](st, scene);
+  await (ENDINGS[kind] ?? valkyrie)(st, scene);
   await st.tween(300, (k) => { scene.alpha = 1 - k; });
   scene.destroy({ children: true });
 }
 
+const PASSING_SOUND: Record<string, Sfx> = moddable('passingSounds', { valkyrie: 'valkyrie', freyja: 'freyja', hel: 'hel', halls: 'halls' });
+const ENDINGS: Record<string, Ending> = moddable('endings', { valkyrie, freyja, hel, halls });
+
 /** The body on the ground fades as the spirit stands up out of it. */
-function wake(st: Stage, k: number): void {
+export function wake(st: Stage, k: number): void {
   for (const r of st.remains) r.alpha = 0.92 * (1 - k);
   st.spirit.alpha = 0.9 * k;
 }
 
 /** Drifting specks: petals, sparks, snow. */
-function specks(st: Stage, scene: Container, n: number, ms: number, make: (i: number) => Graphics,
+export function specks(st: Stage, scene: Container, n: number, ms: number, make: (i: number) => Graphics,
   path: (i: number, k: number) => [number, number]): void {
   for (let i = 0; i < n; i++) {
     const p = make(i);
@@ -95,7 +102,7 @@ function specks(st: Stage, scene: Container, n: number, ms: number, make: (i: nu
 // ─── The Valkyrie ────────────────────────────────────────────────────────
 
 /** Curtains of northern light falling on the spot. */
-function lights(colors: number[]): Graphics {
+export function lights(colors: number[]): Graphics {
   const g = new Graphics();
   colors.forEach((c, i) => {
     const x = (i - (colors.length - 1) / 2) * 13;
@@ -238,7 +245,7 @@ async function valkyrie(st: Stage, scene: Container): Promise<void> {
 }
 
 /** Something that stays on the field where a hero fell. */
-function leave(st: Stage, g: Graphics): void {
+export function leave(st: Stage, g: Graphics): void {
   g.position.set(st.x, st.y);
   g.scale.set(st.cell / 40);
   g.alpha = 0;

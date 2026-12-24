@@ -6,6 +6,7 @@
 // Tier = height in the tree; also sets victory points (tier × 10, final quest 100).
 
 import type { Blessing, Item, PathId, SpellKind, StatKey, UnitType } from '../core/types';
+import { moddable, onModChange } from '../core/mods';
 
 export type Objective =
   /** Measured from the moment the quest is accepted. */
@@ -611,4 +612,8 @@ const DVERGAR: QuestDef[] = [
 ];
 
 export const QUESTS: QuestDef[] = [...AESIR, ...VANIR, ...JOTNAR, ...DVERGAR];
-export const QUEST_BY_ID = new Map(QUESTS.map((q) => [q.id, q]));
+export const QUEST_BY_ID = new Map<string, QuestDef>();
+
+// What a modification may change (see core/mods.ts).
+moddable('quests', QUESTS);
+onModChange(() => { QUEST_BY_ID.clear(); for (const q of QUESTS) QUEST_BY_ID.set(q.id, q); });

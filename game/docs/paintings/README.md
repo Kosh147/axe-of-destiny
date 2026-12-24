@@ -12,3 +12,18 @@ The scans are from Wikimedia Commons, where each is marked as public domain. `gr
 | helm | The chieftains' oaths | 0 | Christian Krohg | [Christian-krohg-leiv-eriksson.jpg](https://commons.wikimedia.org/wiki/File:Christian-krohg-leiv-eriksson.jpg) |
 | valkyrie | The favour of the gods | 50 | Peter Nicolai Arbo | [Peter Nicolai Arbo - Valkyrjen - Nasjonalmuseet - NG.M.00259.jpg](https://commons.wikimedia.org/wiki/File:Peter_Nicolai_Arbo_-_Valkyrjen_-_Nasjonalmuseet_-_NG.M.00259.jpg) |
 | cape | The film's title | 10 | Peder Balke | [Peder Balke - From North Cape - NG.M.04152 - National Museum of Art, Architecture and Design.jpg](https://commons.wikimedia.org/wiki/File:Peder_Balke_-_From_North_Cape_-_NG.M.04152_-_National_Museum_of_Art,_Architecture_and_Design.jpg) |
+
+## The Slavic tale
+
+Saved under their own names in the folder of scans; the shots are in `src/mods/slavic/looks.ts`.
+
+| Picture | Where | Painter | Source |
+|---|---|---|---|
+| bogatyrs | Menu of the Slavic tale, and the chieftains' oaths | Viktor Vasnetsov | [1898 Vasnetsov Bogatyrs anagoria.JPG](https://commons.wikimedia.org/wiki/File:1898_Vasnetsov_Bogatyrs_anagoria.JPG) |
+| gamayun | The first caption | Viktor Vasnetsov | [Gamaun.jpg](https://commons.wikimedia.org/wiki/File:Gamaun.jpg) |
+| igor | The dream of fame | Viktor Vasnetsov | [Igorsvyat.jpg](https://commons.wikimedia.org/wiki/File:Igorsvyat.jpg) |
+| wave | The first drum | Ivan Aivazovsky | [Aivazovsky, Ivan - The Ninth Wave.jpg](https://commons.wikimedia.org/wiki/File:Aivazovsky,_Ivan_-_The_Ninth_Wave.jpg) |
+| zmey | The swell of the music: Perun against the Serpent | Viktor Vasnetsov | [Змей-Горыныч, или Бой Добрыни Никитича с семиглавым Змеем-Горынычем.jpg](https://commons.wikimedia.org/wiki/File:%D0%97%D0%BC%D0%B5%D0%B9-%D0%93%D0%BE%D1%80%D1%8B%D0%BD%D1%8B%D1%87,_%D0%B8%D0%BB%D0%B8_%D0%91%D0%BE%D0%B9_%D0%94%D0%BE%D0%B1%D1%80%D1%8B%D0%BD%D0%B8_%D0%9D%D0%B8%D0%BA%D0%B8%D1%82%D0%B8%D1%87%D0%B0_%D1%81_%D1%81%D0%B5%D0%BC%D0%B8%D0%B3%D0%BB%D0%B0%D0%B2%D1%8B%D0%BC_%D0%97%D0%BC%D0%B5%D0%B5%D0%BC-%D0%93%D0%BE%D1%80%D1%8B%D0%BD%D1%8B%D1%87%D0%B5%D0%BC.jpg) |
+| greywolf | The gods riding out | Viktor Vasnetsov | [Wiktor Michajlowitsch Wassnezow 004.jpg](https://commons.wikimedia.org/wiki/File:Wiktor_Michajlowitsch_Wassnezow_004.jpg) |
+| sirin | The favour of the gods | Viktor Vasnetsov | [Vasnetsov Sirin Alkonost.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_Sirin_Alkonost.jpg) |
+| carpet | The film's title | Viktor Vasnetsov | [Vasnetsov samolet.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_samolet.jpg) |

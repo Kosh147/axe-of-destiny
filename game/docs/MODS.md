@@ -1,0 +1,63 @@
+# Modifications
+
+**New Extended game** opens a choice of games. The first is the Northern saga, the game as it stands in the source; the others are *modifications*: other peoples, gods, warriors, tales, pictures and voices, played by the same Extended rules unless they change those too. Classic is never modified.
+
+## How it works
+
+Every table of the game that may change is registered by the module that owns it (`src/core/mods.ts`):
+
+```ts
+export const UNITS = moddable('units', { hero: … });
+```
+
+`useMod(id)` puts all tables back as the source has them, then writes one modification's changes into them, in place. The rules, the screens and the drawings do not need to know that modifications exist, and nothing of one game is left in another (`src/mods/mods.test.ts` checks this). A new game is made with `settings.mod`; loading a save, or returning to a running game from the menus, makes its modification active again. A save made with a modification that the game does not know is refused with a message.
+
+A change is one of these:
+
+- **an object** is merged into the table, at any depth: `units: { hero: { name: 'Bogatyr' } }`;
+- **a list or a plain value** takes the place of the old one;
+- **a function** is given a copy of the original and returns the whole new table: `quests: (base) => base.map(…)`.
+
+What is worked out from the tables (such as the index of quests) is rebuilt in `onModChange`. Something that cannot be changed yet needs one line: wrap its table in `moddable`.
+
+## Tables
+
+| Kind | Tables |
+|---|---|
+| Rules | `units`, `recruitable`, `heroOfPath`, `shipCost`, `armyMax`, `spells`, `buildings`, `difficulties`, `terrain`, `victoryChoices`, `encounterChance` |
+| World | `paths`, `chieftains`, `startYear`, `months`, `monthNotes`, `mapSizes`, `monasteries`, `placeBeginnings`, `placeEndings`, `europeTowns`, `lairs`, `lairLore`, `hoard`, `wyrmHoard`, `encounters` |
+| Gods and tales | `quests`, `homes`, `people`, `pathLore`, `sayings`, `tempers` (how each computer chieftain behaves), `rivalWords` (what they say) |
+| Jokes | `barks`, `barksByRace`, `barksByType`, `epitaphs`, `heroFates`, `beheaded`, `victoryQuips`, `defeatQuips`, `raidQuips`, `sackQuips`, `burnQuips`, `settleQuips`, `advice`, `noRoute`, `noMoves` |
+| Wording | `wording`: whole phrases of the screens, and words replaced everywhere, in each language |
+| Figures | `figures` (a painter for each kind of warrior), `helmets`, `looks`, `races`, `horses`, `ship`, `passings`, `passingSounds`, `endings` |
+| Gods' stones | `portraits`, `headgearArt`, `beastArt`, `letters`, `godRealms`, `pathRealms`, `portraitRaces`, `emblems`, `godEmblems`, `pathSigns` |
+| Look and sound | `themes`, `scenes`, `film`, `chart`, `music` |
+
+## Making one
+
+1. Make a folder in `src/mods/` with an `index.ts` that exports a `Mod`: an id, a name, a line for the chooser, and its tables. Add it in `src/mods/index.ts`. Rules and texts must not touch the page, so that the tests can play them.
+2. Put drawings and the film in a `looks.ts`, added in `src/mods/looks.ts`.
+3. Put its Russian in a dictionary, added to `MOD_RU` in `src/i18n/ru/index.ts`. It holds only what differs. `unitEntries` makes the grammar of the warriors from four forms each; they must be masculine.
+4. Give the film's lines and the gods to the narrator (`docs/voice`), with the modification's `film.voice` before the names of its film lines.
+5. `npm test` tells of unknown tables, missing recordings and paintings. The checks of the Slavic tale (same tasks and gifts, a face and a home for each god, everything in Russian) are a good beginning for another.
+
+The ids of the four Paths (`aesir`, `vanir`, `jotnar`, `dvergar`) and of the warriors are only slots: they stay the same whatever they are called.
+
+## The Slavic tale
+
+`src/mods/slavic`. The numbers, the tasks and their gifts are those of the Northern saga, place for place, so both are equally hard.
+
+| Path | People | Their gods | Hero |
+|---|---|---|---|
+| Men | Polyane | Perun, Dazhbog, Khors, Stribog, the bogatyrs | Bogatyr, carried to Iriy by the Firebird |
+| The Forest | Lesoviki | Mokosh, Zhiva, Yarilo, Ravijojla, the Domovoi | Leshy, who takes root as an oak |
+| The Dead | Navi | Koschei, Morana, Baba Yaga, Viy, Zmey Gorynych | Deathless Knight, taken back by Nav |
+| The Mountain | Chud | Svarog, Svarozhich, the Stone Maid, Poloz | Chud Master, for whom the hill opens |
+
+**How old is it?** Little was written down about the gods of the Slavs, and much was made up later. The tale mixes three layers on purpose:
+
+- *Named in old sources* (chronicles, sermons, the Lay of Igor's Host, Helmold, Saxo, Thietmar): Perun, Veles, Mokosh, Svarog, Svarozhich, Dazhbog, Stribog, Khors, Rod and the Rozhanitsy, Svetovit, Rugievit, Yarovit, Prove, Zhiva, Chernobog, Boyan.
+- *From epic songs, fairy tales and village belief*, written down much later: the bogatyrs, Baba Yaga, Koschei, the Zmey, the Domovoi, the Vodyanoy, the rusalki, the vily, Likho, Kupala, Yarilo, Morana, the Chud under the ground.
+- *Late or doubtful*: Dzevana is first named by Długosz in the fifteenth century; Viy is known from Gogol; Belun, the Polevik's looks and Shubin come from nineteenth-century collectors and miners' tales. The four peoples as enemies, their halls and their wars are this game's own.
+
+The month names are those of old Russian calendars. The tale begins in 862, the year under which the Primary Chronicle tells of the calling of Rurik. The names round the gods' stones are in Glagolitic letters, a loose transliteration like the runes of the saga. The paintings are listed in `docs/paintings/README.md` and `docs/scenes/README.md`.

@@ -9,6 +9,7 @@ import { eventScene, newsScene, PEACE_NEWS, WAR_NEWS } from './scenes';
 import { figureImg } from './figureIcons';
 import { logoSvg } from './logo';
 import { PATH_LORE } from '../content/lore';
+import { allMods, BASE, modById, modOf, tableOf, useMod } from '../core/mods';
 import { RACE_OF_PATH, type Race } from '../render/figures';
 
 /** Independent folk in battle: homespun ochre, so they read as people and not as ghosts. */
@@ -17,7 +18,7 @@ import { applyTheme, dividerSvg } from './ornaments';
 import { portrait } from './portraits';
 import { tip } from './tooltip';
 import { sayingFor } from '../content/sayings';
-import { PAINTINGS, playOpening, storyboard, titleScene, wakeTitleScene } from './opening';
+import { FILM, PAINTINGS, paintingUrl, playOpening, storyboard, setTitleScene, titleScene, wakeTitleScene } from './opening';
 import {
   applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
   finishAttack, gloryDraw, incomeOf, joinAll, prepareBattle, recruit, recruitableFor, splitAll, splitArmy, targetNameAt, VICTORY_INFO, type VictoryChoice,
@@ -25,7 +26,8 @@ import {
 import { BattleScreen } from './battleScreen';
 import { DIFFICULTIES } from '../data/difficulty';
 import type { Difficulty, Rules } from '../core/types';
-import { playAiTurn } from '../core/ai';
+import { playAiTurn, warMood } from '../core/ai';
+import { RIVAL_WORDS, TEMPERS } from '../content/rivals';
 import { sound } from '../audio/sound';
 import { LICENSE_URL, TRACKS } from '../audio/music';
 import {
@@ -81,12 +83,9 @@ const esc = (v: unknown) =>
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 const capFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-const PATH_BLURB: Record<string, string> = {
-  aesir: 'Odin, Thor and the gods of Asgard. Warriors, heroes and artefacts',
-  vanir: 'Njörd, Freyr and Freya. Seafarers, farmers and traders',
-  jotnar: 'Giants of frost and fire. Raiders who burn what they cannot hold',
-  dvergar: 'Dwarf-smiths under the mountains. Gold, craft and walls',
-};
+/** What a game is called in the menus, the top bar and the list of saves. */
+const gameName = (rules: string | undefined, mod?: string): string =>
+  rules === 'core' ? 'Classic' : !mod || mod === BASE ? 'Extended' : modById(mod)?.name ?? mod;
 
 /** Icons for the common dialog buttons. */
 const CHOICE_ICON: Record<VictoryChoice, string> = { raid: 'gold', sack: 'chest', burn: 'flame', settle: 'flag' };
@@ -173,6 +172,7 @@ export class Controller {
   // ─── Game lifecycle ────────────────────────────────────────────────────
 
   private startGame(s: GameState, announce = true): void {
+    useMod(modOf(s.settings));
     this.s = s;
     sound.setMood('map', (s.players.find((p) => p.kind === 'human') ?? this.me).path, this.seasonCue());
     this.view.setState(s);
@@ -587,7 +587,7 @@ export class Controller {
       ${chip('gold', String(p.gold), this.incomeTip(), 'gold')}
       ${chip('glory', String(p.victoryPoints), this.gloryTip())}
       ${this.questChip()}
-      <span class="rules-tag ${s.settings.rules}" ${tip(extendedRules(s) ? 'Extended rules|Settlement buildings, shut gates and ladders' : 'Classic rules|Kept close to the original game')}>${extendedRules(s) ? 'Extended' : 'Classic'}</span>`;
+      <span class="rules-tag ${s.settings.rules}" ${tip(extendedRules(s) ? 'Extended rules|Settlement buildings, shut gates and ladders' : 'Classic rules|Kept close to the original game')}>${esc(gameName(s.settings.rules, s.settings.mod))}</span>`;
     $('turn-info').querySelector('[data-quest]')?.addEventListener('click', () => this.showGods());
   }
 
@@ -1098,6 +1098,7 @@ export class Controller {
     backdrop.classList.toggle('opaque', !!opts.opaque);
     backdrop.classList.toggle('start', opts.look === 'start');
     backdrop.classList.toggle('cinema', opts.look === 'cinema');
+    setTitleScene(backdrop.querySelector<HTMLImageElement>('.title-scene img')!);
     if (opts.opaque && opts.look !== 'cinema') wakeTitleScene(backdrop.querySelector<HTMLElement>('.title-scene')!);
     box.innerHTML = `${html}<div class="buttons"></div>`;
     const bar = box.querySelector('.buttons')!;
@@ -1119,6 +1120,8 @@ export class Controller {
   }
 
   private closeModal(): void {
+    // Back to the game under the menus, whichever was being looked at.
+    if (this.s) useMod(modOf(this.s.settings));
     $('modal-backdrop').classList.add('hidden');
     $('modal').innerHTML = '';
     this.modalOpen = false;
@@ -1134,6 +1137,7 @@ export class Controller {
 
   showTitle(): void {
     const inGame = !!this.s && !this.s.over;
+    useMod(this.s ? modOf(this.s.settings) : BASE);
     if (!this.s) for (const id of ['topbar', 'panel', 'bottombar']) $(id).classList.add('hidden');
     const box = this.modal(`
       <div class="title-screen">
@@ -1143,7 +1147,7 @@ export class Controller {
           ${inGame ? `<button data-t="resume" class="primary">${icon('next')}Resume</button>` : ''}
           <div class="mode-pair">
             <button data-t="new-core" class="mode ${inGame ? '' : 'primary'}" ${tip('Classic|The rules of the original saga: open gateways in the walls, castles, roads and monster dens')}>${icon('ship')}<span><b>New Classic game</b><small>As in the old saga</small></span></button>
-            <button data-t="new-extended" class="mode ${inGame ? '' : 'primary'}" ${tip('Extended|Everything in Classic, plus settlement buildings, shut gates and ladders')}>${icon('castle')}<span><b>New Extended game</b><small>Buildings, gates and ladders</small></span></button>
+            <button data-t="new-extended" class="mode ${inGame ? '' : 'primary'}" ${tip('Extended|Everything in Classic, plus settlement buildings, shut gates and ladders|Choose which game to play by these rules')}>${icon('castle')}<span><b>New Extended game</b><small>More rules, and more than one world</small></span></button>
           </div>
           <button data-t="continue">${icon('scroll')}Continue (autosave)</button>
           <button data-t="load">${icon('load')}Load game</button>
@@ -1158,7 +1162,7 @@ export class Controller {
     const on = (t: string, fn: () => void) => box.querySelector(`[data-t="${t}"]`)?.addEventListener('click', fn);
     on('resume', () => this.closeModal());
     on('new-core', () => this.showNewGame('core'));
-    on('new-extended', () => this.showNewGame('extended'));
+    on('new-extended', () => this.showGames());
     box.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.addEventListener('click', async () => {
       await setLang(b.dataset.lang as Lang);
       if (this.s) this.render();
@@ -1201,8 +1205,9 @@ export class Controller {
       <p class="muted small">The narrator’s voice is computer-made, with the free Kokoro and Piper voices.</p>
       <details class="small music-credits"><summary>Picture credits</summary>
         <p class="muted">The event pictures were drawn for the 1899 Norwegian edition of Snorri’s Sagas of the Kings. They are in the public domain, and were cropped and tinted for the game.</p>
-        <p class="muted">The title screen and the opening film show paintings of the old North, also in the public domain.</p>
+        <p class="muted">The title screens and the opening films show old paintings, also in the public domain.</p>
         <ul data-raw>${Object.values(PAINTINGS).map((q) => `<li><i>${esc(q.title)}</i>${q.year ? `, ${q.year}` : ''} — ${esc(q.by)}</li>`).join('')}</ul>
+        <p class="muted">The event pictures of the Slavic tale were engraved for the game from paintings by Vasnetsov and Aivazovsky.</p>
         <p data-raw>Halfdan Egedius · Christian Krohg · Gerhard Munthe · Erik Werenskiold · Wilhelm Wetlesen</p>
       </details>`,
     [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }]);
@@ -1213,7 +1218,7 @@ export class Controller {
       muted: box.querySelector<HTMLInputElement>('#vol-mute')!.checked,
     });
     box.querySelectorAll('input[id^="vol-"]').forEach((i) => i.addEventListener('input', () => { read(); if (i.id !== 'vol-voice') sound.play('clash'); }));
-    box.querySelector('#vol-voice')!.addEventListener('change', () => void sound.say(`${lang}/god/aesir.odin`));
+    box.querySelector('#vol-voice')!.addEventListener('change', () => void sound.say(`${lang}/god/${QUESTS.find((q) => q.path === 'aesir' && q.final)!.id}`));
     box.querySelector<HTMLSelectElement>('#pref-gore')!.addEventListener('change', (e) => { prefs.gore = (e.target as HTMLSelectElement).value as 'full' | 'mild'; savePrefs(); });
     box.querySelector<HTMLInputElement>('#pref-barks')!.addEventListener('change', (e) => { prefs.barks = (e.target as HTMLInputElement).checked; savePrefs(); });
   }
@@ -1221,23 +1226,20 @@ export class Controller {
   /** The opening film, shown once when a new game begins. */
   private showIntro(s: GameState): void {
     const humans = s.players.filter((p) => p.kind === 'human');
-    const year = `It is the year ${s.year}. The longships are tarred, the oars are new, and the gods are watching.`;
-    const dream = 'In the halls of the North four chieftains drink to the same dream: that skalds will sing of them when the world is burnt and born again.';
-    const thunder = 'Then thunder rolls over the mountains, and the gods ride out to see who is worthy.';
+    const names = [DEFAULT_NAMES, DEFAULT_NAMES.map((n) => translate(n))];
     const oaths = humans.map((p) => {
       const path = PATHS.find((x) => x.id === p.path)!;
       return {
-        text: `${p.name} of the ${path.name}, ${path.title.toLowerCase()}, has sworn an oath at the high seat. “${PATH_LORE[p.path].motto}”`,
+        text: FILM.oath.replace(/\{(\w+)\}/g, (_, k: string) => ({ name: p.name, people: path.name, path: path.title.toLowerCase(), motto: PATH_LORE[p.path].motto })[k] ?? ''),
         // The narrator knows the four chieftains' own names; anyone else is “a chieftain”.
-        line: `oath-${p.name === DEFAULT_NAMES[PATHS.indexOf(path)] ? '' : 'any-'}${p.path}`,
+        line: `oath-${names.some((own) => p.name === own[PATHS.indexOf(path)]) ? '' : 'any-'}${p.path}`,
       };
     });
-    const quest = 'Raid, trade, build and bargain. Win the favour of the gods, one quest at a time, and you may yet be named the Chosen of the Gods.';
     const box = this.modal(`
-      <div class="opening" aria-label="The saga is told over paintings of the old North">
+      <div class="opening" aria-label="${FILM.aria}">
         <div class="op-shots"></div>
         <canvas class="op-sky"></canvas>
-        <div class="op-title"><b>AXE OF DESTINY</b><i>the saga begins</i></div>
+        <div class="op-title"><b>AXE OF DESTINY</b><i>${FILM.title}</i></div>
         <p class="op-line" aria-live="polite"></p>
         <div class="op-hint">Click for the next picture</div>
       </div>`,
@@ -1245,10 +1247,11 @@ export class Controller {
     { opaque: true, look: 'cinema' });
     sound.setMood('title', undefined, 'intro');
     sound.play('horn');
-    const spoken = (line: string) => `${lang}/film/${line}`;
+    const spoken = (line: string) => `${lang}/film/${FILM.voice}${line}`;
     const plan = storyboard({
-      year: { text: year, line: 'year' }, dream: { text: dream, line: 'dream' }, thunder: { text: thunder, line: 'thunder' },
-      oaths, quest: { text: quest, line: 'quest' },
+      year: { text: FILM.year.replace('{year}', String(s.year)), line: 'year' },
+      dream: { text: FILM.dream, line: 'dream' }, thunder: { text: FILM.thunder, line: 'thunder' },
+      oaths, quest: { text: FILM.quest, line: 'quest' },
     });
     plan.captions.forEach((c) => void sound.loadLine(spoken(c.line)));
     playOpening(box.querySelector<HTMLElement>('.opening')!, {
@@ -1259,19 +1262,41 @@ export class Controller {
     });
   }
 
-  private showNewGame(rules: Rules): void {
+  /** The games that are played by the Extended rules. */
+  private showGames(): void {
+    useMod(BASE);
+    const games = [
+      { id: BASE, name: 'Northern saga', blurb: 'Odin and Thor, Freya, Loki and Surt: the gods and giants of the Vikings.' },
+      ...allMods(),
+    ];
     const box = this.modal(`
-      <h2>${rules === 'core' ? 'New Classic game' : 'New Extended game'}</h2>
+      <h2>Choose a game</h2>
+      <p class="muted small mode-blurb">Every one is played by the Extended rules, with peoples, gods, tales and pictures of its own. Classic always stays as it is.</p>
+      <div class="game-cards">${games.map((g) => `
+        <button type="button" class="game-card" data-game="${esc(g.id)}">
+          <img src="${paintingUrl(tableOf<typeof FILM>('film', g.id).backdrop)}" alt="">
+          <span class="game-text"><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></span>
+        </button>`).join('')}
+      </div>`,
+    [{ label: 'Cancel', onClick: () => { this.showTitle(); return false; } }], { opaque: !this.s || this.s.over });
+    box.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) =>
+      b.addEventListener('click', () => this.showNewGame('extended', b.dataset.game)));
+  }
+
+  private showNewGame(rules: Rules, mod = BASE): void {
+    useMod(mod);
+    const box = this.modal(`
+      <h2>${rules === 'core' ? 'New Classic game' : mod === BASE ? 'New Extended game' : esc(modById(mod)!.name)}</h2>
       <p class="muted small mode-blurb">${rules === 'core'
         ? 'Classic: kept close to the original game. Castles, roads and monster dens with their hoards; walls have open gateways, and settlements cannot be built up.'
         : 'Extended: everything in Classic, plus settlement buildings (walls, markets, mead-halls), shut gates that must be battered, and ladders.'}</p>
       ${dividerSvg()}
       <div class="path-cards">${PATHS.map((p, i) => `
-        <div class="path-card" data-path="${p.id}" ${tip(`${p.name} · ${p.title}|${PATH_BLURB[p.id]}`)}>
+        <div class="path-card" data-path="${p.id}" ${tip(`${p.name} · ${p.title}|${PATH_LORE[p.id].blurb}`)}>
           ${shieldSvg(hex(p.color), p.id, 'shield lg')}
           <b>${p.name}</b><span class="small muted">${p.title}</span>
           <span class="motto">“${esc(PATH_LORE[p.id].motto)}”</span>
-          <input id="ng-name-${i}" maxlength="16" value="${DEFAULT_NAMES[i]}" />
+          <input id="ng-name-${i}" maxlength="16" value="${esc(translate(DEFAULT_NAMES[i]))}" />
           <div class="who" data-i="${i}">
             <button type="button" data-k="human" class="${i === 0 ? 'on' : ''}" ${tip('Human|Played at this computer, in turn (hot-seat)')}>${icon('son', 'mi')}Human</button>
             <button type="button" data-k="ai" class="${i === 0 ? '' : 'on'}" ${tip('Computer|Led by the computer, with its Path\'s temperament')}>${icon('auto', 'mi')}AI</button>
@@ -1299,7 +1324,7 @@ export class Controller {
       </div>
       <p class="muted small">${icon('info', 'mi')} Choose who leads each Path. Several humans take turns at the same screen.</p>`,
     [
-      { label: 'Cancel', onClick: () => this.showTitle() },
+      { label: 'Cancel', onClick: () => { if (rules === 'core') this.showTitle(); else this.showGames(); return false; } },
       {
         label: 'Begin the saga', cls: 'primary',
         onClick: () => {
@@ -1318,6 +1343,7 @@ export class Controller {
             shortGoal: 10,
             difficulty: val('ng-diff') as Difficulty,
             rules,
+            ...(mod !== BASE && { mod }),
           }));
         },
       },
@@ -1649,7 +1675,7 @@ export class Controller {
         <button id="save-go" class="primary">Save</button></div>` : ''}
       <table class="saves">
         ${saves.length ? saves.map((m) => `<tr>
-          <td><b>${esc(m.name)}</b><br><span class="muted small"><span class="rules-tag ${m.rules}">${m.rules === 'core' ? 'Classic' : 'Extended'}</span> ${esc(m.player)} · year ${m.year} · ${new Date(m.savedAt).toLocaleString(lang === 'ru' ? 'ru-RU' : undefined)}</span></td>
+          <td><b>${esc(m.name)}</b><br><span class="muted small"><span class="rules-tag ${m.rules}">${esc(gameName(m.rules, m.mod))}</span> ${esc(m.player)} · year ${m.year} · ${new Date(m.savedAt).toLocaleString(lang === 'ru' ? 'ru-RU' : undefined)}</span></td>
           <td><button data-load="${esc(m.name)}">Load</button>
             <button data-export="${esc(m.name)}" title="Download as a file">Export</button>
             <button data-del="${esc(m.name)}" class="danger">Delete</button></td></tr>`).join('')
@@ -1810,6 +1836,7 @@ export class Controller {
     const p = s.diplomacy.proposals.find((x) => x.to === s.current);
     if (!p) return this.showReports();
     const from = s.players[p.from];
+    if (p.kind === 'tribute') return this.showTribute(p.id, from, p.amount ?? 0);
     const what = p.kind === 'peace'
       ? `offers <b>peace</b>${p.hostage ? ', and sends a son as hostage to guarantee it' : ''}.`
       : `proposes <b>${TRADE_NAMES[tradeLevel(s, p.from, p.to) + 1].toLowerCase()} trade</b> between your peoples.`;
@@ -1821,6 +1848,22 @@ export class Controller {
     [
       { label: 'Refuse', onClick: () => { answerProposal(s, p.id, false); this.render(); this.showReports(); return false; } },
       { label: 'Accept', cls: 'primary', onClick: () => { answerProposal(s, p.id, true); this.render(); this.showReports(); return false; } },
+    ]);
+  }
+
+  /** A chieftain who thinks himself stronger asks for gold. */
+  private showTribute(id: number, from: GameState['players'][number], amount: number): void {
+    const s = this.game, me = this.me;
+    const answer = (yes: boolean) => () => { answerProposal(s, id, yes); this.render(); this.showReports(); return false; };
+    this.modal(`
+      ${eventScene('envoy', hex(from.color))}
+      <h2>${esc(from.name)} demands tribute</h2>
+      <p><span class="banner" style="background:${hex(from.color)}"></span><i>\u201c${esc(RIVAL_WORDS[from.path].tribute)}\u201d</i></p>
+      <p>They ask for <b>${amount} gold</b>. You have ${me.gold}.</p>
+      <p class="muted small">Paying buys a year without war from them. Refusing earns a little honour, and perhaps a war.</p>`,
+    [
+      { label: 'Refuse', onClick: answer(false) },
+      ...(me.gold >= amount ? [{ label: `Pay ${amount} gold`, cls: 'primary', onClick: answer(true) }] : []),
     ]);
   }
 
@@ -1858,7 +1901,9 @@ export class Controller {
         <span>Relation</span><span>${relLabel[rel]}</span>
         <span>Trade</span><span>${TRADE_NAMES[lvl]}${lvl ? ` (+${Math.round(TRADE_MULT[lvl] * 100)}% of joint taxes each month)` : ''}</span>
         <span>Their honour</span><span>${sel.honour} / 100</span>
-        ${sel.kind === 'ai' ? `<span>They feel</span><span>${att > 40 ? 'friendly' : att > 10 ? 'warm' : att > -10 ? 'indifferent' : att > -40 ? 'hostile' : 'hateful'} towards you</span>` : ''}
+        ${sel.kind === 'ai' ? `<span>They feel</span><span>${att > 40 ? 'friendly' : att > 10 ? 'warm' : att > -10 ? 'indifferent' : att > -40 ? 'hostile' : 'hateful'} towards you</span>
+        <span>Temper</span><span><b>${TEMPERS[sel.path].name}</b><br><span class="muted small">${TEMPERS[sel.path].blurb}</span></span>
+        <span>Travellers say</span><span>${{ war: 'Their warriors are on your roads.', truce: 'They have sworn to leave you in peace for a while.', calm: 'Their axes hang on the wall.', restless: 'Their smiths work late, and they ask about your walls.', gathering: 'Their war bands are gathering. A gift or a treaty might still turn them.' }[warMood(s, sel.id, me.id)]}</span>` : ''}
         <span>Hostages</span><span>${[
           holdsHostage(s, me.id, sel.id) ? `you hold a son of ${esc(sel.name)}` : '',
           holdsHostage(s, sel.id, me.id) ? `${esc(sel.name)} holds your son` : '',

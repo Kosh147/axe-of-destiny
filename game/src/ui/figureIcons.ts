@@ -3,9 +3,11 @@
 import { Graphics, Rectangle, type Renderer } from 'pixi.js';
 import { drawFigure, type Race } from '../render/figures';
 import type { UnitType } from '../core/types';
+import { onModChange } from '../core/mods';
 
 let renderer: Renderer | null = null;
 const cache = new Map<string, string>();
+onModChange(() => cache.clear());
 
 export function setFigureRenderer(r: Renderer): void { renderer = r; }
 

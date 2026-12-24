@@ -9,33 +9,44 @@
 
 import type { Graphics } from 'pixi.js';
 import type { PathId, UnitType } from '../core/types';
+import { moddable } from '../core/mods';
 
 export type Race = 'man' | 'elf' | 'giant' | 'dwarf';
 
 /** The people of a Path: whose warriors fight under it. */
 export const RACE_OF_PATH: Record<PathId, Race> = { aesir: 'man', vanir: 'elf', jotnar: 'giant', dvergar: 'dwarf' };
+moddable('races', RACE_OF_PATH);
 
-const INK = 0x1e140c;
-const STEEL = 0xc3c8cf;
-const IRON = 0x6f747b;
-const WOOD = 0x7a5634;
-const LEATHER = 0x5e3d22;
-const GOLD = 0xd9b04a;
-const CREAM = 0xefe4c8;
+/** Draws a warrior or a beast in a modification's own way. */
+export type Painter = (g: Graphics, r: number, dir: number, color: number, race: Race) => void;
+const PAINTERS: Partial<Record<UnitType, Painter>> = moddable('figures', {});
+/** Headgear of a modification, by name, drawn in the design units of `warrior`. */
+export type HelmetPainter = (g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, k: Kit, color: number) => void;
+const HELMETS: Record<string, HelmetPainter> = moddable('helmets', {});
+/** The ship's own drawing, if the game has one. */
+const SHIP: { draw: typeof longship | null } = moddable('ship', { draw: null as typeof longship | null });
 
-function shade(color: number, amt: number): number {
+export const INK = 0x1e140c;
+export const STEEL = 0xc3c8cf;
+export const IRON = 0x6f747b;
+export const WOOD = 0x7a5634;
+export const LEATHER = 0x5e3d22;
+export const GOLD = 0xd9b04a;
+export const CREAM = 0xefe4c8;
+
+export function shade(color: number, amt: number): number {
   const f = (c: number) => Math.max(0, Math.min(255, Math.round(c * (1 + amt))));
   return (f((color >> 16) & 255) << 16) | (f((color >> 8) & 255) << 8) | f(color & 255);
 }
 
 /** Mix two colours: t = 0 gives a, t = 1 gives b. */
-function mix(a: number, b: number, t: number): number {
+export function mix(a: number, b: number, t: number): number {
   const m = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t);
   return (m(16) << 16) | (m(8) << 8) | m(0);
 }
 
 /** Round off the corners of a closed outline (Chaikin), for hides, pelts and beasts. */
-function smooth(pts: [number, number][], n = 2): [number, number][] {
+export function smooth(pts: [number, number][], n = 2): [number, number][] {
   for (; n > 0; n--)
     pts = pts.flatMap(([x, y], i) => {
       const [X, Y] = pts[(i + 1) % pts.length];
@@ -44,11 +55,13 @@ function smooth(pts: [number, number][], n = 2): [number, number][] {
   return pts;
 }
 
-type Helmet = 'nasal' | 'hood' | 'none' | 'horns' | 'cap' | 'crown' | 'bear' | 'leaf' | 'hide' | 'circlet' | 'wizhat' | 'antlers' | 'straw' | 'winged';
-type Weapon = 'sword' | 'axe' | 'bow' | 'spear' | 'club' | 'sling' | 'fork' | 'bigaxe' | 'staff' | 'elfbow' | 'hammer' | 'maul';
+type Helmet = 'nasal' | 'hood' | 'none' | 'horns' | 'cap' | 'crown' | 'bear' | 'leaf' | 'hide' | 'circlet' | 'wizhat' | 'antlers' | 'straw' | 'winged' | (string & {});
+type Weapon = 'sword' | 'axe' | 'bow' | 'spear' | 'club' | 'sling' | 'fork' | 'bigaxe' | 'staff' | 'elfbow' | 'hammer' | 'maul' | 'lance';
 
-interface Kit {
+export interface Kit {
   helmet?: Helmet;
+  /** Shape of the shield: round boards, or a tall drop (a kite). */
+  drop?: boolean;
   beard?: number;
   hair?: number;
   tunic: number;
@@ -81,6 +94,8 @@ interface Kit {
   scabbard?: boolean;
   /** Rags and rust. */
   ragged?: boolean;
+  /** In the saddle: his legs are drawn with the horse. */
+  mounted?: boolean;
   skin?: number;
 }
 
@@ -96,14 +111,14 @@ interface Look {
   hair?: number;
 }
 
-const LOOKS: Record<Race, Look> = {
+const LOOKS: Record<Race, Look> = moddable('looks', {
   man: { skin: 0xe2b48c, wx: 1, hy: 1 },
   elf: { skin: 0xf2d6b8, wx: 0.86, hy: 1.08, ears: 'elf', noBeard: true, hair: 0xe8cf86 },
   giant: { skin: 0x9aa68a, wx: 1.14, hy: 1.06, tusks: true, hair: 0x3b3a30 },
   dwarf: { skin: 0xd9a582, wx: 1.22, hy: 0.84, beardLong: true },
-};
+});
 
-function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, race: Race = 'man'): void {
+export function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, race: Race = 'man'): void {
   const look = LOOKS[race];
   const u = r / 18; // design units: the figure was drawn for r = 18
   // Bodies a little slimmer than broad: 0.84 of the old width (the figures read as squat otherwise).
@@ -169,7 +184,7 @@ function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, rac
   }
   // Legs: trousers bound with leg-wraps, and leather shoes. One foot forward.
   const trousers = k.bare ? 0x5b4a3a : mix(k.tunic, 0x3a3128, 0.7);
-  if (!k.robe) {
+  if (!k.robe && !k.mounted) {
   g.poly(poly([[-4.2 * b, 8], [-0.5 * b, 8], [-1.4, 15], [-4.9, 15]])).fill(shade(trousers, -0.15)).stroke(ink(0.8));
   g.poly(poly([[0.5 * b, 8], [4.2 * b, 8], [5.4, 15], [1.9, 15]])).fill(trousers).stroke(ink(0.8));
   // Knee light on the forward leg.
@@ -335,7 +350,7 @@ function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, rac
   }
 
   // Shield on the near arm: wooden boards painted in the side's colours, an iron rim and boss.
-  if (k.shield) shield(g, P, u * b, color, race, ink);
+  if (k.shield) (k.drop ? kite : shield)(g, P, u * b, color, race, ink);
   if (k.shield && k.ragged) {
     // Split boards and a bite out of the rim.
     const [cx, cy] = P(-5.6, 2.2), s = u * b;
@@ -373,11 +388,12 @@ function mantle(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, b: num
   }
 }
 
-type PFn = (x: number, y: number) => [number, number];
-type PolyFn = (pts: [number, number][]) => number[];
-type InkFn = (w?: number) => { width: number; color: number; alpha: number; join: 'round' };
+export type PFn = (x: number, y: number) => [number, number];
+export type PolyFn = (pts: [number, number][]) => number[];
+export type InkFn = (w?: number) => { width: number; color: number; alpha: number; join: 'round' };
 
 function helmet(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, k: Kit, color: number, race: Race): void {
+  if (k.helmet && HELMETS[k.helmet]) return HELMETS[k.helmet](g, P, poly, ink, u, k, color);
   switch (k.helmet) {
     case 'nasal':
     case 'horns':
@@ -493,6 +509,22 @@ function helmet(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, k: Kit
   void color;
 }
 
+/** A tall almond shield, painted with a sun, an iron rim about it. */
+function kite(g: Graphics, P: PFn, s: number, color: number, _race: Race, ink: InkFn): void {
+  const [cx, cy] = P(-5.6, 2);
+  const drop = (k: number) => g.moveTo(cx, cy + 12.4 * s * k).bezierCurveTo(cx - 4.2 * s * k, cy + 7 * s * k, cx - 7.4 * s * k, cy + 1 * s, cx - 6.8 * s * k, cy - 4 * s * k)
+    .bezierCurveTo(cx - 6 * s * k, cy - 9 * s * k, cx + 6 * s * k, cy - 9 * s * k, cx + 6.8 * s * k, cy - 4 * s * k).bezierCurveTo(cx + 7.4 * s * k, cy + 1 * s, cx + 4.2 * s * k, cy + 7 * s * k, cx, cy + 12.4 * s * k).closePath();
+  drop(1.1).fill(IRON).stroke(ink(0.9));
+  drop(0.97).fill(color);
+  g.beginPath();
+  for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4; g.moveTo(cx + Math.cos(a) * 2.6 * s, cy - 2 * s + Math.sin(a) * 2.6 * s).lineTo(cx + Math.cos(a) * 5 * s, cy - 2 * s + Math.sin(a) * 5 * s); }
+  g.stroke({ width: 1.1 * s, color: CREAM, cap: 'round' });
+  g.moveTo(cx, cy + 4 * s).lineTo(cx, cy + 10 * s).stroke({ width: 1.1 * s, color: CREAM, cap: 'round' });
+  g.moveTo(cx - 5.6 * s, cy - 4 * s).quadraticCurveTo(cx - 5.4 * s, cy + 3 * s, cx - 1.6 * s, cy + 9 * s).stroke({ width: 1.2 * s, color: 0xffffff, alpha: 0.22 });
+  g.circle(cx, cy - 2 * s, 2.3 * s).fill(STEEL).stroke(ink(0.6));
+  g.circle(cx - 0.7 * s, cy - 2.7 * s, 0.8 * s).fill({ color: 0xffffff, alpha: 0.8 });
+}
+
 function shield(g: Graphics, P: PFn, s: number, color: number, race: Race, ink: InkFn): void {
   const [cx, cy] = P(-5.6, 2.2);
   const R = 7.4 * s;
@@ -529,6 +561,19 @@ function shield(g: Graphics, P: PFn, s: number, color: number, race: Race, ink: 
 
 function weapon(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, w: Weapon | undefined, wx: number, wy: number, color: number): void {
   switch (w) {
+    case 'lance': {
+      // Held upright, leaning forward, a swallow-tailed pennon streaming from under its head.
+      const at = (t: number): [number, number] => [wx - 2.6 + 10.4 * t, wy + 8 - 28.5 * t];
+      const [x1, y1] = at(0.92);
+      g.poly(poly([at(0.9), [x1 - 5.4, y1 + 0.6], [x1 - 10.6, y1 - 0.8], [x1 - 8, y1 + 2.6], [x1 - 11.4, y1 + 5.4], [x1 - 6.4, y1 + 5.2], at(0.73)])).fill(color).stroke(ink(0.7));
+      g.moveTo(...P(x1 - 1.4, y1 + 2.6)).quadraticCurveTo(...P(x1 - 4.6, y1 + 3.4), ...P(x1 - 7.6, y1 + 2.4)).stroke({ width: 1.1 * u, color: CREAM });
+      g.moveTo(...P(...at(0))).lineTo(...P(...at(0.94))).stroke({ width: 2.5 * u, color: INK, cap: 'round' });
+      g.moveTo(...P(...at(0))).lineTo(...P(...at(0.94))).stroke({ width: 1.5 * u, color: WOOD, cap: 'round' });
+      g.moveTo(...P(...at(0.2))).lineTo(...P(...at(0.24))).stroke({ width: 2.6 * u, color: GOLD });
+      g.poly(poly([[x1 - 1.2, y1 + 0.4], [x1 - 0.6, y1 - 3.4], [x1 + 2.6, y1 - 7.2], [x1 + 2.9, y1 - 2.2], [x1 + 1.1, y1 + 1]])).fill(STEEL).stroke(ink(0.7));
+      g.moveTo(...P(x1 + 0.2, y1)).lineTo(...P(x1 + 2.2, y1 - 5.8)).stroke({ width: 0.6 * u, color: 0xffffff, alpha: 0.85 });
+      break;
+    }
     case 'sword':
       g.poly(poly([[wx - 0.3, wy - 2], [wx + 1.8, wy - 2.2], [wx + 4.4, wy - 16.5], [wx + 3.4, wy - 18.4], [wx + 2.2, wy - 16.8]])).fill(STEEL).stroke(ink(0.7));
       g.moveTo(...P(wx + 1, wy - 3)).lineTo(...P(wx + 3.3, wy - 16.4)).stroke({ width: 0.6 * u, color: 0xffffff, alpha: 0.8 });
@@ -745,7 +790,7 @@ function troll(g: Graphics, r: number, dir: number, color: number): void {
   g.stroke({ width: 0.7 * u, color: dark });
 }
 
-function wyrm(g: Graphics, r: number, dir: number): void {
+export function wyrm(g: Graphics, r: number, dir: number): void {
   const u = r / 18;
   const P = (x: number, y: number): [number, number] => [x * u * dir, y * u];
   const ink = { width: u, color: 0x2a0a06, alpha: 0.9, join: 'round' as const };
@@ -1019,6 +1064,8 @@ export function drawFigure(g: Graphics, type: UnitType, color: number, r: number
 }
 
 function figure(g: Graphics, type: UnitType, color: number, r: number, dir: number, race: Race): void {
+  const own = PAINTERS[type];
+  if (own) return own(g, r, dir, color, race);
   const tunic = color;
   const helm: Helmet = race === 'elf' ? 'leaf' : race === 'giant' ? 'hide' : race === 'dwarf' ? 'horns' : 'nasal';
   const hood: Helmet = race === 'giant' ? 'hide' : 'hood';
@@ -1056,7 +1103,9 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
  * A longship seen from the side: curved clinker hull, a row of shields in the owner's
  * colour, a striped square sail, oars, a dragon prow and a curled stern.
  */
-export function drawLongship(g: Graphics, cx: number, cy: number, color: number, scale = 1, dir = 1): void {
+export function drawLongship(...a: Parameters<typeof longship>): void { (SHIP.draw ?? longship)(...a); }
+
+function longship(g: Graphics, cx: number, cy: number, color: number, scale = 1, dir = 1): void {
   g.save();
   g.translateTransform(cx, cy);
   const u = scale;
@@ -1104,48 +1153,102 @@ export function drawLongship(g: Graphics, cx: number, cy: number, color: number,
   g.restore();
 }
 
-/** A knight on his horse: the rider in mail with lance and shield above a horse in a caparison of his colours. */
-function knight(g: Graphics, r: number, dir: number, color: number, race: Race): void {
-  const ink = { width: 0.9, color: 0x1e1610, alpha: 0.9 };
+/** The horses of the four peoples: a bay, a grey, a black and a dun. */
+const HORSES: Record<Race, { coat: number; mane: number; sock: number; plate: number; eye: number }> = moddable('horses', {
+  man: { coat: 0x80502c, mane: 0x2c1c12, sock: 0xe8dcc4, plate: STEEL, eye: 0x17100a },
+  elf: { coat: 0xd8d5ca, mane: 0xf7f2e4, sock: 0xb9b5a9, plate: 0xcfe0b0, eye: 0x17100a },
+  giant: { coat: 0x47434b, mane: 0x1c1a1f, sock: 0x2a272d, plate: IRON, eye: 0xf0b030 },
+  dwarf: { coat: 0xb98a50, mane: 0xf0e0b4, sock: 0xf0e0b4, plate: 0xd2a24a, eye: 0x17100a },
+});
+
+/** A knight in the saddle: mail, shield and a lance with a pennon, on a horse in a cloth of his colours. */
+export function knight(g: Graphics, r: number, dir: number, color: number, race: Race, kit: Partial<Kit> = {}): void {
+  const { coat, mane, sock, plate, eye } = HORSES[race];
   const X = (x: number) => x * r * dir, Y = (y: number) => y * r;
-  const coat = 0x6b4a2b, dark = 0x3a2616;
-  // Far legs, then the rider (drawn smaller and higher, so the horse hides his legs), then the horse.
-  g.moveTo(X(-0.45), Y(0.45)).lineTo(X(-0.55), Y(0.98)).moveTo(X(0.42), Y(0.45)).lineTo(X(0.55), Y(0.98))
-    .stroke({ width: r * 0.11, color: shade(coat, -0.25), cap: 'round' });
+  const flat = (pts: [number, number][]) => pts.flatMap(([x, y]) => [X(x), Y(y)]);
+  const blob = (pts: [number, number][], n = 2) => flat(smooth(pts, n));
+  const ink = (w = 0.05) => ({ width: r * w, color: INK, alpha: 0.9, join: 'round' as const });
+
+  // Legs, the far pair darker; he comes at a trot, the near foreleg raised.
+  const leg = (pts: [number, number][], c: number) => {
+    // Points run down the front of the leg and up the back; the third and fourth are the fetlock.
+    g.poly(flat(pts)).fill(c).stroke(ink());
+    const [a, b] = [pts[2], pts[3]], up = (q: [number, number], k: number): [number, number] => [q[0] + (pts[q === a ? 1 : 4][0] - q[0]) * k, q[1] + (pts[q === a ? 1 : 4][1] - q[1]) * k];
+    g.poly(flat([up(a, 0.5), a, b, up(b, 0.5)])).fill(c === coat ? sock : shade(sock, -0.3));
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    g.poly(flat([[a[0] - dx * 0.12, a[1] - dy * 0.12], [b[0] + dx * 0.12, b[1] + dy * 0.12], [b[0] + dx * 0.28 + dy * 0.5, b[1] + dy * 0.28 - dx * 0.62], [a[0] - dx * 0.4 + dy * 0.5, a[1] - dy * 0.4 - dx * 0.62]])).fill(0x1e1610).stroke(ink(0.03));
+  };
+  const far = shade(coat, -0.3);
+  leg([[-0.12, 0.5], [-0.12, 0.76], [-0.2, 0.96], [-0.34, 0.96], [-0.28, 0.74], [-0.36, 0.5]], far);
+  leg([[0.52, 0.5], [0.5, 0.74], [0.5, 0.97], [0.36, 0.97], [0.36, 0.74], [0.3, 0.5]], far);
+  // Tail, in long strands.
+  g.poly(blob([[-0.66, 0.12], [-0.88, 0.1], [-1.08, 0.3], [-1.12, 0.62], [-1.26, 0.88], [-1.04, 0.86], [-0.94, 0.94], [-0.88, 0.62], [-0.78, 0.36]])).fill(mane).stroke(ink());
+  g.moveTo(X(-0.8), Y(0.2)).quadraticCurveTo(X(-1.02), Y(0.4), X(-1.04), Y(0.78)).stroke({ width: r * 0.03, color: shade(mane, race === 'elf' || race === 'dwarf' ? -0.25 : 0.25) });
+  leg([[-0.38, 0.46], [-0.44, 0.76], [-0.5, 0.98], [-0.65, 0.98], [-0.62, 0.76], [-0.72, 0.46]], coat);
+  leg([[0.7, 0.42], [0.9, 0.66], [0.8, 0.9], [0.67, 0.85], [0.71, 0.7], [0.42, 0.5]], coat);
+
+  // One line from the rump over the withers and the arched neck to the nose, and back under the belly.
+  g.poly(blob([[-0.78, 0.34], [-0.72, 0.1], [-0.42, 0.02], [-0.08, 0.1], [0.22, 0.05], [0.42, -0.14], [0.56, -0.44], [0.74, -0.62], [0.92, -0.6], [1.06, -0.4], [1.27, -0.12], [1.3, 0.02], [1.18, 0.1], [1.04, 0.02], [0.94, -0.12], [0.86, -0.12], [0.8, 0.08], [0.74, 0.34], [0.6, 0.54], [0.2, 0.6], [-0.3, 0.6], [-0.66, 0.54]])).fill(coat).stroke(ink());
+  // Light along the neck, shadow under the jaw.
+  g.poly(blob([[0.52, -0.1], [0.66, -0.4], [0.76, -0.46], [0.72, -0.2], [0.62, 0.02]])).fill({ color: 0xffffff, alpha: 0.13 });
+  g.poly(blob([[0.8, -0.16], [0.94, -0.12], [0.88, -0.02], [0.8, 0.1], [0.76, 0.02]])).fill({ color: 0x000000, alpha: 0.2 });
+  // Ears, the mane falling in locks, the forelock.
+  g.poly(flat([[0.72, -0.58], [0.7, -0.84], [0.84, -0.62]])).fill(far).stroke(ink(0.04));
+  g.poly(blob([[0.76, -0.68], [0.6, -0.6], [0.46, -0.42], [0.34, -0.2], [0.16, -0.02], [0.3, 0.06], [0.38, -0.02], [0.42, 0.06], [0.5, -0.1], [0.56, -0.04], [0.6, -0.24], [0.67, -0.2], [0.7, -0.4], [0.8, -0.52]], 1)).fill(mane).stroke(ink(0.04));
+  g.poly(flat([[0.8, -0.58], [0.82, -0.86], [0.94, -0.6]])).fill(coat).stroke(ink(0.04));
+  // A plate over the face, with a stud, and the bridle.
+  g.poly(blob([[0.9, -0.62], [1.06, -0.46], [1.27, -0.16], [1.2, -0.08], [1.04, -0.24], [0.93, -0.42]], 1)).fill(plate).stroke(ink(0.035));
+  g.moveTo(X(0.98), Y(-0.5)).lineTo(X(1.2), Y(-0.2)).stroke({ width: r * 0.025, color: 0xffffff, alpha: 0.7 });
+  if (race === 'giant') g.poly(flat([[0.96, -0.56], [1.16, -0.76], [1.06, -0.44]])).fill(CREAM).stroke(ink(0.035)); // a spike
+  else g.circle(X(1.0), Y(-0.44), r * 0.035).fill(color).stroke(ink(0.02));
+  g.moveTo(X(0.78), Y(-0.54)).lineTo(X(0.9), Y(-0.16)).moveTo(X(1.06), Y(0.03)).lineTo(X(1.16), Y(-0.12)).moveTo(X(0.9), Y(-0.18)).lineTo(X(1.1), Y(-0.03)).stroke({ width: r * 0.045, color: GOLD });
+  g.circle(X(0.95), Y(-0.33), r * 0.045).fill(eye);
+  g.circle(X(1.24), Y(-0.01), r * 0.025).fill(INK);
+  g.moveTo(X(1.1), Y(0.04)).quadraticCurveTo(X(0.7), Y(0.16), X(0.28), Y(-0.1)).stroke({ width: r * 0.04, color: LEATHER });
+
+  // The cloth: over the rump, along the back and up the chest, its hem cut in tongues.
+  const hem: [number, number][] = [];
+  for (let k = 0; k <= 8; k++) hem.push([0.8 - k * 0.205, k % 2 ? 0.66 : 0.78]);
+  const back: [number, number][] = [[-0.83, 0.34], [-0.81, 0.2], [-0.74, 0.08], [-0.6, 0.01], [-0.42, -0.01], [-0.22, 0.03], [0, 0.06], [0.22, 0.03], [0.36, -0.06], [0.5, -0.04], [0.66, 0.04], [0.78, 0.14], [0.82, 0.3]];
+  g.poly(flat([...back, ...hem])).fill(color).stroke(ink());
+  g.poly(flat([[-0.82, 0.3], [-0.72, 0.09], [-0.56, 0.04], [-0.62, 0.3], [-0.64, 0.66], [-0.84, 0.76]])).fill({ color: 0x000000, alpha: 0.18 });
+  g.poly(flat([[0.42, -0.04], [0.56, 0.03], [0.62, 0.3], [0.6, 0.62], [0.46, 0.62], [0.48, 0.3]])).fill({ color: 0xffffff, alpha: 0.13 });
+  g.beginPath();
+  for (const [x0, x1] of [[-0.34, -0.38], [-0.12, -0.14], [0.36, 0.38]]) g.moveTo(X(x0), Y(0.26)).lineTo(X(x1), Y(0.62));
+  g.stroke({ width: r * 0.035, color: 0x000000, alpha: 0.22 });
+  g.moveTo(X(-0.82), Y(0.62)).lineTo(X(0.8), Y(0.62)).stroke({ width: r * 0.055, color: GOLD });
+  // The badge of his people, on the flank and on the chest.
+  for (const [x, y, k] of [[-0.57, 0.36, 0.17], [0.58, 0.33, 0.15]]) {
+    const q = (px: number, py: number): [number, number] => [x + px * k, y + py * k];
+    if (race === 'elf') {
+      g.poly(blob([q(0, -1.1), q(0.7, -0.1), q(0, 1.1), q(-0.7, -0.1)])).fill(CREAM);
+      g.moveTo(X(x), Y(y - k * 0.7)).lineTo(X(x), Y(y + k)).stroke({ width: r * 0.025, color: shade(color, -0.3) });
+    } else if (race === 'giant') {
+      g.poly(flat([q(-1, 0.8), q(-0.9, -0.8), q(-0.35, 0.1), q(0, -1.1), q(0.35, 0.1), q(0.9, -0.8), q(1, 0.8)])).fill(CREAM);
+    } else if (race === 'dwarf') {
+      for (const [px, py] of [[-0.9, -0.9], [0, 0]]) g.poly(flat([q(px, py), q(px + 0.9, py), q(px + 0.9, py + 0.9), q(px, py + 0.9)])).fill(CREAM);
+    } else {
+      g.circle(X(x), Y(y), r * k * 0.85).stroke({ width: r * 0.05, color: CREAM });
+      g.circle(X(x), Y(y), r * k * 0.34).fill(CREAM);
+    }
+  }
+
+  // Saddle with a high back and front, and the rider upon it.
+  g.poly(blob([[-0.46, -0.14], [-0.36, -0.14], [-0.28, 0], [0.18, 0], [0.26, -0.16], [0.35, -0.12], [0.32, 0.12], [0.1, 0.22], [-0.24, 0.22], [-0.42, 0.12]], 1)).fill(LEATHER).stroke(ink());
+  g.moveTo(X(-0.36), Y(0.13)).lineTo(X(0.28), Y(0.13)).stroke({ width: r * 0.03, color: GOLD });
+  // Leg: thigh, shin in mail, boot in the stirrup.
+  g.moveTo(X(0.08), Y(0.12)).lineTo(X(0.1), Y(0.6)).stroke({ width: r * 0.04, color: INK });
+  const limb: [number, number][] = [[-0.06, 0.06], [0.2, 0.26], [0.1, 0.56]];
+  for (const [w, c] of [[0.25, INK], [0.17, IRON]]) g.moveTo(X(limb[0][0]), Y(limb[0][1])).lineTo(X(limb[1][0]), Y(limb[1][1])).lineTo(X(limb[2][0]), Y(limb[2][1])).stroke({ width: r * w, color: c, cap: 'round', join: 'round' });
+  for (const t of [0.15, 0.4, 0.65, 0.9]) g.circle(X(0.2 - 0.1 * t), Y(0.26 + 0.3 * t), r * 0.022).circle(X(0.24 - 0.1 * t), Y(0.3 + 0.3 * t), r * 0.022).fill({ color: 0xdfe3e8, alpha: 0.75 });
+  g.circle(X(0.2), Y(0.25), r * 0.085).fill(STEEL).stroke(ink(0.035));
+  g.poly(flat([[0.02, 0.5], [0.18, 0.52], [0.19, 0.6], [0.34, 0.66], [0.34, 0.73], [0.02, 0.71]])).fill(shade(LEATHER, 0.1)).stroke(ink(0.04));
+  g.moveTo(X(0.04), Y(0.75)).lineTo(X(0.28), Y(0.77)).stroke({ width: r * 0.045, color: GOLD, cap: 'round' });
   g.save();
   g.translateTransform(X(-0.05), Y(-0.42));
-  warrior(g, r * 0.78, dir, color, { helmet: race === 'elf' ? 'leaf' : race === 'giant' ? 'hide' : race === 'dwarf' ? 'horns' : 'nasal', tunic: color, shield: true, weapon: 'spear', mail: true, beard: 0x6b4a2b, cloak: shade(color, -0.4) }, race === 'giant' ? 'man' : race);
+  warrior(g, r * 0.78, dir, color, {
+    helmet: race === 'elf' ? 'leaf' : race === 'giant' ? 'hide' : race === 'dwarf' ? 'horns' : 'nasal',
+    tunic: color, shield: true, weapon: 'lance', mail: true, beard: 0x6b4a2b, cloak: shade(color, -0.4), mounted: true, ...kit,
+  }, race);
   g.restore();
-  const blob = (pts: [number, number][], n = 2) => smooth(pts, n).flatMap(([x, y]) => [X(x), Y(y)]);
-  const ink2 = { width: r * 0.05, color: 0x1e1610, alpha: 0.9, join: 'round' as const };
-  // Tail, body, arched neck and head.
-  g.poly(blob([[-0.62, 0.2], [-0.9, 0.2], [-1.12, 0.5], [-1.06, 0.95], [-0.9, 0.86], [-0.82, 0.5], [-0.64, 0.4]])).fill(dark).stroke(ink2);
-  g.ellipse(X(0), Y(0.38), r * 0.72, r * 0.27).fill(coat).stroke(ink2);
-  g.poly(blob([[0.3, 0.3], [0.5, -0.1], [0.72, -0.36], [0.96, -0.36], [0.92, 0], [0.8, 0.4], [0.5, 0.52]])).fill(coat).stroke(ink2);
-  g.poly(blob([[0.7, -0.34], [0.86, -0.48], [1.02, -0.36], [1.3, -0.04], [1.28, 0.12], [1.12, 0.14], [0.94, -0.02], [0.76, -0.1]], 1)).fill(coat).stroke(ink2);
-  g.poly([[0.8, -0.42], [0.84, -0.66], [0.95, -0.42]].flatMap(([x, y]) => [X(x), Y(y)])).fill(coat).stroke(ink2);
-  g.poly(blob([[1.0, -0.34], [1.24, -0.06], [1.18, 0], [0.96, -0.26]], 1)).fill(0xe8dcc4); // blaze
-  // Mane in locks, bridle and rein, eye and nostril.
-  g.poly([[0.86, -0.5], [0.66, -0.42], [0.6, -0.24], [0.5, -0.24], [0.5, -0.04], [0.38, 0], [0.4, 0.2], [0.54, 0.16], [0.7, -0.1], [0.82, -0.34]].flatMap(([x, y]) => [X(x), Y(y)])).fill(dark).stroke({ ...ink2, width: r * 0.03 });
-  g.moveTo(X(0.8), Y(-0.1)).lineTo(X(1.04), Y(-0.34)).moveTo(X(1.02), Y(0.06)).lineTo(X(1.2), Y(-0.14)).moveTo(X(0.92), Y(-0.22)).lineTo(X(1.1), Y(-0.04)).stroke({ width: r * 0.045, color: GOLD });
-  g.moveTo(X(1.04), Y(0.06)).quadraticCurveTo(X(0.7), Y(0.2), X(0.36), Y(0)).stroke({ width: r * 0.04, color: LEATHER });
-  g.circle(X(0.97), Y(-0.24), r * 0.045).fill(0x111111);
-  g.circle(X(1.22), Y(0.03), r * 0.025).fill(0x111111);
-  // Near legs with joints, white feathering and hooves; the foremost is raised.
-  for (const leg of [[[-0.5, 0.45], [-0.18, 0.5], [-0.26, 0.76], [-0.2, 0.98], [-0.36, 0.98], [-0.4, 0.76]], [[0.34, 0.45], [0.62, 0.4], [0.78, 0.66], [0.66, 0.9], [0.52, 0.86], [0.58, 0.68]]] as [number, number][][]) {
-    g.poly(leg.flatMap(([x, y]) => [X(x), Y(y)])).fill(coat).stroke(ink2);
-    const [a, c] = [leg[3], leg[4]];
-    g.poly([a[0] + 0.03, a[1] - 0.1, c[0] - 0.03, c[1] - 0.1, c[0] - 0.05, c[1], a[0] + 0.05, a[1]].map((v, i) => (i % 2 ? Y(v) : X(v)))).fill(0xe8dcc4);
-    g.poly([a[0] + 0.05, a[1], c[0] - 0.04, c[1], c[0] - 0.06, c[1] + 0.09, a[0] + 0.09, a[1] + 0.09].map((v, i) => (i % 2 ? Y(v) : X(v)))).fill(0x1e1610);
-  }
-  // The caparison in his colours, with a trim and a hem of points.
-  const hem: number[] = [];
-  for (let k = 0; k <= 6; k++) hem.push(X(0.62 - k * 0.22), Y(0.68 + (k % 2) * 0.06));
-  g.poly([X(-0.68), Y(0.3), X(-0.3), Y(0.14), X(0.35), Y(0.14), X(0.66), Y(0.3), ...hem]).fill(color).stroke(ink);
-  g.moveTo(X(-0.62), Y(0.62)).lineTo(X(0.6), Y(0.62)).stroke({ width: r * 0.05, color: GOLD });
-  // Folds, and medallions sewn along the cloth.
-  g.beginPath();
-  for (const x of [-0.45, -0.15, 0.15, 0.42]) g.moveTo(X(x), Y(0.3)).lineTo(X(x - 0.04), Y(0.58));
-  g.stroke({ width: r * 0.035, color: 0x000000, alpha: 0.22 });
-  for (const x of [-0.3, 0, 0.29]) g.circle(X(x), Y(0.44), r * 0.055).fill(CREAM).stroke({ ...ink, width: r * 0.02 });
 }

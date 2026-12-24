@@ -4,6 +4,8 @@
 import { yearOf } from '../core/calendar';
 import { newDiplomacy } from '../core/diplomacy';
 import { newPlayerExtras } from '../core/newGame';
+import { modById, modOf, BASE } from '../core/mods';
+import '../mods';
 import { SAVE_VERSION, type GameState } from '../core/types';
 
 // The game's working title was Oathbound; the storage names stay so that old saves keep loading.
@@ -18,6 +20,8 @@ export interface SaveMeta {
   player: string;
   /** Which rules the game is played by (older saves without it are Extended). */
   rules?: 'core' | 'extended';
+  /** The modification it is played by, if any. */
+  mod?: string;
 }
 
 interface SaveRecord extends SaveMeta {
@@ -137,6 +141,8 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
       militia: t.militia.map((u: any, k: number) => (u.type === 'farmer' || u.type === 'slinger' ? { ...u, type: k % 2 ? 'archer' : 'swordsman', hp: k % 2 ? 2 : 3 } : u)),
     })),
   }),
+  // 0.22: modifications. Every older game is played by the original tables.
+  14: (s) => ({ ...s, saveVersion: 15 }),
 };
 
 const QUEST_RENAMES_V9: Record<string, string> = {
@@ -158,6 +164,8 @@ export function migrate(raw: unknown): GameState {
     if (!step) throw new Error(`No migration from save version ${s.saveVersion}.`);
     s = step(s);
   }
+  const mod = modOf((s as GameState).settings);
+  if (mod !== BASE && !modById(mod)) throw new Error('This game was made with a modification that this version does not have.');
   return s as GameState;
 }
 
@@ -202,7 +210,7 @@ export async function loadGame(name: string): Promise<GameState | null> {
 export async function listSaves(): Promise<SaveMeta[]> {
   const all = await tx<SaveRecord[]>('readonly', (st) => st.getAll());
   return all
-    .map(({ name, savedAt, year, player, state }) => ({ name, savedAt, year, player, rules: state?.settings?.rules ?? 'extended' }))
+    .map(({ name, savedAt, year, player, state }) => ({ name, savedAt, year, player, rules: state?.settings?.rules ?? 'extended', mod: state?.settings ? modOf(state.settings) : BASE }))
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 

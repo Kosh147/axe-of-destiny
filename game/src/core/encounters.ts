@@ -10,6 +10,7 @@ import { extendedRules } from './quests';
 import { rand } from './rng';
 import type { Army, Difficulty, GameState, TerrainId, Unit, UnitType } from './types';
 import { armyById, castleAt, exhaust, isOpenWater, lairAt, makeUnit, maxMoves, newId, settlementAt, spendMoves, woundedBy } from './world';
+import { moddable } from './mods';
 
 export type EncounterKind = 'spiders' | 'giant' | 'bear' | 'dead' | 'kraken';
 
@@ -114,3 +115,7 @@ export function settleEncounter(s: GameState, armyId: number, kind: EncounterKin
 
 /** Every text here, for checking translations. */
 export const encounterTexts = (): string[] => Object.values(ENCOUNTERS).flatMap((e) => [e.name, e.text]);
+
+// What a modification may change (see core/mods.ts).
+moddable('encounters', ENCOUNTERS);
+moddable('encounterChance', CHANCE);

@@ -2,12 +2,14 @@
 // public domain (docs/paintings/README.md), slowly moving under weather drawn live on a canvas.
 // The film is cut to its music, Gjallar: the storm breaks on the first drum, Thor strikes on the swell.
 
+import { moddable } from '../core/mods';
+
 const files = import.meta.glob<string>('../assets/opening/*.webp', { query: '?url', import: 'default', eager: true });
 export type Painting = 'aurora' | 'pyre' | 'storm' | 'thor' | 'hunt' | 'helm' | 'valkyrie' | 'cape';
-export const paintingUrl = (p: Painting): string => files[`../assets/opening/${p}.webp`];
+export const paintingUrl = (p: string): string => files[`../assets/opening/${p}.webp`];
 
 /** Named in the Picture credits. */
-export const PAINTINGS: Record<Painting, { title: string; by: string; year: number }> = {
+export const PAINTINGS: Record<string, { title: string; by: string; year: number }> = {
   aurora: { title: 'Aurora Borealis', by: 'Frederic Edwin Church', year: 1865 },
   pyre: { title: 'The Funeral of a Viking', by: 'Frank Dicksee', year: 1893 },
   storm: { title: 'Nattlig marin', by: 'Marcus Larson', year: 0 },
@@ -16,6 +18,15 @@ export const PAINTINGS: Record<Painting, { title: string; by: string; year: numb
   helm: { title: 'Leiv Eiriksson oppdager Amerika', by: 'Christian Krohg', year: 1893 },
   valkyrie: { title: 'Valkyrjen', by: 'Peter Nicolai Arbo', year: 1869 },
   cape: { title: 'From North Cape', by: 'Peder Balke', year: 0 },
+  // The Slavic tale.
+  bogatyrs: { title: 'Bogatyrs', by: 'Viktor Vasnetsov', year: 1898 },
+  gamayun: { title: 'Gamayun, the Prophetic Bird', by: 'Viktor Vasnetsov', year: 1898 },
+  igor: { title: 'After Prince Igor’s Battle with the Polovtsy', by: 'Viktor Vasnetsov', year: 1880 },
+  wave: { title: 'The Ninth Wave', by: 'Ivan Aivazovsky', year: 1850 },
+  zmey: { title: 'Dobrynya Nikitich’s Fight with the Seven-headed Zmey Gorynych', by: 'Viktor Vasnetsov', year: 1918 },
+  greywolf: { title: 'Ivan Tsarevich on the Grey Wolf', by: 'Viktor Vasnetsov', year: 1889 },
+  sirin: { title: 'Sirin and Alkonost', by: 'Viktor Vasnetsov', year: 1896 },
+  carpet: { title: 'The Flying Carpet', by: 'Viktor Vasnetsov', year: 1880 },
 };
 
 type Weather = 'snow' | 'embers' | 'rain';
@@ -23,7 +34,8 @@ type Weather = 'snow' | 'embers' | 'rain';
 type View = [x: number, y: number, zoom: number];
 
 export interface Shot {
-  painting: Painting;
+  /** A picture's file name. */
+  painting: string;
   at: number;
   from: View;
   to: View;
@@ -31,6 +43,27 @@ export interface Shot {
   /** Seconds to blend in from the shot before; 0 is a hard cut with a flash of lightning. */
   blend: number;
 }
+/** What a modification may change in the film: the picture and the camera of each shot, and every word. */
+export const FILM = moddable('film', {
+  shots: {} as Partial<Record<Painting, Partial<Omit<Shot, 'at' | 'blend'>>>>,
+  /** Behind the menus, once this game is chosen. */
+  backdrop: 'hunt' as string,
+  /** What of the backdrop must stay in sight on any screen, as CSS puts it. */
+  backdropAt: '60% 40%',
+  title: 'the saga begins',
+  /** Read to those who cannot see the pictures. */
+  aria: 'The saga is told over paintings of the old North',
+  year: 'It is the year {year}. The longships are tarred, the oars are new, and the gods are watching.',
+  dream: 'In the halls of the North four chieftains drink to the same dream: that skalds will sing of them when the world is burnt and born again.',
+  thunder: 'Then thunder rolls over the mountains, and the gods ride out to see who is worthy.',
+  oath: '{name} of the {people}, {path}, has sworn an oath at the high seat. “{motto}”',
+  quest: 'Raid, trade, build and bargain. Win the favour of the gods, one quest at a time, and you may yet be named the Chosen of the Gods.',
+  /** Before the names of the narrator’s recordings. */
+  voice: '',
+  /** The ring of letters about the axe. */
+  letters: 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ',
+});
+
 /** What is told: the words to show, and the narrator's recording of them. */
 export interface Told { text: string; line: string }
 export interface Caption extends Told { at: number; until: number }
@@ -47,8 +80,7 @@ export function storyboard(text: { year: Told; dream: Told; thunder: Told; oaths
   const helm = 28.6;
   const ride = helm + Math.max(1, text.oaths.length) * OATH + 0.8;
   const title = ride + 11.4;
-  return {
-    shots: [
+  const shots: (Omit<Shot, 'painting'> & { painting: Painting })[] = [
       { painting: 'aurora', at: 0, from: [0.35, 0.75, 1.3], to: [0.45, 0.3, 1.08], weather: 'snow', blend: 2.5 },
       { painting: 'pyre', at: 5.2, from: [0.15, 0.5, 1.12], to: [0.75, 0.6, 1.3], weather: 'embers', blend: 1.6 },
       { painting: 'storm', at: DRUM, from: [0.5, 0.75, 1.35], to: [0.4, 0.4, 1.1], weather: 'rain', blend: 0 },
@@ -57,7 +89,9 @@ export function storyboard(text: { year: Told; dream: Told; thunder: Told; oaths
       { painting: 'helm', at: helm, from: [0.2, 0.5, 1.25], to: [0.8, 0.35, 1.1], weather: 'snow', blend: 1.4 },
       { painting: 'valkyrie', at: ride, from: [0.5, 0.08, 1.2], to: [0.5, 0.2, 1.0], weather: 'snow', blend: 1.4 },
       { painting: 'cape', at: title, from: [0.5, 0.9, 1.25], to: [0.5, 0.12, 1.02], weather: 'embers', blend: 2 },
-    ],
+  ];
+  return {
+    shots: shots.map((s): Shot => ({ ...s, ...FILM.shots[s.painting] })),
     captions: [
       { ...text.year, at: 0.9, until: 9.8 },
       { ...text.dream, at: DRUM + 0.2, until: 21 },
@@ -225,8 +259,8 @@ function axe(c: CanvasRenderingContext2D, x: number, y: number, s: number, t: nu
   c.rotate(t * 0.06);
   c.font = '13px serif'; c.textAlign = 'center';
   c.fillStyle = `rgba(255,232,176,${0.75 * a})`;
-  const runes = 'ᚠᚢᚦᚨᚱᚲᚷᚹᚺᚾᛁᛃᛇᛈᛉᛊᛏᛒᛖᛗᛚᛜᛞᛟ';
-  for (let i = 0; i < runes.length; i++) { c.fillText(runes[i], 0, -92); c.rotate((Math.PI * 2) / runes.length); }
+  const runes = [...FILM.letters];
+  for (const letter of runes) { c.fillText(letter, 0, -92); c.rotate((Math.PI * 2) / runes.length); }
   c.restore();
   c.rotate(0.28);
   c.globalAlpha = a;
@@ -260,7 +294,7 @@ function axe(c: CanvasRenderingContext2D, x: number, y: number, s: number, t: nu
 
 /** The title screen's backdrop: the Wild Hunt rides through the night, sparks rising from below. */
 export const titleScene = (): string =>
-  `<div class="title-scene" aria-hidden="true"><img src="${paintingUrl('hunt')}" alt=""><canvas></canvas></div>`;
+  `<div class="title-scene" aria-hidden="true"><img src="${paintingUrl(FILM.backdrop)}" alt=""><canvas></canvas></div>`;
 
 /** Let the sparks rise for as long as the backdrop is to be seen. */
 export function wakeTitleScene(scene: HTMLElement): void {
@@ -274,4 +308,11 @@ export function wakeTitleScene(scene: HTMLElement): void {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+}
+
+/** The picture behind the menus belongs to the game that is being looked at. */
+export function setTitleScene(img: HTMLImageElement): void {
+  const url = paintingUrl(FILM.backdrop);
+  if (img.getAttribute('src') !== url) img.src = url;
+  img.style.objectPosition = FILM.backdropAt;
 }
