@@ -20,6 +20,7 @@ import { SPELLS } from '../data/spells';
 import { SIZE_NAMES } from '../core/settlement';
 import { DEFAULT_NAMES, PATHS } from '../core/newGame';
 import { VICTORY_INFO } from '../core/actions';
+import { TITLES } from '../core/score';
 import { RIVAL_WORDS, TEMPERS } from '../content/rivals';
 
 async function russian() {
@@ -41,6 +42,7 @@ const allTexts = (): string[] => [
   ...Object.values(SPELLS).flatMap((x) => [x.name, x.text]),
   ...Object.values(VICTORY_INFO).flatMap((v) => [v.label, v.text]),
   ...Object.values(TEMPERS).flatMap((x) => [x.name, x.blurb]), ...Object.values(RIVAL_WORDS).flatMap((x) => Object.values(x)),
+  ...TITLES.map((x) => x.name),
   ...SIZE_NAMES, ...PATHS.flatMap((p) => [p.name, p.title, p.title.toLowerCase(), PATH_LORE[p.id].blurb]),
 ];
 

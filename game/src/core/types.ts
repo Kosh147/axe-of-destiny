@@ -253,6 +253,8 @@ export type Rules = 'core' | 'extended';
 
 export interface GameState {
   saveVersion: number;
+  /** Tells this game from every other, across devices. Given when it is first played (older saves have none). */
+  gameId?: string;
   settings: GameSettings;
   /** Seeded RNG state for game-time randomness (battles, volunteers…). */
   rng: number;

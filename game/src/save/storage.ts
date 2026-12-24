@@ -11,7 +11,12 @@ import { SAVE_VERSION, type GameState } from '../core/types';
 // The game's working title was Oathbound; the storage names stay so that old saves keep loading.
 const DB_NAME = 'oathbound';
 const STORE = 'saves';
-export const AUTOSAVE = 'Autosave';
+/** The one autosave of versions before 0.24. */
+const OLD_AUTOSAVE = 'Autosave';
+/** Every game has an autosave of its own; those of the latest games are kept. */
+const AUTO = 'auto:';
+const AUTOS_KEPT = 5;
+export const isAuto = (name: string) => name === OLD_AUTOSAVE || name.startsWith(AUTO);
 
 export interface SaveMeta {
   name: string;
@@ -22,10 +27,15 @@ export interface SaveMeta {
   rules?: 'core' | 'extended';
   /** The modification it is played by, if any. */
   mod?: string;
+  auto?: boolean;
 }
 
-interface SaveRecord extends SaveMeta {
+export interface SaveRecord extends SaveMeta {
   state: GameState;
+  /** Cloud saves: whose cloud it is in, the revision last seen there, and whether it has changed here since. */
+  owner?: string;
+  rev?: string;
+  dirty?: boolean;
 }
 
 /**
@@ -192,14 +202,37 @@ async function tx<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => ID
 }
 
 export async function saveGame(name: string, state: GameState): Promise<void> {
+  const old = await tx<SaveRecord | undefined>('readonly', (st) => st.get(name));
   const record: SaveRecord = {
     name,
     savedAt: Date.now(),
     year: state.year,
     player: state.players[state.current]?.name ?? '',
+    rules: state.settings.rules ?? 'extended',
+    ...(modOf(state.settings) !== BASE ? { mod: modOf(state.settings) } : {}),
+    ...(isAuto(name) ? { auto: true } : {}),
     state: structuredClone(state),
+    ...(old?.owner ? { owner: old.owner, rev: old.rev } : {}),
+    dirty: true,
   };
   await tx('readwrite', (st) => st.put(record));
+}
+
+/** Save the game under its own autosave, and let go of the oldest ones. */
+export async function autosave(state: GameState): Promise<void> {
+  await saveGame(AUTO + (state.gameId ?? 'game'), state);
+  const autos = (await listSaves()).filter((m) => m.auto);
+  for (const m of autos.slice(AUTOS_KEPT)) await deleteSave(m.name);
+}
+
+/** The name of the newest autosave, if there is one. */
+export async function latestAuto(): Promise<string | null> {
+  return (await listSaves()).find((m) => m.auto)?.name ?? null;
+}
+
+/** Ask the browser not to clear the saves away when space runs short. It may refuse. */
+export async function keepStorage(): Promise<void> {
+  try { if (!(await navigator.storage?.persisted?.())) await navigator.storage?.persist?.(); } catch { /* not supported */ }
 }
 
 export async function loadGame(name: string): Promise<GameState | null> {
@@ -210,13 +243,34 @@ export async function loadGame(name: string): Promise<GameState | null> {
 export async function listSaves(): Promise<SaveMeta[]> {
   const all = await tx<SaveRecord[]>('readonly', (st) => st.getAll());
   return all
-    .map(({ name, savedAt, year, player, state }) => ({ name, savedAt, year, player, rules: state?.settings?.rules ?? 'extended', mod: state?.settings ? modOf(state.settings) : BASE }))
+    .map(({ name, savedAt, year, player, state }) => ({ name, savedAt, year, player, rules: state?.settings?.rules ?? 'extended', mod: state?.settings ? modOf(state.settings) : BASE, auto: isAuto(name) }))
     .sort((a, b) => b.savedAt - a.savedAt);
 }
 
 export async function deleteSave(name: string): Promise<void> {
+  const old = await tx<SaveRecord | undefined>('readonly', (st) => st.get(name));
+  if (old?.owner && old.rev) setBuried([...buried(), { uid: old.owner, name }]);
   await tx('readwrite', (st) => st.delete(name));
 }
+
+// Saves deleted here that are still in someone's cloud, until the next time it is reached.
+const GRAVES = 'axe-of-destiny-deleted';
+type Grave = { uid: string; name: string };
+function buried(): Grave[] {
+  try { return JSON.parse(localStorage.getItem(GRAVES) ?? '[]'); } catch { return []; }
+}
+function setBuried(g: Grave[]): void {
+  try { localStorage.setItem(GRAVES, JSON.stringify(g)); } catch { /* private mode */ }
+}
+
+/** This browser's saves, as the cloud sees them (src/cloud/sync.ts). */
+export const localStore = {
+  all: () => tx<SaveRecord[]>('readonly', (st) => st.getAll()),
+  put: async (r: SaveRecord) => { await tx('readwrite', (st) => st.put(r)); },
+  del: async (name: string) => { await tx('readwrite', (st) => st.delete(name)); },
+  buried: (uid: string) => buried().filter((g) => g.uid === uid).map((g) => g.name),
+  unbury: (uid: string, name: string) => setBuried(buried().filter((g) => g.uid !== uid || g.name !== name)),
+};
 
 export function exportToFile(name: string, state: GameState): void {
   const blob = new Blob([JSON.stringify(state)], { type: 'application/json' });

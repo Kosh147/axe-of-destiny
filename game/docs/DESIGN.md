@@ -297,6 +297,11 @@ Implemented in `src/core/diplomacy.ts`; open the screen with **D** or the Diplom
   - Computer chieftains weigh it when they answer your offers.
 - **Answers:** computer chieftains answer at once, based on how they feel about you, your honour and the balance of strength. Human players get a messenger at the start of their next turn.
 
+### Score (0.24, `src/core/score.ts`)
+
+(glory × 10 + settlements × 20 + lairs cleared × 30 + 1000 for victory + 10 for each month it came before the 150th) × difficulty (0.75, 1, 1.5, 2). In simulated Normal games the winner gets about 8000 and the others 800 to 5000; the titles are set by that. The best 20 sagas of each game are kept in the browser; one saga counts once.
+
+
 ### Phones (0.23, `src/touch.ts`, `src/mobile.css`)
 
 The game is designed for a laptop first. All phone styles sit in `mobile.css`, inside queries for touch screens; code asks `isPhone()` (a small touch screen) or `isTouch()` (tablets too), and both say no on a laptop.
@@ -530,6 +535,7 @@ src/
 | **0.21 Towns that bite back** ✅ | Dearer troops and roads, garrisons with many archers and no farmers from forts up, more and larger towns, castles beside independent towns; meetings in the wild (giant spiders, giants, bears, the dead, a kraken); whole tiers of gods to complete, with harder tasks; Norse month names; sources of income in the treasury tooltip; glory draws volunteers; marches always shown walking; den names on the map; recorded music only. Save v14 |
 | **0.22 A set of games** ✅ | Extended opens a choice of games: modifications that may change any table of the game and never touch Classic (docs/MODS.md). The first is the Slavic tale: four peoples, 76 quests of 59 gods and heroes, its own warriors, portraits, frames, hero endings, map of Europe in 862, film over paintings by Vasnetsov and Aivazovsky, and narrator, in English and Russian. Knights redrawn, a horse for each people. Computer chieftains rethought: tempers, tribute, sieges, castles, scouting, wars that end; capitals always have neighbours by land |
 | **0.23 In the hand** | The game on a phone: finger gestures, folding panel, layouts for both ways of holding it, home-screen icon. The laptop version is unchanged |
+| **0.24 Remembered** | Score, titles and a hall of fame in the browser; an autosave for each of the last five games; cloud saves with Google sign-in ([CLOUD.md](CLOUD.md)), shown once a Firebase project is set. Next: a shared hall of fame |
 | **0.17 Wounds and bows** ✅ | Wounds last until the owner's next turn; elf-lords and wizards shoot one tile farther than archers (5); the elf-lord carries a bow |
 | **0.16 Months and gods** ✅ | A turn is a month (from March 793; the date shows in the top bar), quests speak of months' march, Classic defenders climb out over their own walls leaving ladders, defenders outranged by the foe's bows march out, quests give each people's own warriors, wizards only at tier 5 from a neighbouring god, two more neighbour-god quests per tree |
 | **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |

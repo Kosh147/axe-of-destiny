@@ -26,7 +26,7 @@ What is worked out from the tables (such as the index of quests) is rebuilt in `
 |---|---|
 | Rules | `units`, `recruitable`, `heroOfPath`, `shipCost`, `armyMax`, `spells`, `buildings`, `difficulties`, `terrain`, `victoryChoices`, `encounterChance` |
 | World | `paths`, `chieftains`, `startYear`, `months`, `monthNotes`, `mapSizes`, `monasteries`, `placeBeginnings`, `placeEndings`, `europeTowns`, `lairs`, `lairLore`, `hoard`, `wyrmHoard`, `encounters` |
-| Gods and tales | `quests`, `homes`, `people`, `pathLore`, `sayings`, `tempers` (how each computer chieftain behaves), `rivalWords` (what they say) |
+| Gods and tales | `quests`, `homes`, `people`, `pathLore`, `sayings`, `tempers` (how each computer chieftain behaves), `rivalWords` (what they say), `score` and `titles` (what a saga is worth) |
 | Jokes | `barks`, `barksByRace`, `barksByType`, `epitaphs`, `heroFates`, `beheaded`, `victoryQuips`, `defeatQuips`, `raidQuips`, `sackQuips`, `burnQuips`, `settleQuips`, `advice`, `noRoute`, `noMoves` |
 | Wording | `wording`: whole phrases of the screens, and words replaced everywhere, in each language |
 | Figures | `figures` (a painter for each kind of warrior), `helmets`, `looks`, `races`, `horses`, `ship`, `passings`, `passingSounds`, `endings` |

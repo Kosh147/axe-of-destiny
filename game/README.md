@@ -19,7 +19,7 @@ npm run build    # static site in dist/
 ## Share with friends
 
 `npm run build` writes a static site to `dist/`. Upload that folder to any static host, such as GitHub Pages, Netlify or Cloudflare Pages.
-There is no server and no accounts. Saves stay in each player's browser and can be exported to or imported from `.json` files.
+No account is needed. Saves stay in each player's browser and can be exported to or imported from `.json` files. Optional cloud saves with Google sign-in can be switched on: see [docs/CLOUD.md](docs/CLOUD.md).
 
 ## Controls
 
