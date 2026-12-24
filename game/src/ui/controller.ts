@@ -1828,9 +1828,13 @@ export class Controller {
     }
   }
 
+  /** Phones show one god at a time, or the whole tree. */
+  private wholeTree = false;
+
   /** The gods' tree: Odin at the crown, the minor gods at the roots. */
-  private showGods(selectedId?: string): void {
+  private showGods(selectedId?: string, wholeTree = false): void {
     if (!this.s) return;
+    this.wholeTree = wholeTree;
     const s = this.s, p = this.me;
     const quests = questsForPath(p, this.game);
     if (!quests.length) return this.toast('No god of your Path will speak with you yet.');
@@ -1864,7 +1868,8 @@ export class Controller {
       <h2 class="gods-title">The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span>
         <span class="help" ${tip('Quests|Click a god to hear their task|Quests are judged at the end of your turn|One quest at a time')}>${icon('help')}</span></h2>
       <details class="path-lore gods-lore" style="--path:${hex(pathInfo.color)}"><summary><i>“${esc(PATH_LORE[p.path].motto)}”</i></summary>${esc(PATH_LORE[p.path].lore)}</details>
-      <div class="gods-layout"><div class="tree" style="--path:${hex(pathInfo.color)}">${worldTreeSvg()}
+      ${isPhone() ? `<button class="gods-flip">${this.wholeTree ? 'Back to the god' : 'All the gods'}</button>` : ''}
+      <div class="gods-layout${this.wholeTree ? ' whole' : ''}"><div class="tree" style="--path:${hex(pathInfo.color)}">${worldTreeSvg()}
         <div class="tier peoples">
           <div class="side l">${left ? `<span style="color:${peopleColor(left)}">${PEOPLE[left].plural}</span>` : ''}</div>
           <div class="mid"><span style="color:${hex(pathInfo.color)}">Gods of the ${PEOPLE[p.path].plural}</span></div>
@@ -1894,6 +1899,7 @@ export class Controller {
         <div class="buttons" style="justify-content:flex-start">${action}</div>
       </div></div>`,
     [{ label: 'Close', cls: active ? 'primary' : '' }]);
+    box.querySelector('.gods-flip')?.addEventListener('click', () => this.showGods(sel.id, !this.wholeTree));
     box.querySelectorAll<HTMLButtonElement>('[data-god]').forEach((b) =>
       b.addEventListener('click', () => { this.showGods(b.dataset.god); void sound.say(`${lang}/god/${b.dataset.god}`); }));
     box.querySelector('[data-q="choose"]')?.addEventListener('click', () => {
@@ -2002,7 +2008,7 @@ export class Controller {
         <span>Trade</span><span>${TRADE_NAMES[lvl]}${lvl ? ` (+${Math.round(TRADE_MULT[lvl] * 100)}% of joint taxes each month)` : ''}</span>
         <span>Their honour</span><span>${sel.honour} / 100</span>
         ${sel.kind === 'ai' ? `<span>They feel</span><span>${att > 40 ? 'friendly' : att > 10 ? 'warm' : att > -10 ? 'indifferent' : att > -40 ? 'hostile' : 'hateful'} towards you</span>
-        <span>Temper</span><span><b>${TEMPERS[sel.path].name}</b><br><span class="muted small">${TEMPERS[sel.path].blurb}</span></span>
+        <span>Temper</span><span><b ${isPhone() ? tip(TEMPERS[sel.path].blurb) : ''}>${TEMPERS[sel.path].name}</b><br><span class="muted small">${TEMPERS[sel.path].blurb}</span></span>
         <span>Travellers say</span><span>${{ war: 'Their warriors are on your roads.', truce: 'They have sworn to leave you in peace for a while.', calm: 'Their axes hang on the wall.', restless: 'Their smiths work late, and they ask about your walls.', gathering: 'Their war bands are gathering. A gift or a treaty might still turn them.' }[warMood(s, sel.id, me.id)]}</span>` : ''}
         <span>Hostages</span><span>${[
           holdsHostage(s, me.id, sel.id) ? `you hold a son of ${esc(sel.name)}` : '',

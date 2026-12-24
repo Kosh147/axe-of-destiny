@@ -73,9 +73,6 @@
 
   .title-screen .menu { width: min(320px, 100%); gap: 8px; }
   .title-screen .langs button { min-height: 36px; min-width: 92px; }
-  .path-card .who button { min-height: 38px; font-size: 12px; }
-  .path-card svg.shield.lg { width: 46px; height: 46px; }
-  .path-lore { min-height: 0; }
   .rcards { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
   .rcard button { min-height: 38px; }
   .dip-actions button, .tabs button { flex: 1 1 auto; justify-content: center; }
@@ -96,11 +93,73 @@
   .tree .tier .mid, .tree .tier .side { gap: 4px; }
   .tree { padding: 8px 4px; }
   #modal .god { min-width: 54px; min-height: 0; padding: 3px 2px 2px; }
-  .tree .god svg.portrait.node { height: 46px; }
-  .tree .god.final svg.portrait.node { height: 60px; }
+  /* Eight tiers in one screen, if the names can still be read. */
+  .tree .god svg.portrait.node { height: clamp(24px, calc((100dvh - 200px) / 8 - 25px), 46px); }
+  .tree .god.final svg.portrait.node { height: clamp(30px, calc((100dvh - 200px) / 8 - 19px), 60px); }
   .god .gname { font-size: 11px; }
   #modal .gods-layout .quest-detail .buttons { position: sticky; bottom: 0; z-index: 3; margin: 0; padding: 8px 0; gap: 8px; background: linear-gradient(180deg, #e6d5a800, #e6d5a8 10px); }
   #modal .gods-layout .quest-detail .buttons button { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+
+  /* ─── Dialogs that fit the screen ─── */
+  #modal p { margin: 8px 0; }
+  #modal ul { margin: 8px 0; }
+  #modal li { line-height: 1.3; }
+  #modal .divider { margin: 2px 0 6px; }
+  /* Long news: the words before the ornaments. */
+  #modal:has(li:nth-child(8)) :is(.saying, .divider) { display: none; }
+  #modal:has(li:nth-child(8)) li { font-size: 14.5px; }
+  #modal:has(li:nth-child(8)) img.scene { max-height: 17dvh; }
+  #turn-info .chip:first-of-type { min-width: 0; }
+  #turn-info .chip:nth-child(2) { flex: 0 1 auto; min-width: 58px; overflow: hidden; }
+  #turn-info .chip:nth-child(2) b { overflow: hidden; text-overflow: ellipsis; }
+
+  /* Where only Close stands below, it moves up beside the heading. */
+  #modal:has(> .dip-table, > .form #vol-music) { padding-bottom: 8px; }
+  #modal:has(> .dip-table, > .form #vol-music) > .buttons { position: absolute; top: 8px; right: 12px; bottom: auto; margin: 0; padding: 0; background: none; }
+  #modal:has(> .dip-table, > .form #vol-music) > .buttons button { min-height: 36px; padding: 4px 12px; }
+
+  .title-screen .menu { grid-template-columns: 1fr 1fr; }
+  .title-screen .menu > .mode-pair, .title-screen .menu > [data-t="resume"] { grid-column: 1 / -1; }
+  .title-screen .menu > button { font-size: 13.5px; line-height: 1.15; padding: 4px 6px; }
+  .title-screen .logo { max-height: 25dvh; }
+  .title-screen:has([data-t="resume"]) .logo { max-height: 19dvh; }
+  .title-screen .disclaimer { margin-top: 6px; font-size: 10.5px; }
+
+  /* New game: a row for each Path. Its tale opens at a tap on the shield or the name. */
+  .mode-blurb, .path-lore:not(.gods-lore), #modal:has(.path-cards) > .divider, #modal:has(.path-cards) > p.small { display: none; }
+  .path-cards { grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 8px; }
+  .path-card { display: grid; grid-template-columns: 34px 64px minmax(0, 1fr) auto; gap: 7px; padding: 3px 6px; text-align: left; }
+  .path-card svg.shield.lg { width: 34px; height: 34px; }
+  .path-card .motto, .path-card > span.small { display: none; }
+  .path-card input { margin: 0; }
+  .path-card .who { margin: 0; }
+  .path-card .who button { flex: none; min-height: 38px; padding: 2px 8px; font-size: 12.5px; }
+  .path-card .who svg { display: none; }
+  #modal:has(.path-cards) .form { gap: 6px 10px; }
+
+  /* The gods: one god at a time, or the whole tree. */
+  .gods-title { text-align: left; }
+  .gods-title > span { display: none; }
+  .gods-flip { position: absolute; top: 8px; right: 12px; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+  .gods-layout, .gods-layout .quest-detail { display: block; }
+  .gods-layout:not(.whole) .tree, #modal .gods-lore { display: none; }
+  .gods-layout.whole .quest-detail > :not(.buttons), .gods-layout.whole [data-q] { display: none; }
+  .gods-layout .god-portrait { float: left; width: 88px; margin: 2px 14px 4px 0; }
+  #modal .gods-layout .god-portrait svg.portrait.big { width: 88px; height: 117px; }
+  .gods-layout .quest-detail h3 { text-align: left; font-size: 17px; }
+  .gods-layout .quest-detail p { line-height: 1.32; }
+  .gods-layout .quest-detail p::first-letter { all: unset; }
+  .gods-layout .quest-detail :is(.kv, .hunt) { clear: both; }
+
+  #modal .dip-table { margin-bottom: 4px; }
+  #modal:has(.dip-table) .kv { font-size: 13.5px; gap: 1px 10px; }
+  #modal:has(.dip-table) .kv b + br, #modal:has(.dip-table) .kv b ~ .small, #modal .dip-actions + p { display: none; }
+  #modal .kv b[data-tip] { text-decoration: underline dotted; }
+  .tabs { margin: 4px 0 6px; }
+  .dip-actions { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; }
+  .dip-actions button { font-size: 13.5px; line-height: 1.1; padding: 3px 6px; min-width: 0; }
+  .dip-actions .gift { min-width: 0; }
+  #modal .dip-actions .gift input { width: 62px; flex: none; padding: 4px; }
 
   /* The film. */
   .opening { --bar: 5dvh; }
@@ -129,11 +188,8 @@
     #topbar button[data-action] { flex: 1; }
     #panel { top: auto; left: var(--sl); right: var(--sr); width: auto; bottom: calc(60px + var(--sb)); max-height: 48dvh; }
     #modal-backdrop.start { align-items: center; }
-    .path-cards { grid-template-columns: 1fr 1fr; }
-    .gods-layout { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-    .gods-layout .quest-detail { display: contents; }
-    .gods-layout .tree { order: 1; }
-    #modal .gods-layout .quest-detail .buttons { order: 2; }
+    .game-card img { aspect-ratio: 16 / 6; }
+    #modal .game-text { padding: 7px 12px 8px; }
     .gear-hero { flex-direction: column; }
     .gear-hero .gh-fig { width: auto; }
     .gear-hero .slots { grid-template-columns: 1fr 1fr; }
@@ -153,17 +209,74 @@
     #modal#modal { max-width: 760px; }
     #modal-backdrop.start { justify-content: center; }
     #modal-backdrop.start #modal#modal { margin: 0; width: min(640px, calc(100vw - 28px)); }
-    .title-screen .menu, .title-screen .mode-pair { width: 100%; grid-template-columns: 1fr 1fr; }
-    .title-screen .mode-pair, .title-screen .menu > [data-t="resume"] { grid-column: 1 / -1; }
-    .title-screen .logo { max-height: 84px; }
+    .title-screen .menu, .title-screen .mode-pair { width: 100%; }
     .title-screen .tagline { display: none; }
     .title-screen .disclaimer { margin-top: 6px; }
-    .gods-lore { display: none; }
-    .gods-layout { grid-template-columns: minmax(0, 1fr) 280px; height: calc(100dvh - 82px - var(--st) - var(--sb)); }
-    .gods-layout .tree, .gods-layout .quest-detail { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
     #panel .ph .help { display: none; }
     #panel .ph h3 { padding-right: 36px; }
-    img.scene { max-height: 34dvh; }
+    /* Events: the picture on the left, the tale on the right. */
+    #modal#modal:has(> img.scene) { padding-left: calc(42% + 14px); min-height: min(240px, 70dvh); display: flex; flex-direction: column; }
+    #modal > img.scene { position: absolute; left: 10px; top: 12px; width: 42%; max-height: calc(100% - 26px); margin: 0; aspect-ratio: 3 / 2; }
+    #modal#modal:has(li:nth-child(8)) > img.scene { max-height: calc(100% - 26px); }
+    #modal:has(li:nth-child(5)) .saying { display: none; }
+    #modal:has(> img.scene) > .buttons { margin: auto -12px 0 -8px; }
+    #modal > .divider { display: none; }
+    .choices:has(.card) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .choice.card img.scene { height: 30dvh; }
+    .game-card img { aspect-ratio: auto; height: 25dvh; }
+    #modal .game-text { padding: 6px 12px; }
+    /* The end of a saga: the picture and its words, and the score beside them. */
+    #modal#modal:has(> .score-card) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; }
+    #modal:has(> .score-card) > .title-screen, #modal:has(> .score-card) > .buttons { grid-column: 1; }
+    #modal:has(> .score-card) > .score-card { grid-column: 2; grid-row: 1 / span 2; margin: 0 0 8px; padding: 6px 12px; align-self: start; }
+    #modal:has(> .score-card ~ .score-card) > .score-card { grid-row: auto; }
+    .score-card .score-parts { margin-top: 2px; font-size: 13px; }
+    .score-card .score-parts td { padding-block: 1px; }
+    .score-card p { margin: 2px 0 0; }
+    #modal:has(> .score-card) img.scene { max-height: 36dvh; margin-bottom: 6px; }
+    #modal:has(> .score-card) .title-screen h2 { font-size: 17px; margin-bottom: 4px; }
+    #modal:has(> .score-card) > .title-screen p { font-size: 14px; margin: 0; }
+    #modal .hunt { font-size: 11.5px; }
+    .hunt ul { columns: 2; column-gap: 24px; }
+    .hunt li { break-inside: avoid; }
+    #modal .gods-title { margin-bottom: 4px; }
+    #modal .gods-layout .god-portrait, #modal .gods-layout .god-portrait svg.portrait.big { width: 72px; height: auto; }
+    .gods-layout .quest-detail > p { font-size: 14.5px; margin: 4px 0; }
+    .gods-layout .quest-detail .kv { font-size: 14px; gap: 0 10px; }
+    #modal .gods-layout .quest-detail .buttons { padding: 6px 0 4px; }
+    .title-screen .menu { grid-template-columns: 1fr 1fr 1fr; }
+    .title-screen .mode-pair { grid-template-columns: 1fr 1fr; }
+    .title-screen .logo { max-height: 72px; }
+    .title-screen { position: relative; }
+    .title-screen .langs { position: absolute; top: 0; right: 0; margin: 0; flex-direction: column; }
+    #modal .title-screen .langs button { min-height: 32px; }
+    .title-screen:has([data-t="resume"]) :is(.logo-h, .langs) { display: none; }
+    .title-screen .version { margin-top: 2px; }
+    #modal .title-screen .disclaimer { margin-top: 3px; }
+    #modal:has(.path-cards), #modal#modal:has(> .dip-table) { max-width: 820px; }
+    #modal#modal:has(> .path-cards) { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 14px; }
+    #modal:has(> .path-cards) > :is(h2, .buttons) { grid-column: 1 / -1; }
+    #modal:has(> .path-cards) > .form { align-content: start; gap: 4px 10px; margin: 0; }
+    #modal:has(> .path-cards) > h2 { margin-bottom: 4px; }
+    .path-cards { gap: 4px; margin: 0; }
+    .path-card { padding: 1px 6px; }
+    .path-card svg.shield.lg { width: 28px; height: 28px; }
+    #modal#modal:has(> .path-cards) :is(input, select, .who button) { min-height: 34px; padding-block: 1px; }
+    #modal:has(> .path-cards) > .buttons { margin-top: 2px; padding: 6px 12px; }
+    #modal:has(> .path-cards) > .buttons button { min-height: 40px; }
+    #modal#modal:has(> .dip-table) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; column-gap: 16px; }
+    #modal:has(> .dip-table) > :is(h2, .dip-actions) { grid-column: 1 / -1; }
+    #modal:has(> .dip-table) > .kv { grid-column: 2; grid-row: 2 / span 2; align-content: start; }
+    #modal:has(> .dip-table) > .tabs { grid-column: 1; align-content: start; }
+    .dip-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-top: 4px; }
+    #modal .dip-actions button, #modal .tabs button { min-height: 34px; }
+    #modal .dip-actions .gift input { min-height: 34px; }
+    #modal#modal:has(> .dip-table) { padding-bottom: 4px; }
+    #modal .dip-table td, #modal .dip-table th { padding-block: 1px; }
+    #modal:has(> .dip-table, > .hall) > h2 { margin-bottom: 4px; }
+    #modal .form:has(#vol-music) { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
+    #modal .music-credits { margin-top: 0; }
+    #modal .music-credits summary { padding: 4px 0; }
     #battle-top { left: auto; right: var(--sr); width: 210px; transform: none; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
     #battle-top > .gold { order: 3; flex: 0 0 100%; text-align: center; }
     #battle-field { top: 0; bottom: 0; left: var(--sl); right: calc(210px + var(--sr)); }
