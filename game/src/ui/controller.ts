@@ -61,9 +61,13 @@ import {
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
 import { ARMY_MAX, SHIP_COST, UNITS } from '../data/units';
+import { cloud } from '../cloud/cloud';
+import type { Choice } from '../cloud/sync';
+import { scoreOf } from '../core/score';
+import { entriesOf, hall, placeOf, record, tableId, type HallEntry } from '../save/hall';
 import type { MapView } from '../render/MapView';
 import {
-  AUTOSAVE, deleteSave, exportToFile, importFromFile, listSaves, loadGame, saveGame,
+  autosave, deleteSave, exportToFile, importFromFile, isAuto, keepStorage, latestAuto, listSaves, loadGame, saveGame,
 } from '../save/storage';
 
 interface ModalButton {
@@ -84,9 +88,14 @@ const esc = (v: unknown) =>
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 const capFirst = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
+const newId = () => Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) => n.toString(36)).join('');
+
 /** What a game is called in the menus, the top bar and the list of saves. */
 const gameName = (rules: string | undefined, mod?: string): string =>
   rules === 'core' ? 'Classic' : !mod || mod === BASE ? 'Extended' : modById(mod)?.name ?? mod;
+
+const saveYear = (m: { year: number }) => `year ${m.year}`;
+const when = (at: number) => new Date(at).toLocaleString(lang === 'ru' ? 'ru-RU' : undefined);
 
 /** Icons for the common dialog buttons. */
 const CHOICE_ICON: Record<VictoryChoice, string> = { raid: 'gold', sack: 'chest', burn: 'flame', settle: 'flag' };
@@ -94,7 +103,7 @@ const CHOICE_ICON: Record<VictoryChoice, string> = { raid: 'gold', sack: 'chest'
 const BUTTON_ICONS: Record<string, string> = {
   'Cancel': 'cross', 'Close': 'cross', 'Auto-resolve': 'auto', 'Fight!': 'sword', 'Enter the settlement': 'hut',
   'Accept': 'flag', 'Refuse': 'cross', 'Begin the saga': 'ship', 'Raise the sail': 'ship', 'Take my turn': 'next',
-  'Main menu': 'menu', 'Import file…': 'load',
+  'Main menu': 'menu', 'Import file…': 'load', 'Hall of fame': 'glory',
 };
 
 /** A small icon-and-value chip with a hover tip. */
@@ -154,6 +163,8 @@ export class Controller {
     window.addEventListener('keydown', (e) => this.onKey(e));
     $('import-file').addEventListener('change', (e) => this.onImport(e));
     if (isTouch()) this.bindPhone();
+    cloud.onChange = () => this.cloudChanged();
+    cloud.start();
   }
 
   // ─── Phones ────────────────────────────────────────────────────────────
@@ -165,7 +176,7 @@ export class Controller {
     // Phones close pages they do not show, without a word: keep the month's work.
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'hidden' || !this.s || this.s.over || this.modalOpen || this.marching || this.battleScreen.running) return;
-      saveGame(AUTOSAVE, this.s).catch((err) => console.warn('Autosave failed', err));
+      autosave(this.s).then(() => cloud.changed(true)).catch((err) => console.warn('Autosave failed', err));
     });
     // Turned round: what was being looked at stays in view.
     this.view.app.renderer.on('resize', () => {
@@ -223,6 +234,8 @@ export class Controller {
   private startGame(s: GameState, announce = true): void {
     useMod(modOf(s.settings));
     this.s = s;
+    s.gameId ??= newId();
+    void keepStorage();
     sound.setMood('map', (s.players.find((p) => p.kind === 'human') ?? this.me).path, this.seasonCue());
     this.view.setState(s);
     this.selectedArmyId = null;
@@ -318,7 +331,8 @@ export class Controller {
       return;
     }
     try {
-      await saveGame(AUTOSAVE, s);
+      await autosave(s);
+      cloud.changed();
     } catch (err) {
       console.warn('Autosave failed', err);
     }
@@ -1152,6 +1166,8 @@ export class Controller {
   private modal(html: string, buttons: ModalButton[], opts: { opaque?: boolean; look?: 'start' | 'cinema' } = {}): HTMLElement {
     const backdrop = $('modal-backdrop');
     const box = $('modal');
+    this.savesOpen = null;
+    this.cloudOpen = false;
     backdrop.classList.remove('hidden');
     if (!backdrop.querySelector('.title-scene')) backdrop.insertAdjacentHTML('afterbegin', titleScene());
     backdrop.classList.toggle('opaque', !!opts.opaque);
@@ -1185,6 +1201,8 @@ export class Controller {
     $('modal-backdrop').classList.add('hidden');
     $('modal').innerHTML = '';
     this.modalOpen = false;
+    this.savesOpen = null;
+    this.cloudOpen = false;
   }
 
   private toast(msg: string): void {
@@ -1212,6 +1230,8 @@ export class Controller {
           <button data-t="continue">${icon('scroll')}Continue (autosave)</button>
           <button data-t="load">${icon('load')}Load game</button>
           <button data-t="import">${icon('save')}Import save file…</button>
+          <button data-t="hall">${icon('glory')}Hall of fame</button>
+          ${cloud.on ? `<button data-t="cloud">${icon('chest')}Cloud saves</button>` : ''}
           <button data-t="sound">${icon('sound')}Sound &amp; battle…</button>
         </div>
         <div class="langs" data-raw>${LANGS.map((l) => `<button type="button" data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.name}</button>`).join('')}</div>
@@ -1230,7 +1250,11 @@ export class Controller {
     }));
     on('continue', async () => {
       try {
-        const s = await loadGame(AUTOSAVE);
+        await cloud.settled();
+        const name = await latestAuto();
+        // It went on in two places: let the player see both.
+        if (cloud.conflicts.some((k) => k.name === name)) return void this.showSaves('load');
+        const s = name ? await loadGame(name) : null;
         if (s) this.startGame(s, false);
         else this.toast('No autosave yet.');
       } catch (err) {
@@ -1239,6 +1263,8 @@ export class Controller {
     });
     on('load', () => void this.showSaves('load'));
     on('import', () => $<HTMLInputElement>('import-file').click());
+    on('hall', () => this.showHall());
+    on('cloud', () => this.showCloud());
     on('sound', () => this.showSoundSettings());
     if (!inGame) { sound.setMood('title'); applyTheme('neutral'); }
   }
@@ -1733,9 +1759,12 @@ export class Controller {
       <h2>${mode === 'save' ? 'Save game' : 'Load game'}</h2>
       ${canSave ? `<div style="display:flex;gap:8px"><input id="save-name" style="flex:1" maxlength="40" value="${esc(defName)}" />
         <button id="save-go" class="primary">Save</button></div>` : ''}
+      ${cloud.conflicts.map((k, i) => `<div class="conflict"><p><b>${isAuto(k.name) ? 'Autosave' : esc(k.name)}</b> <span>went on in two places. Which one will you keep?</span></p>
+        <p class="small muted"><span>Here</span>: ${esc(k.here.player)} · ${saveYear(k.here)} · ${when(k.here.savedAt)}<br><span>In the cloud</span>: ${esc(k.cloud.player)} · ${saveYear(k.cloud)} · ${when(k.cloud.savedAt)}</p>
+        <div class="row"><button data-k="${i}:here">This device’s</button><button data-k="${i}:cloud">The cloud’s</button><button data-k="${i}:both" class="primary">Keep both</button></div></div>`).join('')}
       <table class="saves">
         ${saves.length ? saves.map((m) => `<tr>
-          <td><b>${esc(m.name)}</b><br><span class="muted small"><span class="rules-tag ${m.rules}">${esc(gameName(m.rules, m.mod))}</span> ${esc(m.player)} · year ${m.year} · ${new Date(m.savedAt).toLocaleString(lang === 'ru' ? 'ru-RU' : undefined)}</span></td>
+          <td><b>${m.auto ? 'Autosave' : esc(m.name)}</b><br><span class="muted small"><span class="rules-tag ${m.rules}">${esc(gameName(m.rules, m.mod))}</span> ${esc(m.player)} · ${saveYear(m)} · ${when(m.savedAt)}</span></td>
           <td><button data-load="${esc(m.name)}">Load</button>
             <button data-export="${esc(m.name)}" title="Download as a file">Export</button>
             <button data-del="${esc(m.name)}" class="danger">Delete</button></td></tr>`).join('')
@@ -1745,10 +1774,20 @@ export class Controller {
       { label: 'Import file…', onClick: () => { $<HTMLInputElement>('import-file').click(); } },
       { label: 'Close', cls: 'primary', onClick: () => { if (!this.s) this.showTitle(); } },
     ]);
+    this.savesOpen = mode;
+    box.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => b.addEventListener('click', async () => {
+      const [i, choice] = b.dataset.k!.split(':');
+      const k = cloud.conflicts[Number(i)];
+      box.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((x) => { x.disabled = true; });
+      try { if (k) await cloud.choose(k, choice as Choice); } catch (err) { this.toast((err as Error).message); }
+      if (this.savesOpen) void this.showSaves(mode);
+    }));
     box.querySelector('#save-go')?.addEventListener('click', async () => {
       const name = box.querySelector<HTMLInputElement>('#save-name')!.value.trim() || defName;
       try {
+        if (isAuto(name)) { this.toast('Choose another name.'); return; }
         await saveGame(name, this.game);
+        cloud.changed(true);
         this.toast(`Saved “${name}”.`);
         this.closeModal();
       } catch (err) {
@@ -1765,11 +1804,12 @@ export class Controller {
     }));
     box.querySelectorAll<HTMLButtonElement>('[data-export]').forEach((b) => b.addEventListener('click', async () => {
       const s = await loadGame(b.dataset.export!);
-      if (s) exportToFile(b.dataset.export!, s);
+      if (s) exportToFile(isAuto(b.dataset.export!) ? 'autosave' : b.dataset.export!, s);
     }));
     box.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) => b.addEventListener('click', async () => {
       if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Sure?'; return; }
       await deleteSave(b.dataset.del!);
+      cloud.changed(true);
       this.closeModal();
       void this.showSaves(mode);
     }));
@@ -2013,12 +2053,99 @@ export class Controller {
     const s = this.game;
     const w = s.winner != null ? s.players[s.winner] : null;
     sound.setMood('none', undefined, w && w.kind === 'human' ? 'triumph' : 'lament');
+    record(s);
+    const mine = entriesOf(s, 0);
+    const table = tableId(mine[0] ?? { rules: s.settings.rules, mod: modOf(s.settings) });
     this.modal(`
       <div class="title-screen">
         ${eventScene(w && w.kind === 'human' ? 'triumph' : 'lament', w ? hex(w.color) : '#888')}
         <h2>${w ? `${esc(w.name)} is victorious` : 'The saga ends'}</h2>
         <p>${esc(s.winReason ?? (w ? `The skalds will sing of ${w.name}.` : 'No human chieftain remains.'))}</p>
-      </div>`,
-    [{ label: 'Main menu', cls: 'primary', onClick: () => { this.s = null; this.showTitle(); } }], { opaque: true });
+      </div>
+      ${mine.map((e) => this.scoreCard(s, e)).join('')}`,
+    [
+      { label: 'Hall of fame', onClick: () => { this.s = null; this.showHall(table); return false; } },
+      { label: 'Main menu', cls: 'primary', onClick: () => { this.s = null; this.showTitle(); return false; } },
+    ], { opaque: true });
+  }
+
+  /** What a chieftain's saga was worth, and how it adds up. */
+  private scoreCard(s: GameState, e: HallEntry): string {
+    const p = s.players[Number(e.id.split(':').pop())], sc = scoreOf(s, p.id), place = placeOf(e.id);
+    const LABEL = { glory: 'Glory', settlement: 'Settlements', lair: 'Lairs cleared', victory: 'Victory', haste: 'Months to spare' };
+    return `<div class="score-card">
+      <div class="score-head">${shieldSvg(hex(p.color), p.path)}<div><b>${esc(p.name)}</b><div class="score-title">${esc(sc.title)}</div></div><b class="score-total">${sc.total}</b></div>
+      <table class="score-parts">${sc.parts.map((x) => `<tr><td>${LABEL[x.key]}</td><td>${x.key === 'victory' ? '' : x.count}</td><td>${x.points}</td></tr>`).join('')}
+        ${sc.factor !== 1 ? `<tr><td>${DIFFICULTIES[e.difficulty].name}</td><td></td><td>× ${sc.factor}</td></tr>` : ''}</table>
+      ${place ? `<p class="small muted">Place in the hall of fame: ${place}</p>` : ''}</div>`;
+  }
+
+  // ─── The hall of fame and the cloud ────────────────────────────────────
+
+  /** Which dialog that follows the cloud is open. */
+  private savesOpen: 'save' | 'load' | null = null;
+  private cloudOpen = false;
+
+  private showHall(table?: string): void {
+    const all = hall();
+    const tables = [{ id: 'core', name: 'Classic' }, { id: BASE, name: 'Northern saga' }, ...allMods().map((m) => ({ id: m.id, name: m.name }))];
+    const at = table ?? (all.length ? tableId([...all].sort((a, b) => b.at - a.at)[0]) : 'core');
+    const rows = all.filter((e) => tableId(e) === at);
+    const box = this.modal(`
+      <h2>Hall of fame</h2>
+      <div class="tabs">${tables.map((x) => `<button data-table="${esc(x.id)}" class="${x.id === at ? 'primary' : ''}">${esc(x.name)}</button>`).join('')}</div>
+      ${rows.length ? `<table class="hall">${rows.map((e, i) => `<tr class="${e.won ? 'won' : ''}">
+        <td class="rank">${i + 1}</td><td>${shieldSvg(hex(e.color), e.path, 'shield tb')}</td>
+        <td><b>${esc(e.name)}</b><br><span class="small muted">${esc(e.title)}</span></td>
+        <td class="small muted">${DIFFICULTIES[e.difficulty].name}<br>${saveYear(e)}</td>
+        <td class="points"><b>${e.score}</b></td></tr>`).join('')}</table>`
+        : '<p class="muted">No saga of this kind has been told to its end yet.</p>'}
+      <p class="small muted">The best sagas finished in this browser. Glory, land, lairs and a swift victory count, and more so on a harder game.</p>`,
+    [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }], { opaque: !this.s || this.s.over });
+    box.querySelectorAll<HTMLButtonElement>('[data-table]').forEach((b) => b.addEventListener('click', () => this.showHall(b.dataset.table)));
+  }
+
+  private showCloud(): void {
+    // The sign-in window opens only straight after a click: have everything ready by then.
+    const ready = cloud.ready();
+    const u = cloud.user;
+    const box = this.modal(`
+      <h2>Cloud saves</h2>
+      ${u ? `<p><span>Signed in as</span> <b data-raw>${esc(u.email)}</b></p>
+        <p class="muted small">${cloud.state === 'busy' ? 'Copying saves…' : cloud.state === 'failed' ? 'The cloud cannot be reached. Your saves are safe in this browser and will be copied later.' : 'Your saves are in the cloud. Sign in on another device to go on there.'}</p>
+        ${cloud.conflicts.length ? '<p class="warn">A game went on in two places. Open the list of saves to choose.</p>' : ''}
+        <div class="row"><button data-c="sync" ${cloud.state === 'busy' ? 'disabled' : ''}>Copy now</button><button data-c="out">Sign out</button>
+          <button data-c="forget" class="danger">Delete my cloud data</button></div>`
+        : `<p>Sign in, and your saves are kept in the cloud: they outlive this browser, and you can go on with a game on another device.</p>
+        <p><button data-c="in" class="primary" disabled>Sign in with Google</button></p>`}
+      <p class="muted small">Kept in the cloud: your games, your e-mail address and your Google account number. Other players cannot see them, and you can delete them here at any time.</p>`,
+    [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }], { opaque: !this.s || this.s.over });
+    this.cloudOpen = true;
+    const go = (key: string, fn: () => Promise<void>) => box.querySelector(`[data-c="${key}"]`)?.addEventListener('click', () => {
+      fn().catch((err: { code?: string }) => {
+        if (/popup-closed|cancelled-popup/.test(err.code ?? '')) return;
+        console.warn(err);
+        this.toast(/popup-blocked/.test(err.code ?? '') ? 'The browser blocked the sign-in window. Allow pop-ups for this page.' : 'That did not work. Try again later.');
+      });
+    });
+    const signIn = box.querySelector<HTMLButtonElement>('[data-c="in"]');
+    ready.then(() => { if (signIn) signIn.disabled = false; }, () => this.toast('The cloud cannot be reached.'));
+    go('in', async () => (await ready).signIn());
+    go('sync', () => cloud.sync());
+    go('out', () => cloud.signOut());
+    const forget = box.querySelector<HTMLButtonElement>('[data-c="forget"]');
+    forget?.addEventListener('click', (e) => {
+      if (forget.dataset.armed) return;
+      e.stopImmediatePropagation();
+      forget.dataset.armed = '1';
+      forget.textContent = 'Are you sure? Click again';
+    });
+    go('forget', async () => { await cloud.forget(); this.toast('Your cloud data is deleted. The saves in this browser remain.'); });
+  }
+
+  /** News of the cloud: dialogs that show it are drawn anew. */
+  private cloudChanged(): void {
+    if (this.cloudOpen) this.showCloud();
+    else if (this.savesOpen && cloud.state !== 'busy' && !(document.activeElement instanceof HTMLInputElement)) void this.showSaves(this.savesOpen);
   }
 }

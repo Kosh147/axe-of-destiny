@@ -618,3 +618,22 @@ button[data-action="end"].ready {
 .game-text { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px 12px; }
 .game-text b { font-size: 17px; }
 .game-text small { font-weight: normal; font-size: 12.5px; line-height: 1.4; opacity: 0.85; }
+
+/* ─── 0.24: score, hall of fame, cloud saves ──────────────────────────── */
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.score-card { border: 1px solid #8a6a3e; border-radius: 6px; padding: 10px 14px; margin-top: 10px; background: rgba(255, 250, 235, 0.35); }
+.score-head { display: flex; align-items: center; gap: 10px; }
+.score-head > div { flex: 1; }
+.score-title { font-style: italic; color: #8a2216; }
+.score-total { font-size: 28px; color: #8a2216; }
+.score-parts { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+.score-parts td { padding: 2px 4px; border-top: 1px solid; }
+.score-parts td:not(:first-child) { text-align: right; width: 72px; }
+.hall { width: 100%; border-collapse: collapse; }
+.hall td { padding: 6px; border-top: 1px solid; vertical-align: middle; }
+.hall .rank { width: 28px; text-align: right; color: #8a2216; font-size: 17px; }
+.hall .points { text-align: right; font-size: 18px; }
+.hall .won .points b { color: #8a5a0a; }
+.conflict { border-left: 3px solid #8a2216; background: rgba(120, 80, 30, 0.08); padding: 6px 12px 10px; margin-bottom: 10px; }
+.conflict p { margin: 4px 0; }
+#modal:has(.hall) { min-width: min(520px, 92vw); }
