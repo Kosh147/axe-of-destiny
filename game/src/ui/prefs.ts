@@ -9,6 +9,8 @@ export interface Prefs {
   barks: boolean;
   /** The small map in the corner is open (laptops). */
   minimap: boolean;
+  /** Where the player wants saves kept; unset until asked. */
+  saves?: 'cloud' | 'browser';
 }
 
 const load = (): Prefs => {
@@ -17,4 +19,4 @@ const load = (): Prefs => {
 };
 
 export const prefs: Prefs = load();
-export const savePrefs = () => localStorage.setItem(KEY, JSON.stringify(prefs));
+export const savePrefs = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch { /* private mode: kept until the page closes */ } };
