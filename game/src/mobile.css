@@ -81,6 +81,10 @@
   .title-screen .menu { width: min(320px, 100%); gap: 8px; }
   .title-screen .langs button { min-height: 36px; min-width: 92px; }
   .where button { min-height: 44px; }
+  .barter { gap: 8px 12px; }
+  .barter label { gap: 6px; font-size: 14px; line-height: 1.15; }
+  #modal .barter input[type="number"] { width: 76px; min-width: 0; }
+  .barter label:has(select) { flex-wrap: wrap; }
   @media (orientation: portrait) { .where { grid-template-columns: 1fr; } }
   .rcards { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
   .rcard button { min-height: 38px; }

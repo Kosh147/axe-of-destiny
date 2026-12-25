@@ -456,8 +456,8 @@ const JOTNAR: QuestDef[] = [
   {
     id: 'jotnar.jormungand', path: 'jotnar', god: 'Jörmungand', epithet: 'the World Serpent', tier: 5,
     title: 'The Coils Tighten',
-    text: 'The serpent rings the world and bites its own tail. Seize the hall of a rival chieftain.',
-    objective: { type: 'stat', stat: 'capitalsTaken', count: 1 },
+    text: 'The serpent rings the world and bites its own tail. Tighten the ring about your rivals: take, sack or burn the capital of one of them, or three of their lesser settlements.',
+    objective: { type: 'stat', stat: 'capitalsTaken', count: 1, or: { stat: 'rivalTowns', count: 3 } },
     rewards: [art({ name: 'Serpent-scale Mail', slot: 'armour', hp: 2 }), { type: 'units', unit: 'fireGiant', count: 1 }, charm('Drop of Serpent’s Venom', 'wither', 2)],
   },
   {

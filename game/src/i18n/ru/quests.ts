@@ -231,8 +231,8 @@ const TEXTS: Record<string, string> = {
     'Хермод девять ночей скакал вниз к вратам Хель, чтобы вымолить жизнь Бальдра, и Хель назвала свою цену. Ётуны уважают жёсткий торг: правьте сотней семей.',
   'The wolf bit off Tyr’s hand when he realized the ribbon would hold. Gather twenty-eight warriors, a pack worthy of him.':
     'Волк откусил руку Тюра, когда понял, что лента его удержит. Соберите двадцать восемь воинов, стаю, достойную его.',
-  'The serpent rings the world and bites its own tail. Seize the hall of a rival chieftain.':
-    'Змей опоясывает мир и кусает собственный хвост. Захватите чертог вождя-соперника.',
+  'The serpent rings the world and bites its own tail. Tighten the ring about your rivals: take, sack or burn the capital of one of them, or three of their lesser settlements.':
+    'Змей опоясывает мир и кусает собственный хвост. Сожмите кольцо вокруг соперников: захватите, разорите или сожгите столицу одного из них или три поселения поменьше.',
   'At the end of days Surt will ride out of Muspelheim with a sword brighter than the sun and set the world alight. Burn six settlements, and the giants will call your age the end of the gods.':
     'В конце дней Сурт выедет из Муспельхейма с мечом ярче солнца и подожжёт мир. Сожгите шесть поселений, и великаны назовут ваш век концом богов.',
   'The dwarf Fjalar brewed poet’s mead from a wise man’s blood. Everything he does is for gold: hold 300.':

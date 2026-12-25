@@ -184,13 +184,28 @@ export interface QuestState {
 
 export type Relation = 'war' | 'neutral' | 'peace';
 
+/** One thing given in a deal. */
+export type Term =
+  | { t: 'gold'; n: number }
+  | { t: 'item'; id: number }
+  /** A treasure of the giver's choosing. */
+  | { t: 'anyItem' }
+  | { t: 'map' }
+  | { t: 'daughter' }
+  /** The giver declares war on this player. */
+  | { t: 'war'; on: number };
+/** What follows if an ultimatum is refused: trade a step lower, war, or the hostage's death. */
+export type Threat = 'trade' | 'war' | 'hostage';
+export interface Deal { give: Term[]; want: Term[]; both: ('peace' | 'trade')[]; threat?: Threat }
+
 /** An offer waiting for a human player's answer. */
 export interface Proposal {
   id: number;
   from: number;
   to: number;
   /** 'tribute': the sender wants gold, or there may be war. */
-  kind: 'peace' | 'trade' | 'tribute';
+  kind: 'peace' | 'trade' | 'tribute' | 'deal';
+  deal?: Deal;
   /** The gold demanded as tribute. */
   amount?: number;
   /** The sender offers one of their sons as a hostage. */
@@ -208,6 +223,8 @@ export interface Diplomacy {
   attitude: number[][];
   hostages: { holder: number; of: number }[];
   proposals: Proposal[];
+  /** The turn of the last ultimatum, by 'from:to'. */
+  ultimatums?: Record<string, number>;
 }
 
 /** What a computer chieftain remembers from month to month. Records are by the other player's id. */

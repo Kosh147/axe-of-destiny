@@ -146,6 +146,19 @@ table.units td { text-align: right; padding: 1px 2px; border-top: 1px solid rgba
 .dip-table td { padding: 2px 6px; }
 .dip-table .bar { margin: 0; }
 .tabs { display: flex; gap: 6px; margin: 8px 0 10px; flex-wrap: wrap; }
+.barter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px 22px; }
+.barter > div { display: flex; flex-direction: column; gap: 5px; }
+.barter > div > b { border-bottom: 1px solid #8a6a3e; padding-bottom: 3px; }
+.barter label > span { min-width: 0; }
+.barter label { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.barter label.off { opacity: 0.45; }
+.barter input[type="number"] { width: 90px; }
+.barter select { min-width: 0; width: 100%; flex: 1; }
+.barter .both { grid-column: 1 / -1; flex-flow: row wrap; gap: 4px 18px; align-items: center; }
+.barter .both > b { border: 0; padding: 0; }
+.verdict { font-style: italic; min-height: 1.4em; margin: 0 0 8px; }
+.terms { margin: 4px 0 10px; }
+#modal:has(.barter) { width: min(620px, 94vw); }
 .dip-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
 .dip-actions .gift { display: inline-flex; gap: 4px; }
 .dip-actions .gift input { width: 80px; }

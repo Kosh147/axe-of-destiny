@@ -165,7 +165,7 @@ const NAV: Row[] = [
     'A hound is chained to the Little Bear, and gnaws at the iron all night long. By dawn one link is left, and it grows whole again. When it breaks, that will be the end of the world. Gather twenty-eight warriors, a pack worthy of him.',
     ['Fang of the Hound', 'Dead Water']],
   ['jormungand', 'yudo', 'Chudo-Yudo', 'of the Kalinov Bridge', 'The River Smorodina',
-    'Over the burning river Smorodina lies the Kalinov Bridge, between the living and the dead. When Chudo-Yudo rides out on it, the water boils, the eagles scream in the oaks, and heads that are cut off grow back. Seize the hall of a rival chieftain, and he will let you cross.',
+    'Over the burning river Smorodina lies the Kalinov Bridge, between the living and the dead. When Chudo-Yudo rides out on it, the water boils, the eagles scream in the oaks, and heads that are cut off grow back. Take, sack or burn the capital of a rival chieftain, or three of their lesser settlements, and he will let you cross.',
     ['Mail of Many Heads', 'Water of the Smorodina']],
   ['odin', 'volkh', 'Volkh', 'the Shape-shifter', 'As a Gnat through the Keyhole',
     'Volkh the prince turned himself into a gnat and his whole host into ants, and they went under the gate of a city no army could take. He was taught by no man. Sack five settlements, and one of his secrets will find its way to a volkhv of yours.'],
