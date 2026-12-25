@@ -10,6 +10,7 @@ import {
   joinAll, type VictoryChoice,
 } from './actions';
 import { BUILDINGS, build, buildCastle, buildRoad, cannotBuild, cannotBuildCastle, nextCastleStep, planRoad, roadCost } from './building';
+import { answerDeal, dealIdea, dealScore, sendDeal } from './deals';
 import { answerProposal, aiAccepts, declareWar, demandTribute, propose, relation, strength, tradeLevel, tributeOf } from './diplomacy';
 import { idx, neighbors } from './grid';
 import { takeFromHall, unitStats } from './items';
@@ -114,7 +115,8 @@ function handOverShip(s: GameState, me: number, hall: { x: number; y: number }):
 
 function answerMail(s: GameState, me: number): void {
   for (const p of s.diplomacy.proposals.filter((x) => x.to === me))
-    answerProposal(s, p.id, aiAccepts(s, me, p.from, p.kind, p.hostage));
+    if (p.kind === 'deal') answerDeal(s, p.id, dealScore(s, me, p.from, p.deal!) >= 0);
+    else answerProposal(s, p.id, aiAccepts(s, me, p.from, p.kind, p.hostage));
 }
 
 /** The chieftain has a word for the other's messenger. */
@@ -218,6 +220,7 @@ function diplomacy(s: GameState, me: number): void {
     if (att > settled && s.turn > 6) s.diplomacy.attitude[me][o.id] = Math.max(-100, att - 2);
     if (rand(s) < 0.12 && att > -10 && isFinite(near) && warDesire(s, me, o.id).want < 45) propose(s, me, o.id, 'trade');
     if (r === 'neutral' && att > 25 && rand(s) < 0.08) propose(s, me, o.id, 'peace');
+    if (o.kind === 'human' && s.turn > 8 && rand(s) < 0.04) { const d = dealIdea(s, me, o.id); if (d) sendDeal(s, me, o.id, d); }
   }
   if (s.turn < dif.aiWarFrom || wars >= (dif.aiBold > 1.5 ? 2 : 1)) return;
   const plans = rivals.filter((o) => relation(s, me, o.id) !== 'war' && (mind.truce[o.id] ?? 0) <= s.turn)

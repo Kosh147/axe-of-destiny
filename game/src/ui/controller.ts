@@ -42,8 +42,9 @@ import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import {
   answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
-  relation, returnHostage, strength, TRADE_MULT, TRADE_NAMES, tradeLevel,
+  lowerTrade, relation, returnHostage, strength, TRADE_MULT, TRADE_NAMES, tradeLevel,
 } from '../core/diplomacy';
+import { answerDeal, dealProblem, dealScore, itemsOwned, newLand, sendDeal, threatProblem } from '../core/deals';
 import { QUESTS, QUEST_BY_ID, type QuestDef } from '../content/quests';
 import { godHome, PEOPLE } from '../content/gods';
 import { artefactCount, describeItem, equipItem, itemsOf, itemsOnTile, unequipItem } from '../core/items';
@@ -60,7 +61,7 @@ import { castOnMap, mapCharms, spellTargets } from '../core/magic';
 import { castleTrophies, taxOf } from '../core/actions';
 import { POWERS } from '../data/powers';
 import { SPELLS } from '../data/spells';
-import type { Army, BuildingId, GameState, Item, ItemSlot, MapSize, MapSpell, PathId, Point, SailMode, Settlement, ShipMagic, Unit, UnitType } from '../core/types';
+import type { Army, BuildingId, Deal, GameState, Item, ItemSlot, MapSize, MapSpell, PathId, Point, SailMode, Settlement, ShipMagic, Term, Unit, UnitType } from '../core/types';
 import {
   armiesAt, armyById, besieged, canStillMove, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
@@ -2023,6 +2024,7 @@ export class Controller {
     if (!p) return this.showReports();
     const from = s.players[p.from];
     if (p.kind === 'tribute') return this.showTribute(p.id, from, p.amount ?? 0);
+    if (p.deal) return this.showDealOffer(p.id, from, p.deal);
     const what = p.kind === 'peace'
       ? `offers <b>peace</b>${p.hostage ? ', and sends a son as hostage to guarantee it' : ''}.`
       : `proposes <b>${TRADE_NAMES[tradeLevel(s, p.from, p.to) + 1].toLowerCase()} trade</b> between your peoples.`;
@@ -2035,6 +2037,111 @@ export class Controller {
       { label: 'Refuse', onClick: () => { answerProposal(s, p.id, false); this.render(); this.showReports(); return false; } },
       { label: 'Accept', cls: 'primary', onClick: () => { answerProposal(s, p.id, true); this.render(); this.showReports(); return false; } },
     ]);
+  }
+
+  /** One line for each thing a deal gives; every line is a text of its own, so that it can be translated. */
+  private termLines(terms: Term[]): string {
+    const s = this.game;
+    return `<ul class="terms">${terms.map((t) => {
+      if (t.t === 'item') { const it = s.items.find((x) => x.id === t.id); return it ? `<li><span>${esc(it.name)}</span> <span class="small muted">${esc(describeItem(it))}</span></li>` : ''; }
+      return `<li>${t.t === 'gold' ? `${t.n} gold` : t.t === 'anyItem' ? 'a treasure of the gods, of the giver’s choosing' : t.t === 'map' ? 'maps of the known lands'
+        : t.t === 'daughter' ? 'a daughter in marriage' : `war against ${esc(s.players[t.on].name)}`}</li>`;
+    }).join('')}</ul>`;
+  }
+
+  /** A messenger brings a barter or an ultimatum. */
+  private showDealOffer(id: number, from: GameState['players'][number], d: Deal): void {
+    const s = this.game;
+    const problem = dealProblem(s, from.id, s.current, { ...d, threat: undefined });
+    const answer = (yes: boolean) => () => {
+      const failed = answerDeal(s, id, yes);
+      if (failed) this.toast(failed);
+      this.render();
+      this.showReports();
+      return false;
+    };
+    this.modal(`
+      ${eventScene('envoy', hex(from.color))}
+      <h2>${d.threat ? `An ultimatum from ${esc(from.name)}` : `A messenger from ${esc(from.name)}`}</h2>
+      ${d.give.length ? `<p><b>They give</b></p>${this.termLines(d.give)}` : ''}
+      ${d.want.length ? `<p><b>You give</b></p>${this.termLines(d.want)}` : ''}
+      ${d.both.length ? `<p><b>Between you both</b></p><ul class="terms">${d.both.map((b) => `<li>${b === 'peace' ? 'peace' : 'one step more trade'}</li>`).join('')}</ul>` : ''}
+      ${d.threat ? `<p class="warn">${{ war: 'Refuse, and it is war.', trade: 'Refuse, and they cut down the trade with you.', hostage: 'Refuse, and your son in their hall dies.' }[d.threat]}</p>` : ''}
+      ${problem ? `<p class="muted">${esc(problem)}</p>` : ''}
+      <p class="muted small">Their honour: ${from.honour} / 100.</p>`,
+    [
+      { label: 'Refuse', onClick: answer(false) },
+      { label: 'Accept', cls: 'primary', disabled: !!problem, onClick: answer(true) },
+    ]);
+  }
+
+  /** The bargaining table: gifts and barter, or what is asked under threat. The answer is foretold as the terms change. */
+  private showBarter(to: number, ultimatum: boolean): void {
+    const s = this.game, me = this.me, sel = s.players[to];
+    const rel = relation(s, me.id, to), lvl = tradeLevel(s, me.id, to);
+    const others = s.players.filter((o) => o.alive && o.id !== me.id && o.id !== to);
+    const side = (k: 'give' | 'want', giver: GameState['players'][number], taker: GameState['players'][number]) => {
+      const land = newLand(s, giver.id, taker.id), items = itemsOwned(s, giver.id);
+      const row = (key: string, label: string, off = false) => `<label class="${off ? 'off' : ''}"><input type="checkbox" data-${k}="${key}" ${off ? 'disabled' : ''}/><span>${label}</span></label>`;
+      return `<label><span>Gold</span><input type="number" data-${k}="gold" min="0" max="${giver.gold}" value="0" /></label>
+        ${k === 'give' && items.length ? `<label><span>Treasure</span><select data-give="item"><option value="">—</option>${items.map((it) => `<option value="${it.id}">${esc(it.name)}</option>`).join('')}</select></label>` : ''}
+        ${k === 'want' ? row('anyItem', 'A treasure of their choosing', !items.length) : ''}
+        ${row('map', 'Maps of the known lands', !land)}
+        ${row('daughter', 'A daughter in marriage', !giver.daughters)}
+        ${others.filter((o) => relation(s, giver.id, o.id) !== 'war').map((o) => row(`war:${o.id}`, `War against ${esc(o.name)}`)).join('')}`;
+    };
+    const both = `<div class="both"><b>Between you both</b>
+      ${rel !== 'peace' ? '<label><input type="checkbox" data-both="peace" /><span>Peace</span></label>' : ''}
+      ${lvl < 3 ? '<label><input type="checkbox" data-both="trade" /><span>One step more trade</span></label>' : ''}</div>`;
+    const threats = (['trade', 'war', 'hostage'] as const).filter((t) => !threatProblem(s, me.id, to, t));
+    const box = this.modal(`
+      <h2>${ultimatum ? `An ultimatum to ${esc(sel.name)}` : `Barter with ${esc(sel.name)}`}</h2>
+      <p class="verdict" aria-live="polite"></p>
+      <div class="barter">
+        ${ultimatum ? '' : `<div><b>You give</b>${side('give', me, sel)}</div>`}
+        <div><b>${ultimatum ? 'You demand' : 'They give'}</b>${side('want', sel, me)}</div>
+        ${ultimatum ? `<div><b>Or else</b>${threats.map((t, i) => `<label><input type="radio" name="threat" value="${t}" ${i ? '' : 'checked'} /><span>${{ trade: 'you cut down the trade with them', war: 'you declare war', hostage: 'their son dies' }[t]}</span></label>`).join('')}</div>` : ''}
+        ${rel !== 'peace' || lvl < 3 ? both : ''}
+      </div>
+      <p class="muted small">${ultimatum ? 'If they refuse, the threat is carried out at once. They will not love you for asking either way.' : 'Ask for nothing, and it is a gift.'}</p>`,
+    [
+      { label: 'Back', cancel: true, onClick: () => { this.showDiplomacy(to); return false; } },
+      { label: 'Send', cls: 'primary', onClick: () => {
+        const war = read().threat === 'war';
+        const r = sendDeal(s, me.id, to, read());
+        this.toast(r.msg);
+        if (r.ok) { if (war && relation(s, me.id, to) === 'war') sound.play('war'); this.render(); this.showDiplomacy(to); }
+        return false;
+      } },
+    ]);
+    const read = (): Deal => {
+      const d: Deal = { give: [], want: [], both: [] };
+      for (const k of ['give', 'want'] as const) box.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[data-${k}]`).forEach((el) => {
+        const key = el.dataset[k]!;
+        if (key === 'gold') { const n = Math.floor(Number(el.value)); if (n > 0) d[k].push({ t: 'gold', n }); return; }
+        if (key === 'item') { if (el.value) d[k].push({ t: 'item', id: Number(el.value) }); return; }
+        if (!(el as HTMLInputElement).checked) return;
+        if (key.startsWith('war:')) d[k].push({ t: 'war', on: Number(key.slice(4)) });
+        else d[k].push({ t: key as 'anyItem' | 'map' | 'daughter' });
+      });
+      box.querySelectorAll<HTMLInputElement>('[data-both]').forEach((el) => { if (el.checked) d.both.push(el.dataset.both as 'peace' | 'trade'); });
+      if (ultimatum) d.threat = box.querySelector<HTMLInputElement>('[name="threat"]:checked')?.value as Deal['threat'];
+      return d;
+    };
+    const send = box.querySelector<HTMLButtonElement>('.buttons .primary')!;
+    const judge = () => {
+      const d = read(), problem = dealProblem(s, me.id, to, d), v = box.querySelector('.verdict')!;
+      const empty = !d.give.length && !d.want.length && !d.both.length;
+      send.disabled = !!problem;
+      const gift = !d.want.length && !d.both.length && !ultimatum;
+      const score = problem || gift || sel.kind !== 'ai' ? 0 : dealScore(s, to, me.id, d);
+      v.className = `verdict ${problem ? 'muted' : score < 0 ? 'bad' : 'good'}`;
+      v.textContent = empty ? 'Choose the terms.' : problem ?? (gift ? 'A gift. It will be remembered.' : sel.kind !== 'ai' ? 'They will answer when their month begins.'
+        : ultimatum ? (score >= 0 ? 'They will yield.' : score > -60 ? 'They are afraid, but not enough.' : 'They will laugh at this.')
+          : score >= 0 ? 'They will agree.' : score > -40 ? 'They hesitate. A little more would do it.' : score > -150 ? 'They want a good deal more.' : 'They will not hear of it.');
+    };
+    for (const e of ['input', 'change']) box.querySelector('.barter')!.addEventListener(e, judge);
+    judge();
   }
 
   /** A chieftain who thinks himself stronger asks for gold. */
@@ -2204,6 +2311,9 @@ export class Controller {
         ${rel !== 'peace' ? `<button data-d="peace">Offer peace</button>` : ''}
         ${rel !== 'peace' && me.sons > 0 ? `<button data-d="peace-hostage" title="Your son lives in their hall as a guarantee">Offer peace + son as hostage</button>` : ''}
         ${lvl < maxTrade(s, me.id, sel.id) ? `<button data-d="trade">Propose ${TRADE_NAMES[lvl + 1].toLowerCase()} trade</button>` : ''}
+        ${lvl > 0 ? `<button data-d="less" title="One step less trade. It costs a little honour and their goodwill">Lower trade</button>` : ''}
+        <button data-d="barter" title="Trade gold, treasures, maps, daughters and wars. Ask for nothing, and it is a gift">Barter and gifts…</button>
+        <button data-d="ultimatum" title="Demand something, or else">Ultimatum…</button>
         <span class="gift"><input id="gift-gold" type="number" min="1" max="${me.gold}" value="${Math.min(50, me.gold)}" /><button data-d="gold">Send gold</button></span>
         ${me.daughters > 0 ? `<button data-d="daughter" title="Brings them a dowry of 10% of your gold, paid by her mother's kin">Give a daughter in marriage</button>` : ''}
         ${holdsHostage(s, me.id, sel.id) ? `<button data-d="return">Send their son home</button><button data-d="execute" class="danger">Execute their son</button>` : ''}
@@ -2227,6 +2337,9 @@ export class Controller {
         case 'peace-hostage': return run(propose(s, me.id, sel.id, 'peace', true), '');
         case 'trade': return run(propose(s, me.id, sel.id, 'trade'), '');
         case 'gold': return run(giftGold(s, me.id, sel.id, Number(box.querySelector<HTMLInputElement>('#gift-gold')!.value)), 'Your gift is on its way.');
+        case 'less': return run(lowerTrade(s, me.id, sel.id), 'The trade is cut down.');
+        case 'barter': return this.showBarter(sel.id, false);
+        case 'ultimatum': return this.showBarter(sel.id, true);
         case 'daughter': return run(giftDaughter(s, me.id, sel.id), `Your daughter sails to ${sel.name}\u2019s hall.`);
         case 'return': return run(returnHostage(s, me.id, sel.id), 'The boy is sent home.');
         case 'execute':

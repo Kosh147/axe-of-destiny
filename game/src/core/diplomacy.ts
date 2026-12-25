@@ -119,7 +119,7 @@ export function maxTrade(s: GameState, a: number, b: number): number {
   return r === 'war' ? 0 : r === 'neutral' ? 2 : 3;
 }
 
-function makePeace(s: GameState, from: number, to: number, hostage: boolean): void {
+export function makePeace(s: GameState, from: number, to: number, hostage: boolean): void {
   setRelation(s, from, to, 'peace');
   if (hostage && s.players[from].sons > 0) {
     s.players[from].sons--;
@@ -134,11 +134,22 @@ function makePeace(s: GameState, from: number, to: number, hostage: boolean): vo
   }
 }
 
-function raiseTrade(s: GameState, a: number, b: number): void {
+export function raiseTrade(s: GameState, a: number, b: number): void {
   const d = s.diplomacy;
   d.trade[a][b] = d.trade[b][a] = Math.min(maxTrade(s, a, b), d.trade[a][b] + 1);
   changeAttitude(s, a, b, 5);
   changeAttitude(s, b, a, 5);
+}
+
+/** One step less trade, by one side's will alone. */
+export function lowerTrade(s: GameState, from: number, to: number): string | null {
+  const d = s.diplomacy;
+  if (d.trade[from][to] <= 0) return 'There is no trade to lower.';
+  d.trade[from][to] = d.trade[to][from] = d.trade[from][to] - 1;
+  changeHonour(s, from, -2);
+  changeAttitude(s, to, from, -8);
+  report(s, to, `${s.players[from].name} has cut down the trade with you.`);
+  return null;
 }
 
 /** Relative military strength, used by the AI. */
@@ -231,6 +242,7 @@ export function answerProposal(s: GameState, id: number, accept: boolean): void 
   const p = s.diplomacy.proposals.find((x) => x.id === id);
   if (!p) return;
   s.diplomacy.proposals = s.diplomacy.proposals.filter((x) => x !== p);
+  if (p.kind === 'deal') return; // see deals.ts
   if (p.kind === 'tribute') return answerTribute(s, p.from, p.to, p.amount ?? 0, accept);
   const to = s.players[p.to];
   if (accept && (p.kind === 'trade' ? tradeLevel(s, p.from, p.to) < maxTrade(s, p.from, p.to) : relation(s, p.from, p.to) !== 'peace')) {
