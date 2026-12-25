@@ -57,12 +57,12 @@ import { findPath, type PathStep } from '../core/path';
 import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
 import { bearers, unitStats } from '../core/items';
 import { castOnMap, mapCharms, spellTargets } from '../core/magic';
-import { taxOf } from '../core/actions';
+import { castleTrophies, taxOf } from '../core/actions';
 import { POWERS } from '../data/powers';
 import { SPELLS } from '../data/spells';
 import type { Army, BuildingId, GameState, Item, ItemSlot, MapSize, MapSpell, PathId, Point, SailMode, Settlement, ShipMagic, Unit, UnitType } from '../core/types';
 import {
-  armiesAt, armyById, canStillMove, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
+  armiesAt, armyById, besieged, canStillMove, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
 import { ARMY_MAX, SHIP_COST, UNITS } from '../data/units';
@@ -985,7 +985,7 @@ export class Controller {
       const e = economy(s, st);
       const owner = st.owner == null ? null : s.players[st.owner];
       const mine = st.owner === s.current;
-      const wall = wallFactor(st);
+      const wall = wallFactor(st), siege = besieged(s, st);
       const huts = Array.from({ length: Math.max(1, e.size) }, () => icon('hut', 'mi')).join('');
       html += `
         <div class="ph">${owner ? shieldSvg(hex(owner.color), owner.path) : shieldSvg('#9a9286')}<div class="ph-t"><h3>${esc(st.name)}</h3>
@@ -1000,6 +1000,7 @@ export class Controller {
           ${chip('goods', String(e.goods), 'Goods|Crafts and trade; become taxes')}
           ${chip('chest', `${st.treasury}/${e.storeCap}`, 'Storehouse|What raiders can carry off', 'gold')}
           ${mine ? chip('gold', `+${taxOf(s, st)}`, 'Taxes|Paid to you each month', 'gold') : ''}
+          ${siege ? chip('sword', 'under siege', 'Under siege|Its defenders do not heal, nobody joins them, and broken gates stay open while the attackers camp beside it', 'bad') : ''}
           ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : st.breached ? 'No walls|Magic brought them down; the people are raising them again' : 'No walls')}
         </div>
         <div class="sect">${icon('shield')}<span>Militia</span>${st.sacked ? `<span class="chip bad" ${tip(`Scattered|After a sack, for ${st.sacked} more months`)}>${icon('hourglass', 'mi')}${st.sacked}</span>` : ''}</div>
@@ -1555,6 +1556,15 @@ export class Controller {
     const defenderColor = defOwner != null ? s.players[defOwner].color : INDEPENDENT_COLOR;
     const defenderHex = hex(defenderColor);
     const defenderPath = defOwner != null ? s.players[defOwner].path : '';
+    // What earlier assaults have done to them, and what a castle is worth.
+    const hurt = d.units.filter((u) => u.wounds).length, gates = (d.castle ?? d.settlement)?.assault?.gateHp?.filter((h) => h <= 0).length ?? 0;
+    const others = s.armies.filter((o) => o.owner === a.owner && o !== a && o.moves > 0 && Math.max(Math.abs(o.x - x), Math.abs(o.y - y)) === 1).length;
+    const worn = [
+      hurt ? chip('heart', `${hurt} wounded`, 'Wounded|They have not healed since the last fight') : '',
+      wall && gates ? chip('wall', 'gate broken', 'The gate is broken|It stays open while your warriors camp beside the walls') : '',
+      others ? chip('army', `${others} more beside`, 'Other groups|Attack with them one after another: the defenders do not heal while your warriors camp here') : '',
+      d.castle && d.castle.garrison.length ? chip('gold', `+${castleTrophies(d.castle)}`, 'Trophies|Gold for the arms and stores of the castle, if you win', 'gold') : '',
+    ].filter(Boolean);
     sound.play('horn');
     this.modal(`
       <h2>Attack ${esc(target)}?</h2>
@@ -1564,6 +1574,7 @@ export class Controller {
         <div class="vs">${icon('sword', 'ico big')}${wall ? `<span class="chip" ${tip(`${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Your arrows hit ${wall * 100}% less often|${extendedRules(s) ? `Batter ${wall >= 0.3 ? 'its two gates' : 'its gate'}, or try ladders` : `Pass only through ${wall >= 0.3 ? 'its two gateways' : 'its gateway'}`}`)}>${icon('wall', 'mi')}<b>−${wall * 100}%</b></span>` : ''}</div>
         <div class="side">${d.lair ? '' : shieldSvg(defenderHex, defenderPath)}${this.figureRow(d.units, d.lair ? 0x7a2a22 : defenderColor)}</div>
       </div>
+      ${worn.length ? `<div class="chips">${worn.join('')}</div>` : ''}
       ${d.settlement?.owner != null ? `<p class="muted small">This settlement belongs to ${esc(s.players[d.settlement.owner].name)}.</p>` : ''}
       ${[...new Set([d.settlement?.owner ?? null, ...d.armies.map((o) => o.owner)])]
         .map((o) => attackWarning(s, a.owner, o, o === d.settlement?.owner ? 'settlement' : 'army'))
@@ -1680,16 +1691,16 @@ export class Controller {
     });
     this.modalOpen = false;
     sound.setMood('map', this.me.path, this.seasonCue());
-    void this.showBattleOutcome(armyId, finishAttack(s, armyId, x, y, result));
+    void this.showBattleOutcome(armyId, finishAttack(s, armyId, x, y, result), x, y);
   }
 
   private resolveAttack(armyId: number, x: number, y: number): void {
     if (this.battleScreen.running) return;
     this.closeModal();
-    void this.showBattleOutcome(armyId, attack(this.game, armyId, x, y));
+    void this.showBattleOutcome(armyId, attack(this.game, armyId, x, y), x, y);
   }
 
-  private async showBattleOutcome(armyId: number, out: ReturnType<typeof attack>): Promise<void> {
+  private async showBattleOutcome(armyId: number, out: ReturnType<typeof attack>, x: number, y: number): Promise<void> {
     const s = this.game;
     // The victors are seen to march in before the news covers the map.
     await new Promise<void>((done) => void this.afterMarch(armyId, done));
@@ -1703,6 +1714,7 @@ export class Controller {
         <span>You lost</span><span>${summarize(b.attackerLosses)}</span>
         <span>They lost</span><span>${summarize(b.defenderLosses)}</span>
       </div>
+      ${out.trophies ? `<p class="gold">${icon('gold', 'mi')} <span>Trophies from the castle: +${out.trophies} gold.</span></p>` : ''}
       ${!out.won && armyById(s, armyId) ? '<p class="muted small">The survivors fall back to where they attacked from.</p>' : ''}
       ${!armyById(s, armyId) ? '<p class="muted small">None of your warriors survived. May the Valkyries find them.</p>' : ''}
       <p class="muted small quip">${esc(pick(out.won ? VICTORY_QUIPS : DEFEAT_QUIPS))}</p>`;
@@ -1711,7 +1723,14 @@ export class Controller {
       this.modal(html, [{ label: 'Enter the settlement', cls: 'primary', onClick: () => { this.showVictoryChoice(armyId, sid); return false; } }]);
     } else {
       if (!armyById(s, armyId)) this.selectedArmyId = null;
-      this.modal(html, [{ label: 'Close', cls: 'primary', onClick: () => this.render() }]);
+      // A strong place falls to one group after another: the next can go in at once.
+      const next = !out.won && s.armies.filter((o) => o.owner === s.current && o.id !== armyId && o.moves > 0 && Math.max(Math.abs(o.x - x), Math.abs(o.y - y)) === 1
+        && isFinite(stepCost(s, o, x, y))).sort((p, q) => q.units.length - p.units.length)[0];
+      const left = next ? defendersAt(s, s.current, x, y).units : [];
+      this.modal(html + (next && left.length ? `<p class="small"><span>${left.length === 1 ? 'One defender is left.' : `${left.length} defenders are left.`}</span> <span>Their wounds stay open and their gates broken while your warriors camp beside them.</span></p>` : ''), [
+        { label: 'Close', cls: next && left.length ? undefined : 'primary', onClick: () => this.render() },
+        ...(next && left.length ? [{ label: `Send in the next group (${next.units.length})`, cls: 'primary', onClick: () => { this.selectedArmyId = next.id; this.render(); this.confirmAttack(next.id, x, y); return false as const; } }] : []),
+      ]);
     }
   }
 

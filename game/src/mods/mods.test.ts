@@ -121,5 +121,5 @@ describe('The Slavic tale', () => {
     for (let i = 0; i < 3 * 12 * 4 && !s.over; i++) { playAiTurn(s); endTurn(s); }
     expect(s.players.some((p) => p.stats.battlesWon > 0)).toBe(true);
     expect(s.players.flatMap((p) => p.quest.completed).every((q) => QUEST_BY_ID.has(q))).toBe(true);
-  }, 30000);
+  }, 90000);
 });

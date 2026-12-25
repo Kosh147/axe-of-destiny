@@ -7,6 +7,7 @@ import type { UnitType } from '../core/types';
 import { tileHash } from '../core/rng';
 import { TERRAIN } from '../data/terrain';
 import { drawFigure, type Race } from './figures';
+import { drawLie, drawObstacles } from './fieldArt';
 import { UNITS } from '../data/units';
 import { ELBOWROOM, HEADROOM, PASSING_OF, passing } from './passings';
 import { sound } from '../audio/sound';
@@ -189,6 +190,7 @@ export class BattleView {
       // Inside the walls: a yard of packed earth and the edge of the houses.
       g.rect(c * 9, 0, c * 3, c * BH).fill({ color: 0x7a6448, alpha: 0.25 });
     }
+    drawLie(g, b, c, base);
     for (let x = 0; x <= BW; x++) g.moveTo(x * c, 0).lineTo(x * c, BH * c);
     for (let y = 0; y <= BH; y++) g.moveTo(0, y * c).lineTo(BW * c, y * c);
     g.stroke({ width: 1, color: 0x000000, alpha: 0.12 });
@@ -212,7 +214,7 @@ export class BattleView {
     for (let y = 0; y < BH && b.terrain !== 'ocean'; y++)
       for (let x = 0; x < BW; x++) {
         const h = (k: number) => tileHash(x, y, 80 + k);
-        if (b.wallX === x) continue;
+        if (b.wallX === x || b.water?.includes(y * BW + x) || b.cliffs?.includes(y * BW + x)) continue;
         for (let k = 0; k < 3; k++) {
           const tx = x * c + c * (0.15 + h(k) * 0.7), ty = y * c + c * (0.2 + h(k + 5) * 0.7);
           g.moveTo(tx, ty).lineTo(tx - 2, ty - c * 0.08).moveTo(tx, ty).lineTo(tx + 2, ty - c * 0.09).moveTo(tx, ty).lineTo(tx, ty - c * 0.1);
@@ -231,18 +233,7 @@ export class BattleView {
         g.stroke({ width: c * 0.35, color: 0x8a7050, alpha: 0.25, cap: 'round', join: 'round' });
       }
 
-    for (const i of b.obstacles) {
-      const x = (i % BW) * c + c / 2, y = Math.floor(i / BW) * c + c / 2;
-      if (b.terrain === 'forest') {
-        g.rect(x - 2, y + c * 0.12, 4, c * 0.18).fill(0x4a3520);
-        g.poly([x, y - c * 0.38, x - c * 0.26, y + c * 0.16, x + c * 0.26, y + c * 0.16]).fill(0x2d5a2b);
-        g.poly([x, y - c * 0.42, x - c * 0.18, y - c * 0.08, x + c * 0.18, y - c * 0.08]).fill(0x3a6e36);
-      } else {
-        g.ellipse(x, y + c * 0.08, c * 0.3, c * 0.22).fill(0x77736d).stroke({ width: 2, color: 0x4b4844 });
-        g.ellipse(x - c * 0.06, y, c * 0.14, c * 0.08).fill({ color: 0xffffff, alpha: b.terrain === 'tundra' || b.terrain === 'mountains' ? 0.7 : 0.15 });
-      }
-    }
-
+    drawObstacles(g, b, c);
   }
 
   // ─── Walls and gates ───────────────────────────────────────────────────
@@ -259,6 +250,8 @@ export class BattleView {
     this.ladderGs.push(g);
   }
   private ladderGs: Graphics[] = [];
+  /** The ladder under a warrior on his way up. */
+  private climbing: Graphics | null = null;
 
   private drawWall(b: Battle): void {
     const g = this.wallG, c = this.cell;
@@ -1026,7 +1019,18 @@ export class BattleView {
           this.fx.addChild(lad);
           if (u && sometimes(0.5)) this.say(tok, u, e.ok ? 'climbOk' : 'climbFail', true);
           if (e.ok) {
-            await this.tween(160, () => {});
+            // Up the rungs; the step onto the wall itself is the move that follows.
+            tok.busy = true;
+            await this.tween(420, (k) => {
+              const m = Math.min(1, k * 2.5), up = Math.max(0, (k - 0.4) / 0.6);
+              tok.root.position.set(home.x + (lx - this.cell * 0.12 - home.x) * m, home.y - this.cell * 0.4 * up);
+              tok.body.rotation = up > 0 ? Math.sin(up * Math.PI * 5) * 0.07 : 0;
+            });
+            tok.body.rotation = 0;
+            tok.busy = false;
+            this.climbing?.destroy();
+            this.climbing = lad;
+            break;
           } else {
             tok.busy = true;
             await this.tween(220, (k) => tok.root.position.set(home.x + (lx - home.x) * k * 0.6, home.y - this.cell * 0.35 * k));
@@ -1049,6 +1053,10 @@ export class BattleView {
             pts.push(this.center(n.x, n.y));
           }
           const steps = pts.length - 1;
+          // Onto the wall or down from it, where there is no gateway: a leap, not a walk through the stones.
+          const wx = this.battle?.wallX ?? null;
+          const onWall = (p: { x: number; y: number }) => wx !== null && Math.abs(p.x - this.center(wx, 0).x) < this.cell * 0.3 && !b.gates.some((y) => Math.abs(this.center(wx, y).y - p.y) < this.cell * 0.3);
+          const leap = pts.some(onWall) ? this.cell * 0.42 : 0;
           const face = u?.side === 1 ? -1 : 1, dx = Math.sign(pts[steps].x - pts[0].x);
           // Turn round to walk away from the foe, and back again after.
           const flip = dx !== 0 && dx !== face ? -1 : 1;
@@ -1064,12 +1072,14 @@ export class BattleView {
             const ph = m * steps;
             const stride = Math.sin(ph * Math.PI);
             const air = Math.abs(stride);
-            tok.body.y = tok.foot - air * this.cell * 0.08;
+            tok.body.y = tok.foot - air * this.cell * 0.08 - air * leap;
             tok.body.rotation = (dx || face) * 0.06 * Math.sin(k * Math.PI) + stride * 0.06;
             const crouch = 0.07 * (1 - Math.min(1, k * 4));
             tok.body.scale.set(flip * (1 + crouch - air * 0.03), 1 - crouch + air * 0.05);
             if (Math.floor(ph) > lastStep && Math.floor(ph) < steps) { lastStep = Math.floor(ph); this.dust(p.x, p.y + this.cell * 0.3, 1); }
           });
+          this.climbing?.destroy();
+          this.climbing = null;
           const to = pts[steps];
           tok.root.position.set(to.x, to.y);
           this.dust(to.x, to.y + this.cell * 0.3, 2);

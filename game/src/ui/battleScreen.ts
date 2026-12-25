@@ -5,7 +5,7 @@ import { prefs } from './prefs';
 import { pick, sometimes, EPITAPHS, BEHEADED, HERO_FATES } from '../content/humor';
 import {
   canBash, act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canRetreat, canShoot, charmsOf, fighters, isAiTurn,
-  isBound, legalMoves, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
+  COVER, inCover, isBound, legalMoves, onHigh, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
 } from '../core/battle';
 import { describeItem, itemsOf } from '../core/items';
 import type { GameState } from '../core/types';
@@ -89,6 +89,12 @@ export class BattleScreen {
       : (b.humanSide === 1
         ? 'Hold the gateways with your warriors while your archers shoot over the wall. March out if theirs keep out of reach.'
         : 'Force your way through the open gateways, or shoot the defenders from out of reach. They will not wait to be shot for ever.'));
+    const lie = [
+      b.water?.length ? (b.terrain === 'tundra' ? 'The ice on the pools will not bear a warrior.' : `A stream cuts the field: cross at the fords${b.bridge !== undefined ? ' or by the bridge' : ''}.`) : '',
+      b.cliffs?.length ? 'The battle is in a pass between cliffs.' : '',
+      b.high?.length ? 'Whoever holds the high ground strikes and shoots better at those below.' : '',
+    ].filter(Boolean);
+    for (const l of lie) this.say(l);
     if (isPhone() && isUpright()) this.say('Turn the phone on its side for a bigger battlefield.');
     this.walkFrom = new Map(b.units.map((u) => [u.id, u.x]));
     this.refresh();
@@ -298,6 +304,8 @@ export class BattleScreen {
         <span class="chip" ${tip('Melee|Strength in close combat')}>${icon('sword', 'mi')}<b>${u.st.melee}</b></span>
         ${u.st.missile ? `<span class="chip" ${tip(`Missile|Shoots up to ${u.range} squares`)}>${icon('bow', 'mi')}<b>${u.st.missile} · ${u.range}</b></span>` : ''}
         <span class="chip" ${tip('Health')}>${icon('heart', 'mi')}<b>${u.hp}/${u.st.hp}</b></span>
+        ${onHigh(this.b, u) ? `<span class="chip good" ${tip('High ground|+1 to blows and shots against those who stand below')}>${icon('terrain', 'mi')}<b>+1</b></span>` : ''}
+        ${inCover(this.b, u) ? `<span class="chip good" ${tip(`In cover|Arrows from afar hit ${COVER * 100}% less often; witch-fire does not care`)}>${icon('shield', 'mi')}<b>−${COVER * 100}%</b></span>` : ''}
         ${isBound(this.b, u) ? `<span class="chip bad" ${tip('Rooted to the spot|It can neither act nor strike back until it is hurt or the magic fades')}>${icon('hourglass', 'mi')}</span>` : ''}
         ${u.st.strikes ? `<span class="chip gold" ${tip('Extra strikes in melee')}>+${u.st.strikes}</span>` : ''}
         ${items.map((it) => `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}`)}>★</span>`).join('')}

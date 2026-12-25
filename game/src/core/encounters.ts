@@ -1,5 +1,5 @@
 // Chance meetings in the wild: spiders in the woods, giants in the mountains, a kraken in the deep.
-// They are rolled as an army marches off the roads, at most once a month for each army. On land the
+// Extended only. They are rolled as an army marches off the roads, at most once a month for each army. On land the
 // army may slip away, at the price of the rest of its march; from a kraken there is nowhere to go.
 
 import { autoResolve, battleResult, createBattle, type Battle, type BattleResult, type Side } from './battle';
@@ -44,6 +44,8 @@ const between = (s: GameState, [lo, hi]: [number, number]) => lo + Math.floor(ra
 
 /** The army has just stepped onto its tile: does something rise to meet it? */
 export function rollEncounter(s: GameState, a: Army): EncounterKind | null {
+  // The original game had no such meetings, so Classic has none.
+  if (!extendedRules(s)) return null;
   const i = idx(s, a.x, a.y), t = s.terrain[i];
   const chance = CHANCE[t];
   if (!chance || a.sky || s.roads[i] || a.met === s.turn) return null;

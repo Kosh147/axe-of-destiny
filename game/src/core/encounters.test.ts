@@ -4,11 +4,11 @@ import { castleSallies } from './castles';
 import { canSlipAway, encounterFoes, ENCOUNTERS, rollEncounter, settleEncounter, slipAway, type EncounterKind } from './encounters';
 import { newGame } from './newGame';
 import { militiaCap, militiaTypeFor } from './settlement';
-import type { Army, GameState, TerrainId, UnitType } from './types';
+import type { Army, GameState, Rules, TerrainId, UnitType } from './types';
 import { isOpenWater, makeUnit, newId, refreshMoves } from './world';
 
-const game = (seed = 5) => {
-  const s = newGame({ mapSize: 'normal', seed, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'core' });
+const game = (rules: Rules = 'core', seed = 5) => {
+  const s = newGame({ mapSize: 'normal', seed, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules });
   s.armies = [];
   return s;
 };
@@ -27,7 +27,7 @@ const wild = (s: GameState, t: TerrainId) => {
 
 describe('meetings in the wild', () => {
   it('happen now and then off the roads, once a month at most, with beasts of that land', () => {
-    const s = game();
+    const s = game('extended');
     for (const t of ['forest', 'mountains', 'hills', 'ocean'] as TerrainId[]) {
       const at = wild(s, t);
       const a = band(s, at.x, at.y, ['hero', 'swordsman']);
@@ -50,8 +50,17 @@ describe('meetings in the wild', () => {
     for (let k = 0; k < 300; k++) expect(rollEncounter(s, a)).toBeNull();
   });
 
+  it('never happen in Classic, as in the original', () => {
+    const s = game('core');
+    for (const t of ['forest', 'mountains', 'hills', 'tundra', 'ocean'] as TerrainId[]) {
+      const at = wild(s, t), a = band(s, at.x, at.y, ['hero', 'swordsman']);
+      a.ship = t === 'ocean';
+      for (let k = 0; k < 1500; k++) expect(rollEncounter(s, a)).toBeNull();
+    }
+  });
+
   it('grow with the band, pay the winner, and can be slipped away from on land', () => {
-    const s = game();
+    const s = game('extended');
     const at = wild(s, 'forest');
     const few = band(s, at.x, at.y, ['hero', 'swordsman']);
     const many = band(s, at.x, at.y, Array(8).fill('swordsman'));
@@ -67,7 +76,7 @@ describe('meetings in the wild', () => {
   });
 
   it('can be beaten by a fair band more often than not, and are no walkover for a small one', () => {
-    const s = game();
+    const s = game('extended');
     const at = wild(s, 'forest');
     const sea = wild(s, 'ocean');
     for (const kind of Object.keys(ENCOUNTERS) as EncounterKind[]) {
