@@ -4,7 +4,7 @@
 
 import { createBattle, autoResolve, battleResult, type Battle, type BattleResult, type Side } from './battle';
 import { changeHonour } from './diplomacy';
-import { dropItemsOfDead } from './items';
+import { dropItemsOfDead, groupPower } from './items';
 import { extendedRules } from './quests';
 import { rand } from './rng';
 import type { Army, GameState, Unit } from './types';
@@ -21,9 +21,12 @@ export const SERPENT_GOLD = 80;
 export function openSeaPeril(s: GameState, a: Army): boolean {
   const base = difficultyOf(s).storm;
   if (!base || a.sky) return false;
-  if (rand(s) < base * 0.6) storm(s, a);
+  if (rand(s) < base * 0.6 && !stormproof(s, a)) storm(s, a);
   return a.units.length > 0 && rand(s) < base * 0.5;
 }
+
+/** No storm can harm it: a storm ship, a flying one, or one with something aboard that calms the sea. */
+export const stormproof = (s: GameState, a: Army): boolean => !!a.sky || a.magic === 'storm' || groupPower(s, a.units, 'calm');
 
 export function storm(s: GameState, a: Army): void {
   const lost = Math.max(1, Math.round(a.units.length * 0.25));

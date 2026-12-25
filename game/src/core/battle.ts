@@ -18,7 +18,8 @@
 import { unitStats, type UnitStats } from './items';
 import { rand } from './rng';
 import type { GameState, SpellKind, TerrainId, Unit, UnitType } from './types';
-import { SPELLS } from '../data/spells';
+import { newId } from './world';
+import { isMapSpell, SPELLS } from '../data/spells';
 import { UNITS } from '../data/units';
 
 export const BW = 12;
@@ -37,6 +38,10 @@ export interface BUnit {
   st: UnitStats;
   range: number;
   state: 'ready' | 'done' | 'dead' | 'fled';
+  /** Rooted to the spot by magic up to and including this round, or until it is hurt. */
+  bound?: number;
+  /** Called up for this battle only. */
+  summoned?: boolean;
 }
 
 export interface Battle {
@@ -89,6 +94,9 @@ export type BattleEvent =
   | { t: 'flee'; id: number }
   | { t: 'spell'; id: number; spell: SpellKind; target: number }
   | { t: 'heal'; id: number }
+  | { t: 'bound'; id: number }
+  /** A creature called up for this battle has come down onto the field. */
+  | { t: 'arrive'; id: number }
   | { t: 'bash'; id: number; y: number }
   | { t: 'gate'; y: number; hp: number }
   | { t: 'breach'; y: number }
@@ -299,14 +307,31 @@ export const canFlee = (b: Battle, u: BUnit) => isMobile(b, u) && u.x === edgeX(
 export const canRetreat = (b: Battle, side: Side) => !b.retreat?.[side] && fighters(b, side).some((u) => isMobile(b, u));
 export const retreating = (b: Battle, side: Side) => !!b.retreat?.[side];
 
+/** Rooted to the spot by magic. */
+export const isBound = (b: Battle, u: BUnit): boolean => u.bound !== undefined && u.bound >= b.round;
+
+/** Where something called up by `u` would come down: the free square nearest the foe, on a field with room for it. */
+function landing(b: Battle, u: BUnit): { x: number; y: number } | null {
+  if (fighters(b, u.side).length >= BH * 2) return null;
+  const spots = [];
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const x = u.x + dx, y = u.y + dy;
+    // Not onto the wall, nor over it: it lands on the caller's side.
+    if ((dx || dy) && isFree(b, x, y) && (b.wallX === null || (x !== b.wallX && (x < b.wallX) === (u.x < b.wallX)))) spots.push({ x, y });
+  }
+  return spots.sort((p, q) => ahead(u.side, q.x) - ahead(u.side, p.x))[0] ?? null;
+}
+
 export function charmsOf(s: GameState, u: BUnit) {
-  return s.items.filter((it) => it.holder === u.id && it.spell && (it.charges ?? 0) > 0);
+  return s.items.filter((it) => it.holder === u.id && it.spell && !isMapSpell(it.spell) && (it.charges ?? 0) > 0);
 }
 
 export function canCast(b: Battle, s: GameState, u: BUnit, itemId: number, t: BUnit): boolean {
   const it = charmsOf(s, u).find((i) => i.id === itemId);
   if (!it?.spell) return false;
   const sp = SPELLS[it.spell];
+  if (sp.target === 'self') return t === u && landing(b, u) !== null;
+  if (it.spell === 'bind' && isBound(b, t)) return false;
   if (sp.target === 'ally') return t.side === u.side && t.hp < t.st.hp && dist(u, t) <= sp.range;
   return t.side !== u.side && dist(u, t) <= sp.range && (dist(u, t) === 1 || lineOfSight(b, u, t));
 }
@@ -325,7 +350,13 @@ function advance(b: Battle, events: BattleEvent[] = []): void {
       if (regen && u.hp < u.st.hp) { u.hp = Math.min(u.st.hp, u.hp + regen); events.push({ t: 'heal', id: u.id }); }
       u.state = 'ready';
     }
+    // A mending rune heals everyone on its side a little, every other round.
+    if (b.round % 2 === 0) for (const side of [0, 1] as Side[]) {
+      const us = fighters(b, side);
+      if (us.some((u) => u.st.mend)) for (const u of us) if (u.hp < u.st.hp) { u.hp++; events.push({ t: 'heal', id: u.id }); }
+    }
     b.round++;
+    for (const u of fighters(b)) if (isBound(b, u)) u.state = 'done';
     if (b.round > MAX_ROUNDS) {
       // The attackers could not finish it: they withdraw.
       b.over = true;
@@ -358,6 +389,7 @@ export function setActive(b: Battle, id: number): boolean {
 
 function damage(b: Battle, t: BUnit, dmg: number, ev: BattleEvent[]): void {
   t.hp -= dmg;
+  delete t.bound;
   ev.push({ t: 'hit', id: t.id, dmg });
   if (t.hp <= 0) {
     t.state = 'dead';
@@ -370,7 +402,11 @@ function melee(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): 
   const chance = (atk: number, def: number) => atk / (atk + Math.max(1, def));
   // Defenders fighting from the gate or behind the wall have the better footing.
   const footing = (u: BUnit) => (b.wallX !== null && u.side === 1 && u.x >= b.wallX && !b.sally ? 1 : 0);
-  const am = a.st.melee + footing(a), tm = t.st.melee + footing(t);
+  // A weapon made for one kind of foe bites deeper into it.
+  const bane = (u: BUnit, foe: BUnit) => { const k = UNITS[foe.type].kin; return (k && u.st.bane?.[k]) || 0; };
+  const am = a.st.melee + footing(a) + bane(a, t), tm = t.st.melee + footing(t) + bane(t, a);
+  // One who is rooted to the spot does not strike back.
+  const helpless = isBound(b, t);
   // Both get 3 blows (plus magic); the one who attacks strikes first, until one falls.
   if (b.classic) {
     // The original: the attacker makes its three swings, then a survivor hits back once, with two.
@@ -378,7 +414,7 @@ function melee(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): 
       if (rand(s) < chance(am, tm)) damage(b, t, 1, ev);
       else ev.push({ t: 'miss', id: t.id });
     }
-    if (!onField(t) || !onField(a) || t.st.melee <= 0) return;
+    if (!onField(t) || !onField(a) || t.st.melee <= 0 || helpless) return;
     ev.push({ t: 'melee', id: t.id, target: a.id, back: true });
     for (let k = 2 + t.st.strikes; k > 0 && onField(a); k--) {
       if (rand(s) < chance(tm, am)) damage(b, a, 1, ev);
@@ -386,7 +422,7 @@ function melee(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): 
     }
     return;
   }
-  let aStrikes = 3 + a.st.strikes, tStrikes = 3 + t.st.strikes;
+  let aStrikes = 3 + a.st.strikes, tStrikes = helpless ? 0 : 3 + t.st.strikes;
   while ((aStrikes > 0 || tStrikes > 0) && onField(a) && onField(t)) {
     if (aStrikes-- > 0) {
       if (rand(s) < chance(am, tm)) damage(b, t, 1, ev);
@@ -428,6 +464,13 @@ function cast(b: Battle, s: GameState, a: BUnit, itemId: number, t: BUnit, ev: B
   if (spell === 'fireball') damage(b, t, 2, ev);
   else if (spell === 'heal') { t.hp = t.st.hp; ev.push({ t: 'heal', id: t.id }); }
   else if (spell === 'fear') { t.state = 'fled'; ev.push({ t: 'flee', id: t.id }); }
+  else if (spell === 'bind') { t.bound = b.round + 2; t.state = 'done'; ev.push({ t: 'bound', id: t.id }); }
+  else if (spell === 'summon') {
+    const at = landing(b, a)!, d: Unit = { id: newId(s), type: 'drake', hp: UNITS.drake.hp };
+    b.units.push({ id: d.id, type: d.type, side: a.side, ...at, hp: d.hp, st: unitStats(s, d), range: 0, state: 'done', summoned: true });
+    (b.mobile ??= b.units.filter((u) => u.side === 0).map((u) => u.id)).push(d.id);
+    ev.push({ t: 'arrive', id: d.id });
+  }
 }
 
 /** Perform an action for the active unit. Returns the events, or null if it is not allowed. */
@@ -493,6 +536,7 @@ export function act(b: Battle, s: GameState, action: BattleAction): BattleEvent[
 
 // ─── AI ────────────────────────────────────────────────────────────────────
 
+const might = (us: BUnit[]) => us.reduce((n, u) => n + (u.st.melee + u.st.missile) * u.hp, 0);
 const threat = (u: BUnit) => u.st.melee + u.st.missile + u.hp;
 
 /** A retreating warrior: off the field if at its edge, else a step towards it; cornered, it fights. */
@@ -580,7 +624,6 @@ function shouldRetreat(b: Battle, side: Side): boolean {
   if (!canRetreat(b, side) || b.round < 2) return false;
   const mine = fighters(b, side), theirs = fighters(b, side === 0 ? 1 : 0);
   if (!theirs.length) return false;
-  const might = (us: BUnit[]) => us.reduce((n, u) => n + (u.st.melee + u.st.missile) * u.hp, 0);
   const started = b.units.filter((u) => u.side === side).length;
   const lost = b.units.filter((u) => u.side === side && u.state === 'dead').length;
   return lost * 2 >= started && might(mine) < might(theirs) * 0.35;
@@ -595,7 +638,10 @@ export function chooseAction(b: Battle, s: GameState, u: BUnit): BattleAction {
   // Charms first: heal a badly hurt friend, otherwise blast or frighten the most dangerous foe.
   for (const it of charmsOf(s, u)) {
     const sp = SPELLS[it.spell!];
-    if (sp.target === 'ally') {
+    if (sp.target === 'self') {
+      // When the fight is worth it.
+      if (might(foes) > might(friends) * 0.5 && canCast(b, s, u, it.id, u)) return { kind: 'spell', itemId: it.id, target: u.id };
+    } else if (sp.target === 'ally') {
       const hurt = friends.find((f) => f.hp <= f.st.hp / 2 && canCast(b, s, u, it.id, f));
       if (hurt) return { kind: 'spell', itemId: it.id, target: hurt.id };
     } else {
@@ -702,7 +748,7 @@ export function autoResolve(b: Battle, s: GameState): void {
 export function battleResult(b: Battle): BattleResult {
   const losses = (side: Side) => {
     const out: Partial<Record<UnitType, number>> = {};
-    for (const u of b.units) if (u.side === side && u.state === 'dead') out[u.type] = (out[u.type] ?? 0) + 1;
+    for (const u of b.units) if (u.side === side && u.state === 'dead' && !u.summoned) out[u.type] = (out[u.type] ?? 0) + 1;
     return out;
   };
   return {

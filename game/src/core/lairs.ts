@@ -1,7 +1,7 @@
 // Monster lairs: wolves in the forests, draugar in the barrows, trolls in the hills and,
 // rarely, a wyrm on its hoard in the mountains. They never move; they guard treasure.
 
-import type { Rng } from './rng';
+import { rand, type Rng } from './rng';
 import type { GameState, Lair, LairKind, TerrainId, UnitType } from './types';
 import { makeUnit, newId } from './world';
 import type { ItemTemplate } from '../content/quests';
@@ -36,11 +36,17 @@ const HOARD: ItemTemplate[] = [
   { name: 'Rune-bone', slot: 'charm', spell: 'fear', charges: 2 },
   { name: 'Ember-stone', slot: 'charm', spell: 'fireball', charges: 2 },
   { name: 'Healing Moss', slot: 'charm', spell: 'heal', charges: 2 },
+  { name: 'Giant-feller', slot: 'weapon', melee: 1, power: 'giantbane', artefact: true },
+  { name: 'Ægir’s Cup', slot: 'charm', power: 'calm', artefact: true },
+  { name: 'Frozen Rune', slot: 'charm', spell: 'bind', charges: 2 },
+  { name: 'Knotted Wind-rope', slot: 'charm', spell: 'storm', charges: 2 },
+  { name: 'Thief’s Candle', slot: 'charm', spell: 'pilfer', charges: 1 },
 ];
 
 const WYRM_HOARD: ItemTemplate[] = [
   { name: 'Wyrm-scale Byrnie', slot: 'armour', hp: 3, artefact: true },
   { name: 'Dragon-tooth Sword', slot: 'weapon', melee: 2, strikes: 1, artefact: true },
+  { name: 'Ring of Nine Nights', slot: 'charm', power: 'income', artefact: true },
 ];
 
 /** Something from a common hoard. */
@@ -65,29 +71,61 @@ export function makeLair(s: GameState, r: Rng, kind: LairKind, x: number, y: num
   return { id: newId(s), kind, x, y, units, gold: between(r, def.gold), treasure };
 }
 
-/** Scatter lairs over the wild, away from settlements (and further from capitals). */
+/** How many lairs a world of this size has when it is young. */
+export const lairsWanted = (s: GameState) => Math.round(s.terrain.filter((t) => t !== 'ocean').length / 90);
+const wyrmsWanted = (s: GameState) => Math.max(1, Math.round(lairsWanted(s) / 10));
+
+/** Look for a wild spot, away from settlements (and further from capitals), and put a lair there. */
+function tryLair(s: GameState, r: Rng, fromTowns: number, fromLairs: number): Lair | null {
+  const x = Math.floor(r() * s.width), y = Math.floor(r() * s.height);
+  const t = s.terrain[y * s.width + x];
+  if (t === 'ocean') return null;
+  const near = (p: { x: number; y: number }, d: number) => Math.max(Math.abs(p.x - x), Math.abs(p.y - y)) < d;
+  if (s.settlements.some((st) => near(st, s.players.some((p) => p.capitalId === st.id) ? fromTowns + 4 : fromTowns))) return null;
+  if (s.lairs.some((l) => near(l, fromLairs))) return null;
+  if (s.armies.some((a) => near(a, 2)) || s.castles.some((c) => near(c, 2)) || s.items.some((i) => i.holder === null && near(i, 1))) return null;
+  let kind = pickKind(r, t);
+  if (!kind) return null;
+  if (kind === 'wyrm' && s.lairs.filter((l) => l.kind === 'wyrm').length >= wyrmsWanted(s)) kind = 'trollDen';
+  const l = makeLair(s, r, kind, x, y);
+  s.lairs.push(l);
+  return l;
+}
+
+/** Scatter lairs over the wild when the world is made. */
 export function placeLairs(s: GameState, r: Rng): void {
-  const land = s.terrain.filter((t) => t !== 'ocean').length;
-  const wanted = Math.round(land / 90);
-  const capitals = s.players.map((p) => s.settlements.find((t) => t.id === p.capitalId)!).filter(Boolean);
-  let wyrms = 0;
-  for (let tries = 0; tries < wanted * 30 && s.lairs.length < wanted; tries++) {
-    const x = Math.floor(r() * s.width), y = Math.floor(r() * s.height);
-    const t = s.terrain[y * s.width + x];
-    if (t === 'ocean') continue;
-    const near = (px: number, py: number, d: number) => Math.max(Math.abs(px - x), Math.abs(py - y)) < d;
-    if (s.settlements.some((st) => near(st.x, st.y, 3))) continue;
-    if (capitals.some((c) => near(c.x, c.y, 7))) continue;
-    if (s.lairs.some((l) => near(l.x, l.y, 4))) continue;
-    let kind = pickKind(r, t);
-    if (!kind) continue;
-    if (kind === 'wyrm' && wyrms >= Math.max(1, Math.round(wanted / 10))) kind = 'trollDen';
-    if (kind === 'wyrm') wyrms++;
-    s.lairs.push(makeLair(s, r, kind, x, y));
-  }
+  const wanted = lairsWanted(s);
+  for (let tries = 0; tries < wanted * 30 && s.lairs.length < wanted; tries++) tryLair(s, r, 3, 4);
   // Names go round each kind's list, so that none is heard twice until all have been.
   const next: Partial<Record<LairKind, number>> = {};
   for (const l of s.lairs) next[l.kind] = l.name = (next[l.kind] ?? Math.floor(r() * 12)) + 1;
+}
+
+/** Something creeps into an empty den. In a crowded world it makes do with less room. */
+export function newLair(s: GameState): Lair | null {
+  const r = () => rand(s);
+  for (const [towns, lairs, tries] of [[3, 4, 60], [2, 3, 120], [1, 2, 400]]) for (let k = 0; k < tries; k++) {
+    const l = tryLair(s, r, towns, lairs);
+    if (!l) continue;
+    l.name = Math.floor(r() * 12);
+    // A name that nobody living bears, if there is one.
+    for (let n = 0; n < 12 && s.lairs.some((o) => o !== l && lairName(o) === lairName(l)); n++) l.name++;
+    return l;
+  }
+  return null;
+}
+
+/** Once a month: when most of the dens stand empty, the wild fills them again, and those who live near hear of it. */
+export function wildReturns(s: GameState): void {
+  if (s.lairs.length >= lairsWanted(s) * 0.4 || rand(s) >= 0.5) return;
+  const l = newLair(s);
+  if (!l) return;
+  for (const p of s.players) {
+    if (!p.alive) continue;
+    const st = s.settlements.filter((t) => t.owner === p.id && Math.max(Math.abs(t.x - l.x), Math.abs(t.y - l.y)) <= 9)
+      .sort((a, b) => Math.hypot(a.x - l.x, a.y - l.y) - Math.hypot(b.x - l.x, b.y - l.y))[0];
+    if (st) (s.reports[p.id] ??= []).push(`The wild stirs: folk speak of ${lairName(l)}, ${directionFrom(st, l)}.`);
+  }
 }
 
 // ─── Lore ──────────────────────────────────────────────────────────────────

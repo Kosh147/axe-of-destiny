@@ -9,10 +9,11 @@ import { sizeOf, wallFactor } from '../core/settlement';
 import { relation } from '../core/diplomacy';
 import { lairName } from '../core/lairs';
 import { translate } from '../i18n/i18n';
-import type { GameState, Lair, Point } from '../core/types';
+import type { GameState, Lair, Point, ShipMagic } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
 import { FogArt } from './fogArt';
 import { drawTerrainArt, seaCanvas } from './terrainArt';
+import { MapLife } from './mapLife';
 import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
 import { isHero } from '../data/units';
 
@@ -70,6 +71,9 @@ export class MapView {
   private fog = new FogArt();
   private viewer = 0;
   private lifeG = new Graphics();
+  /** Herds, birds and townsfolk: only to look at. */
+  private life = new MapLife();
+  private still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   private critters: { kind: 'fish' | 'serpent'; x: number; y: number; t0: number; dur: number; dir: number }[] = [];
   private nextCritter = 0;
   private lastWave = 0;
@@ -102,14 +106,23 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.seaSprite, this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
+    this.world.addChild(this.seaSprite, this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.life.root, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     this.app.ticker.add(() => {
       this.animateSea();
+      this.animateLand(this.app.ticker.deltaMS / 1000);
       this.animateArmies(performance.now());
       this.selectG.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 220);
     });
+  }
+
+  private animateLand(dt: number): void {
+    const s = this.state, explored = s?.players[this.viewer]?.explored;
+    if (!s || !explored) return;
+    const sc = this.world.scale.x, x0 = -this.world.x / sc, y0 = -this.world.y / sc;
+    const armies = [...this.sprites.values()].map((a): [number, number] => [a.root.x, a.root.y]);
+    this.life.tick(this.still ? 0 : Math.min(dt, 0.1), { x0, y0, x1: x0 + this.app.screen.width / sc, y1: y0 + this.app.screen.height / sc }, sc, explored, armies);
   }
 
   /** Now and then a fish leaps, and very rarely a sea serpent's coils break the surface. */
@@ -229,6 +242,7 @@ export class MapView {
     const vis = visibleSet(s, v.viewer);
     const explored = s.players[v.viewer].explored;
     this.drawRoads(s, explored);
+    this.life.refresh(s, explored);
     this.drawSettlements(s, explored);
     this.drawFeatures(s, explored);
     this.drawArmies(s, v, vis);
@@ -244,10 +258,21 @@ export class MapView {
     );
   }
 
+  /** The tiles in view, between a phone's bars and panel. */
+  glass(): { x: number; y: number; w: number; h: number } {
+    const sc = this.world.scale.x * TILE, c = this.covered;
+    return {
+      x: (c.left - this.world.x) / sc, y: (c.top - this.world.y) / sc,
+      w: (this.app.screen.width - c.left - c.right) / sc, h: (this.app.screen.height - c.top - c.bottom) / sc,
+    };
+  }
+
   // ─── Terrain (static) ──────────────────────────────────────────────────
 
   private drawTerrain(s: GameState): void {
-    this.depth = drawTerrainArt(this.terrainG, s);
+    const land = drawTerrainArt(this.terrainG, s);
+    this.depth = land.depth;
+    this.life.settle(s, land);
     // The sea beneath, one pixel per tile, smoothed as it is scaled up.
     const old = this.seaSprite.texture;
     const tex = Texture.from(seaCanvas(s, this.depth));
@@ -386,6 +411,7 @@ export class MapView {
       if (!explored[idx(s, sh.x, sh.y)]) continue;
       const cx = sh.x * TILE + TILE / 2 + 9, cy = sh.y * TILE + TILE / 2 + 12;
       g.ellipse(cx, cy + 5, 13, 3).fill({ color: 0x000000, alpha: 0.25 });
+      shipMagic(g, cx, cy, sh.magic, 0.5);
       if (sh.sky) for (const sd of [-1, 1]) g.poly([cx + sd * 3, cy - 4, cx + sd * 12, cy - 9, cx + sd * 9, cy - 3]).fill({ color: 0xf4efe2, alpha: 0.9 }).stroke({ width: 0.8, color: 0x6a6050 });
       drawLongship(g, cx, cy, s.players[sh.owner]?.color ?? NEUTRAL, 0.5, 1);
     }
@@ -494,17 +520,21 @@ export class MapView {
         }
         drawLongship(f, 0, -2, tired ? shade(color, -0.4) : color, 0.75, 1);
         f.circle(0, -2, 20).fill({ color: 0xbfe8ff, alpha: 0.08 });
-      } else if (atSea) {
+      } else if (atSea && a.ship) {
+        shipMagic(f, 0, 4, a.magic, 0.8);
         drawLongship(f, 0, 4, tired ? shade(color, -0.4) : color, 0.8, 1);
       } else {
         // The army's leader (a hero if it has one) on a ring in the owner's colour.
         f.ellipse(0, 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
+        // Those who cross the sea without a ship leave rings on the water.
+        if (atSea) f.ellipse(0, 11, 16, 5.5).stroke({ width: 1.2, color: 0xffffff, alpha: 0.55 }).ellipse(0, 12, 21, 7).stroke({ width: 0.8, color: 0xffffff, alpha: 0.3 });
         const lead = a.units.find((u) => isHero(u.type)) ?? a.units[0];
         // A couple of the war band tramp along behind the leader.
         const band = a.units.filter((u) => u !== lead);
         const followers = [band.find((u) => u.type !== lead?.type) ?? band[0], band.length > 3 ? band[band.length - 1] : undefined].filter((u): u is NonNullable<typeof u> => !!u);
         followers.forEach((o, i) => drawFigure(f, o.type, shade(tired ? shade(color, -0.4) : color, -0.15), 8, 1, -8 - i * 5, -4 - i * 2.5, race));
         if (lead) drawFigure(f, lead.type, tired ? shade(color, -0.4) : color, 11, 1, 0, -2, race);
+        if (a.ship) shipMagic(f, 0, 16, a.magic, 0.4);
         if (a.ship) f.poly([-9, 14, 9, 14, 5, 18, -5, 18]).fill(0x6b4423);
       }
       // Who is in the group: one tiny figure per kind of warrior, on a little banner.
@@ -905,4 +935,14 @@ function catmullAt(pts: [number, number][], i: number, t: number): [number, numb
   const c = (k: 0 | 1) =>
     0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t * t * t);
   return [c(0), c(1)];
+}
+
+/** What sets a magic ship apart: white wings for the river ship, a tame cloud over the storm ship. */
+function shipMagic(g: Graphics, x: number, y: number, magic: ShipMagic | undefined, k: number): void {
+  if (magic === 'river') for (const d of [-1, 1])
+    g.poly([x + d * 5 * k, y - 8 * k, x + d * 22 * k, y - 22 * k, x + d * 19 * k, y - 14 * k, x + d * 23 * k, y - 11 * k, x + d * 15 * k, y - 6 * k]).fill({ color: 0xf6f2e6, alpha: 0.95 }).stroke({ width: 0.9, color: 0x6a6050 });
+  else if (magic === 'storm') {
+    for (const [dx, dy, r] of [[-13, -30, 7], [-4, -35, 9], [7, -32, 8], [15, -29, 5]]) g.circle(x + dx * k, y + dy * k, r * k).fill({ color: 0x59657a, alpha: 0.95 });
+    g.poly([x + 2 * k, y - 26 * k, x - 3 * k, y - 18 * k, x + 1 * k, y - 18 * k, x - 2 * k, y - 11 * k, x + 7 * k, y - 20 * k, x + 3 * k, y - 20 * k, x + 6 * k, y - 26 * k]).fill(0xffe27a);
+  }
 }

@@ -1,29 +1,19 @@
 // Unexplored lands are shown as an old chart drawn by people who had never been there:
 // coastlines roughly where they are, but bent and wrong, islands that do not exist,
-// rhumb lines, sea monsters, wind heads, towns that are only rumour, Latin legends.
+// rhumb lines, beasts of the sagas, wind heads, towns that are only rumour, names cut in runes.
 // The chart is drawn once per game; only the mask of what is unexplored changes.
 
 import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
-import { activeMod, moddable } from '../core/mods';
+import { activeMod } from '../core/mods';
 import { lang, translate } from '../i18n/i18n';
 import { makeRng, tileHash } from '../core/rng';
 import type { GameState } from '../core/types';
 import { mix, smoothNoise, TILE } from './terrainArt';
+import { carve, dragon, floes, giant, GREEN, hall, INK, ink, knotBorder, maelstrom, mermaid, PAPER, quarterRune, RED, runestone, stoneShip, stronghold, trolls, wolf, worldTree } from './chartArt';
+import { CHART, type Beast } from './chartWords';
 
-const PAPER = 0xead9ae;
 const SEA = 0xa9bfae;
-const INK = 0x4a3520;
-const RED = 0x9a3a2a;
-const GREEN = 0x4a6a3a;
-
-/** Names on the chart of lands nobody has been to. */
-const CHART = moddable('chart', {
-  towns: ['Thule', 'Skrælingja', 'Hvítraborg', 'Jómsborg', 'Svartheim', 'Gandvík', 'Bjarmaland', 'Kvenland',
-    'Risaland', 'Ísborg', 'Hálogi', 'Álfheim', 'Myrkvid', 'Glæsisvellir', 'Ódáinsakr', 'Járnvid'],
-  seas: ['MARE TENEBROSVM', 'Mare Glaciale', 'Oceanus Septentrionalis', 'Ginnungagap', 'Mare Pigrum', 'Hafsbotn'],
-  lands: ['TERRA INCOGNITA', 'Ultima Thule', 'Jötunheimr', 'Hvítramannaland', 'Terra Gigantum', 'Svartálfaheimr'],
-});
 
 export class FogArt {
   readonly root = new Container();
@@ -64,7 +54,7 @@ export class FogArt {
   private buildChart(s: GameState): void {
     const g = this.chartG;
     g.clear();
-    for (const c of [...this.chart.children]) if (c !== g) { this.chart.removeChild(c); c.destroy(); }
+    for (const c of [...this.chart.children]) if (c !== g) { this.chart.removeChild(c); c.destroy({ children: true }); }
     const W = s.width, H = s.height;
     const rng = makeRng(s.settings.seed ^ 0x5eaf00d);
     const isLand = (x: number, y: number) => (inBounds(s, x, y) && s.terrain[idx(s, x, y)] !== 'ocean' ? 1 : 0);
@@ -194,74 +184,119 @@ export class FogArt {
       }
 
     // Towns known only from rumour.
-    const labels: Text[] = [];
+    const labels: Container[] = [];
     const taken: [number, number][] = [...roses];
+    // Room for the title in its corner, and for the wind heads and their names.
+    for (const dx of [-7.5, -5, -2.5]) taken.push([W + dx, H - 2.8]);
+    taken.push([W / 2, 1.3], [W / 2, H - 1.3], [1.3, H / 2], [W - 1.3, H / 2]);
     const free = (x: number, y: number, d: number) => taken.every(([tx, ty]) => Math.hypot(tx - x, ty - y) >= d);
     const towns = [...CHART.towns].sort(() => rng() - 0.5).slice(0, Math.max(3, Math.round((W * H) / 300)));
     for (const name of towns) {
       for (let tries = 0; tries < 60; tries++) {
         const x = 2 + rng() * (W - 4), y = 2 + rng() * (H - 4);
         if (!landAt(x, y) || !free(x, y, 6)) continue;
-        town(g, x * TILE, y * TILE, rng);
+        if (CHART.runes) stronghold(g, x * TILE, y * TILE); else town(g, x * TILE, y * TILE, rng);
         labels.push(label(name, x * TILE, y * TILE + 16, 12, INK, true));
         taken.push([x, y]);
         break;
       }
     }
 
-    // Monsters of the deep, ships and the warning every chart needs.
-    const nMon = Math.max(2, Math.round((W * H) / 320));
+    // Beasts of the deep and of the wild. Each is named where it is first drawn, and one carries the warning.
     let warned = false;
-    for (let k = 0; k < nMon; k++) {
-      for (let tries = 0; tries < 80; tries++) {
-        const x = 3 + rng() * (W - 6), y = 3 + rng() * (H - 6);
-        if (landAt(x, y) || landAt(x + 1.2, y) || landAt(x - 1.2, y) || landAt(x, y + 1) || !free(x, y, 5)) continue;
-        const kind = k % 4;
-        const cx = x * TILE, cy = y * TILE;
-        if (kind === 0) serpent(g, cx, cy, rng() < 0.5 ? 1 : -1);
-        else if (kind === 1) whale(g, cx, cy, rng() < 0.5 ? 1 : -1);
-        else if (kind === 2) ship(g, cx, cy, rng() < 0.5 ? 1 : -1);
-        else kraken(g, cx, cy);
-        if (!warned && kind !== 2) { labels.push(label('HIC SVNT DRACONES', cx, cy + 34, 13, RED, true)); warned = true; }
-        taken.push([x, y]);
-        break;
+    const named = new Set<Beast>();
+    const place = (n: number, gap: number, fits: (x: number, y: number) => boolean, put: (k: number, cx: number, cy: number, d: number) => Beast | null) => {
+      for (let k = 0; k < n; k++)
+        for (let tries = 0; tries < 80; tries++) {
+          const x = 2.5 + rng() * (W - 5), y = 2.5 + rng() * (H - 5);
+          if (!fits(x, y) || !free(x, y, gap)) continue;
+          const cx = x * TILE, cy = y * TILE, beast = put(k, cx, cy, rng() < 0.5 ? 1 : -1);
+          if (beast && !named.has(beast)) {
+            named.add(beast);
+            labels.push(label(CHART.beasts[beast], cx, cy + 16, 11, INK, true));
+          } else if (beast && beast !== 'ship' && !warned) {
+            warned = true;
+            labels.push(legend(CHART.warning, cx, cy + 26, 15, RED));
+          }
+          taken.push([x, y]);
+          break;
+        }
+    };
+    const sea = (x: number, y: number) => !landAt(x, y) && !landAt(x + 1.2, y) && !landAt(x - 1.2, y) && !landAt(x, y + 1) && !landAt(x, y - 0.8);
+    const land = (x: number, y: number) => landAt(x, y) && landAt(x + 0.8, y) && landAt(x - 0.8, y) && landAt(x, y - 0.8) && landAt(x, y + 0.5);
+    place(Math.max(4, Math.round((W * H) / 230)), 4.5, sea, (k, cx, cy, d) => {
+      switch (k % 6) {
+        case 0: serpent(g, cx, cy, d); return 'serpent';
+        case 1: maelstrom(g, cx, cy); return 'maelstrom';
+        case 2: whale(g, cx, cy, d); return 'whale';
+        case 3: ship(g, cx, cy, d); return 'ship';
+        case 4: kraken(g, cx, cy); return 'kraken';
+        default: mermaid(g, cx, cy, d); return 'mermaid';
       }
-    }
+    });
+    place(Math.max(3, Math.round((W * H) / 260)), 4, land, (k, cx, cy, d) => {
+      switch (k % 5) {
+        case 0: if (named.has('tree')) { hall(g, cx, cy); return null; } worldTree(g, cx, cy); return 'tree';
+        case 1: dragon(g, cx, cy, d); return 'dragon';
+        case 2: giant(g, cx, cy, d); return 'giant';
+        case 3: wolf(g, cx, cy, d); return 'wolf';
+        default: trolls(g, cx, cy); return 'troll';
+      }
+    });
+    // Smaller things: graves, stones, lone halls, and ice in the far north.
+    place(Math.max(3, Math.round((W * H) / 240)), 2.6, land, (k, cx, cy) => {
+      if (k % 3 === 0) { if (CHART.runes) runestone(g, cx, cy); else tuft(g, cx, cy); } else if (k % 3 === 1) hall(g, cx, cy); else stoneShip(g, cx, cy);
+      return null;
+    });
+    place(Math.max(2, Math.round(W / 10)), 3, (x, y) => y < H * 0.2 && sea(x, y), (k, cx, cy) => { floes(g, cx, cy, k % 3 === 1); return null; });
 
     // Names of seas and lands that no one has seen.
     const seaNames = [...CHART.seas].sort(() => rng() - 0.5);
     const landNames = [...CHART.lands].sort(() => rng() - 0.5);
-    const nNames = Math.max(3, Math.round((W * H) / 400));
+    const nNames = Math.max(4, Math.round((W * H) / 330));
     for (let k = 0; k < nNames; k++) {
       for (let tries = 0; tries < 60; tries++) {
         const x = 3 + rng() * (W - 6), y = 3 + rng() * (H - 6);
-        if (!free(x, y, 6)) continue;
+        if (!free(x, y, 4.5)) continue;
         const onLand = landAt(x, y) && landAt(x - 2, y) && landAt(x + 2, y);
         const onSea = !landAt(x, y) && !landAt(x - 2, y) && !landAt(x + 2, y);
         if (!onLand && !onSea) continue;
         const name = onLand ? landNames.pop() : seaNames.pop();
         if (!name) continue;
         const big = name === name.toUpperCase();
-        const t = label(name, x * TILE, y * TILE, big ? 20 : 16, onLand ? RED : INK, true);
-        t.rotation = (rng() - 0.5) * 0.25;
-        t.style.letterSpacing = big ? 5 : 2;
+        const t = legend(name, x * TILE, y * TILE, big ? 26 : 19, onLand ? RED : INK);
+        t.rotation = (rng() - 0.5) * 0.2;
         labels.push(t);
-        taken.push([x, y]);
+        taken.push([x - 2.5, y], [x, y], [x + 2.5, y]);
         break;
       }
     }
 
-    // Wind heads at the edges, puffing towards the middle of the world.
-    for (const [x, y, a] of [[W / 2, 1.3, Math.PI / 2], [W / 2, H - 1.3, -Math.PI / 2], [1.3, H / 2, 0], [W - 1.3, H / 2, Math.PI]] as const)
+    // What the travellers said, between everything else.
+    const remarks = [...CHART.remarks].sort(() => rng() - 0.5);
+    place(Math.min(remarks.length, Math.max(3, Math.round((W * H) / 500))), 3.4, land, (k, cx, cy) => { labels.push(label(remarks[k], cx, cy, 11, RED, true)); return null; });
+
+    knotBorder(g, W * TILE, H * TILE);
+    // Wind heads at the edges, puffing towards the middle of the world: north, east, south, west.
+    ([[W / 2, 1.3, Math.PI / 2], [W - 1.3, H / 2, Math.PI], [W / 2, H - 1.3, -Math.PI / 2], [1.3, H / 2, 0]] as const).forEach(([x, y, a], k) => {
       windHead(g, x * TILE, y * TILE, a);
+      const flat = k % 2 === 0;
+      labels.push(label(CHART.winds[k], (x + (flat ? 1.15 : k === 3 ? 0.5 : -0.5)) * TILE, (y + (flat ? 0 : 0.7)) * TILE, 11, INK, true));
+    });
 
     // Wind roses on top of their lines.
-    for (const [rx, ry] of roses) rose(g, rx * TILE, ry * TILE, 46);
+    for (const [rx, ry] of roses) {
+      rose(g, rx * TILE, ry * TILE, 46);
+      for (let k = 0; k < 4; k++) {
+        const x = rx * TILE + [0, 1, 0, -1][k] * 64, y = ry * TILE + [-1, 0, 1, 0][k] * 64;
+        if (!quarterRune(g, k, x, y)) labels.push(label(CHART.quarters[k], x, y, 14, k ? INK : RED, false));
+      }
+    }
 
     // A cartouche with the chart's title.
-    cartouche(g, (W - 7) * TILE, (H - 3.2) * TILE);
-    labels.push(label('Mappa Terrarum', (W - 7) * TILE, (H - 3.45) * TILE, 15, INK, true));
-    labels.push(label('Septentrionalium', (W - 7) * TILE, (H - 2.95) * TILE, 12, RED, true));
+    const tx = (W - 5) * TILE, ty = (H - 2.8) * TILE;
+    cartouche(g, tx, ty);
+    labels.push(legend(CHART.title[0], tx, ty - 10, 17, INK), label(CHART.title[1], tx, ty + 20, 12, RED, true));
 
     for (const t of labels) this.chart.addChild(t);
   }
@@ -341,7 +376,7 @@ export class FogArt {
 function label(text: string, x: number, y: number, size: number, color: number, italic: boolean): Text {
   const t = new Text({
     text: translate(text),
-    style: { fontFamily: 'Georgia, "Times New Roman", serif', fontSize: size, fontStyle: italic ? 'italic' : 'normal', fill: color, letterSpacing: 1 },
+    style: { fontFamily: 'Georgia, "Times New Roman", serif', fontSize: size, fontStyle: italic ? 'italic' : 'normal', fill: color, letterSpacing: 1, stroke: { color: PAPER, width: 3, alpha: 0.7 } },
   });
   t.anchor.set(0.5);
   t.position.set(x, y);
@@ -349,9 +384,32 @@ function label(text: string, x: number, y: number, size: number, color: number, 
   return t;
 }
 
-function ink(g: Graphics, width = 1.2, alpha = 0.8, color = INK): void {
-  g.stroke({ width, color, alpha, cap: 'round', join: 'round' });
-  g.beginPath();
+/** A great name: in runes, or in the old spelling, with the reading beneath it in small letters. */
+function legend(name: string, x: number, y: number, size: number, color: number): Container {
+  const c = new Container();
+  const reading = translate(name), old = CHART.old[name];
+  const big = name === name.toUpperCase();
+  let under = size * 0.95;
+  if (CHART.runes) {
+    const g = new Graphics();
+    carve(g, name, size, color);
+    c.addChild(g);
+  } else {
+    const t = label(name, 0, 0, size * 0.85, color, false);
+    t.text = old ?? reading;
+    t.style.letterSpacing = big ? 4 : 2;
+    c.addChild(t);
+    under = size * 0.85;
+    // A Russian reads the old spelling well enough.
+    if (lang === 'ru' && old) under = 0;
+  }
+  if (under) {
+    const t = label(name, 0, under, Math.max(11, size * 0.55), color, true);
+    if (big) t.style.letterSpacing = 3;
+    c.addChild(t);
+  }
+  c.position.set(x, y);
+  return c;
 }
 
 function mountain(g: Graphics, cx: number, cy: number, k: number): void {
@@ -483,7 +541,7 @@ function rose(g: Graphics, cx: number, cy: number, r: number): void {
 }
 
 function cartouche(g: Graphics, cx: number, cy: number): void {
-  const w = 120, h = 46;
+  const w = 220, h = 64;
   g.roundRect(cx - w / 2, cy - h / 2, w, h, 6).fill(0xf2e6c4).stroke({ width: 1.4, color: INK });
   g.roundRect(cx - w / 2 + 4, cy - h / 2 + 4, w - 8, h - 8, 4).stroke({ width: 0.8, color: RED });
   for (const d of [-1, 1]) {

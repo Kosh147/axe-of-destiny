@@ -5,7 +5,7 @@ import { prefs } from './prefs';
 import { pick, sometimes, EPITAPHS, BEHEADED, HERO_FATES } from '../content/humor';
 import {
   canBash, act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canRetreat, canShoot, charmsOf, fighters, isAiTurn,
-  legalMoves, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
+  isBound, legalMoves, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
 } from '../core/battle';
 import { describeItem, itemsOf } from '../core/items';
 import type { GameState } from '../core/types';
@@ -262,10 +262,12 @@ export class BattleScreen {
           break;
         }
         case 'spell': this.say(`${cap(this.name(e.id))} calls on ${SPELLS[e.spell].name}!`); break;
+        case 'bound': this.say(`${cap(this.name(e.id))} is rooted to the spot.`); break;
+        case 'arrive': this.say(`${cap(this.name(e.id))} comes down out of the sky.`); break;
         case 'die': {
           // A killing blow with a blade may take the head (full gore only; never for beasts).
           const u = unitById(this.b, e.id);
-          const headed = u && !UNITS[u.type].magic && !['wolf', 'wyrm', 'troll', 'draugr', 'knight', 'spider', 'bear', 'giant', 'kraken'].includes(u.type);
+          const headed = u && !UNITS[u.type].magic && !['wolf', 'wyrm', 'troll', 'draugr', 'knight', 'spider', 'bear', 'giant', 'kraken', 'drake', 'skeleton', 'ogre', 'fireGiant', 'frostGiant'].includes(u.type);
           const off = blade && headed && prefs.gore === 'full' && sometimes(0.3);
           if (off) this.view.beheaded.add(e.id);
           const fate = u && HERO_FATES[u.type];
@@ -296,6 +298,7 @@ export class BattleScreen {
         <span class="chip" ${tip('Melee|Strength in close combat')}>${icon('sword', 'mi')}<b>${u.st.melee}</b></span>
         ${u.st.missile ? `<span class="chip" ${tip(`Missile|Shoots up to ${u.range} squares`)}>${icon('bow', 'mi')}<b>${u.st.missile} · ${u.range}</b></span>` : ''}
         <span class="chip" ${tip('Health')}>${icon('heart', 'mi')}<b>${u.hp}/${u.st.hp}</b></span>
+        ${isBound(this.b, u) ? `<span class="chip bad" ${tip('Rooted to the spot|It can neither act nor strike back until it is hurt or the magic fades')}>${icon('hourglass', 'mi')}</span>` : ''}
         ${u.st.strikes ? `<span class="chip gold" ${tip('Extra strikes in melee')}>+${u.st.strikes}</span>` : ''}
         ${items.map((it) => `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}`)}>★</span>`).join('')}
       </div>
@@ -361,7 +364,17 @@ export class BattleScreen {
         case 'retreat': return void (this.busy ? this.retreatNow() : this.perform({ kind: 'retreat' }));
         case 'fast': this.view.speed = Math.min(6, this.view.speed * 2); return;
         case 'skip': this.skipping = true; if (!this.busy) void this.continueAI(); return;
-        case 'spell': this.spellItem = Number(el.dataset.item); return this.refresh();
+        case 'spell': {
+          const itemId = Number(el.dataset.item), me = this.active, it = me && charmsOf(this.s, me).find((c) => c.id === itemId);
+          // Nobody to aim at: it happens at once.
+          if (me && it && SPELLS[it.spell!].target === 'self') {
+            if (canCast(this.b, this.s, me, itemId, me)) return void this.perform({ kind: 'spell', itemId, target: me.id });
+            this.say('There is no room on the field.');
+            return this.refresh();
+          }
+          this.spellItem = itemId;
+          return this.refresh();
+        }
       }
     }));
   }

@@ -51,9 +51,33 @@ export const SLAVIC_LOOKS: Record<string, unknown> = {
   // Engraved from the same paintings (docs/scenes/engrave.py); the other events keep the saga's pictures.
   scenes: { victory: 'bogatyrs', defeat: 'field', slain: 'eagles', quest: 'gamayun', lair: 'zmey', serpent: 'wave', lament: 'princesses', triumph: 'carpet', peace: 'envoy' },
   film,
+  // Lettered as an old Russian "drawing of lands" was, not in runes.
   chart: {
+    runes: false,
+    title: ['Drawing of the lands', 'beyond the seventh sea'],
+    warning: 'HERE BE ZMEYS',
+    // The winds as the northern seafarers called them.
+    winds: ['Siverko', 'Vstok', 'Poludennik', 'Zapadnik'],
+    quarters: ['С', 'В', 'П', 'З'],
     towns: ['Belovodye', 'Kitezh', 'Oponskoye', 'Zmeyevo', 'Tridevyatoye', 'Tridesyatoye', 'Zlatogradye', 'Medny Grad', 'Yagishna', 'Podsolnechnoye', 'Mangazeya', 'Lebedyn', 'Kostyanoye', 'Volshebny Bor'],
-    seas: ['Sea of Khvalyn', 'Sea of Buyan', 'Studyonoye More', 'Okiyan-more', 'Vodyanoy lives here', 'Sinye More'],
-    lands: ['THRICE-NINE LANDS', 'Iriy', 'Isle of Buyan', 'Nobody came back', 'Land of the Dog-heads', 'Vyraj'],
+    seas: ['OKIYAN-MORE', 'Sea of Khvalyn', 'Sea of Buyan', 'Studyonoye More', 'Sinye More'],
+    lands: ['THRICE-NINE LANDS', 'Iriy', 'Isle of Buyan', 'Land of the Dog-heads', 'Vyraj'],
+    remarks: ['Nobody came back', 'Vodyanoy lives here', 'Here be tales', 'The sun does not come here', 'Do not drink the water'],
+    beasts: { serpent: 'Chudo-Yudo', whale: 'The Whale-fish', kraken: 'The Sea Tsar', maelstrom: 'The Whirl', mermaid: 'Rusalka', giant: 'Svyatogor',
+      dragon: 'Zmey Gorynych', tree: 'The Oak of Lukomorye', wolf: 'The Grey Wolf', troll: 'Likho One-Eye', ship: 'Sadko' },
+    old: {
+      'Belovodye': 'Бѣловодье', 'Kitezh': 'Китежъ', 'Oponskoye': 'Опоньское', 'Zmeyevo': 'Змѣево', 'Tridevyatoye': 'Тридевятое',
+      'Tridesyatoye': 'Тридесятое', 'Zlatogradye': 'Златоградье', 'Medny Grad': 'Мѣдный Градъ', 'Yagishna': 'Ягишна',
+      'Podsolnechnoye': 'Подсолнечное', 'Mangazeya': 'Мангазея', 'Lebedyn': 'Лебединъ', 'Kostyanoye': 'Костяное', 'Volshebny Bor': 'Волшебный Боръ',
+      'Sea of Khvalyn': 'Хвалынское море', 'Sea of Buyan': 'Буянское море', 'Studyonoye More': 'Студеное море', 'OKIYAN-MORE': 'ОКІЯНЪ-МОРЕ',
+      'Sinye More': 'Синее море', 'THRICE-NINE LANDS': 'ТРИДЕВЯТЬ ЗЕМЕЛЬ', 'Iriy': 'Ирій', 'Isle of Buyan': 'Островъ Буянъ',
+      'Land of the Dog-heads': 'Земля псоглавцевъ', 'Vyraj': 'Вырай', 'Nobody came back': 'Никто не вернулся',
+      'Vodyanoy lives here': 'Здѣсь живетъ Водяной', 'Here be tales': 'Здѣсь сказка сказывается',
+      'The sun does not come here': 'Солнце сюда не ходитъ', 'Do not drink the water': 'Воды не пить', 'Drawing of the lands': 'Чертежъ земель',
+      'beyond the seventh sea': 'за седьмымъ моремъ', 'HERE BE ZMEYS': 'ЗДѢСЬ ЗМѢИ', 'Siverko': 'Сиверко', 'Vstok': 'Встокъ',
+      'Poludennik': 'Полуденникъ', 'Zapadnik': 'Западникъ', 'Chudo-Yudo': 'Чудо-юдо', 'The Whale-fish': 'Рыба-китъ', 'The Sea Tsar': 'Морской Царь',
+      'The Whirl': 'Пучина', 'Rusalka': 'Русалка', 'Svyatogor': 'Святогоръ', 'Zmey Gorynych': 'Змѣй Горынычъ',
+      'The Oak of Lukomorye': 'Дубъ у Лукоморья', 'The Grey Wolf': 'Сѣрый Волкъ', 'Likho One-Eye': 'Лихо Одноглазое', 'Sadko': 'Садко',
+    },
   },
 };

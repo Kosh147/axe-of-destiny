@@ -72,7 +72,19 @@ export function tileColor(s: GameState, x: number, y: number, depth: Float32Arra
 
 // ─── Terrain ───────────────────────────────────────────────────────────────
 
-export function drawTerrainArt(g: Graphics, s: GameState): Float32Array {
+/** What the drawn land is like at any point, in map pixels: the drawn shore wanders off the tiles. */
+export interface Ground {
+  /** Tiles to the nearest land. */
+  depth: Float32Array;
+  /** Within `r` of a river. */
+  wet: (px: number, py: number, r: number) => boolean;
+  /** Inside the shoreline, with a little margin. */
+  dry: (px: number, py: number) => boolean;
+  /** Above nought on land, below it at sea; in tiles, not pixels. */
+  shore: (u: number, v: number) => number;
+}
+
+export function drawTerrainArt(g: Graphics, s: GameState): Ground {
   g.clear();
   const depth = oceanDepth(s);
   const W = s.width, H = s.height;
@@ -177,7 +189,7 @@ export function drawTerrainArt(g: Graphics, s: GameState): Float32Array {
   for (let y = 0; y <= H; y++) g.moveTo(0, y * TILE).lineTo(W * TILE, y * TILE);
   g.stroke({ width: 1, color: 0x000000, alpha: 0.05 });
   g.beginPath();
-  return depth;
+  return { depth, wet, dry, shore: lf };
 }
 
 // ─── Coasts ────────────────────────────────────────────────────────────────
@@ -728,7 +740,7 @@ function compassRose(g: Graphics, cx: number, cy: number, r: number): void {
 // ─── Life on the land ──────────────────────────────────────────────────────
 
 /** Tiles worked by a settlement's farmers: dry, open land within two steps of a settlement with people. */
-function farmland(s: GameState): Uint8Array {
+export function farmland(s: GameState): Uint8Array {
   const f = new Uint8Array(s.width * s.height);
   for (const st of s.settlements) {
     if (st.pop < 3 || st.monastery) continue;
@@ -763,6 +775,12 @@ function fields(g: Graphics, x: number, y: number, wet: (px: number, py: number,
   g.poly([...P(-w, -d), ...P(w, -d), ...P(w, d), ...P(-w, d)]).stroke({ width: 1, color: 0x4f5a2a, alpha: 0.55 });
 }
 
+/** Whether beasts are put out to graze on this tile. */
+export function pasture(x: number, y: number, farmed: boolean): boolean {
+  const roll = tileHash(x, y, 800);
+  return farmed ? roll >= 0.35 && roll < 0.6 : roll >= 0.09 && roll < 0.16;
+}
+
 /** Now and then something to look at: a farmstead, sheep, a burial mound, standing stones, a cairn, reindeer. */
 function landmark(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
   wet: (px: number, py: number, r: number) => boolean, farmed: boolean, dry: (px: number, py: number) => boolean = () => true): void {
@@ -790,13 +808,32 @@ function landmark(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
         const sx = cx + Math.cos(a) * 7, sy = cy + Math.sin(a) * 3.5;
         g.rect(sx - 1.2, sy - 4, 2.4, 4.5).fill(0x9a968e).stroke({ width: 0.6, color: ink });
       }
-    } else if (roll < (farmed ? 0.6 : 0.16)) {
-      // Sheep.
-      for (let k = 0; k < 3; k++) {
-        const sx = cx + (h(10 + k) - 0.5) * 14, sy = cy + (h(13 + k) - 0.5) * 8;
-        g.ellipse(sx, sy, 2.4, 1.6).fill(0xf4f0e4).stroke({ width: 0.5, color: ink, alpha: 0.6 });
-        g.circle(sx + 2.3, sy - 0.6, 0.9).fill(0x2a2622);
+    } else if (pasture(x, y, farmed)) {
+      // Sheep and cattle graze here: see mapLife.ts.
+    } else if (farmed && roll < 0.78) {
+      // Haystacks round their poles.
+      for (const [dx, dy] of [[-4, 0], [3, 2]] as const) {
+        g.moveTo(cx + dx - 3, cy + dy + 2).quadraticCurveTo(cx + dx - 2.5, cy + dy - 4, cx + dx, cy + dy - 5).quadraticCurveTo(cx + dx + 2.5, cy + dy - 4, cx + dx + 3, cy + dy + 2).closePath()
+          .fill(0xd8bc68).stroke({ width: 0.7, color: ink, alpha: 0.8 });
+        g.moveTo(cx + dx, cy + dy - 5).lineTo(cx + dx, cy + dy - 7).stroke({ width: 0.7, color: ink });
+        g.beginPath();
       }
+    } else if (farmed && roll < 0.9) {
+      // A well with its sweep, and a bit of fence.
+      g.circle(cx - 2, cy + 1, 2.2).fill(0x9a968e).stroke({ width: 0.7, color: ink });
+      g.moveTo(cx + 3, cy + 2).lineTo(cx + 3, cy - 5).moveTo(cx - 3, cy - 7).lineTo(cx + 6, cy - 3.5).moveTo(cx - 2.4, cy - 6.6).lineTo(cx - 2.2, cy - 1).stroke({ width: 0.8, color: 0x5a3e24 });
+      g.beginPath();
+    } else if (!farmed && roll >= 0.3 && roll < 0.33) {
+      // A pool with reeds.
+      g.ellipse(cx, cy, 8, 3.8).fill(0x5f9bbb).stroke({ width: 0.9, color: 0x4a5a34, alpha: 0.8 });
+      for (const dx of [-7, -5, 6]) g.moveTo(cx + dx, cy + 2).lineTo(cx + dx + 0.6, cy - 5);
+      g.stroke({ width: 0.9, color: 0x5a7a34 });
+      g.beginPath();
+    } else if (!farmed && roll >= 0.33 && roll < 0.355) {
+      // A runestone by the way.
+      g.moveTo(cx - 3, cy + 3).lineTo(cx - 3, cy - 3).quadraticCurveTo(cx, cy - 8, cx + 3, cy - 3).lineTo(cx + 3, cy + 3).closePath().fill(0xa8a498).stroke({ width: 0.8, color: ink });
+      g.moveTo(cx - 1, cy + 1).lineTo(cx - 1, cy - 3).lineTo(cx + 1, cy - 2).moveTo(cx + 1, cy + 1).lineTo(cx + 1, cy - 2).stroke({ width: 0.7, color: 0x9a3a2a });
+      g.beginPath();
     } else if (t === 'hills' && roll < 0.22) {
       // A cairn.
       g.poly([cx - 4, cy + 2, cx, cy - 6, cx + 4, cy + 2]).fill(0x9a968e).stroke({ width: 0.8, color: ink });
@@ -809,19 +846,43 @@ function landmark(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
       g.poly([cx + 1, cy - 3.5, cx + 4, cy - 1, cx + 4, cy + 2, cx + 1, cy + 2]).fill({ color: 0x000000, alpha: 0.15 });
     }
     }
-  } else if (t === 'tundra' && roll < 0.12) {
-    // Reindeer.
-    for (let k = 0; k < 2; k++) {
-      const rx = cx + k * 7, ry = cy + k * 2;
-      g.ellipse(rx, ry, 3, 1.6).fill(0x7a6248);
-      g.moveTo(rx + 2.5, ry - 1).lineTo(rx + 3.5, ry - 4).moveTo(rx + 3.5, ry - 4).lineTo(rx + 2, ry - 6).moveTo(rx + 3.5, ry - 4).lineTo(rx + 5, ry - 6)
-        .moveTo(rx - 2, ry + 1).lineTo(rx - 2, ry + 3.5).moveTo(rx + 2, ry + 1).lineTo(rx + 2, ry + 3.5)
-        .stroke({ width: 0.8, color: 0x4a3828 });
+  } else if (t === 'tundra') {
+    if (roll < 0.05) {
+      // Tents of the reindeer people.
+      for (const [dx, k] of [[-4, 1], [5, 0.8]] as const) {
+        const bx = cx + dx, by = cy + 3;
+        g.poly([bx - 5 * k, by, bx, by - 9 * k, bx + 5 * k, by]).fill(0xb89a70).stroke({ width: 0.8, color: ink });
+        g.poly([bx - 1.4 * k, by, bx, by - 5 * k, bx + 1.4 * k, by]).fill(0x3a2a1a);
+        g.moveTo(bx, by - 9 * k).lineTo(bx - 1.5, by - 11.5 * k).moveTo(bx, by - 9 * k).lineTo(bx + 1.5, by - 11.5 * k).stroke({ width: 0.7, color: ink });
+        g.beginPath();
+      }
+    } else if (roll < 0.24) {
+      // Dwarf birches.
+      for (let k = 0; k < 3; k++) {
+        const bx = cx + (k - 1) * 6 + h(30 + k) * 3, by = cy + h(33 + k) * 5;
+        g.moveTo(bx, by + 3).lineTo(bx, by - 2).stroke({ width: 0.9, color: 0xe8e4d8 });
+        g.beginPath();
+        g.ellipse(bx, by - 3.5, 2.2, 2.8).fill(0x8a9a4a).stroke({ width: 0.5, color: ink, alpha: 0.5 });
+      }
+    } else if (roll < 0.33) {
+      // A frozen pool.
+      g.ellipse(cx, cy, 8, 3.6).fill(0xc8dde4).stroke({ width: 0.8, color: 0x7a98a4 });
+      g.moveTo(cx - 4, cy - 0.5).lineTo(cx, cy + 1).lineTo(cx + 4, cy - 1).stroke({ width: 0.6, color: 0xffffff });
+      g.beginPath();
     }
   } else if (t === 'forest' && roll < 0.05) {
     // A woodcutter's clearing.
     g.ellipse(cx, cy, 6, 3).fill({ color: 0x8a7a4a, alpha: 0.8 });
     g.rect(cx - 3, cy - 1, 6, 1.6).fill(0x6a4a2a);
+  } else if (t === 'forest' && roll < 0.08) {
+    // A charcoal burner's mound, smouldering.
+    g.moveTo(cx - 6, cy + 3).quadraticCurveTo(cx, cy - 8, cx + 6, cy + 3).closePath().fill(0x4a3e30).stroke({ width: 0.8, color: ink });
+    g.circle(cx, cy - 1, 1).fill(0xd8702a);
+  } else if (t === 'forest' && roll < 0.11) {
+    // A carved post that somebody still leaves milk for.
+    g.ellipse(cx, cy + 4, 6, 2.4).fill({ color: 0x8a7a4a, alpha: 0.8 });
+    g.rect(cx - 1.4, cy - 7, 2.8, 11).fill(0x8a6236).stroke({ width: 0.7, color: ink });
+    g.circle(cx - 0.6, cy - 4.6, 0.4).circle(cx + 0.6, cy - 4.6, 0.4).fill(ink);
   }
 }
 

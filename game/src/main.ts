@@ -25,7 +25,7 @@ async function boot() {
   const tab = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (tab) tab.href = `data:image/svg+xml,${encodeURIComponent(iconSvg())}`;
   // Icons on the bar buttons.
-  const ICON_FOR: Record<string, string> = { gods: 'gods', diplomacy: 'diplomacy', recruit: 'recruit', save: 'save', load: 'load', menu: 'menu', next: 'next', end: 'end' };
+  const ICON_FOR: Record<string, string> = { gods: 'gods', diplomacy: 'diplomacy', recruit: 'recruit', realm: 'terrain', save: 'save', load: 'load', menu: 'menu', next: 'next', end: 'end' };
   document.querySelectorAll<HTMLButtonElement>('button[data-action]').forEach((b) => {
     const name = ICON_FOR[b.dataset.action ?? ''];
     if (name) b.insertAdjacentHTML('afterbegin', icon(name));

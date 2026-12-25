@@ -112,6 +112,12 @@ export const BARKS_BY_RACE = {
 export const BARKS_BY_TYPE = {
   berserker: { start: ['AWOOO!', 'Is it full moon yet?', 'Hold my shirt. I shall want it back.'], kill: ['MORE!', 'Chewy.'], hurt: ['GRRR! TICKLES!'] },
   troll: { start: ['Good evening.', 'You will not mind if I bite?'], kill: ['Just a sip.', 'A little salt would not hurt.'], hurt: ['Not the aspen!'] },
+  drake: { start: ['*three small heads squeak*'], kill: ['*squabbles over it*'], hurt: ['*squeak!*'] },
+  skeleton: { start: ['*rattle*', 'Who has my other foot?'], kill: ['Welcome.'], hurt: ['*clack*'] },
+  ogre: { start: ['From the top of the tree I saw you!', 'Hoo!'], kill: ['Thump.'], hurt: ['Hrrr!'] },
+  fireGiant: { start: ['Who let the fire go out? Not I.'], kill: ['Well done.'], hurt: ['Pssst!'] },
+  frostGiant: { start: ['Are you warm, my dear?', 'Shut the door.'], kill: ['Frozen stiff.'], hurt: ['A crack!'] },
+  necromancer: { start: ['Up you get, friends.'], kill: ['You start on Monday.'], hurt: ['I have died of worse.'] },
   draugr: { start: ['Join… us…', 'Ssso cold…'], kill: ['One more under the mound…'] },
   wyrm: { start: ['*three heads hiss*', 'I take the left one! No, I do!'], kill: ['*burp* *burp* *burp*'] },
   giant: { start: ['Foo, foo! I smell living men!', 'Who has been ploughing on my back?'], kill: ['Hm. Crunchy.'], hurt: ['Was that a gnat?'] },
@@ -190,8 +196,9 @@ export const LAIRS = {
 };
 
 /** In the order of the hoards of the Northern saga. */
-export const HOARD = ['Kurgan Sword', 'Grave-gold Temple-ring', 'Wolfskin Coat', 'Bow of the Old Princes', 'Navi’s Helm', 'Dead Man’s Hand', 'Ember-stone', 'Tear-grass'];
-export const ZMEY_HOARD = ['Zmey-scale Mail', 'Zmey-tooth Sword'];
+export const HOARD = ['Kurgan Sword', 'Grave-gold Temple-ring', 'Wolfskin Coat', 'Bow of the Old Princes', 'Navi’s Helm', 'Dead Man’s Hand', 'Ember-stone', 'Tear-grass',
+  'Volot-feller', 'Sadko’s Coin', 'Karachun’s Icicle', 'Wind in a Knot', 'Thief’s Candle'];
+export const ZMEY_HOARD = ['Zmey-scale Mail', 'Zmey-tooth Sword', 'Koschei’s Gold Ring'];
 
 export const ENCOUNTERS = {
   giant: { name: 'Volot', text: 'What looked like a mound with a pine on it sits up, and scratches the pine.' },

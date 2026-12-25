@@ -8,11 +8,11 @@ import { CASTLE_BOUNTY, castleName, castleWall, repairGarrisons, seizeCastle } f
 import { castleSallies } from './castles';
 import { burnShipsAt, joinShips } from './ships';
 import { rollEncounter, type EncounterKind } from './encounters';
-import { openSeaPeril, storm } from './sea';
+import { openSeaPeril, storm, stormproof } from './sea';
 import { yearOf } from './calendar';
 import { onAttack, tradeIncome, tradeSources, yearlyDiplomacy } from './diplomacy';
-import { lairName } from './lairs';
-import { dropItemsOfDead, pickUpItems } from './items';
+import { lairName, wildReturns } from './lairs';
+import { dropItemsOfDead, groupPower, pickUpItems, raiseFallen, realmPower } from './items';
 import { difficultyOf } from '../data/difficulty';
 import { checkQuest, extendedRules } from './quests';
 import type { PathStep } from './path';
@@ -20,9 +20,10 @@ import { rand } from './rng';
 import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
 import type { Army, Castle, GameState, Lair, Settlement, Unit, UnitType } from './types';
 import {
-  exhaust, healUnits, isOpenWater, woundedBy, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
+  exhaust, healUnits, needsShip, isOpenWater, woundedBy, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
   armiesAt, armyById, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
 } from './world';
+import { GROWTH_POWER, INCOME_POWER } from '../data/powers';
 import { ARMY_MAX, HERO_OF_PATH, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
 import { moddable } from './mods';
 
@@ -59,7 +60,7 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
     // Merge into a friendly army at the destination if there is room.
     const isLast = step === goal;
     // Stepping aboard a ship at sea ends a march on foot.
-    const boarding = !a.ship && !a.sky && s.terrain[idx(s, step.x, step.y)] === 'ocean';
+    const boarding = needsShip(a) && s.terrain[idx(s, step.x, step.y)] === 'ocean';
     if (boarding && !isLast) break;
     const friend = boarding ? shipToBoard(s, a, step.x, step.y) : armiesAt(s, step.x, step.y).filter((o) => o.owner === a.owner)
       .sort((p, q) => Number(q.units.length + a.units.length <= ARMY_MAX) - Number(p.units.length + a.units.length <= ARMY_MAX))[0];
@@ -242,8 +243,14 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
   dropItemsOfDead(s, dead, x, y);
 
+  const fallen = a.units.filter((u) => dead.has(u.id));
   a.units = keep(a.units);
-  for (const da of d.armies) da.units = keep(da.units);
+  if (battle.attackerWon && a.units.length) raiseFallen(s, a, fallen);
+  for (const da of d.armies) {
+    const lost = da.units.filter((u) => dead.has(u.id));
+    da.units = keep(da.units);
+    if (!battle.attackerWon) raiseFallen(s, da, lost);
+  }
   if (d.settlement) d.settlement.militia = keep(d.settlement.militia);
   const manned = !!d.castle && (d.castle.garrison.length > 0 || d.armies.some((o) => o.owner === d.castle!.owner));
   if (d.castle) d.castle.garrison = keep(d.castle.garrison);
@@ -433,10 +440,14 @@ export function canColonizeHere(s: GameState, a: Army): boolean {
 
 // ─── Recruiting ────────────────────────────────────────────────────────────
 
+/** The tax a settlement brings its owner, with what magic adds. */
+export const taxOf = (s: GameState, t: Settlement): number =>
+  Math.round(economy(s, t).income * (t.owner !== null && realmPower(s, t.owner, 'income') ? INCOME_POWER : 1));
+
 /** What `player` may expect at the start of next month: taxes place by place, the richest first, and trade. */
 export function incomeOf(s: GameState, player: number) {
   const taxes = s.settlements.filter((t) => t.owner === player && t.pop > 0)
-    .map((t) => ({ name: t.name, amount: economy(s, t).income })).sort((a, b) => b.amount - a.amount);
+    .map((t) => ({ name: t.name, amount: taxOf(s, t) })).sort((a, b) => b.amount - a.amount);
   const trade = tradeSources(s, player);
   const total = [...taxes, ...trade].reduce((n, x) => n + x.amount, 0);
   return { taxes, trade, total };
@@ -507,16 +518,17 @@ function growSettlement(s: GameState, st: Settlement): number {
   if (st.pop < e.popCap) {
     // Families have children and newcomers settle: faster while there is room, slower near the limit.
     const room = 1 - st.pop / e.popCap;
-    const grow = Math.round(st.pop * 0.045 * room + rand(s) * 0.9);
+    const grow = Math.round((st.pop * 0.045 * room + rand(s) * 0.9) * (st.owner !== null && realmPower(s, st.owner, 'growth') ? GROWTH_POWER : 1));
     st.pop = Math.min(e.popCap, st.pop + grow);
   }
   if (st.owner != null && sizeOf(st.pop) > before)
     report(s, st.owner, `${st.name} has grown into a ${SIZE_NAMES[sizeOf(st.pop)].toLowerCase()}.`);
   const e2 = economy(s, st);
   st.treasury = Math.min(e2.storeCap, st.treasury + e2.production);
+  if (st.breached && --st.breached <= 0) delete st.breached;
   if (st.sacked > 0) st.sacked--;
   else musterMilitia(s, st, Math.max(1, Math.ceil(e2.militiaCap / 4)));
-  return economy(s, st).income;
+  return taxOf(s, st);
 }
 
 /** Glory draws warriors: half a percent more volunteers for every point, up to half as many again. */
@@ -571,7 +583,7 @@ export function startTurn(s: GameState, player: number): void {
     report(s, player, `A ${son ? 'son' : 'daughter'} is born to your house.`);
   }
   for (const a of s.armies) if (a.owner === player) {
-    refreshMoves(a);
+    refreshMoves(a, groupPower(s, a.units, 'swift'));
     pickUpItems(s, a);
   }
   seaHazards(s, player);
@@ -586,7 +598,7 @@ function seaHazards(s: GameState, player: number): void {
   const chance = difficultyOf(s).storm;
   if (!chance) return;
   for (const a of s.armies.filter((x) => x.owner === player))
-    if (a.ship && !a.sky && isOpenWater(s, a.x, a.y) && rand(s) < chance) storm(s, a);
+    if (a.ship && isOpenWater(s, a.x, a.y) && !stormproof(s, a) && rand(s) < chance) storm(s, a);
 }
 
 function checkEliminations(s: GameState): void {
@@ -628,6 +640,7 @@ export function endTurn(s: GameState): void {
       // Independent towns and the beasts in their lairs lick their wounds once a month.
       for (const st of s.settlements) if (st.owner === null) healUnits(st.militia);
       for (const l of s.lairs) healUnits(l.units);
+      wildReturns(s);
       repairGarrisons(s, null);
       for (const c of s.castles) if (c.owner === null) healUnits(c.garrison);
       // Neutral settlements grow every month.

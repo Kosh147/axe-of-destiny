@@ -515,6 +515,11 @@ button[data-action="end"].ready {
 .slot-acts button { font-size: 11px; padding: 1px 6px; }
 .gear-here { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
 #modal:has(.gear-hero) { max-width: 720px; }
+.spell { margin: 10px 0; }
+.spell + .spell { border-top: 1px solid rgba(90, 60, 30, 0.3); padding-top: 10px; }
+.spell-h { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.spell p { margin: 4px 0; }
+.spell button { margin: 2px 4px 2px 0; }
 
 /* A wry aside under an outcome: the saga's sense of humour. */
 .quip { font-style: italic; margin-top: 6px; opacity: 0.85; }
@@ -637,3 +642,22 @@ button[data-action="end"].ready {
 .conflict { border-left: 3px solid #8a2216; background: rgba(120, 80, 30, 0.08); padding: 6px 12px 10px; margin-bottom: 10px; }
 .conflict p { margin: 4px 0; }
 #modal:has(.hall) { min-width: min(520px, 92vw); }
+
+/* ─── The world in small, and the realm window ─── */
+#minimap { position: fixed; left: 4px; bottom: 58px; z-index: 5; padding: 3px; line-height: 0; }
+#minimap canvas { width: 200px; height: auto; display: block; cursor: crosshair; border-radius: 2px; touch-action: none; }
+#minimap-fold { position: absolute; right: 5px; top: 5px; padding: 1px 6px; font-size: 10px; line-height: 1.3; opacity: 0.55; }
+#minimap-fold:hover, #minimap.folded #minimap-fold { opacity: 1; }
+#minimap.folded canvas { display: none; }
+#minimap.folded #minimap-fold { position: static; }
+#modal:has(.realm) { width: min(720px, 94vw); max-width: 720px; }
+.realm { min-height: 300px; }
+#world-map { width: 100%; height: auto; display: block; cursor: crosshair; border: 1px solid #8a6a3e; touch-action: none; }
+.realm-list { width: 100%; border-collapse: collapse; }
+.realm-list th { text-align: left; font-weight: normal; font-size: 12px; color: #6b5536; padding: 2px 6px; }
+.realm-list td { padding: 5px 6px; border-top: 1px solid; vertical-align: top; }
+.realm-list tr[data-at] { cursor: pointer; }
+.realm-list tr[data-at]:hover { background: #8a221618; }
+#modal .realm-list button.link { background: none; border: none; box-shadow: none; padding: 0; min-height: 0; color: #6a1a10; font-weight: bold; text-align: left; text-shadow: none; }
+.realm-list svg.mi { margin-right: 4px; }
+.realm details summary { cursor: pointer; font-weight: bold; color: #6a1a10; padding: 5px 0; }

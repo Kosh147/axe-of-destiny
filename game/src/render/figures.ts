@@ -10,6 +10,7 @@
 import type { Graphics } from 'pixi.js';
 import type { PathId, UnitType } from '../core/types';
 import { moddable } from '../core/mods';
+import { drake, elemental, fireGiant, frostGiant, ogre, skeleton } from './giftFigures';
 
 export type Race = 'man' | 'elf' | 'giant' | 'dwarf';
 
@@ -1088,6 +1089,15 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
     case 'housecarl': return warrior(g, r, dir, color, { helmet: helm, tunic, shield: true, weapon: 'spear', beard: 0x6b4a2b, mail: true, cloak, mantle: 'fur', mantleColor: 0x4f4338, trim: STEEL }, race);
     case 'knight': return knight(g, r, dir, color, race);
     case 'troll': return troll(g, r, dir, color);
+    case 'drake': return drake(g, r, dir, color, race);
+    case 'skeleton': return skeleton(g, r, dir, color, race);
+    case 'ogre': return ogre(g, r, dir, color, race);
+    case 'fireGiant': return fireGiant(g, r, dir, color, race);
+    case 'frostGiant': return frostGiant(g, r, dir, color, race);
+    case 'seaWizard': return elemental(g, r, dir, color, race, 'sea');
+    case 'windWizard': return elemental(g, r, dir, color, race, 'wind');
+    case 'fireWizard': return elemental(g, r, dir, color, race, 'fire');
+    case 'necromancer': return elemental(g, r, dir, color, race, 'death');
     case 'wolf': return wolf(g, r, dir);
     case 'draugr': return draugr(g, r, dir);
     case 'wyrm': return wyrm(g, r * 1.15, dir);

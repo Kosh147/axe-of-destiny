@@ -7,6 +7,8 @@ import {
   type HelmetPainter, type Painter, type Race,
 } from '../../render/figures';
 
+import { elemental } from '../../render/giftFigures';
+
 const FUR = 0x6a4a30;
 
 /** Pens for a beast: points in design units, turned the way it faces. */
@@ -203,6 +205,9 @@ const catfish: Painter = (g, r, dir) => {
   g.moveTo(...P(-22, 11)).quadraticCurveTo(...P(-12, 8), ...P(-4, 11)).quadraticCurveTo(...P(8, 8), ...P(22, 11)).stroke({ width: 1.2 * u, color: 0xffffff, alpha: 0.6 });
 };
 
+/** No pointed hats among the volkhvy: a hood, and a pelt over the shoulders. */
+const VOLKHV = { helmet: 'hood' as const, mantle: 'fur' as const, mantleColor: 0x7a7066 };
+
 const homespun = (c: number) => mix(c, 0xd8c8a0, 0.5);
 
 export const FIGURES: Partial<Record<UnitType, Painter>> = {
@@ -232,6 +237,16 @@ export const FIGURES: Partial<Record<UnitType, Painter>> = {
   draugr: navWalker,
   troll: upyr,
   wyrm: zmey,
+  drake: (g, r, dir, color, race) => zmey(g, r * 0.78, dir, color, race),
+  // A Div is a wild thing of the tree-tops, shaggy all over.
+  ogre: (g, r, dir, color) => {
+    warrior(g, r * 1.12, dir, color, { helmet: 'none', tunic: shade(color, -0.2), bare: true, weapon: 'club', skin: 0x7a6248, hair: 0x4a3320, beard: 0x4a3320, longHair: true, bulk: 1.45, mantle: 'fur', mantleColor: 0x5a4028 }, 'man');
+    eyes(g, (r * 1.12) / 18, dir, 0xffb04a);
+  },
+  seaWizard: (g, r, dir, color, race) => elemental(g, r, dir, color, race, 'sea', VOLKHV),
+  windWizard: (g, r, dir, color, race) => elemental(g, r, dir, color, race, 'wind', VOLKHV),
+  fireWizard: (g, r, dir, color, race) => elemental(g, r, dir, color, race, 'fire', VOLKHV),
+  necromancer: (g, r, dir, color, race) => elemental(g, r, dir, color, race, 'death', { mantle: 'fur', mantleColor: 0x3a3632 }),
   kraken: catfish,
 };
 

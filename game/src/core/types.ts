@@ -8,10 +8,14 @@ export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
 export type UnitType =
   | 'hero' | 'elfLord' | 'jotun' | 'thane' | 'swordsman' | 'archer' | 'wizard'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
+  | 'drake' | 'skeleton' | 'ogre' | 'fireGiant' | 'frostGiant' | 'seaWizard' | 'windWizard' | 'fireWizard' | 'necromancer'
   | 'farmer' | 'slinger' | 'housecarl' | 'knight'
   | 'wolf' | 'draugr' | 'wyrm' | 'serpent' | 'spider' | 'bear' | 'giant' | 'kraken';
 
 export type SailMode = 'coast' | 'mid' | 'open';
+
+/** Ships of more than wood: one that rows up any stream, one that no storm can reach. (A ship that flies is `sky`.) */
+export type ShipMagic = 'river' | 'storm';
 
 export type MapSize = 'small' | 'normal' | 'large';
 
@@ -37,6 +41,10 @@ export interface Army {
   ship: boolean;
   /** A ship that flies: it crosses land and sea alike, and no storm can reach it. */
   sky?: boolean;
+  /** The ship is a magic one. */
+  magic?: ShipMagic;
+  /** Someone in the group carries a thing that makes them all march twice as far this month. */
+  swift?: boolean;
   moves: number;
   /** Multi-turn move order, if any. */
   dest?: Point;
@@ -64,6 +72,8 @@ export interface Settlement {
   sacked: number;
   /** Buildings raised here by the owner. Burned settlements lose them all. */
   built: BuildingId[];
+  /** Months until walls brought down by magic stand again. */
+  breached?: number;
   /** A house of monks: rich and poorly guarded; it can be plundered but never ruled. */
   monastery?: boolean;
 }
@@ -83,6 +93,8 @@ export interface Castle {
   garrison: Unit[];
   /** Turn of the last building step: one step a turn. */
   raised: number;
+  /** Months until walls brought down by magic stand again. */
+  breached?: number;
 }
 
 /** A ship drawn up on land by a group that walked on without it. */
@@ -93,6 +105,7 @@ export interface BeachedShip {
   y: number;
   /** A flying ship rather than a longship. */
   sky: boolean;
+  magic?: ShipMagic;
 }
 
 export type LairKind = 'wolves' | 'barrow' | 'trollDen' | 'wyrm';
@@ -112,7 +125,11 @@ export interface Lair {
 }
 
 export type ItemSlot = 'weapon' | 'bow' | 'armour' | 'charm';
-export type SpellKind = 'fireball' | 'heal' | 'fear';
+/** Battle spells, and those cast on the map at a place next to the caster (core/magic.ts). */
+export type SpellKind = 'fireball' | 'heal' | 'fear' | 'bind' | 'summon' | MapSpell;
+export type MapSpell = 'storm' | 'slay' | 'pilfer' | 'wither' | 'tunnel';
+/** What a thing of lasting magic does, for as long as it is held (data/powers.ts). */
+export type PowerKind = 'income' | 'trade' | 'growth' | 'swift' | 'mend' | 'cauldron' | 'calm' | 'wyrmbane' | 'giantbane';
 
 /** A magic item. Carried by a hero (holder) or lying on a tile (x, y). */
 export interface Item {
@@ -126,7 +143,8 @@ export interface Item {
   strikes?: number;
   /** Counts toward artefact quests (e.g. Odin's). */
   artefact?: boolean;
-  /** Charms hold a battle spell with limited charges; the charm crumbles when they run out. */
+  power?: PowerKind;
+  /** Charms hold a spell with limited charges; the charm crumbles when they run out. */
   spell?: SpellKind;
   charges?: number;
   holder: number | null;
@@ -220,6 +238,8 @@ export interface Player {
   stats: Record<StatKey, number>;
   quest: QuestState;
   victoryPoints: number;
+  /** The news of the last months, newest first, to be read again. Kept for people only. */
+  news?: { turn: number; lines: string[] }[];
   /** 0–100. Falls when treaties are broken; rises while they are kept. */
   honour: number;
   /** Computer chieftains only. */

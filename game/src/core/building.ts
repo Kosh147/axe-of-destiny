@@ -171,6 +171,7 @@ export function garrisonUnit(s: GameState, c: Castle): Unit {
 
 /** A castle's garrison mends: one more warrior each of its owner's turns. */
 export function repairGarrisons(s: GameState, owner: number | null): void {
+  for (const c of s.castles) if (c.owner === owner && c.breached && --c.breached <= 0) delete c.breached;
   for (const c of s.castles)
     if (c.owner === owner && c.garrison.length < CASTLE_LEVELS[c.level].garrison) c.garrison.push(garrisonUnit(s, c));
 }
@@ -180,7 +181,7 @@ export function castleWall(s: GameState, x: number, y: number, attacker: number)
   const c = castleAt(s, x, y);
   if (!c || c.owner === attacker) return 0;
   const manned = c.garrison.length > 0 || armiesAt(s, x, y).some((o) => o.owner === c.owner);
-  return manned ? CASTLE_LEVELS[c.level].wall : 0;
+  return manned && !c.breached ? CASTLE_LEVELS[c.level].wall : 0;
 }
 
 /** An army that walks into an empty enemy castle takes it. */

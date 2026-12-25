@@ -34,19 +34,19 @@ export interface Temper {
 export const TEMPERS: Record<PathId, Temper> = {
   aesir: {
     name: 'Glory-seeker', blurb: 'Measures everyone against the songs. Leads the hunt against whoever stands highest with the gods, but keeps a sworn peace.',
-    war: 0.6, odds: 1.05, patience: 22, envy: 1, prey: 'great', taste: 'sack', land: 7, castles: 0.2, tribute: 0.3,
+    war: 0.6, odds: 1.05, patience: 22, envy: 1, prey: 'great', taste: 'sack', land: 11, castles: 0.2, tribute: 0.3,
   },
   vanir: {
     name: 'Patient settler', blurb: 'Takes land by the plough and guards it with castles. Slow to anger and glad to trade, but an old wrong is not forgotten.',
-    war: 0.35, odds: 1.3, patience: 14, envy: 0.4, prey: 'near', taste: 'settle', land: 14, castles: 0.45, tribute: 0.1,
+    war: 0.35, odds: 1.3, patience: 14, envy: 0.4, prey: 'near', taste: 'settle', land: 12, castles: 0.45, tribute: 0.1,
   },
   jotnar: {
     name: 'Burner of halls', blurb: 'Smells weakness from afar. Falls on whoever has the fewest warriors, and leaves ashes. Strong walls and a full war band earn respect.',
-    war: 0.85, odds: 0.95, patience: 30, envy: 0.5, prey: 'weak', taste: 'burn', land: 8, castles: 0.1, tribute: 0.5,
+    war: 0.85, odds: 0.95, patience: 30, envy: 0.5, prey: 'weak', taste: 'burn', land: 10, castles: 0.1, tribute: 0.5,
   },
   dvergar: {
     name: 'Counter of silver', blurb: 'Loves a full chest, no matter whose. Demands tribute before fighting for it, and builds in stone.',
-    war: 0.5, odds: 1.15, patience: 18, envy: 0.5, prey: 'rich', taste: 'sack', land: 8, castles: 0.4, tribute: 0.8,
+    war: 0.5, odds: 1.15, patience: 18, envy: 0.5, prey: 'rich', taste: 'sack', land: 12, castles: 0.4, tribute: 0.8,
   },
 };
 
