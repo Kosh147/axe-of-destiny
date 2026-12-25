@@ -7,7 +7,9 @@ import { settle, sync, type Choice, type Conflict, type SyncResult } from './syn
 
 const FLAG = 'axe-of-destiny-cloud';
 /** Autosaves come every month; they travel at most this often. */
-const PAUSE = 60_000;
+const PAUSE = 15_000;
+/** After a failure, how long until the next try. */
+const RETRY = 60_000;
 
 export class Cloud {
   /** Is there a cloud at all in this build? */
@@ -28,7 +30,20 @@ export class Cloud {
   start(): void {
     let known = false;
     try { known = !!localStorage.getItem(FLAG); } catch { /* private mode */ }
-    if (this.on && known) this.ready().catch(() => this.fail());
+    if (!this.on) return;
+    this.known = known;
+    if (known) this.ready().catch(() => this.fail());
+    // Whoever closes the page takes nothing unsent with them, as far as the browser allows.
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && this.timer) this.changed(true); });
+    window.addEventListener('online', () => { if (this.state === 'failed') this.retry(); });
+  }
+  /** Signed in when the page was last open. */
+  known = false;
+
+  private retry(): void {
+    clearTimeout(this.timer);
+    this.timer = 0;
+    if (this.user) void this.sync(); else this.ready().catch(() => this.fail());
   }
 
   /** Have the cloud's code at hand. Browsers open a sign-in window only at once after a click, so call this early. */
@@ -37,7 +52,7 @@ export class Cloud {
       b.onUser((u) => {
         const changed = u?.uid !== this.user?.uid;
         this.user = u;
-        if (!u) this.conflicts = [];
+        if (!u) { this.conflicts = []; this.state = 'idle'; }
         try { if (u) localStorage.setItem(FLAG, '1'); else localStorage.removeItem(FLAG); } catch { /* private mode */ }
         this.onChange();
         if (u && changed) void this.sync();
@@ -72,7 +87,7 @@ export class Cloud {
     this.onChange();
     try {
       const r: SyncResult = await sync(localStore, (await this.ready()).storeOf(u.uid), u.uid);
-      if (this.user?.uid !== u.uid) return;
+      if (this.user?.uid !== u.uid) { this.state = 'idle'; return; }
       this.conflicts = r.conflicts;
       this.syncedAt = Date.now();
       this.state = 'idle';
@@ -83,7 +98,12 @@ export class Cloud {
     this.onChange();
   }
 
-  private fail(): void { this.state = 'failed'; this.syncedAt = Date.now(); this.onChange(); }
+  private fail(): void {
+    this.state = 'failed';
+    this.syncedAt = Date.now();
+    if (!this.timer) this.timer = window.setTimeout(() => this.retry(), RETRY);
+    this.onChange();
+  }
 
   /** Wait for a round under way, but not for long. */
   async settled(ms = 4000): Promise<void> {

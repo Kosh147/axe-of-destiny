@@ -1220,7 +1220,7 @@ export class Controller {
     const backdrop = $('modal-backdrop');
     const box = $('modal');
     this.savesOpen = null;
-    this.cloudOpen = false;
+    this.cloudOpen = null;
     backdrop.classList.remove('hidden');
     if (!backdrop.querySelector('.title-scene')) backdrop.insertAdjacentHTML('afterbegin', titleScene());
     backdrop.classList.toggle('opaque', !!opts.opaque);
@@ -1255,7 +1255,7 @@ export class Controller {
     $('modal').innerHTML = '';
     this.modalOpen = false;
     this.savesOpen = null;
-    this.cloudOpen = false;
+    this.cloudOpen = null;
   }
 
   private toast(msg: string): void {
@@ -1270,6 +1270,11 @@ export class Controller {
     const inGame = !!this.s && !this.s.over;
     useMod(this.s ? modOf(this.s.settings) : BASE);
     if (!this.s) for (const id of ['topbar', 'panel', 'bottombar']) $(id).classList.add('hidden');
+    if (!inGame && cloud.on && !prefs.saves && !cloud.user && !cloud.known) {
+      sound.setMood('title');
+      applyTheme('neutral');
+      return this.showCloud(true);
+    }
     const box = this.modal(`
       <div class="title-screen">
         <h1 class="logo-h">${logoSvg('title')}<span class="sr">Axe of Destiny</span></h1>
@@ -1284,7 +1289,7 @@ export class Controller {
           <button data-t="load">${icon('load')}Load game</button>
           <button data-t="import">${icon('save')}Import save file…</button>
           <button data-t="hall">${icon('glory')}Hall of fame</button>
-          ${cloud.on ? `<button data-t="cloud">${icon('chest')}Cloud saves</button>` : ''}
+          ${cloud.on ? `<button data-t="cloud">${icon('chest')}<span>Cloud saves</span><small class="${cloud.user ? '' : 'hidden'}">on</small></button>` : ''}
           <button data-t="sound">${icon('sound')}Sound &amp; battle…</button>
         </div>
         <div class="langs" data-raw>${LANGS.map((l) => `<button type="button" data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.name}</button>`).join('')}</div>
@@ -1834,19 +1839,22 @@ export class Controller {
       ${cloud.conflicts.map((k, i) => `<div class="conflict"><p><b>${isAuto(k.name) ? 'Autosave' : esc(k.name)}</b> <span>went on in two places. Which one will you keep?</span></p>
         <p class="small muted"><span>Here</span>: ${esc(k.here.player)} · ${saveYear(k.here)} · ${when(k.here.savedAt)}<br><span>In the cloud</span>: ${esc(k.cloud.player)} · ${saveYear(k.cloud)} · ${when(k.cloud.savedAt)}</p>
         <div class="row"><button data-k="${i}:here">This device’s</button><button data-k="${i}:cloud">The cloud’s</button><button data-k="${i}:both" class="primary">Keep both</button></div></div>`).join('')}
+      ${!cloud.on ? '' : cloud.user ? `<p class="small muted">${this.cloudLine()}</p>`
+        : '<p class="small muted"><span>Saves are kept only in this browser and can be lost with its data. Export those you want to be sure of.</span> <button data-cloud>Keep them in the cloud</button></p>'}
       <table class="saves">
         ${saves.length ? saves.map((m) => `<tr>
           <td><b>${m.auto ? 'Autosave' : esc(m.name)}</b><br><span class="muted small"><span class="rules-tag ${m.rules}">${esc(gameName(m.rules, m.mod))}</span> ${esc(m.player)} · ${saveYear(m)} · ${when(m.savedAt)}</span></td>
           <td><button data-load="${esc(m.name)}">Load</button>
-            <button data-export="${esc(m.name)}" title="Download as a file">Export</button>
+            ${cloud.user ? '' : `<button data-export="${esc(m.name)}" title="Download as a file">Export</button>`}
             <button data-del="${esc(m.name)}" class="danger">Delete</button></td></tr>`).join('')
         : '<tr><td class="muted">No saved games yet.</td></tr>'}
       </table>`,
     [
       { label: 'Import file…', onClick: () => { $<HTMLInputElement>('import-file').click(); } },
-      { label: 'Close', cls: 'primary', onClick: () => { if (!this.s) this.showTitle(); } },
-    ]);
+      { label: 'Close', cls: 'primary', onClick: () => { if (this.s && !this.s.over) return; this.showTitle(); return false; } },
+    ], { opaque: !this.s || this.s.over });
     this.savesOpen = mode;
+    box.querySelector('[data-cloud]')?.addEventListener('click', () => this.showCloud());
     box.querySelectorAll<HTMLButtonElement>('[data-k]').forEach((b) => b.addEventListener('click', async () => {
       const [i, choice] = b.dataset.k!.split(':');
       const k = cloud.conflicts[Number(i)];
@@ -2266,7 +2274,7 @@ export class Controller {
 
   /** Which dialog that follows the cloud is open. */
   private savesOpen: 'save' | 'load' | null = null;
-  private cloudOpen = false;
+  private cloudOpen: 'account' | 'ask' | 'first' | null = null;
 
   private showHall(table?: string): void {
     const all = hall();
@@ -2287,22 +2295,32 @@ export class Controller {
     box.querySelectorAll<HTMLButtonElement>('[data-table]').forEach((b) => b.addEventListener('click', () => this.showHall(b.dataset.table)));
   }
 
-  private showCloud(): void {
+  /** Signed in: how the cloud fares. Otherwise the question where to keep the games, which is also asked
+   * once at the very start (`first`). */
+  private showCloud(first = false): void {
     // The sign-in window opens only straight after a click: have everything ready by then.
     const ready = cloud.ready();
     const u = cloud.user;
-    const box = this.modal(`
+    const back = { opaque: !this.s || this.s.over };
+    const close: ModalButton = { label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } };
+    const privacy = '<p class="muted small">Kept in the cloud: your games, your e-mail address and your Google account number. Other players cannot see them, and you can delete them here at any time.</p>';
+    const box = u ? this.modal(`
       <h2>Cloud saves</h2>
-      ${u ? `<p><span>Signed in as</span> <b data-raw>${esc(u.email)}</b></p>
-        <p class="muted small">${cloud.state === 'busy' ? 'Copying saves…' : cloud.state === 'failed' ? 'The cloud cannot be reached. Your saves are safe in this browser and will be copied later.' : 'Your saves are in the cloud. Sign in on another device to go on there.'}</p>
-        ${cloud.conflicts.length ? '<p class="warn">A game went on in two places. Open the list of saves to choose.</p>' : ''}
-        <div class="row"><button data-c="sync" ${cloud.state === 'busy' ? 'disabled' : ''}>Copy now</button><button data-c="out">Sign out</button>
-          <button data-c="forget" class="danger">Delete my cloud data</button></div>`
-        : `<p>Sign in, and your saves are kept in the cloud: they outlive this browser, and you can go on with a game on another device.</p>
-        <p><button data-c="in" class="primary" disabled>Sign in with Google</button></p>`}
-      <p class="muted small">Kept in the cloud: your games, your e-mail address and your Google account number. Other players cannot see them, and you can delete them here at any time.</p>`,
-    [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }], { opaque: !this.s || this.s.over });
-    this.cloudOpen = true;
+      <p><span>Signed in as</span> <b data-raw>${esc(u.email)}</b></p>
+      <p>${this.cloudLine()}</p>
+      ${cloud.conflicts.length ? '<p class="warn">A game went on in two places. Open the list of saves to choose.</p>' : ''}
+      <div class="row"><button data-c="out">Sign out</button><button data-c="forget" class="danger">Delete my cloud data</button></div>
+      ${privacy}`, [close], back)
+      : this.modal(`
+      <h2>Where shall your games be kept?</h2>
+      <div class="where">
+        <button data-c="in" class="primary" disabled><b>In the cloud</b><span>Sign in with Google once. From then on every game saves itself there, and you can go on with it on any device.</span></button>
+        <button data-c="here"><b>Only in this browser</b><span>No sign-in. Saves can be lost when the browser is closed or its data is cleared. To keep a game for certain, export it to a file from the list of saves.</span></button>
+      </div>
+      ${privacy}
+      ${first ? `<div class="langs" data-raw>${LANGS.map((l) => `<button type="button" data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.name}</button>`).join('')}</div>` : ''}`,
+      first ? [] : [close], back);
+    this.cloudOpen = u ? 'account' : first ? 'first' : 'ask';
     const go = (key: string, fn: () => Promise<void>) => box.querySelector(`[data-c="${key}"]`)?.addEventListener('click', () => {
       fn().catch((err: { code?: string }) => {
         if (/popup-closed|cancelled-popup/.test(err.code ?? '')) return;
@@ -2312,9 +2330,14 @@ export class Controller {
     });
     const signIn = box.querySelector<HTMLButtonElement>('[data-c="in"]');
     ready.then(() => { if (signIn) signIn.disabled = false; }, () => this.toast('The cloud cannot be reached.'));
+    const keep = (where: 'cloud' | 'browser') => { prefs.saves = where; savePrefs(); };
     go('in', async () => (await ready).signIn());
-    go('sync', () => cloud.sync());
-    go('out', () => cloud.signOut());
+    go('here', async () => { keep('browser'); this.showTitle(); });
+    box.querySelectorAll<HTMLButtonElement>('[data-lang]').forEach((b) => b.addEventListener('click', async () => {
+      await setLang(b.dataset.lang as Lang);
+      this.showCloud(true);
+    }));
+    go('out', async () => { keep('browser'); await cloud.signOut(); });
     const forget = box.querySelector<HTMLButtonElement>('[data-c="forget"]');
     forget?.addEventListener('click', (e) => {
       if (forget.dataset.armed) return;
@@ -2322,12 +2345,33 @@ export class Controller {
       forget.dataset.armed = '1';
       forget.textContent = 'Are you sure? Click again';
     });
-    go('forget', async () => { await cloud.forget(); this.toast('Your cloud data is deleted. The saves in this browser remain.'); });
+    go('forget', async () => {
+      keep('browser');
+      try { await cloud.forget(); } catch (err) { if (cloud.user) keep('cloud'); throw err; }
+      this.toast('Your cloud data is deleted. The saves in this browser remain.');
+    });
+  }
+
+  private cloudLine(): string {
+    return cloud.state === 'failed' ? 'The cloud cannot be reached just now. Your saves wait in this browser and will be sent by themselves.'
+      : 'Your games save themselves to the cloud. Sign in on another device to go on there.';
   }
 
   /** News of the cloud: dialogs that show it are drawn anew. */
   private cloudChanged(): void {
-    if (this.cloudOpen) this.showCloud();
-    else if (this.savesOpen && cloud.state !== 'busy' && !(document.activeElement instanceof HTMLInputElement)) void this.showSaves(this.savesOpen);
+    if (cloud.user && prefs.saves !== 'cloud') { prefs.saves = 'cloud'; savePrefs(); }
+    // Signed out from elsewhere: say so, rather than quietly save here only.
+    if (!cloud.user && cloud.state !== 'failed' && prefs.saves === 'cloud') {
+      prefs.saves = undefined;
+      savePrefs();
+      this.toast('You are signed out of the cloud. Games are saved only in this browser until you sign in again.');
+    }
+    document.querySelector('#modal [data-t="cloud"] small')?.classList.toggle('hidden', !cloud.user);
+    if (this.cloudOpen === 'account' || (this.cloudOpen && cloud.user)) {
+      if (cloud.user && this.cloudOpen !== 'account') {
+        this.showTitle();
+        this.toast('Done. From now on your games save themselves to the cloud.');
+      } else this.showCloud();
+    } else if (this.savesOpen && cloud.state !== 'busy' && !(document.activeElement instanceof HTMLInputElement)) void this.showSaves(this.savesOpen);
   }
 }

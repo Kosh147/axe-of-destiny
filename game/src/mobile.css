@@ -80,6 +80,8 @@
 
   .title-screen .menu { width: min(320px, 100%); gap: 8px; }
   .title-screen .langs button { min-height: 36px; min-width: 92px; }
+  .where button { min-height: 44px; }
+  @media (orientation: portrait) { .where { grid-template-columns: 1fr; } }
   .rcards { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
   .rcard button { min-height: 38px; }
   .dip-actions button, .tabs button { flex: 1 1 auto; justify-content: center; }

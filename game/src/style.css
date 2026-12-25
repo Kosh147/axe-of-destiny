@@ -641,6 +641,14 @@ button[data-action="end"].ready {
 .hall .won .points b { color: #8a5a0a; }
 .conflict { border-left: 3px solid #8a2216; background: rgba(120, 80, 30, 0.08); padding: 6px 12px 10px; margin-bottom: 10px; }
 .conflict p { margin: 4px 0; }
+.where { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0; }
+.where button { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px 16px; text-align: left; line-height: 1.4; white-space: normal; }
+.where button b { font-size: 17px; }
+.where button span { font-weight: normal; font-size: 13.5px; }
+#modal:has(.where) { width: min(660px, 94vw); max-width: 660px; }
+.where ~ .langs { display: flex; gap: 6px; justify-content: center; }
+.where ~ .langs button.on { border-color: var(--gold); color: var(--gold); }
+[data-t="cloud"] small { font-weight: normal; opacity: 0.75; margin-left: 6px; }
 #modal:has(.hall) { min-width: min(520px, 92vw); }
 
 /* ─── The world in small, and the realm window ─── */
