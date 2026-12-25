@@ -1,6 +1,6 @@
 import { DIRS, idx, inBounds } from './grid';
 import type { Army, GameState, Point } from './types';
-import { hostileMask, stepCost } from './world';
+import { hostileMask, needsShip, stepCost } from './world';
 
 export interface PathStep extends Point {
   /** Cumulative cost from the start. */
@@ -52,6 +52,9 @@ export function reachOf(s: GameState, a: Army, max: number): Reach {
   const closed = new Uint8Array(n);
   const start = idx(s, a.x, a.y);
   const hostile = hostileMask(s, a.owner);
+  // Costs depend on the tile stepped from only for ships leaving the shore.
+  const here = { ...a };
+  const onFoot = needsShip(a);
   const { heap, push, pop } = makeHeap();
   cost[start] = 0;
   push(0, start);
@@ -59,10 +62,10 @@ export function reachOf(s: GameState, a: Army, max: number): Reach {
     const [, cur] = pop();
     if (closed[cur]) continue;
     closed[cur] = 1;
-    if (cur !== start && (hostile[cur] || (!a.ship && !a.sky && s.terrain[cur] === 'ocean'))) continue;
+    if (cur !== start && (hostile[cur] || (onFoot && s.terrain[cur] === 'ocean'))) continue;
     const cx = cur % s.width, cy = Math.floor(cur / s.width);
-    // Costs depend on the tile stepped from only for ships leaving the shore.
-    const here = { ...a, x: cx, y: cy };
+    here.x = cx;
+    here.y = cy;
     for (const d of DIRS) {
       const nx = cx + d.x, ny = cy + d.y;
       if (!inBounds(s, nx, ny)) continue;
@@ -105,6 +108,7 @@ export function findPath(s: GameState, a: Army, tx: number, ty: number): PathSte
   const { heap, push, pop } = makeHeap();
   const hostile = hostileMask(s, a.owner);
 
+  const onFoot = needsShip(a);
   g[start] = 0;
   push(h(start), start);
   while (heap.length) {
@@ -114,7 +118,7 @@ export function findPath(s: GameState, a: Army, tx: number, ty: number): PathSte
     if (cur === goal) break;
     const cx = cur % s.width, cy = Math.floor(cur / s.width);
     // Warriors without a ship who step aboard one at sea go no further on foot.
-    if (!a.ship && !a.sky && cur !== start && s.terrain[cur] === 'ocean') continue;
+    if (onFoot && cur !== start && s.terrain[cur] === 'ocean') continue;
     for (const d of DIRS) {
       const nx = cx + d.x, ny = cy + d.y;
       if (!inBounds(s, nx, ny)) continue;

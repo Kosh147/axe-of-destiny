@@ -7,6 +7,8 @@
 import { economy } from './settlement';
 import type { Diplomacy, GameState, Relation } from './types';
 import { newId } from './world';
+import { realmPower } from './items';
+import { TRADE_POWER } from '../data/powers';
 import { UNITS } from '../data/units';
 import { TEMPERS } from '../content/rivals';
 
@@ -295,7 +297,7 @@ export function executeHostage(s: GameState, holder: number, of: number): string
 export function tradeSources(s: GameState, p: number): { name: string; amount: number }[] {
   const tax = (id: number) => s.settlements.filter((t) => t.owner === id).reduce((n, t) => n + economy(s, t).income, 0);
   return s.players.filter((o) => o.id !== p && o.alive && tradeLevel(s, p, o.id) > 0)
-    .map((o) => ({ name: o.name, amount: Math.round((tax(p) + tax(o.id)) * TRADE_MULT[tradeLevel(s, p, o.id)]) }));
+    .map((o) => ({ name: o.name, amount: Math.round((tax(p) + tax(o.id)) * TRADE_MULT[tradeLevel(s, p, o.id)] * (realmPower(s, p, 'trade') ? TRADE_POWER : 1)) }));
 }
 
 export const tradeIncome = (s: GameState, p: number): number => tradeSources(s, p).reduce((n, t) => n + t.amount, 0);

@@ -17,6 +17,7 @@ import { TERRAIN } from '../data/terrain';
 import { BUILDINGS } from '../core/building';
 import { DIFFICULTIES } from '../data/difficulty';
 import { SPELLS } from '../data/spells';
+import { POWERS } from '../data/powers';
 import { SIZE_NAMES } from '../core/settlement';
 import { DEFAULT_NAMES, PATHS } from '../core/newGame';
 import { VICTORY_INFO } from '../core/actions';
@@ -39,7 +40,7 @@ const allTexts = (): string[] => [
   ...Object.values(TERRAIN).map((x) => x.name),
   ...Object.values(BUILDINGS).flatMap((b) => [b.name, b.text]),
   ...Object.values(DIFFICULTIES).flatMap((d) => [d.name, d.blurb]),
-  ...Object.values(SPELLS).flatMap((x) => [x.name, x.text]),
+  ...Object.values(SPELLS).flatMap((x) => [x.name, x.text]), ...Object.values(POWERS).flatMap((x) => [x.brief, x.text]),
   ...Object.values(VICTORY_INFO).flatMap((v) => [v.label, v.text]),
   ...Object.values(TEMPERS).flatMap((x) => [x.name, x.blurb]), ...Object.values(RIVAL_WORDS).flatMap((x) => Object.values(x)),
   ...TITLES.map((x) => x.name),

@@ -4,8 +4,9 @@
 import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from '../content/quests';
 import { disc, idx } from './grid';
 import { artefactCount, describeItem } from './items';
+import { newLair } from './lairs';
 import { rand } from './rng';
-import type { GameState, PathId, Player, StatKey } from './types';
+import type { GameState, PathId, Player, ShipMagic, StatKey } from './types';
 import { armiesAt, makeUnit, newId, reveal, settlementById } from './world';
 import { ARMY_MAX, isHero, ownKind, UNITS } from '../data/units';
 
@@ -41,11 +42,25 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
   p.quest.baseline = { ...p.stats };
   if (q.final) for (const o of s.players) if (o.id !== player && o.alive)
     (s.reports[o.id] ??= []).push(`${q.god} has set ${p.name} the last task of all: \u201c${describeObjective(q.objective)}\u201d. Once it is done, the saga is theirs.`);
-  // A god who asks for monsters slain shows where they lair.
+  // A god who asks for monsters slain sees to it that there are some, and shows where they lair.
   if (q.objective.type === 'stat' && q.objective.stat === 'lairsCleared') {
+    const enough = q.objective.count + 1;
+    // Wyrms do not count: few can face one.
+    for (let k = 0; k < 12 && s.lairs.filter((l) => l.kind !== 'wyrm').length < enough; k++) if (!newLair(s)) break;
     const home = settlementById(s, p.capitalId);
     if (home) for (const l of [...s.lairs].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, q.objective.count + 1))
       for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
+  }
+  // And one who asks for a rival's seat shows the nearest.
+  if (q.objective.type === 'stat' && q.objective.stat === 'capitalsTaken') {
+    const home = settlementById(s, p.capitalId);
+    const seats = s.players.filter((o) => o.id !== player && o.alive).map((o) => settlementById(s, o.capitalId)).filter((t) => !!t);
+    const far = (t: { x: number; y: number }) => (home ? Math.hypot(t.x - home.x, t.y - home.y) : 0);
+    const seat = seats.sort((a, b) => far(a) - far(b))[0];
+    if (seat) {
+      for (const t of disc(s, seat.x, seat.y, 2)) p.explored[idx(s, t.x, t.y)] = 1;
+      (s.reports[player] ??= []).push(`${q.god} shows you the nearest of your rivals’ capitals: ${seat.name}.`);
+    }
   }
   return null;
 }
@@ -102,6 +117,9 @@ export function describeObjective(o: Objective): string {
   }
 }
 
+/** What the magic ships are called. */
+export const SHIP_NAMES: Record<ShipMagic, string> = { river: 'A river ship', storm: 'A storm ship' };
+
 export function describeReward(r: Reward, path?: PathId): string {
   const kind = (t: Reward & { unit: unknown }) => (path ? ownKind(path, t.unit as never) : (t.unit as never));
   switch (r.type) {
@@ -109,6 +127,7 @@ export function describeReward(r: Reward, path?: PathId): string {
     case 'units': return `${r.count} ${r.count === 1 ? UNITS[kind(r)].name : UNITS[kind(r)].plural}`;
     case 'unlock': return `${UNITS[kind(r)].plural} may be recruited`;
     case 'skyship': return 'A flying ship';
+    case 'ship': return SHIP_NAMES[r.magic];
     case 'gold': return `${r.amount} gold`;
     case 'blessing': return `${r.blessing.name} (+1 ${r.blessing.yield} on ${r.blessing.terrain === 'grass' ? 'grassland' : r.blessing.terrain})`;
     case 'reveal': return 'Knowledge of distant lands';
@@ -185,7 +204,15 @@ function grant(s: GameState, player: number, r: Reward): void {
       const mine = s.armies.filter((a) => a.owner === player && a.units.length);
       const atCap = cap ? mine.filter((a) => a.x === cap.x && a.y === cap.y) : [];
       const army = [...(atCap.length ? atCap : mine)].sort((a, b) => b.units.length - a.units.length)[0];
-      if (army) { army.ship = true; army.sky = true; }
+      if (army) { army.ship = true; army.sky = true; delete army.magic; }
+      break;
+    }
+    case 'ship': {
+      // The largest crew at the capital that has nothing better takes it; otherwise it waits on the shore there.
+      const here = s.armies.filter((a) => a.owner === player && (!cap || (a.x === cap.x && a.y === cap.y)) && !a.sky && !a.magic)
+        .sort((a, b) => b.units.length - a.units.length)[0];
+      if (here) { here.ship = true; here.magic = r.magic; }
+      else if (cap) (s.beached ??= []).push({ id: newId(s), owner: player, x: cap.x, y: cap.y, sky: false, magic: r.magic });
       break;
     }
     case 'reveal':

@@ -20,6 +20,12 @@ export interface UnitDef {
   /** Terrains this unit crosses as if they were grassland. */
   fastIn?: TerrainId[];
   militia?: boolean;
+  /** Flies over land and sea on the map (never in battle). */
+  flies?: boolean;
+  /** Crosses the sea without a ship, over the waves or along the bottom, at this cost a tile. */
+  seaCost?: number;
+  /** What a bane-weapon knows it by (data/powers.ts). */
+  kin?: 'wyrm' | 'giant';
   /** A hero: leads, carries artefacts, and is counted by quests that ask for heroes. */
   hero?: boolean;
   /** Shoots bolts of magic: not stopped by anyone in the way, and walls give no cover. */
@@ -30,15 +36,26 @@ export const UNITS: Record<UnitType, UnitDef> = {
   // Each people has its own hero.
   hero:      { name: 'Jarl', plural: 'Jarls',          short: 'Jarl', melee: 6, missile: 0, range: 0, hp: 6, move: 12, cost: 150, carriesMagic: true, hero: true },
   elfLord:   { name: 'Elf-lord', plural: 'Elf-lords',  short: 'Lord', melee: 5, missile: 4, range: 5, hp: 5, move: 13, cost: 160, carriesMagic: true, hero: true, fastIn: ['forest'] },
-  jotun:     { name: 'Jotun', plural: 'Jotnar',        short: 'Jtn',  melee: 8, missile: 0, range: 0, hp: 8, move: 10, cost: 170, carriesMagic: true, hero: true },
+  jotun:     { name: 'Jotun', plural: 'Jotnar',        short: 'Jtn',  melee: 8, missile: 0, range: 0, hp: 8, move: 10, cost: 170, carriesMagic: true, hero: true, kin: 'giant' },
   thane:     { name: 'Dwarf Thane', plural: 'Dwarf Thanes', short: 'Thn', melee: 7, missile: 0, range: 0, hp: 7, move: 11, cost: 155, carriesMagic: true, hero: true, fastIn: ['hills', 'mountains'] },
   swordsman: { name: 'Swordsman', plural: 'Swordsmen',    short: 'Swd',  melee: 4, missile: 0, range: 0, hp: 3, move: 10, cost: 60, colonist: true },
   archer:    { name: 'Archer', plural: 'Archers',       short: 'Arc',  melee: 2, missile: 4, range: 4, hp: 2, move: 10, cost: 80, colonist: true },
-  wizard:    { name: 'Wizard', plural: 'Wizards',       short: 'Wiz',  melee: 1, missile: 5, range: 5, hp: 3, move: 10, cost: 140, magic: true },
+  wizard:    { name: 'Wizard', plural: 'Wizards',       short: 'Wiz',  melee: 1, missile: 5, range: 5, hp: 3, move: 10, cost: 140, magic: true, carriesMagic: true },
   berserker: { name: 'Berserker', plural: 'Berserkers',    short: 'Ber',  melee: 7, missile: 0, range: 0, hp: 4, move: 10, cost: 95 },
   elfArcher: { name: 'Elf Archer', plural: 'Elf Archers',   short: 'Elf',  melee: 2, missile: 5, range: 4, hp: 2, move: 12, cost: 130, fastIn: ['forest'] },
-  troll:     { name: 'Troll', plural: 'Trolls',        short: 'Trl',  melee: 6, missile: 0, range: 0, hp: 5, move: 9,  cost: 100, regen: 1 },
+  troll:     { name: 'Troll', plural: 'Trolls',        short: 'Trl',  melee: 6, missile: 0, range: 0, hp: 5, move: 9,  cost: 100, regen: 1, kin: 'giant' },
   dwarf:     { name: 'Dwarf Axeman', plural: 'Dwarf Axemen', short: 'Dwf',  melee: 5, missile: 0, range: 0, hp: 4, move: 10, cost: 95, fastIn: ['hills', 'mountains'] },
+  // Gifts of the gods: they come with quests and cannot be hired.
+  drake:     { name: 'Drake', plural: 'Drakes',        short: 'Drk',  melee: 7, missile: 0, range: 0, hp: 6, move: 16, cost: 0, flies: true, kin: 'wyrm' },
+  skeleton:  { name: 'Bone Warrior', plural: 'Bone Warriors', short: 'Bon', melee: 4, missile: 0, range: 0, hp: 3, move: 10, cost: 0, seaCost: 3 },
+  ogre:      { name: 'Ogre', plural: 'Ogres',          short: 'Ogr',  melee: 7, missile: 0, range: 0, hp: 6, move: 11, cost: 0, kin: 'giant' },
+  fireGiant: { name: 'Fire Giant', plural: 'Fire Giants', short: 'Fgt', melee: 8, missile: 0, range: 0, hp: 8, move: 11, cost: 0, fastIn: ['hills', 'mountains'], kin: 'giant' },
+  frostGiant: { name: 'Frost Giant', plural: 'Frost Giants', short: 'Ice', melee: 8, missile: 0, range: 0, hp: 8, move: 11, cost: 0, fastIn: ['tundra', 'mountains'], kin: 'giant' },
+  // Wizards of the elements: one of each Path's gods sends them.
+  seaWizard: { name: 'Sea Wizard', plural: 'Sea Wizards', short: 'Sea', melee: 2, missile: 6, range: 5, hp: 4, move: 11, cost: 0, magic: true, carriesMagic: true, seaCost: 1 },
+  windWizard: { name: 'Wind Wizard', plural: 'Wind Wizards', short: 'Wnd', melee: 2, missile: 6, range: 5, hp: 4, move: 15, cost: 0, magic: true, carriesMagic: true },
+  fireWizard: { name: 'Fire Wizard', plural: 'Fire Wizards', short: 'Fir', melee: 2, missile: 7, range: 5, hp: 4, move: 11, cost: 0, magic: true, carriesMagic: true, fastIn: ['hills', 'mountains'] },
+  necromancer: { name: 'Necromancer', plural: 'Necromancers', short: 'Nec', melee: 2, missile: 6, range: 5, hp: 4, move: 12, cost: 0, magic: true, carriesMagic: true, seaCost: 3 },
   farmer:    { name: 'Farmer', plural: 'Farmers',       short: 'Frm',  melee: 2, missile: 0, range: 0, hp: 2, move: 0,  cost: 0, militia: true },
   slinger:   { name: 'Slinger', plural: 'Slingers',      short: 'Sln',  melee: 1, missile: 3, range: 3, hp: 2, move: 0,  cost: 0, militia: true },
   housecarl: { name: 'Housecarl', plural: 'Housecarls',    short: 'Hsc',  melee: 5, missile: 0, range: 0, hp: 4, move: 0,  cost: 0, militia: true },
@@ -46,12 +63,12 @@ export const UNITS: Record<UnitType, UnitDef> = {
   // Monsters of the wild. They never leave their lairs.
   wolf:      { name: 'Wolf', plural: 'Wolves',          short: 'Wlf',  melee: 3, missile: 0, range: 0, hp: 2, move: 0,  cost: 0, militia: true },
   draugr:    { name: 'Draugr', plural: 'Draugar',       short: 'Drg',  melee: 5, missile: 0, range: 0, hp: 4, move: 0,  cost: 0, militia: true },
-  wyrm:      { name: 'Wyrm', plural: 'Wyrms',           short: 'Wyr',  melee: 9, missile: 5, range: 3, hp: 14, move: 0,  cost: 0, militia: true },
-  serpent:   { name: 'Sea serpent', plural: 'Sea serpents', short: 'Srp', melee: 5, missile: 0, range: 0, hp: 8, move: 0,  cost: 0, militia: true },
+  wyrm:      { name: 'Wyrm', plural: 'Wyrms',           short: 'Wyr',  melee: 9, missile: 5, range: 3, hp: 14, move: 0,  cost: 0, militia: true, kin: 'wyrm' },
+  serpent:   { name: 'Sea serpent', plural: 'Sea serpents', short: 'Srp', melee: 5, missile: 0, range: 0, hp: 8, move: 0,  cost: 0, militia: true, kin: 'wyrm' },
   // Met by chance in the wild (core/encounters.ts).
   spider:    { name: 'Giant spider', plural: 'Giant spiders', short: 'Spd', melee: 4, missile: 0, range: 0, hp: 3, move: 0, cost: 0, militia: true },
   bear:      { name: 'Cave bear', plural: 'Cave bears',  short: 'Ber',  melee: 6, missile: 0, range: 0, hp: 7, move: 0,  cost: 0, militia: true },
-  giant:     { name: 'Mountain giant', plural: 'Mountain giants', short: 'Gnt', melee: 8, missile: 0, range: 0, hp: 9, move: 0, cost: 0, militia: true },
+  giant:     { name: 'Mountain giant', plural: 'Mountain giants', short: 'Gnt', melee: 8, missile: 0, range: 0, hp: 9, move: 0, cost: 0, militia: true, kin: 'giant' },
   kraken:    { name: 'Kraken', plural: 'Krakens',       short: 'Krk',  melee: 6, missile: 0, range: 0, hp: 11, move: 0, cost: 0, militia: true },
 };
 

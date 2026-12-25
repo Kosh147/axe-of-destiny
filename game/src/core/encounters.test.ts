@@ -31,6 +31,7 @@ describe('meetings in the wild', () => {
     for (const t of ['forest', 'mountains', 'hills', 'ocean'] as TerrainId[]) {
       const at = wild(s, t);
       const a = band(s, at.x, at.y, ['hero', 'swordsman']);
+      a.ship = t === 'ocean';
       let met = 0;
       for (let k = 0; k < 1500; k++) {
         const kind = rollEncounter(s, a);

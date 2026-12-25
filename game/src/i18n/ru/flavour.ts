@@ -113,6 +113,23 @@ export const FLAVOUR: Record<string, string> = {
   'Healing Moss': 'Целебный мох',
   'Wyrm-scale Byrnie': 'Бирни из чешуи змея',
   'Dragon-tooth Sword': 'Меч из драконьего зуба',
+  'Giant-feller': 'Гроза великанов',
+  'Ægir’s Cup': 'Чаша Эгира',
+  'Frozen Rune': 'Ледяная руна',
+  'Knotted Wind-rope': 'Верёвка с узлами ветра',
+  'Thief’s Candle': 'Воровская свеча',
+  'Ring of Nine Nights': 'Кольцо девяти ночей',
+
+  // ─── Barks of the gods' gifts ───
+  '*sneezes a spark*': '*чихает искрой*', '*tiny burp*': '*крошечная отрыжка*', '*offended squawk*': '*обиженный писк*',
+  '*rattle*': '*стук костей*', 'Who has my other foot?': 'У кого моя вторая нога?', 'Welcome.': 'Добро пожаловать.', '*clack*': '*щёлк*',
+  'Is it lunch?': 'Уже обед?', 'Me carry the big one.': 'Моя нести большого.', 'Thump.': 'Бум.', 'Hey!': 'Эй!',
+  'Warm work.': 'Жаркая работёнка.', 'Mind the beard. It is lit.': 'Осторожно, борода горит.', 'Well done.': 'Хорошо прожарен.', 'Pssst!': 'Пш-ш-ш!',
+  'Shut the door.': 'Дверь закрой.', 'Bit mild for me.': 'Тепловато тут.', 'Frozen stiff.': 'Застыл насмерть.', 'A crack!': 'Трещина!',
+  'The tide is with us.': 'Прилив за нас.', 'Washed away.': 'Смыло.', 'I am quite wet enough!': 'Я и так мокрый!',
+  'Hold on to your hats.': 'Держите шапки.', 'Gone with the wind.': 'Унесён ветром.', 'That took my breath away.': 'Аж дух захватило.',
+  'Has anyone got a light? I have.': 'Огоньку не найдётся? У меня найдётся.', 'Toast.': 'Подгорел.', 'My other beard!': 'Моя вторая борода!',
+  'Up you get, friends.': 'Подъём, друзья.', 'You start on Monday.': 'Выходишь с понедельника.', 'I have died of worse.': 'Умирал и не от такого.',
 
   // ─── Battle barks ───
   'For glory!': 'За славу!',

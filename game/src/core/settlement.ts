@@ -96,7 +96,7 @@ export function militiaTypeFor(index: number, size: number, st?: Pick<Settlement
 
 export function wallFactor(st: Settlement): number {
   const size = sizeOf(st.pop);
-  if (size === 0 || st.monastery) return 0;
+  if (size === 0 || st.monastery || st.breached) return 0;
   if (size >= 3 || st.built?.includes('stoneWalls')) return 0.3; // stone walls
   if (size === 2 || st.built?.includes('palisade')) return 0.15; // wooden palisade
   return 0;

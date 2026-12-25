@@ -40,6 +40,17 @@ function reach(s: GameState, c: Castle): Set<number> {
   return seen;
 }
 
+/** Tiles where a band as strong as this would be caught in the open, as far as `player` knows the castles. */
+export function underCastles(s: GameState, player: number, units: Unit[]): Set<number> {
+  const mine = power(units), out = new Set<number>();
+  for (const c of s.castles) {
+    if (c.owner === player || !s.players[player].explored[idx(s, c.x, c.y)] || power(c.garrison) < mine) continue;
+    if (c.owner !== null && (!s.players[c.owner].alive || relation(s, c.owner, player) === 'peace')) continue;
+    for (const i of reach(s, c)) out.add(i);
+  }
+  return out;
+}
+
 interface Target { x: number; y: number; units: Unit[]; settlementId?: number }
 
 function targetsFor(s: GameState, c: Castle, victim: number): Target[] {
@@ -81,6 +92,8 @@ export function castleSallies(s: GameState, victim: number): void {
 function sally(s: GameState, c: Castle, victim: number, t: Target): void {
   const st = t.settlementId != null ? s.settlements.find((x) => x.id === t.settlementId) : undefined;
   const lord = c.owner, castle = castleName(s, c);
+  // Whoever is struck learns where the blow came from.
+  s.players[victim].explored[idx(s, c.x, c.y)] = 1;
   const tell = (msg: string) => { if (lord !== null) report(s, lord, msg); };
   if (lord !== null) onAttack(s, lord, victim, st ? 'settlement' : 'army');
   const battle = resolveBattle(s, c.garrison, t.units, st ? wallFactor(st) : 0, s.terrain[idx(s, t.x, t.y)]);

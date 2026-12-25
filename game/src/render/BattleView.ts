@@ -2,7 +2,7 @@
 
 import { isPhone, screenResolution } from '../touch';
 import { Application, Container, Graphics, Text } from 'pixi.js';
-import { BH, BW, type Battle, type BattleEvent, type BUnit, unitById } from '../core/battle';
+import { BH, BW, type Battle, type BattleEvent, type BUnit, isBound, unitById } from '../core/battle';
 import type { UnitType } from '../core/types';
 import { tileHash } from '../core/rng';
 import { TERRAIN } from '../data/terrain';
@@ -608,6 +608,9 @@ export class BattleView {
     t.body.ellipse(0, r * 0.72, r * 0.9, r * 0.3).stroke({ width: 2.5, color: done ? shade(color, -0.4) : color });
     drawFigure(t.body, u.type, done ? shade(color, -0.35) : color, r * 1.2, dir, 0, -r * 0.12, this.races[u.side]);
     t.body.alpha = done ? 0.75 : 1;
+    // Rooted to the spot: ice about the feet.
+    if (this.battle && isBound(this.battle, u)) for (const k of [-0.9, -0.5, 0, 0.5, 0.9])
+      t.body.poly([k * r - r * 0.24, r * 0.95, k * r + (k < 0 ? -1 : 1) * r * 0.08, r * (0.1 + Math.abs(k) * 0.3), k * r + r * 0.24, r * 0.95]).fill({ color: 0xbfe8ff, alpha: 0.85 }).stroke({ width: 1, color: 0x2f5f7f, alpha: 0.8 });
     if (star) t.body.star(r * 0.75, -r * 0.75, 5, 6, 3).fill(0xffd34d).stroke({ width: 1, color: 0x5a3a00 });
     t.hpBar.clear();
     const w = c * 0.6, frac = Math.max(0, u.hp) / u.st.hp;
@@ -1110,7 +1113,7 @@ export class BattleView {
           await this.tween(70, (k) => tok.body.scale.set(0.92 + 0.08 * k, 1.07 - 0.07 * k), easeOut);
           tok.body.scale.set(1);
           this.lastBlow = { x: (home.x + z.x) / 2 + (z.x - home.x) * 0.3, y: (home.y + z.y) / 2 - this.cell * 0.1, dir };
-          if (u && ['berserker', 'troll', 'wyrm', 'dwarf', 'giant', 'bear', 'kraken'].includes(u.type)) void this.shake(3, 140);
+          if (u && ['berserker', 'troll', 'wyrm', 'dwarf', 'giant', 'bear', 'kraken', 'ogre', 'fireGiant', 'frostGiant', 'drake'].includes(u.type)) void this.shake(3, 140);
           await this.tween(220, (k) => { tok.body.rotation = dir * 0.28 * (1 - k); tok.root.position.set(home.x + (z.x - home.x) * 0.45 * (1 - k), home.y + (z.y - home.y) * 0.45 * (1 - k)); }, easeInOut);
           tok.root.position.set(home.x, home.y);
           tok.body.rotation = 0;
@@ -1151,8 +1154,9 @@ export class BattleView {
         }
         case 'spell': {
           const tgt = unitById(b, e.target);
-          const color = e.spell === 'fireball' ? 0x9fd4ff : e.spell === 'heal' ? 0x7ee07e : 0xb07cff;
-          if (u && tgt) { sound.play(e.spell === 'heal' ? 'heal' : 'spell'); await this.projectile(u, tgt, color, 7); }
+          const color = e.spell === 'fireball' ? 0x9fd4ff : e.spell === 'heal' ? 0x7ee07e : e.spell === 'bind' ? 0xbfe8ff : 0xb07cff;
+          if (e.spell === 'summon') { sound.play('spell'); if (tok) this.burst(tok.root.x, tok.root.y - this.cell * 0.3, 0xffd34d, 16); }
+          else if (u && tgt) { sound.play(e.spell === 'heal' ? 'heal' : 'spell'); await this.projectile(u, tgt, color, 7); }
           break;
         }
         case 'hit':
@@ -1201,6 +1205,21 @@ export class BattleView {
           if (tok && u && sometimes(0.15)) this.say(tok, u, 'miss');
           await this.tween(60, () => {});
           break;
+        case 'bound':
+          if (tok && u) { this.float('bound!', tok.root.x, tok.root.y, 0xbfe8ff); this.burst(tok.root.x, tok.root.y + this.cell * 0.2, 0xd8f2ff, 12); this.drawToken(tok, u, false, false); }
+          break;
+        case 'arrive': {
+          // Down out of the sky.
+          if (!u) break;
+          const nt = this.makeToken(u);
+          this.drawToken(nt, u, false, false);
+          const y1 = nt.root.y;
+          await this.tween(480, (k) => { nt.root.y = y1 - this.cell * 3 * (1 - k); nt.root.alpha = Math.min(1, k * 2); }, easeOut);
+          nt.root.y = y1;
+          sound.play('hit');
+          this.burst(nt.root.x, y1 + this.cell * 0.25, 0xd8c8a0, 14);
+          break;
+        }
         case 'heal':
           if (tok) { this.float('+', tok.root.x, tok.root.y, 0x7ee07e); this.burst(tok.root.x, tok.root.y, 0x9ff0a0, 10); }
           break;

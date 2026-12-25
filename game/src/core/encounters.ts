@@ -4,12 +4,13 @@
 
 import { autoResolve, battleResult, createBattle, type Battle, type BattleResult, type Side } from './battle';
 import { idx } from './grid';
-import { dropItemsOfDead, pickUpItems, unitStats } from './items';
+import { dropItemsOfDead, pickUpItems, raiseFallen, unitStats } from './items';
 import { hoardTreasure } from './lairs';
 import { extendedRules } from './quests';
 import { rand } from './rng';
 import type { Army, Difficulty, GameState, TerrainId, Unit, UnitType } from './types';
 import { armyById, castleAt, exhaust, isOpenWater, lairAt, makeUnit, maxMoves, newId, settlementAt, spendMoves, woundedBy } from './world';
+import { UNITS } from '../data/units';
 import { moddable } from './mods';
 
 export type EncounterKind = 'spiders' | 'giant' | 'bear' | 'dead' | 'kraken';
@@ -46,6 +47,9 @@ export function rollEncounter(s: GameState, a: Army): EncounterKind | null {
   const i = idx(s, a.x, a.y), t = s.terrain[i];
   const chance = CHANCE[t];
   if (!chance || a.sky || s.roads[i] || a.met === s.turn) return null;
+  // Krakens want ships; nothing bars the way of those on the wing.
+  if (t === 'ocean' && !a.ship) return null;
+  if (!a.ship && a.units.every((u) => UNITS[u.type].flies)) return null;
   if (t === 'ocean' ? !isOpenWater(s, a.x, a.y) : settlementAt(s, a.x, a.y) || castleAt(s, a.x, a.y) || lairAt(s, a.x, a.y)) return null;
   if (rand(s) >= chance * TEMPER[s.settings.difficulty ?? 'normal']) return null;
   const kinds = (Object.keys(ENCOUNTERS) as EncounterKind[]).filter((k) => ENCOUNTERS[k].terrain.includes(t));
@@ -83,6 +87,7 @@ export function finishEncounter(s: GameState, armyId: number, kind: EncounterKin
   const def = ENCOUNTERS[kind], p = s.players[a.owner];
   const say = (msg: string) => (s.reports[a.owner] ??= []).push(msg);
   dropItemsOfDead(s, new Set(a.units.map((u) => u.id).filter((id) => !r.survivors.has(id))), a.x, a.y);
+  const fallen = a.units.filter((u) => !r.survivors.has(u.id));
   a.units = a.units.filter((u) => r.survivors.has(u.id)).map((u) => woundedBy(u, r));
   if (!r.attackerWon || !a.units.length) {
     if (a.units.length) exhaust(a);
@@ -92,6 +97,7 @@ export function finishEncounter(s: GameState, armyId: number, kind: EncounterKin
   }
   spendMoves(a, Math.ceil(maxMoves(a) * 0.25));
   p.stats.battlesWon++;
+  if (kind !== 'kraken') raiseFallen(s, a, fallen);
   const gold = between(s, def.gold);
   p.gold += gold;
   const treasure = rand(s) < def.treasure ? hoardTreasure(() => rand(s)) : null;

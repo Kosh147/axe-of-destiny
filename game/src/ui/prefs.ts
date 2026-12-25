@@ -7,11 +7,13 @@ export interface Prefs {
   gore: 'full' | 'mild';
   /** Warriors speak up in battle. */
   barks: boolean;
+  /** The small map in the corner is open (laptops). */
+  minimap: boolean;
 }
 
 const load = (): Prefs => {
-  try { return { gore: 'full', barks: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
-  catch { return { gore: 'full', barks: true }; }
+  try { return { gore: 'full', barks: true, minimap: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
+  catch { return { gore: 'full', barks: true, minimap: true }; }
 };
 
 export const prefs: Prefs = load();

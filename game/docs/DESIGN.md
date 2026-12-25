@@ -25,7 +25,7 @@ Start of turn ─► reports/messages ─► pick a quest (if none active)
   next player ◄── quest check ◄── move armies · fight · raid · build · recruit · diplomacy
 ```
 
-- Turns are **years**, starting in **793 AD** (our choice: the Lindisfarne raid).
+- A turn is a **month** (since 0.21), starting in **793 AD** (our choice: the Lindisfarne raid).
 - Up to **4 players**, one per Path. Each seat is hot-seat human or AI.
 - The game ends when someone completes **their Path's final quest** (Saga mode), when someone completes **N quests** (Short mode, default 20), or when only one player is left.
 - **Elimination:** a player who owns no settlement at the end of their turn is out. If the capital is lost, the largest remaining settlement becomes the new capital.
@@ -51,6 +51,7 @@ Everyone starts with the same human Viking troops. The Path only decides which q
   - **Longships:** they row along a great river at cost 1, as at sea, but must be carried across a stream (+1, as on land). This is the same in both rulesets.
   - **Look:** streams are thin threads. Great rivers are broad and darker, with pale sandy banks and an inked edge, and both open into estuaries where they meet the sea (see section on map art). The hover hint and the panels name the kind of river.
 - **Monster lairs:** they are scattered in the wild, at least 7 tiles from any capital.
+  - **They come back (0.27):** when fewer than two fifths of the first lairs are left, a new one may appear each month (one chance in two), away from settlements and armies. Chieftains within 9 tiles hear of it. Taking a hunting quest makes sure that more lairs than it asks for exist, wyrms not counted.
   - **Wolf packs** in forest and tundra.
   - **Barrows of draugar**, which regenerate.
   - **Troll dens.**
@@ -172,7 +173,17 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 | Farmer / Slinger / Housecarl | 2 / 1 / 4 | – / 2 (2) / – | 1 / 1 / 3 | – | – | Militia |
 | Knight | 5 | – | 5 | – | – | Militia of forts and strongholds, mounted |
 
-**Quest-reward creatures (later):** dragons, drakes (fly on the world map), skeletons (walk underwater), ogres, fire and frost giants, water, fire and air mages, necromancers. Sea serpents roam open ocean as neutral monsters.
+**Creatures the gods give (0.28, both rulesets).** They cannot be hired:
+
+| Unit | Melee | Missile (range) | HP | Move | Notes |
+|---|---|---|---|---|---|
+| Drake | 7 | – | 6 | 16 | Flies over land and sea |
+| Bone warrior | 4 | – | 3 | 10 | Walks under the sea (3 a tile) |
+| Ogre | 7 | – | 6 | 11 | Giant-kind |
+| Fire giant / Frost giant | 8 | – | 8 | 11 | At home in hills and mountains / tundra and mountains |
+| Sea / wind / fire wizard, necromancer | 2 | 6–7 (5) | 4 | 11–15 | Carry magic items. The sea wizard walks on water (1), the necromancer under it (3) |
+
+A group crosses the sea without a ship only if everyone in it can. Krakens and storms trouble only ships.
 
 ### Recruiting
 - Volunteers gather in your **capital**. The pool grows each turn with your honour and fame, and from raids.
@@ -215,7 +226,7 @@ Implemented in `src/core/building.ts`.
   Burning a settlement destroys all its buildings. Seizing one keeps them.
 - **Roads:** built from a settlement panel to another of your settlements, at 20 gold per new tile, over explored land. Moving along a road costs 1 on any land, and roads bridge rivers.
 - **Meetings in the wild (0.21, `src/core/encounters.ts`):** off the roads, each tile marched has a small chance (forest 4%, mountains 6%, hills 2.5%, tundra 1.5%, open sea 1.2%, scaled by difficulty) of a meeting, once a month at most for each army. The number of beasts follows the size of the army. The player fights, auto-resolves or slips away (which ends the march; impossible at sea). Winners take gold and sometimes a treasure.
-- **Castles:** an army builds one where it stands, for 250 gold, using up the rest of its year. A castle cannot be within 3 tiles of another.
+- **Castles:** an army builds one where it stands, a step each month (road and small castle, medium, large: 150, 200 and 300 gold). A castle cannot be within 3 tiles of another.
   - Its garrison fights behind stone walls.
   - Its tower sees 5 tiles.
   - An enemy who walks into an empty castle takes it. Attacking a castle counts like attacking a settlement for diplomacy.
@@ -265,7 +276,10 @@ reward:
 - **Items:** weapons (+melee, +missile, +strikes), armour (+HP), tactical spells (charges), strategic spells (adjacent to target: storm, assassinate, steal, curse, tunnel), global items (income, fertility, trade).
 - **Blessings:** permanent +1 food or +1 goods on one terrain type, e.g. *Hunter's blessing* gives +1 food in forests.
 - **Troops:** heroes, special units, monsters.
-- **Magic ships:** river ship (no river penalty), storm ship (immune to storms), land ship (sails over land).
+- **Magic ships (0.28):** river ship (rows up any stream at sea speed), storm ship (no storm can harm it), flying ship (sails over land). A magic ship stays itself when it is left on the shore and taken again.
+- **Magic on the map (0.28, `src/core/magic.ts`):** a hero or wizard casts at something next to the group (button or X): *Storm* (a third of a ship's crew), *Unseen Blade* (kills the strongest warrior in a camp), *Pilfering* (the storehouse), *Withering* (half the families), *Undermining* (no walls for two months). It counts as an attack, with the same warning. Computer chieftains cast too.
+- **Battle magic (0.28):** *Binding* roots a foe to the spot for three rounds or until it is hurt; *Drake-call* brings a drake for that battle only.
+- **Lasting magic (0.28, `src/data/powers.ts`):** works for as long as the thing is held. For the realm, also from a hall: taxes +20%, trade +50%, faster growth. For the bearer's group: double march, healing every other round, the cauldron that raises some of the fallen, a calm sea. For the bearer: a weapon against dragon-kind or giant-kind.
 - **Knowledge:** reveals part of the world map.
 - **A settlement** of your Path's race, which unlocks the special recruit.
 
@@ -522,7 +536,7 @@ src/
 | **0.4 Diplomacy** ✅ | Relations, trade, honour, hostages, daughters, gifts, messengers between humans; computer chieftains that raid, settle, quest and negotiate |
 | **0.5 Sagas** ✅ | Full trees for the Vanir, Jotnar and Dvergar (15 quests each, each with its own crown quest), difficulty levels, storms and sea serpents, balance (honour, volunteers, quest-driven wars for the AI) |
 | **0.6 World** ✅ | Rivers, roads, castles, settlement buildings, monster lairs with hoards, a monster-hunting quest per Path, AI builders and hunters. Save v5 |
-| 0.6b | Historical map, castle sorties, roaming monsters |
+| 0.6b | Historical map ✅, castle sorties ✅; roaming monsters still to come |
 | **0.7 Art & sound** ✅ | Vector unit figures for every unit and monster (`src/render/figures.ts`), sea animation, synthesised sound effects and generative music by mood (`src/audio/sound.ts`, no audio files), saga intro, sound settings and mute (M) |
 | **0.8 Detail** ✅ | Walls with gates, range display, organic coasts and fjords, meandering rivers, varied tiles, parchment-chart fog, sea life, longships, army banners, god emblems on Yggdrasil, event scenes, icons. **Core** and **Extended** rulesets (Core leaves out buildings, roads, castles and lairs). Save v6 |
 | **0.9 Illumination** ✅ | God portraits, the medieval chart of unexplored lands, Path-styled frames, vellum pages, graphical panels with unit figures, hover tips, woodcut scenes, title backdrop, sayings |
@@ -537,6 +551,9 @@ src/
 | **0.23 In the hand** | The game on a phone: finger gestures, folding panel, layouts for both ways of holding it, home-screen icon. The laptop version is unchanged |
 | **0.24 Remembered** | Score, titles and a hall of fame in the browser; an autosave for each of the last five games; cloud saves with Google sign-in ([CLOUD.md](CLOUD.md)), shown once a Firebase project is set. Next: a shared hall of fame |
 | **0.25 On one page** | On a phone every window fits the screen where it can: event pictures beside their text when it lies on its side, compact new game and diplomacy, one god at a time or the whole tree |
+| **0.26 A living world** | Herds, birds, townsfolk, ox carts, rowing boats and chimney smoke on the map, only to look at; the chart of unknown lands is lettered in runes and Old Norse, with beasts of the sagas and a knotwork border (Old Russian in the Slavic tale) |
+| **0.27 Fair play** | Quests of the four Paths weigh more alike; monsters return to empty dens, and a hunting quest always has prey; computer chieftains rebuild a war band before marching and do not camp under strong castles. A quest against a rival's capital shows the nearest one, and computer chieftains besiege it together; when one is about to win, the others count on each other and attack. Corner map on laptops and a realm window (L): world map, settlements, armies, treasures, a year of past news |
+| **0.28 Gifts of the gods** | Magic cast on the map, things whose magic lasts, magic ships, and creatures that only the gods give; every Path has its own. See *Reward types* and *Creatures the gods give* |
 | **0.17 Wounds and bows** ✅ | Wounds last until the owner's next turn; elf-lords and wizards shoot one tile farther than archers (5); the elf-lord carries a bow |
 | **0.16 Months and gods** ✅ | A turn is a month (from March 793; the date shows in the top bar), quests speak of months' march, Classic defenders climb out over their own walls leaving ladders, defenders outranged by the foe's bows march out, quests give each people's own warriors, wizards only at tier 5 from a neighbouring god, two more neighbour-god quests per tree |
 | **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |

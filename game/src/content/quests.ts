@@ -5,7 +5,7 @@
 // So each tier must ask for more than the one before (core/content.test.ts checks it).
 // Tier = height in the tree; also sets victory points (tier × 10, final quest 100).
 
-import type { Blessing, Item, PathId, SpellKind, StatKey, UnitType } from '../core/types';
+import type { Blessing, Item, PathId, PowerKind, ShipMagic, SpellKind, StatKey, UnitType } from '../core/types';
 import { moddable, onModChange } from '../core/mods';
 
 export type Objective =
@@ -28,6 +28,8 @@ export type Reward =
   | { type: 'unlock'; unit: UnitType }
   /** A flying ship for the army at the capital. */
   | { type: 'skyship' }
+  /** A magic longship. */
+  | { type: 'ship'; magic: ShipMagic }
   | { type: 'gold'; amount: number }
   | { type: 'blessing'; blessing: Blessing }
   | { type: 'reveal'; areas: number };
@@ -48,6 +50,9 @@ export interface QuestDef {
 
 /** A battle charm with limited charges (not an artefact). */
 const charm = (name: string, spell: SpellKind, charges: number): Reward => ({ type: 'item', item: { name, slot: 'charm', spell, charges } });
+
+/** A thing of lasting magic (data/powers.ts), and an artefact. */
+const rune = (name: string, power: PowerKind): Reward => ({ type: 'item', item: { name, slot: 'charm', power, artefact: true } });
 
 const art = (item: Omit<ItemTemplate, 'artefact'>): Reward => ({ type: 'item', item: { ...item, artefact: true } });
 
@@ -100,8 +105,8 @@ const AESIR: QuestDef[] = [
   {
     id: 'aesir.vali', path: 'aesir', god: 'Váli', epithet: 'the Avenger', tier: 2,
     title: 'Born for Vengeance',
-    text: 'Váli was born to avenge Baldr and grew to manhood in a single day. The wild places hold monsters that have killed your people. Clear two lairs.',
-    objective: { type: 'stat', stat: 'lairsCleared', count: 2 },
+    text: 'Váli was born to avenge Baldr and grew to manhood in a single day. The wild places hold monsters that have killed your people. Clear one lair.',
+    objective: { type: 'stat', stat: 'lairsCleared', count: 1 },
     rewards: [art({ name: 'Avenger\u2019s Spear', slot: 'weapon', melee: 1, strikes: 1 })],
   },
   {
@@ -114,8 +119,8 @@ const AESIR: QuestDef[] = [
   {
     id: 'aesir.ull', path: 'aesir', god: 'Ullr', epithet: 'the Bowman', tier: 3,
     title: 'Fire on the Snow',
-    text: 'Ullr hunts on bone skis and never misses. He asks for smoke on the horizon: burn three settlements to the ground.',
-    objective: { type: 'stat', stat: 'burns', count: 3 },
+    text: 'Ullr hunts on bone skis and never misses. He asks for smoke on the horizon: burn two settlements to the ground.',
+    objective: { type: 'stat', stat: 'burns', count: 2 },
     rewards: [art({ name: 'Yew Bow of Ullr', slot: 'bow', missile: 2 }), { type: 'units', unit: 'berserker', count: 2 }],
   },
   {
@@ -135,9 +140,9 @@ const AESIR: QuestDef[] = [
   {
     id: 'aesir.forseti', path: 'aesir', god: 'Forseti', epithet: 'the Lawgiver', tier: 3,
     title: 'The Price of Peace',
-    text: 'In Glitnir’s silver hall Forseti settles every quarrel. Peace needs a full treasury: hold 800 gold at once.',
-    objective: { type: 'gold', count: 800 },
-    rewards: [{ type: 'blessing', blessing: { terrain: 'grass', yield: 'food', name: 'Herdsman’s Blessing' } }],
+    text: 'In Glitnir’s silver hall Forseti settles every quarrel. Peace needs a full treasury: hold 600 gold at once.',
+    objective: { type: 'gold', count: 600 },
+    rewards: [{ type: 'ship', magic: 'river' }, { type: 'blessing', blessing: { terrain: 'grass', yield: 'food', name: 'Herdsman’s Blessing' } }],
   },
   {
     id: 'aesir.idunn', path: 'aesir', god: 'Idunn', epithet: 'Keeper of Apples', tier: 3,
@@ -149,9 +154,9 @@ const AESIR: QuestDef[] = [
   {
     id: 'aesir.hermod', path: 'aesir', god: 'Hermod', epithet: 'the Bold', tier: 4,
     title: 'The Road to Hel',
-    text: 'Hermod rode nine nights through darkness to bargain with Hel herself. He favours the bold who take what they want: sack five settlements.',
-    objective: { type: 'stat', stat: 'sacks', count: 5 },
-    rewards: [art({ name: 'Spear of the Hel-ride', slot: 'weapon', melee: 1, strikes: 1 }), { type: 'units', unit: 'hero', count: 1 }],
+    text: 'Hermod rode nine nights through darkness to bargain with Hel herself. He favours the bold who take what they want: sack three settlements.',
+    objective: { type: 'stat', stat: 'sacks', count: 3 },
+    rewards: [art({ name: 'Spear of the Hel-ride', slot: 'weapon', melee: 1, strikes: 1 }), { type: 'ship', magic: 'storm' }],
   },
   {
     id: 'aesir.aegir', path: 'aesir', god: 'Ægir', epithet: 'the Sea-brewer', tier: 4,
@@ -165,20 +170,20 @@ const AESIR: QuestDef[] = [
     title: 'Pull Down a Rival',
     text: 'Loki loves nothing like a great one brought low. Take, sack or burn the capital of a rival chieftain.',
     objective: { type: 'stat', stat: 'capitalsTaken', count: 1 },
-    rewards: [art({ name: 'Trickster’s Knife', slot: 'weapon', melee: 3 })],
+    rewards: [art({ name: 'Trickster’s Knife', slot: 'weapon', melee: 3 }), { type: 'units', unit: 'drake', count: 1 }],
   },
   {
     id: 'aesir.tyr', path: 'aesir', god: 'Tyr', epithet: 'the One-handed', tier: 5,
     title: 'Oath and Sacrifice',
-    text: 'Tyr gave his hand to the wolf’s jaws to bind Fenrir. War is his worship: win twelve battles in his name.',
-    objective: { type: 'stat', stat: 'battlesWon', count: 12 },
+    text: 'Tyr gave his hand to the wolf’s jaws to bind Fenrir. War is his worship: win ten battles in his name.',
+    objective: { type: 'stat', stat: 'battlesWon', count: 10 },
     rewards: [art({ name: 'Tyr’s Oathblade', slot: 'weapon', melee: 4 })],
   },
   {
     id: 'aesir.thor', path: 'aesir', god: 'Thor', epithet: 'the Thunderer', tier: 5,
     title: 'Thunder Over Midgard',
-    text: 'Thor guards the world of men against the giants. Raise an army fit to stand beside him: thirty warriors.',
-    objective: { type: 'warriors', count: 30 },
+    text: 'Thor guards the world of men against the giants. Raise an army fit to stand beside him: twenty warriors.',
+    objective: { type: 'warriors', count: 20 },
     rewards: [art({ name: 'Girdle of Might', slot: 'armour', melee: 2, hp: 2 }), charm('Thunder-stone', 'fireball', 4)],
   },
   {
@@ -186,27 +191,27 @@ const AESIR: QuestDef[] = [
     title: 'The Queen’s Foresight',
     text: 'Frigg knows every fate and speaks none of them. She watches over hearth and kin: rule 200 families.',
     objective: { type: 'population', count: 200 },
-    rewards: [{ type: 'units', unit: 'hero', count: 2 }, { type: 'blessing', blessing: { terrain: 'hills', yield: 'food', name: 'Shepherd’s Blessing' } }],
+    rewards: [{ type: 'units', unit: 'hero', count: 1 }, charm('Falcon-feather Whistle', 'summon', 2), { type: 'blessing', blessing: { terrain: 'hills', yield: 'food', name: 'Shepherd’s Blessing' } }],
   },
   {
     id: 'aesir.skadi', path: 'aesir', god: 'Skadi', epithet: 'the Snow-shoe Huntress', tier: 3,
     title: 'Weregild for Thiazi',
-    text: 'The giantess came down from the mountains in mail to avenge her father, and took a husband of the gods instead. She still loves the hunt more than the hall: clear three monster lairs, and her wild hunters will run with your berserkers.',
-    objective: { type: 'stat', stat: 'lairsCleared', count: 3 },
-    rewards: [{ type: 'units', unit: 'berserker', count: 2 }, { type: 'units', unit: 'hero', count: 1 }],
+    text: 'The giantess came down from the mountains in mail to avenge her father, and took a husband of the gods instead. She still loves the hunt more than the hall: clear two monster lairs, and her wild hunters will run with your berserkers.',
+    objective: { type: 'stat', stat: 'lairsCleared', count: 2 },
+    rewards: [{ type: 'units', unit: 'berserker', count: 2 }, art({ name: 'Wyrm-bane Spear', slot: 'weapon', melee: 1, power: 'wyrmbane' })],
   },
   {
     id: 'aesir.freya', path: 'aesir', god: 'Freya', epithet: 'Mistress of Seidr', tier: 5,
     title: 'The Craft of Seidr',
-    text: 'It was Freya of the Vanir who first taught seidr to the Aesir, and Odin himself sat at her feet to learn it. She teaches only those whose halls are rich: hold 1,500 gold, and a wizard of your people will learn the wind-craft.',
-    objective: { type: 'gold', count: 1500 },
-    rewards: [{ type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'wizard', count: 1 }, { type: 'units', unit: 'berserker', count: 2 }],
+    text: 'It was Freya of the Vanir who first taught seidr to the Aesir, and Odin himself sat at her feet to learn it. She teaches only those whose halls are rich: hold 1,200 gold, and she will send you a wizard who walks on the waves, and teach others of your people.',
+    objective: { type: 'gold', count: 1200 },
+    rewards: [{ type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'seaWizard', count: 1 }, { type: 'units', unit: 'berserker', count: 2 }],
   },
   {
     id: 'aesir.odin', path: 'aesir', god: 'Odin', epithet: 'the All-father', tier: 6,
     title: 'The Last Oath',
-    text: 'Odin gave an eye for wisdom and hung nine nights on the windswept tree. Now he seeks one mortal to stand for the gods at the world’s end. Hold six god-given artefacts at once, and be that one.',
-    objective: { type: 'artefacts', count: 6 },
+    text: 'Odin gave an eye for wisdom and hung nine nights on the windswept tree. Now he seeks one mortal to stand for the gods at the world’s end. Hold five god-given artefacts at once, and be that one.',
+    objective: { type: 'artefacts', count: 5 },
     rewards: [],
     final: true,
   },
@@ -256,7 +261,7 @@ const VANIR: QuestDef[] = [
     title: 'The Hunt on Skis',
     text: 'Skadi came down from the mountains to avenge her father and married the god of the sea, though she never loved the shore. Hunt down two monster lairs.',
     objective: { type: 'stat', stat: 'lairsCleared', count: 2 },
-    rewards: [art({ name: 'Skadi\u2019s Hunting Bow', slot: 'bow', missile: 2 })],
+    rewards: [art({ name: 'Skadi\u2019s Hunting Bow', slot: 'bow', missile: 2 }), charm('Breath of Winter', 'bind', 3)],
   },
   {
     id: 'vanir.skirnir', path: 'vanir', god: 'Skírnir', epithet: 'the Bright', tier: 2,
@@ -268,8 +273,8 @@ const VANIR: QuestDef[] = [
   {
     id: 'vanir.freyr', path: 'vanir', god: 'Freyr', epithet: 'Lord of Harvests', tier: 3,
     title: 'The Elf-home',
-    text: 'Freyr was given Alfheim, the home of the light elves, as a tooth-gift. Rule five settlements, and the elves will march for you, and Skíðblaðnir, the ship that sails the sky, will carry your army.',
-    objective: { type: 'settlements', count: 5 },
+    text: 'Freyr was given Alfheim, the home of the light elves, as a tooth-gift. Rule seven settlements, and the elves will march for you, and Skíðblaðnir, the ship that sails the sky, will carry your army.',
+    objective: { type: 'settlements', count: 7 },
     rewards: [{ type: 'unlock', unit: 'elfArcher' }, { type: 'units', unit: 'elfArcher', count: 2 }, { type: 'skyship' }],
   },
   {
@@ -282,8 +287,8 @@ const VANIR: QuestDef[] = [
   {
     id: 'vanir.byggvir', path: 'vanir', god: 'Byggvir', epithet: 'of the Barley', tier: 3,
     title: 'Barley and Bread',
-    text: 'Freyr’s little servant brews and bakes, and boasts of it loudly. Rule 100 families to eat his bread.',
-    objective: { type: 'population', count: 100 },
+    text: 'Freyr’s little servant brews and bakes, and boasts of it loudly. Rule 160 families to eat his bread.',
+    objective: { type: 'population', count: 160 },
     rewards: [{ type: 'blessing', blessing: { terrain: 'grass', yield: 'food', name: 'Barley Blessing' } }],
   },
   {
@@ -291,28 +296,28 @@ const VANIR: QuestDef[] = [
     title: 'Orchards Abroad',
     text: 'Without Idunn’s apples the gods grow grey and old. Plant five new colonies, and she will share her fruit with your champions.',
     objective: { type: 'stat', stat: 'colonies', count: 5 },
-    rewards: [{ type: 'units', unit: 'hero', count: 1 }, charm('Basket of Golden Apples', 'heal', 5)],
+    rewards: [{ type: 'units', unit: 'hero', count: 1 }, rune('Basket of Golden Apples', 'growth')],
   },
   {
     id: 'vanir.heid', path: 'vanir', god: 'Heid', epithet: 'the Völva', tier: 4,
     title: 'Seidr',
-    text: 'The wandering seeress sings spells over the high seat. She will teach your warriors her craft if they first prove they can win: eight battles.',
-    objective: { type: 'stat', stat: 'battlesWon', count: 8 },
+    text: 'The wandering seeress sings spells over the high seat. She will teach your warriors her craft if they first prove they can win: ten battles.',
+    objective: { type: 'stat', stat: 'battlesWon', count: 10 },
     rewards: [art({ name: 'Staff of the Völva', slot: 'charm', melee: 1, hp: 1 }), charm('Seidr-song of Dread', 'fear', 3), { type: 'units', unit: 'elfArcher', count: 2 }],
   },
   {
     id: 'vanir.gullveig', path: 'vanir', god: 'Gullveig', epithet: 'Gold-thirst', tier: 4,
     title: 'Thrice Burned',
-    text: 'The Aesir burned Gullveig three times and three times she was reborn. It started the first war in the world. Offer her 600 gold.',
-    objective: { type: 'stat', stat: 'offerings', count: 600 },
-    rewards: [art({ name: 'Gullveig’s Spear', slot: 'weapon', melee: 2 })],
+    text: 'The Aesir burned Gullveig three times and three times she was reborn. It started the first war in the world. Offer her 1,000 gold.',
+    objective: { type: 'stat', stat: 'offerings', count: 1000 },
+    rewards: [art({ name: 'Gullveig’s Spear', slot: 'weapon', melee: 2 }), charm('Wind-knots', 'storm', 3)],
   },
   {
     id: 'vanir.gerd', path: 'vanir', god: 'Gerd', epithet: 'the Radiant', tier: 5,
     title: 'The Giant’s Bride',
-    text: 'When Gerd raised her arms, light shone over sea and sky, and Freyr gave away his sword to win her from the giants. She asks what the elves would give for a lasting peace: rule 200 families who sleep without fear.',
-    objective: { type: 'population', count: 200 },
-    rewards: [{ type: 'blessing', blessing: { terrain: 'hills', yield: 'food', name: 'Gefjon’s Furrow' } }, { type: 'units', unit: 'elfArcher', count: 3 }],
+    text: 'When Gerd raised her arms, light shone over sea and sky, and Freyr gave away his sword to win her from the giants. She asks what the elves would give for a lasting peace: rule 400 families who sleep without fear.',
+    objective: { type: 'population', count: 400 },
+    rewards: [{ type: 'blessing', blessing: { terrain: 'hills', yield: 'food', name: 'Gefjon’s Furrow' } }, rune('Bridle of the Flame-leaper', 'swift')],
   },
   {
     id: 'vanir.thor', path: 'vanir', god: 'Thor', epithet: 'the Thunderer', tier: 5,
@@ -324,22 +329,22 @@ const VANIR: QuestDef[] = [
   {
     id: 'vanir.gymir', path: 'vanir', god: 'Gymir', epithet: 'Father of Gerd', tier: 3,
     title: 'The Bride-price',
-    text: 'Freyr gave away his own sword to win Gerd, daughter of the sea-giant Gymir, and the giant has respected the Vanir ever since. He respects strength above all: win five battles, and the archers of the woods will follow your banner.',
-    objective: { type: 'stat', stat: 'battlesWon', count: 5 },
-    rewards: [{ type: 'units', unit: 'elfArcher', count: 3 }],
+    text: 'Freyr gave away his own sword to win Gerd, daughter of the sea-giant Gymir, and the giant has respected the Vanir ever since. He respects strength above all: win six battles, and one of his frost-bearded kin will walk behind your banner, with an archer of the woods to show him the way.',
+    objective: { type: 'stat', stat: 'battlesWon', count: 6 },
+    rewards: [{ type: 'units', unit: 'frostGiant', count: 1 }, { type: 'units', unit: 'elfArcher', count: 1 }],
   },
   {
     id: 'vanir.mimir', path: 'vanir', god: 'Mímir', epithet: 'Keeper of the Well', tier: 5,
     title: 'The Head in the Well',
     text: 'The Vanir cut off Mímir’s head when the hostage-peace soured, and Odin kept it alive with herbs and charms. From his well beneath the world-tree the head still whispers wisdom. Know half the world, and he will teach a wizard of your people.',
     objective: { type: 'explored', percent: 50 },
-    rewards: [{ type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'wizard', count: 1 }, { type: 'units', unit: 'hero', count: 1 }],
+    rewards: [{ type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'windWizard', count: 1 }, { type: 'units', unit: 'hero', count: 1 }],
   },
   {
     id: 'vanir.njord', path: 'vanir', god: 'Njörd', epithet: 'Lord of Ships', tier: 6,
     title: 'Noatun',
-    text: 'In the Ship-yard, Njörd stills the sea and fills the nets. Rule twelve settlements along the shores of the world, and the Vanir will sing your saga forever.',
-    objective: { type: 'settlements', count: 12 },
+    text: 'In the Ship-yard, Njörd stills the sea and fills the nets. Rule thirty settlements along the shores of the world, and the Vanir will sing your saga forever.',
+    objective: { type: 'settlements', count: 30 },
     rewards: [],
     final: true,
   },
@@ -382,7 +387,7 @@ const JOTNAR: QuestDef[] = [
     title: 'The Stolen Hammer',
     text: 'Thrym once hid Thor’s hammer eight leagues under the earth and asked for a goddess as ransom. Sack two settlements and bring him their silver.',
     objective: { type: 'stat', stat: 'sacks', count: 2 },
-    rewards: [{ type: 'gold', amount: 150 }, { type: 'units', unit: 'troll', count: 1 }],
+    rewards: [{ type: 'gold', amount: 150 }, { type: 'units', unit: 'ogre', count: 1 }],
   },
   {
     id: 'jotnar.andvari', path: 'jotnar', god: 'Andvari', epithet: 'the Careful', tier: 2,
@@ -394,15 +399,15 @@ const JOTNAR: QuestDef[] = [
   {
     id: 'jotnar.hyrrokkin', path: 'jotnar', god: 'Hyrrokkin', epithet: 'Fire-wrinkled', tier: 2,
     title: 'Launching the Pyre',
-    text: 'When the gods could not shift Baldr’s burning ship, the giantess rode in on a wolf bridled with vipers and pushed it out with one shove. Raid four settlements.',
-    objective: { type: 'stat', stat: 'raids', count: 4 },
-    rewards: [{ type: 'units', unit: 'troll', count: 2 }],
+    text: 'When the gods could not shift Baldr’s burning ship, the giantess rode in on a wolf bridled with vipers and pushed it out with one shove. Raid three settlements.',
+    objective: { type: 'stat', stat: 'raids', count: 3 },
+    rewards: [{ type: 'units', unit: 'ogre', count: 1 }, { type: 'units', unit: 'troll', count: 1 }],
   },
   {
     id: 'jotnar.skrymir', path: 'jotnar', god: 'Skrýmir', epithet: 'the Vast', tier: 3,
     title: 'Troll-halls',
-    text: 'Thor once slept in Skrýmir’s glove, thinking it a hall. Sack four settlements, and the trolls of the fells will call you kin.',
-    objective: { type: 'stat', stat: 'sacks', count: 4 },
+    text: 'Thor once slept in Skrýmir’s glove, thinking it a hall. Sack three settlements, and the trolls of the fells will call you kin.',
+    objective: { type: 'stat', stat: 'sacks', count: 3 },
     rewards: [{ type: 'unlock', unit: 'troll' }, { type: 'units', unit: 'troll', count: 2 }],
   },
   {
@@ -415,8 +420,8 @@ const JOTNAR: QuestDef[] = [
   {
     id: 'jotnar.hreidmar', path: 'jotnar', god: 'Hreidmar', epithet: 'the Grasping', tier: 3,
     title: 'The Blood-price',
-    text: 'When the gods killed his son Otr, the dwarf-king Hreidmar bound them until they paid an otter-skin filled with gold. He respects only those who take what they are owed: win six battles.',
-    objective: { type: 'stat', stat: 'battlesWon', count: 6 },
+    text: 'When the gods killed his son Otr, the dwarf-king Hreidmar bound them until they paid an otter-skin filled with gold. He respects only those who take what they are owed: win five battles.',
+    objective: { type: 'stat', stat: 'battlesWon', count: 5 },
     rewards: [art({ name: 'Iron Gauntlet', slot: 'armour', melee: 1, hp: 1 })],
   },
   {
@@ -424,55 +429,55 @@ const JOTNAR: QuestDef[] = [
     title: 'Shape-changer',
     text: 'Loki was born of giants and never forgot it. He walks every road in a hundred shapes. Follow him: explore a third of the world, and he will give you Naglfar, the ship of the dead, which sails the wind.',
     objective: { type: 'explored', percent: 33 },
-    rewards: [{ type: 'reveal', areas: 4 }, { type: 'units', unit: 'hero', count: 1 }, { type: 'skyship' }],
+    rewards: [{ type: 'reveal', areas: 4 }, charm('Mistletoe Dart', 'slay', 3), { type: 'skyship' }],
   },
   {
     id: 'jotnar.hel', path: 'jotnar', god: 'Hel', epithet: 'Half-dead', tier: 4,
     title: 'Guests for Eljudnir',
-    text: 'Hel’s hall is set with Hunger for a plate and Famine for a knife. She is always ready for more guests. Burn five settlements.',
-    objective: { type: 'stat', stat: 'burns', count: 5 },
-    rewards: [art({ name: 'Hel’s Shroud', slot: 'armour', hp: 2 }), charm('Corpse-gate', 'fear', 3)],
+    text: 'Hel’s hall is set with Hunger for a plate and Famine for a knife. She is always ready for more guests. Burn four settlements.',
+    objective: { type: 'stat', stat: 'burns', count: 4 },
+    rewards: [art({ name: 'Hel’s Shroud', slot: 'armour', hp: 2 }), rune('Hel’s Cauldron', 'cauldron')],
   },
   {
     id: 'jotnar.hermod', path: 'jotnar', god: 'Hermod', epithet: 'the Bold', tier: 4,
     title: 'The Ride to Hel',
     text: 'Hermod rode nine nights down to Hel’s gate to beg for Baldr’s life, and Hel named her price. The Jotnar respect a hard bargain: rule 100 families.',
     objective: { type: 'population', count: 100 },
-    rewards: [{ type: 'blessing', blessing: { terrain: 'tundra', yield: 'food', name: 'Frost-giant’s Bounty' } }],
+    rewards: [rune('Sleipnir’s Horseshoe', 'swift'), { type: 'blessing', blessing: { terrain: 'tundra', yield: 'food', name: 'Frost-giant’s Bounty' } }],
   },
   {
     id: 'jotnar.fenrir', path: 'jotnar', god: 'Fenrir', epithet: 'the Bound Wolf', tier: 5,
     title: 'The Fetter Breaks',
     text: 'The wolf bit off Tyr’s hand when he realized the ribbon would hold. Gather twenty-eight warriors, a pack worthy of him.',
     objective: { type: 'warriors', count: 28 },
-    rewards: [art({ name: 'Fang of Fenrir', slot: 'weapon', melee: 2, strikes: 1 })],
+    rewards: [art({ name: 'Fang of Fenrir', slot: 'weapon', melee: 2, strikes: 1 }), rune('Shred of Gleipnir', 'mend')],
   },
   {
     id: 'jotnar.jormungand', path: 'jotnar', god: 'Jörmungand', epithet: 'the World Serpent', tier: 5,
     title: 'The Coils Tighten',
     text: 'The serpent rings the world and bites its own tail. Seize the hall of a rival chieftain.',
     objective: { type: 'stat', stat: 'capitalsTaken', count: 1 },
-    rewards: [art({ name: 'Serpent-scale Mail', slot: 'armour', hp: 2 }), { type: 'units', unit: 'troll', count: 2 }],
+    rewards: [art({ name: 'Serpent-scale Mail', slot: 'armour', hp: 2 }), { type: 'units', unit: 'fireGiant', count: 1 }, charm('Drop of Serpent’s Venom', 'wither', 2)],
   },
   {
     id: 'jotnar.fjalar', path: 'jotnar', god: 'Fjalar', epithet: 'the Mead-thief', tier: 3,
     title: 'Weregild of Mead',
-    text: 'The dwarves Fjalar and Galar drowned the giant Gilling and paid for it with the Mead of Poetry, which Suttung hid in his mountain. Fjalar has never forgiven the giants that bargain. Burn three settlements for him, and he will send trolls who owe him a debt.',
+    text: 'The dwarves Fjalar and Galar drowned the giant Gilling and paid for it with the Mead of Poetry, which Suttung hid in his mountain. Fjalar has never forgiven the giants that bargain. Burn three settlements for him, and he will send you three of the crew who went down with the giant. They have not let that stop them.',
     objective: { type: 'stat', stat: 'burns', count: 3 },
-    rewards: [{ type: 'units', unit: 'troll', count: 3 }],
+    rewards: [{ type: 'units', unit: 'skeleton', count: 3 }],
   },
   {
     id: 'jotnar.odin', path: 'jotnar', god: 'Odin', epithet: 'the Wanderer', tier: 5,
     title: 'The Wager of Wisdom',
-    text: 'The All-father of the Aesir comes among giants in a wide hat, calling himself Gagnrad, and stakes his head on riddles. Beat his riddles with deeds: sack six settlements, and he will leave one of his secrets behind with a wizard of your kin.',
-    objective: { type: 'stat', stat: 'sacks', count: 6 },
-    rewards: [{ type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'wizard', count: 1 }, { type: 'units', unit: 'troll', count: 2 }],
+    text: 'The All-father of the Aesir comes among giants in a wide hat, calling himself Gagnrad, and stakes his head on riddles. Beat his riddles with deeds: sack five settlements, and he will leave one of his secrets behind with a wizard of your kin.',
+    objective: { type: 'stat', stat: 'sacks', count: 5 },
+    rewards: [{ type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'necromancer', count: 1 }, { type: 'units', unit: 'ogre', count: 2 }],
   },
   {
     id: 'jotnar.surt', path: 'jotnar', god: 'Surt', epithet: 'the Black', tier: 6,
     title: 'Ragnarök',
-    text: 'At the end of days Surt will ride out of Muspelheim with a sword brighter than the sun and set the world alight. Burn ten settlements, and the giants will call your age the end of the gods.',
-    objective: { type: 'stat', stat: 'burns', count: 10 },
+    text: 'At the end of days Surt will ride out of Muspelheim with a sword brighter than the sun and set the world alight. Burn six settlements, and the giants will call your age the end of the gods.',
+    objective: { type: 'stat', stat: 'burns', count: 6 },
     rewards: [],
     final: true,
   },
@@ -485,8 +490,8 @@ const DVERGAR: QuestDef[] = [
   {
     id: 'dvergar.fjalar', path: 'dvergar', god: 'Fjalar', epithet: 'the Deceiver', tier: 1,
     title: 'Gold for the Deep',
-    text: 'The dwarf Fjalar brewed poet’s mead from a wise man’s blood. Everything he does is for gold: hold 400.',
-    objective: { type: 'gold', count: 400 },
+    text: 'The dwarf Fjalar brewed poet’s mead from a wise man’s blood. Everything he does is for gold: hold 300.',
+    objective: { type: 'gold', count: 300 },
     rewards: [{ type: 'units', unit: 'dwarf', count: 2 }],
   },
   {
@@ -515,7 +520,7 @@ const DVERGAR: QuestDef[] = [
     title: 'The Wager',
     text: 'Brokkr bet his head against Loki’s and kept working the bellows though a fly stung his eyelid. Sack two settlements to fill his crucible.',
     objective: { type: 'stat', stat: 'sacks', count: 2 },
-    rewards: [art({ name: 'Bellows-iron Helm', slot: 'armour', hp: 1 })],
+    rewards: [art({ name: 'Bellows-iron Helm', slot: 'armour', hp: 1 }), charm('Sack of Small Hands', 'pilfer', 2)],
   },
   {
     id: 'dvergar.volund', path: 'dvergar', god: 'Völund', epithet: 'Lord of Elves', tier: 2,
@@ -534,9 +539,9 @@ const DVERGAR: QuestDef[] = [
   {
     id: 'dvergar.eitri', path: 'dvergar', god: 'Eitri', epithet: 'the Smith', tier: 3,
     title: 'A Bow That Never Misses',
-    text: 'Eitri laid the pigskin in the forge and pulled out a boar with golden bristles. Hold 1,000 gold and he will string you a bow.',
-    objective: { type: 'gold', count: 1000 },
-    rewards: [art({ name: 'Eitri’s Bow', slot: 'bow', missile: 2 })],
+    text: 'Eitri laid the pigskin in the forge and pulled out a boar with golden bristles. Hold 700 gold and he will string you a bow.',
+    objective: { type: 'gold', count: 700 },
+    rewards: [art({ name: 'Eitri’s Bow', slot: 'bow', missile: 2 }), charm('The Auger Rati', 'tunnel', 3)],
   },
   {
     id: 'dvergar.idunn', path: 'dvergar', god: 'Idunn', epithet: 'Keeper of Apples', tier: 3,
@@ -557,35 +562,35 @@ const DVERGAR: QuestDef[] = [
     title: 'Shaping Men from Earth',
     text: 'Durin shaped the dwarves out of earth, as Mótsognir told him. Rule 130 families.',
     objective: { type: 'population', count: 130 },
-    rewards: [{ type: 'blessing', blessing: { terrain: 'forest', yield: 'goods', name: 'Charcoal Blessing' } }, { type: 'units', unit: 'hero', count: 1 }],
+    rewards: [{ type: 'blessing', blessing: { terrain: 'forest', yield: 'goods', name: 'Charcoal Blessing' } }, rune('Honest Scales', 'trade')],
   },
   {
     id: 'dvergar.regin', path: 'dvergar', god: 'Regin', epithet: 'the Foster-father', tier: 4,
     title: 'The Dragon’s Bane',
-    text: 'Regin forged the sword that slew his own brother, the dragon. Sack five settlements to feed his greed.',
-    objective: { type: 'stat', stat: 'sacks', count: 5 },
-    rewards: [art({ name: 'Gram', slot: 'weapon', melee: 2, strikes: 1 })],
+    text: 'Regin forged the sword that slew his own brother, the dragon. Sack four settlements to feed his greed.',
+    objective: { type: 'stat', stat: 'sacks', count: 4 },
+    rewards: [art({ name: 'Gram', slot: 'weapon', melee: 2, strikes: 1, power: 'wyrmbane' })],
   },
   {
     id: 'dvergar.fafnir', path: 'dvergar', god: 'Fáfnir', epithet: 'the Wyrm', tier: 4,
     title: 'Gold Under Scales',
-    text: 'Fáfnir killed his own father for the otter-gold and became a dragon to lie on it. Clear four lairs, and learn where such hoards are hidden.',
-    objective: { type: 'stat', stat: 'lairsCleared', count: 4 },
+    text: 'Fáfnir killed his own father for the otter-gold and became a dragon to lie on it. Clear three lairs, and learn where such hoards are hidden.',
+    objective: { type: 'stat', stat: 'lairsCleared', count: 3 },
     rewards: [{ type: 'gold', amount: 300 }, art({ name: 'Helm of Terror', slot: 'armour', hp: 1, melee: 1 })],
   },
   {
     id: 'dvergar.tyr', path: 'dvergar', god: 'Tyr', epithet: 'the One-handed', tier: 5,
     title: 'Gleipnir',
-    text: 'The fetter that bound Fenrir was made by dwarves from the roots of a mountain and the breath of a fish, and Tyr paid for it with his hand. Offer 1,000 gold to the forge that made it.',
-    objective: { type: 'stat', stat: 'offerings', count: 1000 },
-    rewards: [art({ name: 'Andvaranaut', slot: 'charm', hp: 1 }), { type: 'blessing', blessing: { terrain: 'grass', yield: 'goods', name: 'Ring-gold' } }],
+    text: 'The fetter that bound Fenrir was made by dwarves from the roots of a mountain and the breath of a fish, and Tyr paid for it with his hand. Offer 700 gold to the forge that made it.',
+    objective: { type: 'stat', stat: 'offerings', count: 700 },
+    rewards: [art({ name: 'Andvaranaut', slot: 'charm', hp: 1, power: 'income' }), { type: 'blessing', blessing: { terrain: 'grass', yield: 'goods', name: 'Ring-gold' } }],
   },
   {
     id: 'dvergar.thor', path: 'dvergar', god: 'Thor', epithet: 'the Thunderer', tier: 5,
     title: 'The Hammer’s Forging',
-    text: 'Brokkr and Eitri forged Mjölnir while a fly stung them, and its handle came out short. Thor never complained. Gather twenty-eight warriors to guard the forge.',
-    objective: { type: 'warriors', count: 28 },
-    rewards: [{ type: 'units', unit: 'dwarf', count: 3 }],
+    text: 'Brokkr and Eitri forged Mjölnir while a fly stung them, and its handle came out short. Thor never complained. Gather twenty-four warriors to guard the forge.',
+    objective: { type: 'warriors', count: 24 },
+    rewards: [{ type: 'units', unit: 'fireGiant', count: 2 }],
   },
   {
     id: 'dvergar.odin', path: 'dvergar', god: 'Odin', epithet: 'the Spear-bearer', tier: 3,
@@ -599,13 +604,13 @@ const DVERGAR: QuestDef[] = [
     title: 'Four Nights for a Necklace',
     text: 'Four dwarf smiths forged the Brisingamen, and Freya of the Vanir paid their price to wear it. She has not forgotten the smoke of their forge. Hold four artefacts of dwarf-craft, and she will send a wizard who knows the fire-craft.',
     objective: { type: 'artefacts', count: 4 },
-    rewards: [{ type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'wizard', count: 1 }, { type: 'units', unit: 'dwarf', count: 2 }],
+    rewards: [{ type: 'unlock', unit: 'wizard' }, { type: 'units', unit: 'fireWizard', count: 1 }, { type: 'units', unit: 'dwarf', count: 2 }],
   },
   {
     id: 'dvergar.motsognir', path: 'dvergar', god: 'Mótsognir', epithet: 'First of the Dwarves', tier: 6,
     title: 'The Hoard Beneath the World',
-    text: 'Mótsognir was the first and mightiest of the dwarves, woken from the blood and bones of the giant. Gather a hoard of 4,000 gold, and every forge under the mountains will ring your name.',
-    objective: { type: 'gold', count: 4000 },
+    text: 'Mótsognir was the first and mightiest of the dwarves, woken from the blood and bones of the giant. Gather a hoard of 3,500 gold, and every forge under the mountains will ring your name.',
+    objective: { type: 'gold', count: 3500 },
     rewards: [],
     final: true,
   },

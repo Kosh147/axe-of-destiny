@@ -56,6 +56,13 @@
   #toast { bottom: auto; top: calc(var(--st) + 104px); width: max-content; max-width: 88vw; text-align: center; }
   #tip { max-width: min(290px, 84vw); font-size: 14px; z-index: 120; }
 
+  /* The small map is in the realm window here. */
+  #minimap { display: none; }
+  .realm-tabs { gap: 4px; }
+  #modal .realm-tabs button { flex: 1 1 0; min-width: 0; padding: 4px 1px; font-size: 11px; letter-spacing: -0.2px; flex-direction: column; justify-content: center; gap: 1px; }
+  .realm-tabs svg.ico { margin: 0; }
+  .realm-list td { padding: 7px 4px; }
+
   /* ─── Dialogs ─── */
   #modal#modal { min-width: 0; width: calc(100vw - 8px - var(--sl) - var(--sr)); max-width: 640px; max-height: calc(100dvh - 8px - var(--st) - var(--sb));
     border-width: 10px; padding: 10px 12px 0; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
@@ -202,6 +209,12 @@
   }
 
   @media (orientation: landscape) {
+    /* The whole world at once, and the lists without empty paper below. */
+    #modal:has(.realm) h2 { display: none; }
+    .realm-tabs { margin: 0 0 6px; }
+    .realm { min-height: 0; }
+    #modal #world-map { width: auto; max-width: 100%; height: calc(100dvh - 158px - var(--st) - var(--sb)); margin: 0 auto; }
+    #world-map + p { display: none; }
     /* Everything but the bar on top stands in one column at the right. */
     #panel { top: calc(54px + var(--st)); right: var(--sr); width: 268px; max-height: calc(100dvh - 114px - var(--st) - var(--sb)); }
     #bottombar { left: auto; width: 268px; }

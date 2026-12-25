@@ -2,6 +2,7 @@
 // UI is plain HTML/CSS: panels and dialogs are rebuilt from the state when it changes.
 
 import { prefs, savePrefs } from './prefs';
+import { WorldMap } from './worldMap';
 import { lang, LANGS, setLang, t, translate, type Lang } from '../i18n/i18n';
 import { pick, sometimes, VICTORY_QUIPS, DEFEAT_QUIPS, RAID_QUIPS, SACK_QUIPS, BURN_QUIPS, SETTLE_QUIPS, SAYINGS, NO_ROUTE, NO_MOVES } from '../content/humor';
 import { godEmblem, icon, shieldSvg, worldTreeSvg } from './art';
@@ -34,7 +35,7 @@ import { LICENSE_URL, TRACKS } from '../audio/music';
 import {
   BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, castleName, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
 } from '../core/building';
-import { beachedAt, leaveShip, takeShip } from '../core/ships';
+import { beachedAt, leaveShip, shipWorth, takeShip } from '../core/ships';
 import { dateOf, monthOf } from '../core/calendar';
 import { canSlipAway, encounterFoes, ENCOUNTERS, finishEncounter, prepareEncounter, settleEncounter, slipAway, type EncounterKind, type EncounterOutcome } from '../core/encounters';
 import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
@@ -54,8 +55,12 @@ import { idx, inBounds, neighbors } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
 import { findPath, type PathStep } from '../core/path';
 import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
-import { unitStats } from '../core/items';
-import type { Army, BuildingId, GameState, Item, ItemSlot, MapSize, PathId, Point, SailMode, Settlement, Unit, UnitType } from '../core/types';
+import { bearers, unitStats } from '../core/items';
+import { castOnMap, mapCharms, spellTargets } from '../core/magic';
+import { taxOf } from '../core/actions';
+import { POWERS } from '../data/powers';
+import { SPELLS } from '../data/spells';
+import type { Army, BuildingId, GameState, Item, ItemSlot, MapSize, MapSpell, PathId, Point, SailMode, Settlement, ShipMagic, Unit, UnitType } from '../core/types';
 import {
   armiesAt, armyById, canStillMove, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
@@ -133,6 +138,16 @@ const KEY_DIRS: Record<string, Point> = {
   '7': { x: -1, y: -1 }, '9': { x: 1, y: -1 }, '1': { x: -1, y: 1 }, '3': { x: 1, y: 1 },
 };
 
+type RealmTab = 'map' | 'towns' | 'armies' | 'items' | 'news';
+/** How many months of news are kept to be read again. */
+const NEWS_MONTHS = 12;
+
+/** An item's tooltip: what it adds, what its magic does, and whether the gods count it. */
+const itemTip = (it: Item): string => `${it.name}|${describeItem(it)}${it.power ? `|${POWERS[it.power].text}` : ''}${it.spell ? `|${SPELLS[it.spell].text}` : ''}${it.artefact ? '|An artefact of the gods' : ''}`;
+
+const shipWord = (x: { sky?: boolean; magic?: ShipMagic }) => (x.sky ? 'flying ship' : x.magic === 'storm' ? 'storm ship' : x.magic === 'river' ? 'river ship' : 'longship');
+const SHIP_TIP = (x: { magic?: ShipMagic }) => (x.magic === 'storm' ? 'Storm ship|No storm can harm it' : x.magic === 'river' ? 'River ship|Sails up any stream' : 'Longship');
+
 export class Controller {
   private s: GameState | null = null;
   private selectedArmyId: number | null = null;
@@ -163,6 +178,7 @@ export class Controller {
     window.addEventListener('keydown', (e) => this.onKey(e));
     $('import-file').addEventListener('change', (e) => this.onImport(e));
     if (isTouch()) this.bindPhone();
+    this.bindCorner();
     cloud.onChange = () => this.cloudChanged();
     cloud.start();
   }
@@ -347,6 +363,7 @@ export class Controller {
       case 'recruit': return this.showRecruit();
       case 'gods': return this.showGods();
       case 'diplomacy': return this.showDiplomacy();
+      case 'realm': return this.showRealm();
       case 'save': return void this.showSaves('save');
       case 'load': return void this.showSaves('load');
       case 'menu': return this.showTitle();
@@ -428,6 +445,8 @@ export class Controller {
       case 'r': return this.showRecruit();
       case 'g': return this.showGods();
       case 'd': return this.showDiplomacy();
+      case 'l': return this.showRealm();
+      case 'x': if (this.selected) this.showMagic(this.selected.id); return;
       case 'm':
         sound.setVolumes({ muted: !sound.settings.muted });
         return this.toast(sound.settings.muted ? 'Sound off' : 'Sound on');
@@ -615,6 +634,7 @@ export class Controller {
     this.renderTopbar();
     this.renderPanel();
     this.updateHint();
+    this.drawCorner();
     this.routes = this.standingRoutes();
     const idle = !this.readyArmies().length;
     document.querySelector('[data-action="end"]')?.classList.toggle('ready', idle);
@@ -644,8 +664,8 @@ export class Controller {
   }
 
   /** Today's date in the saga: a turn is a month. */
-  private dateText(): string {
-    const d = dateOf(this.game);
+  private dateText(turn = this.game.turn): string {
+    const d = dateOf({ turn });
     return `${translate(d.month)} ${d.year}`;
   }
 
@@ -788,7 +808,7 @@ export class Controller {
     const st = settlementAt(this.game, x, y);
     const hall = st && st.owner === this.game.current;
     return `<div class="sect">${icon('chest')}<span>${hall ? `In the hall of ${esc(st.name)}` : 'Treasure here'}</span></div><div class="chips">${items.map((it) =>
-      `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}|${hall ? 'Kept here until a hero takes it up: open his gear' : 'A hero with a free hand picks it up'}`)}>★ ${esc(it.name)}</span>`).join('')}</div>`;
+      `<span class="chip gold" ${tip(`${itemTip(it)}|${hall ? 'Kept here until a hero takes it up: open his gear' : 'A hero with a free hand picks it up'}`)}>★ <span>${esc(it.name)}</span></span>`).join('')}</div>`;
   }
 
   /** Treasures kept in the halls of your settlements, for the chieftain's panel. */
@@ -797,7 +817,7 @@ export class Controller {
     const rows = s.settlements.filter((st) => st.owner === s.current).map((st) => [st, itemsOnTile(s, st.x, st.y)] as const).filter(([, its]) => its.length);
     if (!rows.length) return '';
     return `<div class="sect">${icon('chest')}<span>Treasures in your halls</span></div><div class="chips">${rows.flatMap(([st, its]) => its.map((it) =>
-      `<span class="chip gold" data-panel="goto:${st.x}:${st.y}" ${tip(`${it.name}|${describeItem(it)}|Kept at ${st.name}|Bring a hero there and open his gear to take it up`)}>★ ${esc(it.name)} <span class="muted">· ${esc(st.name)}</span></span>`)).join('')}</div>`;
+      `<span class="chip gold" data-panel="goto:${st.x}:${st.y}" ${tip(`${itemTip(it)}|Kept at ${st.name}|Bring a hero there and open his gear to take it up`)}>★ <span>${esc(it.name)}</span> <span class="muted">· ${esc(st.name)}</span></span>`)).join('')}</div>`;
   }
 
   /** The gear of the heroes in an army: what each carries, and what lies here to be taken up. */
@@ -805,17 +825,16 @@ export class Controller {
     const s = this.game;
     const a = armyById(s, armyId);
     if (!a) return;
-    const heroes = a.units.filter((u) => UNITS[u.type].carriesMagic);
+    const heroes = bearers(a);
     const st = settlementAt(s, a.x, a.y);
     const hall = st && st.owner === a.owner;
     const here = itemsOnTile(s, a.x, a.y);
     const SLOTS: [ItemSlot, string, string][] = [['weapon', 'sword', 'Weapon'], ['bow', 'bow', 'Bow'], ['armour', 'shield', 'Armour'], ['charm', 'gem', 'Charm']];
-    const itemTip = (it: Item) => `${it.name}|${describeItem(it)}${it.artefact ? '|An artefact of the gods' : ''}`;
     const others = (uid: number) => heroes.filter((h) => h.id !== uid);
     // Heroes of the same kind are told apart by number.
     const heroLabel = (h: Unit) => {
       const same = heroes.filter((o) => o.type === h.type);
-      return same.length > 1 ? `${UNITS[h.type].short} ${same.indexOf(h) + 1}` : UNITS[h.type].short;
+      return `<span>${UNITS[h.type].name}</span>${same.length > 1 ? ` ${same.indexOf(h) + 1}` : ''}`;
     };
     const heroRow = (h: Unit) => `
       <div class="gear-hero">
@@ -831,12 +850,12 @@ export class Controller {
       </div>`;
     const box = this.modal(`
       <h2>${icon('chest')} Heroes’ gear</h2>
-      ${heroes.length ? heroes.map(heroRow).join('') : '<p class="muted">No hero marches in this army. Only heroes can bear the treasures of the gods.</p>'}
+      ${heroes.length ? heroes.map(heroRow).join('') : '<p class="muted">No hero or wizard marches in this army. Only they can bear the treasures of the gods.</p>'}
       ${dividerSvg()}
       <div class="sect">${icon('chest')}<span>${hall ? `In the hall of ${esc(st!.name)}` : 'Lying here'}</span></div>
       ${here.length ? `<div class="gear-here">${here.map((it) => `
         <div class="slot full" ${tip(itemTip(it))}>${icon(SLOTS.find(([k]) => k === it.slot)![1])}<b class="small">${esc(it.name)}</b><span class="small muted">${esc(describeItem(it))}</span>
-          <div class="slot-acts">${heroes.map((h) => `<button class="primary" data-take="${it.id}:${h.id}" ${tip(`The ${UNITS[h.type].name} takes it up|Swaps with what he holds in that hand`)}>Take · ${heroLabel(h)}</button>`).join('') || '<span class="small muted">No hero here</span>'}</div></div>`).join('')}</div>`
+          <div class="slot-acts">${heroes.map((h) => `<button class="primary" data-take="${it.id}:${h.id}" ${tip(`The ${UNITS[h.type].name} takes it up|Swaps with what he holds in that hand`)}><span>Take</span> · ${heroLabel(h)}</button>`).join('') || '<span class="small muted">No hero here</span>'}</div></div>`).join('')}</div>`
         : '<p class="small muted">Nothing here.</p>'}`,
     [{ label: 'Close', cls: 'primary' }]);
     const again = (msg: string | null) => {
@@ -856,6 +875,36 @@ export class Controller {
     box.querySelectorAll<HTMLButtonElement>('[data-drop]').forEach((b) => b.addEventListener('click', () => again(unequipItem(s, Number(b.dataset.drop)))));
   }
 
+  /** The spells this group carries, and everything next to it that they could strike. */
+  private showMagic(armyId: number): void {
+    const s = this.game, a = armyById(s, armyId);
+    if (!a) return;
+    const charms = mapCharms(s, a);
+    if (!charms.length) return;
+    const row = (it: Item) => {
+      const sp = SPELLS[it.spell!], spell = it.spell as MapSpell;
+      const targets = spellTargets(s, a, spell);
+      return `<div class="spell"><div class="spell-h">${icon('blessing')}<b>${esc(sp.name)}</b><span class="small muted">${esc(it.name)} · ${it.charges} charge${it.charges === 1 ? '' : 's'}</span></div>
+        <p class="small">${esc(sp.text)}${sp.chance < 1 ? ` <span class="muted">Works ${Math.round(sp.chance * 100)} times in 100.</span>` : ''}</p>
+        ${targets.map((t) => {
+          const warn = attackWarning(s, a.owner, t.owner, t.kind);
+          return `<button class="primary" data-cast="${it.id}:${t.x}:${t.y}">${esc(capFirst(translate(t.name)))}</button>${warn ? `<p class="warn">⚠ <span>${esc(warn)}</span></p>` : ''}`;
+        }).join('') || '<p class="small muted">Nothing next to this group that it could strike.</p>'}</div>`;
+    };
+    const box = this.modal(`<h2>${icon('blessing')} Magic</h2>${dividerSvg()}${charms.map(row).join('')}`, [{ label: 'Close' }]);
+    box.querySelectorAll<HTMLButtonElement>('[data-cast]').forEach((b) => b.addEventListener('click', () => {
+      const [item, x, y] = b.dataset.cast!.split(':').map(Number);
+      const out = castOnMap(s, armyId, item, x, y);
+      this.closeModal();
+      if (!out) return;
+      sound.play(out.ok ? 'spell' : 'click');
+      // Whatever it struck may have been in the way of a planned march.
+      this.pending = null;
+      this.toast(out.text);
+      this.render();
+    }));
+  }
+
   private armyPanel(a: Army): string {
     const s = this.game;
     const t = s.terrain[idx(s, a.x, a.y)];
@@ -873,9 +922,10 @@ export class Controller {
       <div class="ph">${shieldSvg(hex(this.me.color), this.me.path)}<div class="ph-t"><h3>Army of ${esc(this.me.name)}</h3>
         <div class="chips">
           ${chip('boot', `${a.moves}/${maxMoves(a)}`, 'Movement|Left this month')}
-          ${a.sky ? chip('ship', 'flying', 'Flying ship|Sails over land and sea alike, fast as a ship at sea|No storm can reach it') : a.ship ? (t === 'ocean' ? chip('ship', 'at sea', 'Longship|Sailing')
-            : isGreatRiver(s, idx(s, a.x, a.y)) ? chip('ship', 'on the river', 'Longship|Rowing up a great river, as fast as at sea')
-            : chip('ship', 'carried', 'Longship|Carried overland: +1 per step|Great rivers can be sailed')) : ''}
+          ${a.sky ? chip('ship', 'flying', 'Flying ship|Sails over land and sea alike, fast as a ship at sea|No storm can reach it') : !a.ship && t === 'ocean' ? chip('river', 'over the sea', 'Without a ship|Everyone in this group can cross the sea by themselves|Those who join them on land must be able to do so too') : a.ship ? (t === 'ocean' ? chip('ship', 'at sea', `${SHIP_TIP(a)}|Sailing`)
+            : isGreatRiver(s, idx(s, a.x, a.y)) || (a.magic === 'river' && s.rivers[idx(s, a.x, a.y)]) ? chip('ship', 'on the river', `${SHIP_TIP(a)}|Rowing up the river, as fast as at sea`)
+            : chip('ship', 'carried', `${SHIP_TIP(a)}|Carried overland: +1 per step|Great rivers can be sailed`)) : ''}
+          ${a.swift ? chip('go', 'double march', `Double march|${POWERS.swift.text}`, 'gold') : ''}
           ${chip('terrain', TERRAIN[t].name, `Here|${TERRAIN[t].name}${st ? ` · ${st.name}` : ''}`)}
           ${a.hold ? chip('eye', 'on watch', 'On watch|Passed over until you select it or foes come near') : ''}
           ${this.skipped.has(a.id) ? chip('next', 'done', 'Done this turn|Skipped with Space') : ''}
@@ -894,14 +944,15 @@ export class Controller {
       </div>
       <div class="iconbar">
         ${a.units.some((u) => UNITS[u.type].carriesMagic) || itemsOnTile(s, a.x, a.y).length ? ibtn('gear', 'chest', `Heroes’ gear|What each hero carries, and treasures here to take up${itemsOnTile(s, a.x, a.y).length ? '|★ Treasure lies here' : ''}`) : ''}
+        ${mapCharms(s, a).length ? ibtn('cast', 'blessing', `Magic (X)|Cast a spell at something next to this group|${mapCharms(s, a).map((it) => `${SPELLS[it.spell!].name}: ${it.charges}`).join('|')}`) : ''}
         ${canColonizeHere(s, a) ? ibtn('colonize', 'flag', 'Colonise|Turn a swordsman or archer into 3 families|Choose who settles') : ''}
         ${a.units.length > 1 ? ibtn('split', 'son', picked.length && picked.length < a.units.length
           ? `Split off ${picked.length} chosen|They form a new army here`
           : 'Split off chosen|Click warriors in the list to choose them first', atSea || !picked.length || picked.length === a.units.length) : ''}
         ${a.units.length > 1 ? ibtn('splitall', 'family', atSea ? 'Ungroup all|Not at sea' : 'Ungroup all|Every warrior becomes an army of one', atSea) : ''}
         ${friends.length ? ibtn('joinall', 'army', `Group all here|Join the ${friends.length + 1} armies on this tile (up to 8 warriors each)`) : ''}
-        ${(a.ship || a.sky) && !atSea ? ibtn('leaveship', 'ship', `Leave the ${a.sky ? 'flying ship' : 'longship'} here|Walk on without carrying it: no +1 for every step on land|Any group of yours can take it up again|A foe who finds it unguarded burns it`) : ''}
-        ${!a.ship && !a.sky && beachedAt(s, a.x, a.y, a.owner).length ? ibtn('takeship', 'ship', `Take the ${beachedAt(s, a.x, a.y, a.owner).some((b) => b.sky) ? 'flying ship' : 'longship'}|Launch the ship your people left here`) : ''}
+        ${(a.ship || a.sky) && !atSea ? ibtn('leaveship', 'ship', `Leave the ${shipWord(a)} here|Walk on without carrying it: no +1 for every step on land|Any group of yours can take it up again|A foe who finds it unguarded burns it`) : ''}
+        ${!a.ship && !a.sky && beachedAt(s, a.x, a.y, a.owner).length ? ibtn('takeship', 'ship', `Take the ${shipWord([...beachedAt(s, a.x, a.y, a.owner)].sort((p, q) => shipWorth(q) - shipWorth(p))[0])}|Launch the ship your people left here`) : ''}
         ${a.dest ? ibtn('clear', 'cross', 'Cancel orders') : ''}
         ${isCap ? ibtn('recruit', 'recruit', 'Recruit (R)') : ''}
         ${st ? ibtn('site', 'info', `About ${st.name}`) : ''}
@@ -924,7 +975,7 @@ export class Controller {
   private tilePanel(p: Point): string {
     const s = this.game;
     const i = idx(s, p.x, p.y);
-    if (!this.me.explored[i]) return `<div class="ph"><div class="ph-t"><h3>Terra incognita</h3><div class="muted small">Here the chart is only rumour.</div></div></div>`;
+    if (!this.me.explored[i]) return `<div class="ph"><div class="ph-t"><h3>Unknown land</h3><div class="muted small">Here the chart is only rumour.</div></div></div>`;
     const t = TERRAIN[s.terrain[i]];
     const st = settlementAt(s, p.x, p.y);
     const visible = visibleSet(s, s.current)[i];
@@ -948,8 +999,8 @@ export class Controller {
           ${chip('food', String(e.food), 'Food|From the land around; feeds growth')}
           ${chip('goods', String(e.goods), 'Goods|Crafts and trade; become taxes')}
           ${chip('chest', `${st.treasury}/${e.storeCap}`, 'Storehouse|What raiders can carry off', 'gold')}
-          ${mine ? chip('gold', `+${e.income}`, 'Taxes|Paid to you each month', 'gold') : ''}
-          ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : 'No walls')}
+          ${mine ? chip('gold', `+${taxOf(s, st)}`, 'Taxes|Paid to you each month', 'gold') : ''}
+          ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : st.breached ? 'No walls|Magic brought them down; the people are raising them again' : 'No walls')}
         </div>
         <div class="sect">${icon('shield')}<span>Militia</span>${st.sacked ? `<span class="chip bad" ${tip(`Scattered|After a sack, for ${st.sacked} more months`)}>${icon('hourglass', 'mi')}${st.sacked}</span>` : ''}</div>
         ${visible || mine ? this.figureRow(st.militia, owner ? owner.color : INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
@@ -963,7 +1014,7 @@ export class Controller {
         const lord = c.owner === null ? null : s.players[c.owner];
         html += `<div class="ph">${shieldSvg(hex(lord?.color ?? INDEPENDENT_COLOR), lord?.path ?? '')}<div class="ph-t"><h3>${lv.name}</h3>
         <div class="chips">${chip('castle', lord?.name ?? capFirst(castleName(s, c)), `${lv.name}|Its garrison rides out against foes within ${lv.radius} tiles and is back the same day|It leaves lone warriors alone|Its tower sees far|Beat its defenders, or walk into it empty, to take it`)}
-          ${chip('wall', `−${lv.wall * 100}%`, `${lv.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${lv.wall * 100}% less often`)}
+          ${c.breached ? chip('wall', '–', 'No walls|Magic brought them down; the garrison is raising them again') : chip('wall', `−${lv.wall * 100}%`, `${lv.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${lv.wall * 100}% less often`)}
           ${chip('army', `${c.garrison.length}/${lv.garrison}`, 'Garrison|One more warrior each month, up to the castle’s strength')}</div></div></div>
         ${visible || c.owner === this.me.id ? this.figureRow(c.garrison, lord?.color ?? INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
       }
@@ -1020,7 +1071,7 @@ export class Controller {
     const armies = s.armies.filter((a) => a.owner === p.id);
     return `
       <div class="ph">${shieldSvg(hex(p.color), p.path)}<div class="ph-t"><h3>${esc(p.name)}</h3><div class="muted small">${path.name} · ${path.title}</div></div>
-        <span class="help" ${tip('Controls|Drag to pan, scroll to zoom|N next army · C centre · R recruit|G gods · D diplomacy · M mute|Enter end turn')}>${icon('help')}</span></div>
+        <span class="help" ${tip('Controls|Drag to pan, scroll to zoom|N next army · C centre · R recruit|G gods · D diplomacy · L realm · X magic · M mute|Enter end turn')}>${icon('help')}</span></div>
       ${dividerSvg()}
       <div class="chips">
         ${chip('gold', `${p.gold}`, this.incomeTip(), 'gold')}
@@ -1093,6 +1144,7 @@ export class Controller {
         break;
       case 'deselect': return this.deselect();
       case 'gear': if (a) this.showGear(a.id); return;
+      case 'cast': if (a) this.showMagic(a.id); return;
       case 'go': return this.goArmy();
       case 'wait': return this.waitArmy();
       case 'skip': return this.skipArmy();
@@ -1474,6 +1526,7 @@ export class Controller {
     const s = this.game;
     const msgs = s.reports[s.current] ?? [];
     s.reports[s.current] = [];
+    if (msgs.length) this.me.news = [{ turn: s.turn, lines: msgs }, ...(this.me.news ?? [])].slice(0, NEWS_MONTHS);
     const next = () => {
       // Messengers waiting for an answer come first.
       if (s.diplomacy.proposals.some((x) => x.to === s.current)) { this.showProposal(); return false; }
@@ -1514,7 +1567,7 @@ export class Controller {
       ${d.settlement?.owner != null ? `<p class="muted small">This settlement belongs to ${esc(s.players[d.settlement.owner].name)}.</p>` : ''}
       ${[...new Set([d.settlement?.owner ?? null, ...d.armies.map((o) => o.owner)])]
         .map((o) => attackWarning(s, a.owner, o, o === d.settlement?.owner ? 'settlement' : 'army'))
-        .filter(Boolean).map((w) => `<p class="warn">⚠ ${esc(w)}</p>`).join('')}`,
+        .filter(Boolean).map((w) => `<p class="warn">⚠ <span>${esc(w)}</span></p>`).join('')}`,
     [
       { label: 'Cancel', onClick: () => { a.dest = undefined; this.render(); } },
       { label: 'Auto-resolve', onClick: () => { this.resolveAttack(armyId, x, y); return false; } },
@@ -1602,7 +1655,7 @@ export class Controller {
     this.modal(`${eventScene(out.won ? (sea ? 'serpent' : 'lair') : sea ? 'drowned' : left ? 'defeat' : 'slain', hex(this.me.color))}
       <h2>${out.won ? 'Victory!' : 'Defeat'}</h2>
       <p>${out.won ? `The way is clear, and your warriors carry off ${out.gold} gold.` : left ? 'Your warriors were driven back.' : 'None of them came home.'}</p>
-      ${out.treasure ? `<p>★ ${esc(out.treasure)}</p>` : ''}`,
+      ${out.treasure ? `<p>★ <span>${esc(out.treasure)}</span></p>` : ''}`,
     [{ label: 'Close', cls: 'primary' }]);
   }
 
@@ -1971,6 +2024,110 @@ export class Controller {
       { label: 'Refuse', onClick: answer(false) },
       ...(me.gold >= amount ? [{ label: `Pay ${amount} gold`, cls: 'primary', onClick: answer(true) }] : []),
     ]);
+  }
+
+  // ─── The realm: world map, lists and past news ─────────────────────────
+
+  private corner: WorldMap | null = null;
+  private bigMap: WorldMap | null = null;
+
+  /** The small map in the corner. Phones have it in the realm window only. */
+  private bindCorner(): void {
+    const box = $('minimap');
+    this.corner = new WorldMap(box.querySelector('canvas')!, (x, y) => {
+      if (this.s && !this.modalOpen && !this.marching) this.view.centerOn(x, y);
+    });
+    const fold = $('minimap-fold');
+    const set = () => { box.classList.toggle('folded', !prefs.minimap); fold.textContent = prefs.minimap ? '▼' : '▲'; };
+    fold.addEventListener('click', () => { prefs.minimap = !prefs.minimap; savePrefs(); set(); this.drawCorner(); });
+    set();
+    this.view.app.ticker.add(() => {
+      if (!this.s) return;
+      if (prefs.minimap && !isPhone()) this.corner!.frame(this.view.glass());
+      if (this.modalOpen) this.bigMap?.frame(this.view.glass());
+    });
+  }
+
+  private drawCorner(): void {
+    $('minimap').classList.toggle('hidden', !this.s);
+    if (this.s && prefs.minimap && !isPhone()) this.corner!.update(this.s, this.s.current, 200);
+  }
+
+  private realmTab: RealmTab = 'map';
+
+  private showRealm(tab: RealmTab = this.realmTab): void {
+    if (!this.s) return;
+    this.realmTab = tab;
+    const TABS: [RealmTab, string, string][] = [['map', 'terrain', 'World'], ['towns', 'hut', 'Settlements'], ['armies', 'army', 'Armies'], ['items', 'gem', 'Treasures'], ['news', 'scroll', 'News']];
+    const body = { map: () => '<canvas id="world-map"></canvas><p class="small muted">Squares are settlements, rings are armies and black marks are lairs. Click the map to go there.</p>',
+      towns: () => this.townList(), armies: () => this.armyList(), items: () => this.itemList(), news: () => this.newsList() }[tab]();
+    const box = this.modal(`<h2>The realm of ${esc(this.me.name)}</h2>
+      <div class="tabs realm-tabs">${TABS.map(([id, ic, name]) => `<button data-realm="${id}" class="${id === tab ? 'primary' : ''}">${icon(ic)}${name}</button>`).join('')}</div>
+      <div class="realm">${body}</div>`, [{ label: 'Close', cls: 'primary' }]);
+    box.querySelectorAll<HTMLElement>('[data-realm]').forEach((b) => b.addEventListener('click', () => this.showRealm(b.dataset.realm as RealmTab)));
+    box.querySelectorAll<HTMLElement>('[data-at]').forEach((r) => r.addEventListener('click', () => {
+      const [x, y, army] = r.dataset.at!.split(':').map(Number);
+      this.closeModal();
+      this.goTo(x, y, army);
+    }));
+    const canvas = box.querySelector<HTMLCanvasElement>('#world-map');
+    this.bigMap = canvas && new WorldMap(canvas, (x, y, done) => { this.view.centerOn(x, y); if (done) { this.closeModal(); this.render(); this.focusOn(x, y); } });
+    this.bigMap?.update(this.s, this.s.current, 640);
+  }
+
+  /** Show a place, or make an army active. */
+  private goTo(x: number, y: number, army?: number): void {
+    this.pending = null;
+    this.selectedArmyId = army || null;
+    this.info = army ? null : { x, y };
+    this.focusOn(x, y);
+    this.render();
+  }
+
+  /** The settlement at a spot, or the nearest one that the chieftain knows. */
+  private whereIs(p: Point): string {
+    const s = this.game, known = s.settlements.filter((t) => this.me.explored[idx(s, t.x, t.y)]);
+    const d = (t: Settlement) => Math.hypot(t.x - p.x, t.y - p.y);
+    const t = known.sort((a, b) => d(a) - d(b))[0];
+    return esc(!t ? translate('In the wild') : t.x === p.x && t.y === p.y ? translate(t.name) : translate(`Near ${t.name}`));
+  }
+
+  private townList(): string {
+    const s = this.game, p = this.me;
+    const towns = s.settlements.filter((t) => t.owner === p.id).sort((a, b) => Number(b.id === p.capitalId) - Number(a.id === p.capitalId) || b.pop - a.pop);
+    if (!towns.length) return '<p class="muted">You rule no settlements.</p>';
+    return `<table class="realm-list"><thead><tr><th>Settlement</th><th>Families</th><th>Defenders</th><th>Tax</th></tr></thead><tbody>${towns.map((t) => {
+      const e = economy(s, t), men = t.militia.length + armiesAt(s, t.x, t.y).filter((a) => a.owner === p.id).reduce((n, a) => n + a.units.length, 0);
+      return `<tr data-at="${t.x}:${t.y}"><td><button class="link">${t.id === p.capitalId ? icon('crown', 'mi') : ''}${esc(t.name)}</button><div class="small muted">${SIZE_NAMES[e.size]}</div></td>
+        <td>${t.pop} / ${e.popCap}</td><td>${men}</td><td class="gold">+${taxOf(s, t)}</td></tr>`;
+    }).join('')}</tbody></table>`;
+  }
+
+  private armyList(): string {
+    const s = this.game;
+    const bands = s.armies.filter((a) => a.owner === s.current).sort((a, b) => b.units.length - a.units.length);
+    if (!bands.length) return '<p class="muted">You have no armies.</p>';
+    return `<table class="realm-list"><thead><tr><th>Army</th><th>Movement</th><th>Orders</th></tr></thead><tbody>${bands.map((a) =>
+      `<tr data-at="${a.x}:${a.y}:${a.id}"><td><button class="link">${icon(a.ship ? 'ship' : 'army', 'mi')}<span>${this.whereIs(a)}</span></button><div class="small muted">${summarize(a.units)}</div></td>
+        <td>${Math.max(0, Math.floor(a.moves))}</td><td class="small">${a.dest ? `<span>On the march</span><div class="muted">${this.whereIs(a.dest)}</div>` : a.hold ? 'On watch' : a.moves > 0 ? 'Awaits orders' : 'Rests'}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  private itemList(): string {
+    const s = this.game;
+    const rows: [number, string][] = [];
+    const row = (it: Item, at: string, where: string) => rows.push([it.artefact ? 0 : 1,
+      `<tr data-at="${at}"><td><button class="link">${it.artefact ? '★ ' : ''}<span>${esc(it.name)}</span></button><div class="small muted">${describeItem(it)}</div></td><td>${where}</td></tr>`]);
+    for (const a of s.armies) if (a.owner === s.current) for (const u of a.units) for (const it of s.items) if (it.holder === u.id)
+      row(it, `${a.x}:${a.y}:${a.id}`, `<span>${UNITS[u.type].name}</span><div class="small muted">${this.whereIs(a)}</div>`);
+    for (const t of s.settlements) if (t.owner === s.current) for (const it of itemsOnTile(s, t.x, t.y)) row(it, `${t.x}:${t.y}`, `<span>In your hall</span><div class="small muted">${esc(t.name)}</div>`);
+    if (!rows.length) return '<p class="muted">You own no treasures yet. The gods give them, and lairs hide them.</p>';
+    return `<table class="realm-list"><thead><tr><th>Treasure</th><th>Kept by</th></tr></thead><tbody>${rows.sort((a, b) => a[0] - b[0]).map((r) => r[1]).join('')}</tbody></table>`;
+  }
+
+  private newsList(): string {
+    const months = this.me.news ?? [];
+    if (!months.length) return '<p class="muted">There is no news to read again.</p>';
+    return months.map((m, i) => `<details ${i ? '' : 'open'}><summary>News of ${esc(this.dateText(m.turn))}</summary><ul>${m.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>`).join('');
   }
 
   /** Relations with every other chieftain, and the actions of diplomacy. */

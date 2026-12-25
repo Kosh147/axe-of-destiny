@@ -4,10 +4,13 @@
 
 import { relation } from './diplomacy';
 import { idx } from './grid';
-import type { Army, GameState } from './types';
+import type { Army, GameState, ShipMagic } from './types';
 import { armyById, newId } from './world';
 
 const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
+
+/** Which of two ships anyone would rather have: one that flies, then one no storm can reach, then one for the rivers. */
+export const shipWorth = (x: { sky?: boolean; magic?: ShipMagic }): number => (x.sky ? 3 : x.magic === 'storm' ? 2 : x.magic === 'river' ? 1 : 0);
 
 export const beachedAt = (s: GameState, x: number, y: number, owner?: number) =>
   (s.beached ?? []).filter((b) => b.x === x && b.y === y && (owner === undefined || b.owner === owner));
@@ -24,9 +27,10 @@ export function leaveShip(s: GameState, armyId: number): string | null {
   if (!a) return 'No such army.';
   const err = cannotLeaveShip(s, a);
   if (err) return err;
-  (s.beached ??= []).push({ id: newId(s), owner: a.owner, x: a.x, y: a.y, sky: !!a.sky });
+  (s.beached ??= []).push({ id: newId(s), owner: a.owner, x: a.x, y: a.y, sky: !!a.sky, ...(a.magic && { magic: a.magic }) });
   a.ship = false;
   a.sky = false;
+  delete a.magic;
   return null;
 }
 
@@ -36,17 +40,18 @@ export function cannotTakeShip(s: GameState, a: Army): string | null {
   return null;
 }
 
-/** The group launches a ship of theirs that lies here (a flying one first). */
+/** The group launches a ship of theirs that lies here (the best first). */
 export function takeShip(s: GameState, armyId: number): string | null {
   const a = armyById(s, armyId);
   if (!a) return 'No such army.';
   const err = cannotTakeShip(s, a);
   if (err) return err;
-  const here = beachedAt(s, a.x, a.y, a.owner).sort((p, q) => Number(q.sky) - Number(p.sky));
+  const here = beachedAt(s, a.x, a.y, a.owner).sort((p, q) => shipWorth(q) - shipWorth(p));
   const ship = here[0];
   s.beached = s.beached.filter((b) => b !== ship);
   a.ship = true;
   a.sky = ship.sky;
+  if (ship.magic) a.magic = ship.magic; else delete a.magic;
   return null;
 }
 
@@ -56,14 +61,15 @@ export function joinShips(s: GameState, into: Army, from: Army): void {
   const land = s.terrain[idx(s, into.x, into.y)] !== 'ocean';
   if (from.ship && into.ship && land) {
     // Keep the better ship and draw the other up here.
-    const keepSky = into.sky || from.sky;
-    const spareSky = !!(into.sky && from.sky);
-    (s.beached ??= []).push({ id: newId(s), owner: into.owner, x: into.x, y: into.y, sky: spareSky });
-    into.sky = keepSky;
+    const [keep, spare] = shipWorth(from) > shipWorth(into) ? [from, into] : [into, from];
+    const { sky, magic } = keep;
+    (s.beached ??= []).push({ id: newId(s), owner: into.owner, x: into.x, y: into.y, sky: !!spare.sky, ...(spare.magic && { magic: spare.magic }) });
+    into.sky = sky;
+    if (magic) into.magic = magic; else delete into.magic;
     return;
   }
+  if (shipWorth(from) > shipWorth(into)) { into.sky = from.sky; if (from.magic) into.magic = from.magic; else delete into.magic; }
   into.ship ||= from.ship;
-  into.sky ||= from.sky;
 }
 
 /** A foe who walks onto an unguarded ship burns it, unless the two are at peace. */

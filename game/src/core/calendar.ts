@@ -26,7 +26,7 @@ export const monthOf = (turn: number) => (turn - 1 + FIRST_MONTH) % 12;
 /** Year of a turn. */
 export const yearOf = (turn: number) => START_YEAR + Math.floor((turn - 1 + FIRST_MONTH) / 12);
 /** The date of the current turn (translate the month and its note for display). */
-export const dateOf = (s: GameState) => ({ month: MONTHS[monthOf(s.turn)], note: MONTH_NOTES[monthOf(s.turn)], year: yearOf(s.turn) });
+export const dateOf = (s: Pick<GameState, 'turn'>) => ({ month: MONTHS[monthOf(s.turn)], note: MONTH_NOTES[monthOf(s.turn)], year: yearOf(s.turn) });
 
 // What a modification may change (see core/mods.ts).
 moddable('months', MONTHS);

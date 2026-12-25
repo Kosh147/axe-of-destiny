@@ -16,10 +16,12 @@ import { idx, neighbors } from './grid';
 import { takeFromHall, unitStats } from './items';
 import { reachOf, type PathStep, type Reach } from './path';
 import { activeQuest, availableQuests, chooseQuest, giveDaughter, makeOffering, progress } from './quests';
+import { castAsRival } from './magic';
 import { rand } from './rng';
+import { underCastles } from './castles';
 import { beachedAt, leaveShip, takeShip } from './ships';
 import type { Army, BuildingId, GameState, Mind, StatKey, Unit } from './types';
-import { armyById, castleAt, hostileAt, isHostileSettlement, maxMoves, settlementAt as townAt, settlementById } from './world';
+import { armyById, castleAt, hostileAt, isHostileSettlement, maxMoves, needsShip, settlementAt as townAt, settlementById } from './world';
 import { difficultyOf } from '../data/difficulty';
 import { ARMY_MAX, isHero, SHIP_COST, UNITS } from '../data/units';
 import { RIVAL_WORDS, TEMPERS, type Occasion } from '../content/rivals';
@@ -142,6 +144,20 @@ function nearness(s: GameState, me: number, o: number): number {
 /** Is there a living rival whose settlements it has never seen? */
 const hasUnmet = (s: GameState, me: number) => s.players.some((o) => o.alive && o.id !== me && !isFinite(nearness(s, me, o.id)));
 
+/** Has `me` seen where the other one's capital stands? */
+function knowsSeat(s: GameState, me: number, o: number): boolean {
+  const seat = settlementById(s, s.players[o].capitalId);
+  return !!seat && !!s.players[me].explored[idx(s, seat.x, seat.y)];
+}
+
+/** Against one who is about to win, or who towers over all, each counts on the rest: those at war with that one
+ * already in full, the others by half. */
+function alliesAgainst(s: GameState, me: number, o: number): number {
+  if (!nearlyThere(s, o) && !isLeader(s, o)) return 0;
+  return s.players.filter((x) => x.alive && x.id !== me && x.id !== o)
+    .reduce((n, x) => n + strength(s, x.id) * (relation(s, x.id, o) === 'war' ? 1 : relation(s, x.id, o) === 'peace' ? 0 : 0.5), 0);
+}
+
 /** How much `me` wants a war with `o`, and above all why. War comes at 60 or more. */
 export function warDesire(s: GameState, me: number, o: number): { want: number; why: Occasion } {
   const t = temperOf(s, me), mind = mindOf(s, me), bold = difficultyOf(s).aiBold;
@@ -157,7 +173,7 @@ export function warDesire(s: GameState, me: number, o: number): { want: number; 
       + (t.prey === 'near' ? Math.max(0, 15 - d) : 0),
     grudge: Math.max(0, -att) * 0.7 + (s.turn - (mind.refused[o] ?? -99) < 6 ? 30 : 0),
     envy: (leader ? 45 * t.envy : 0) + (nearlyThere(s, o) ? 40 : 0),
-    gods: questNeedsFighting(s, me) && noNeutralTargets(s, me) ? 35 : wantsCapital(s, me) ? 45 : 0,
+    gods: questNeedsFighting(s, me) && noNeutralTargets(s, me) ? 35 : wantsCapital(s, me) && knowsSeat(s, me, o) ? 75 : 0,
   };
   // Not everyone at once upon the same victim, unless that one is outshining them all.
   const beset = s.players.filter((x) => x.alive && x.id !== me && x.id !== o && relation(s, x.id, o) === 'war').length;
@@ -203,7 +219,7 @@ function diplomacy(s: GameState, me: number): void {
   }
   if (s.turn < dif.aiWarFrom || wars >= (dif.aiBold > 1.5 ? 2 : 1)) return;
   const plans = rivals.filter((o) => relation(s, me, o.id) !== 'war' && (mind.truce[o.id] ?? 0) <= s.turn)
-    .map((o) => ({ o, ratio: mine / Math.max(1, strength(s, o.id)), ...warDesire(s, me, o.id) }))
+    .map((o) => ({ o, ratio: (mine + alliesAgainst(s, me, o.id)) / Math.max(1, strength(s, o.id)), ...warDesire(s, me, o.id) }))
     .sort((a, b) => b.want - a.want);
   for (const p of plans) {
     if (p.want < 40) break;
@@ -252,7 +268,7 @@ function monthsFor(s: GameState, me: number, q: QuestDef): number {
   switch (o.stat) {
     case 'daughtersGiven': return p.daughters >= target ? 0 : 14 * target;
     case 'offerings': return p.gold >= target ? 1 : (target - p.gold) / Math.max(5, incomeOf(s, me).total);
-    case 'lairsCleared': return s.lairs.length < target ? 200 : target * 5;
+    case 'lairsCleared': return target * 5;
     case 'colonies': return target * 4;
     case 'burns': return target * 3;
     case 'capitalsTaken': return 30 * target;
@@ -274,22 +290,27 @@ function quests(s: GameState, me: number): void {
   }
 }
 
+/** Fewer than this never leave home by themselves: they would only die one by one. */
+const WAR_BAND = 4;
+
 function recruiting(s: GameState, me: number): void {
   const p = s.players[me], mind = mindOf(s, me);
   const o = activeQuest(p)?.objective;
+  const force = s.armies.filter((a) => a.owner === me).reduce((n, a) => n + a.units.length, 0);
   // A band that has run out of land needs a ship before it needs more men.
   const ships = s.armies.filter((a) => a.owner === me && (a.ship || a.sky)).length;
   const wantShip = ships ? mind.idle > 0 && ships < 6 : mind.wantShip || (s.turn > 18 && hasUnmet(s, me));
-  if (wantShip && p.gold >= SHIP_COST + 40) buyShip(s, me);
+  if (wantShip && force >= WAR_BAND && p.gold >= SHIP_COST + 40) buyShip(s, me);
   // Saving for a gold quest: only hire when there is plenty to spare.
   let reserve = savings(s, me, 60) > 60 ? savings(s, me, 60) * 0.8 : 60;
-  const force = s.armies.filter((a) => a.owner === me).reduce((n, a) => n + a.units.length, 0);
-  if (wantShip && force >= (mind.idle ? 7 : 14)) reserve = Math.max(reserve, SHIP_COST + 40);
+  if (wantShip && force >= (mind.idle ? 5 : 14)) reserve = Math.max(reserve, SHIP_COST + 40);
+  // Beaten to the ground: every coin goes to a new band.
+  if (force < WAR_BAND) reserve = 0;
   const might = (u: (typeof prefs)[number]) => UNITS[u].melee + UNITS[u].missile + (o?.type === 'heroes' && isHero(u) ? 20 : 0);
   const prefs = [...recruitableFor(s, me)];
   prefs.sort((a, b) => (o?.type === 'warriors' ? UNITS[a].cost - UNITS[b].cost : might(b) - might(a)));
   // With men enough, a chieftain keeps silver for the best: heroes and picked warriors.
-  const picky = o?.type !== 'warriors' && force >= 12 + s.turn / 6;
+  const picky = o?.type !== 'warriors' && p.gold < reserve + 400 && force >= 12 + s.turn / 6;
   for (let guard = 0; guard < 12; guard++) {
     const t = prefs.find((u) => (!picky || might(u) > 5) && (p.volunteers[u] ?? 0) > 0 && p.gold - UNITS[u].cost >= reserve);
     if (!t || recruit(s, me, t)) break;
@@ -338,6 +359,7 @@ function armyStep(s: GameState, me: number, id: number, c: Campaign): boolean {
     colonize(s, a.id);
     return true;
   }
+  castAsRival(s, a, (o) => relation(s, me, o) === 'war');
   if (raiseCastle(s, me, a, c)) return false;
   // Near land when it can; across the open sea when there is no other way.
   if (!a.ship) a.sail = undefined;
@@ -377,9 +399,9 @@ function victoryChoice(s: GameState, me: number, armyId: number, sid: number): V
   // A rival's town is worth more as one's own, if it can be held; otherwise it must not be left to them.
   if (st.owner !== null && t.taste !== 'burn') return settler && close ? 'settle' : 'burn';
   // Land first, plunder after: how much land depends on the temper and the age of the world.
-  const enough = Math.min(t.land, 3 + s.turn / 8);
+  const enough = Math.min(t.land, 4 + s.turn / 6);
   if (settler && close && ownTowns(s, me).length < enough && a.units.length >= 4) return 'settle';
-  return t.taste === 'settle' ? (settler ? 'settle' : 'sack') : t.taste;
+  return t.taste === 'settle' ? (settler && ownTowns(s, me).length < t.land ? 'settle' : 'sack') : t.taste;
 }
 
 /** Castles stand beside the larger towns, a step each month. The band that is there does the work. */
@@ -427,6 +449,16 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
   const reach = reachOf(s, a, step * (atWar || a.ship || a.sky ? 12 : 7));
   const costTo = (q: { x: number; y: number }) => reach.cost[idx(s, q.x, q.y)];
   const others = s.armies.filter((o) => o.owner === me && o !== a);
+  // Nobody makes camp within reach of a castle that would ride out and beat them.
+  const peril = a.sky || a.units.length < 2 ? new Set<number>() : underCastles(s, me, a.units);
+  const trapped = peril.has(idx(s, a.x, a.y)) && !townAt(s, a.x, a.y);
+  const unsafe = (path: PathStep[], strike: boolean) => {
+    if (!peril.size || trapped) return false;
+    const last = path[path.length - 1];
+    if (strike && last.cost <= a.moves) return false;
+    const camp = path.filter((q) => q.cost <= a.moves).pop();
+    return !!camp && peril.has(idx(s, camp.x, camp.y)) && !townAt(s, camp.x, camp.y);
+  };
   const foes = s.armies.filter((o) => o.owner !== me && relation(s, me, o.owner) === 'war' && ex[idx(s, o.x, o.y)]);
   const threatHome = cap ? foes.filter((f) => far(f, cap) <= 7).reduce((n, f) => n + power(s, f.units), 0) : 0;
   const home = (): Plan | null => { const path = cap && !atHome ? reach.to(cap.x, cap.y) : null; return path && { path, goal: 'home' }; };
@@ -442,10 +474,12 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
   // In the capital a band waits until it is worth sending: longer as the world fills with stronger foes.
   if (atHome) {
     const full = s.turn < 8 ? 3 : s.turn < 20 ? 5 : ARMY_MAX - 1;
-    const purse = p.gold + incomeOf(s, me).total - savings(s, me, 60);
+    const purse = p.gold + 2 * incomeOf(s, me).total - (bandsOf(s, me) > 1 ? savings(s, me, 60) : 0);
     const coming = recruitableFor(s, me).some((u) => (p.volunteers[u] ?? 0) > 0 && UNITS[u].cost <= purse);
     const called = mindOf(s, me).siege && a.units.length >= 4;
     if (a.units.length < full && coming && !called) return null;
+    // A few men left out of a beaten host wait for more, however long it takes.
+    if (a.units.length < WAR_BAND && s.turn > 8 && !others.some((f) => f.units.length >= WAR_BAND)) return null;
   }
 
   const o = activeQuest(p)?.objective, stat = statOf(s, me);
@@ -453,7 +487,7 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
   const nearTown = (q: { x: number; y: number }, r: number) => towns.some((st) => far(st, q) <= r);
   const list: Candidate[] = [];
   /** Can it be taken, by this band or by all that are at hand? */
-  const weigh = (x: number, y: number, value: number, care: number) => {
+  const weigh = (x: number, y: number, value: number, care: number, prize = false) => {
     const cost = costTo({ x, y });
     if (!isFinite(cost)) return;
     const d = defendersAt(s, me, x, y);
@@ -464,9 +498,11 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
     let goal: Plan['goal'] = 'attack';
     if (myPower < need) {
       // Too strong for one: the bands gather, and strike when all are near.
+      // Those whom the gods have sent against a capital besiege nothing else, and come from far away.
+      if (stat === 'capitalsTaken' && atWar && !prize) return;
       const siege = mindOf(s, me).siege, here = !!siege && siege.x === x && siege.y === y;
       if (siege && !here) return;
-      const friends = dif.aiCaution >= 1.5 || a.units.length < 4 ? [] : others.filter((f) => f.units.length >= 4 && far(f, { x, y }) <= 12);
+      const friends = dif.aiCaution >= 1.5 || a.units.length < 4 ? [] : others.filter((f) => f.units.length >= 4 && far(f, { x, y }) <= (prize ? 40 : 12));
       const near = friends.filter((f) => far(f, { x, y }) <= 5);
       const sum = (l: Army[]) => l.reduce((n, f) => n + power(s, f.units), 0) * 0.75;
       if (myPower + sum(friends) < need * 1.1) return;
@@ -489,8 +525,10 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
       let value = 10 + st.treasury + st.pop * 2 + (st.owner !== null ? 70 : 0) + (st.pop > 0 ? 0 : -30);
       if (st.owner !== null && s.players[st.owner].capitalId === st.id) value += stat === 'capitalsTaken' ? 600 : 90;
       if (['raids', 'sacks', 'burns', 'battlesWon'].includes(stat ?? '')) value += 80;
-      if (towns.length < Math.min(t.land, 3 + s.turn / 8) && nearTown(st, 14)) value += 40;
-      weigh(st.x, st.y, value, care);
+      if (towns.length < Math.min(t.land, 4 + s.turn / 6) && nearTown(st, 14)) value += 40;
+      // When the gods ask for a rival's seat, nobody waits for perfect odds.
+      const prize = stat === 'capitalsTaken' && st.owner !== null && s.players[st.owner].capitalId === st.id;
+      weigh(st.x, st.y, value, care * (prize ? 0.8 : 1), prize);
     } else if (st.owner === null && canColonize(a) && a.units.length >= 4) {
       const land = stat === 'colonies' || o?.type === 'settlements' || o?.type === 'population' ? 160 : towns.length < t.land ? 70 : 25;
       if (isFinite(costTo(st)) && !c.sent.has(idx(s, st.x, st.y))) list.push({ x: st.x, y: st.y, score: land / (6 + costTo(st)), goal: 'colonize' });
@@ -500,7 +538,7 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
   for (const l of s.lairs) {
     if (!ex[idx(s, l.x, l.y)]) continue;
     const value = l.gold + (l.treasure ? (o?.type === 'artefacts' ? 300 : 100) : 0) + (stat === 'lairsCleared' ? 250 : stat === 'battlesWon' ? 60 : 0);
-    weigh(l.x, l.y, value, care * 1.15);
+    weigh(l.x, l.y, value, care * (stat === 'lairsCleared' ? 1 : 1.15));
   }
   // Castles: a bounty, and an end to their sallies.
   for (const k of s.castles) {
@@ -531,9 +569,10 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
   for (const best of scout ? [] : list.slice(0, 5)) {
     const path = reach.to(best.x, best.y);
     if (path) {
+      if (unsafe(best.goal === 'gather' ? shortOf(path, 5) : path, best.goal !== 'gather')) continue;
       // At the gates, think the fight through before the horn is blown.
       if (best.goal === 'attack' && dif.aiCaution < 1.5 && costTo(best) <= a.moves && best.need! > myPower * 0.45 && rehearse(s, a, best.x, best.y) < 0.6) continue;
-      if (best.goal === 'gather') mindOf(s, me).siege ??= { x: best.x, y: best.y, until: s.turn + 9 };
+      if (best.goal === 'gather') mindOf(s, me).siege ??= { x: best.x, y: best.y, until: s.turn + (stat === 'capitalsTaken' ? 24 : 9) };
       const i = idx(s, best.x, best.y);
       c.sent.set(i, (c.sent.get(i) ?? 0) + myPower);
       return best.goal === 'gather' ? { path: shortOf(path, 5), goal: 'gather' } : { path, goal: best.goal };
@@ -541,11 +580,11 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
   }
 
   // Nothing worth taking in reach: find out what lies beyond the edge of the map.
-  const edge = frontier(s, me, a, reach, c);
+  const edge = frontier(s, me, a, reach, c, (path) => unsafe(path, false));
   if (edge) return edge;
-  if (scout && list.length) { const path = reach.to(list[0].x, list[0].y); if (path && list[0].goal !== 'gather') return { path, goal: list[0].goal }; }
+  if (scout && list.length) { const path = reach.to(list[0].x, list[0].y); if (path && list[0].goal !== 'gather' && !unsafe(path, true)) return { path, goal: list[0].goal }; }
   c.idle++;
-  if (!a.ship && !a.sky) mindOf(s, me).wantShip = true;
+  if (needsShip(a)) mindOf(s, me).wantShip = true;
   // Fill up at home if there is room, and be there when a ship is bought.
   return home();
 }
@@ -553,18 +592,27 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
 const bandsOf = (s: GameState, me: number) => s.armies.filter((a) => a.owner === me && a.units.length > 2).length;
 
 /** The nearest unknown land or water, apart from where others are already going. */
-function frontier(s: GameState, me: number, a: Army, reach: Reach, c: Campaign): Plan | null {
+function frontier(s: GameState, me: number, a: Army, reach: Reach, c: Campaign, unsafe: (path: PathStep[]) => boolean): Plan | null {
   const ex = s.players[me].explored;
-  let best = Infinity, at = -1;
-  for (let i = 0; i < reach.cost.length; i++) {
-    if (ex[i] || !isFinite(reach.cost[i])) continue;
-    const q = { x: i % s.width, y: Math.floor(i / s.width) };
-    if (c.scouted.some((o) => far(o, q) < 8)) continue;
-    if (reach.cost[i] < best) { best = reach.cost[i]; at = i; }
+  // The nearest first; if the way there is a trap, the next in another direction.
+  const shun: { x: number; y: number }[] = [];
+  for (let k = 0; k < 4; k++) {
+    let best = Infinity, at = -1;
+    for (let i = 0; i < reach.cost.length; i++) {
+      if (ex[i] || !(reach.cost[i] < best)) continue;
+      const q = { x: i % s.width, y: Math.floor(i / s.width) };
+      if (c.scouted.some((o) => far(o, q) < 8) || shun.some((o) => far(o, q) < 5)) continue;
+      best = reach.cost[i];
+      at = i;
+    }
+    if (at < 0) return null;
+    const to = { x: at % s.width, y: Math.floor(at / s.width) };
+    const path = reach.to(to.x, to.y);
+    if (path && !unsafe(path)) {
+      c.scouted.push(to);
+      return { path, goal: 'explore' };
+    }
+    shun.push(to);
   }
-  if (at < 0) return null;
-  const x = at % s.width, y = Math.floor(at / s.width);
-  c.scouted.push({ x, y });
-  const path = reach.to(x, y);
-  return path && { path, goal: 'explore' };
+  return null;
 }

@@ -29,7 +29,7 @@ export const settlementById = (s: GameState, id: number | null | undefined) =>
   id == null ? undefined : s.settlements.find((t) => t.id === id);
 
 export function maxMoves(a: Army): number {
-  return a.units.length ? Math.min(...a.units.map((u) => UNITS[u.type].move)) : 0;
+  return a.units.length ? Math.min(...a.units.map((u) => UNITS[u.type].move)) * (a.swift ? 2 : 1) : 0;
 }
 
 // ─── Movement points, warrior by warrior ───────────────────────────────────
@@ -55,8 +55,9 @@ export function exhaust(a: Army): void {
   a.moves = 0;
 }
 /** A new year: every warrior's full movement. */
-export function refreshMoves(a: Army): void {
-  for (const u of a.units) u.moves = UNITS[u.type].move;
+export function refreshMoves(a: Army, swift = false): void {
+  if (swift) a.swift = true; else delete a.swift;
+  for (const u of a.units) u.moves = UNITS[u.type].move * (swift ? 2 : 1);
   syncMoves(a);
 }
 // ─── Wounds ────────────────────────────────────────────────────────────────
@@ -135,15 +136,22 @@ export function shipToBoard(s: GameState, a: Army, x: number, y: number): Army |
   return s.armies.find((o) => o !== a && o.owner === a.owner && o.x === x && o.y === y && (o.ship || o.sky) && o.units.length + a.units.length <= ARMY_MAX);
 }
 
+/** Can every warrior here cross the sea without a ship, on the wing, over the waves or along the bottom? */
+export const crossesSea = (a: Pick<Army, 'units'>): boolean =>
+  a.units.length > 0 && a.units.every((u) => UNITS[u.type].flies || UNITS[u.type].seaCost);
+/** On the way over water a group with no ship of any kind stops where it steps aboard one. */
+export const needsShip = (a: Army): boolean => !a.ship && !a.sky && !crossesSea(a);
+
 /** Movement cost for `a` to step onto (x,y); Infinity if impassable. */
 export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   const i = idx(s, x, y);
   const t = s.terrain[i];
   // A flying ship passes over everything, sea or mountain, at the speed of a ship at sea.
   if (a.sky) return TERRAIN.ocean.cost;
-  if (!s.players[a.owner].explored[i]) return t === 'ocean' && !a.ship ? Infinity : UNEXPLORED_COST;
+  if (!s.players[a.owner].explored[i]) return t === 'ocean' && needsShip(a) ? Infinity : UNEXPLORED_COST;
   if (t === 'ocean') {
     // Without a ship, only to step aboard one of your own waiting just off the shore.
+    if (!a.ship && crossesSea(a)) return Math.max(...a.units.map((u) => (UNITS[u.type].flies ? TERRAIN.grass.cost : UNITS[u.type].seaCost!)));
     if (!a.ship) return s.terrain[idx(s, a.x, a.y)] !== 'ocean' && shipToBoard(s, a, x, y) ? TERRAIN.ocean.cost : Infinity;
     // The way of sailing bounds how far from land the ship goes (it may always come nearer).
     const d = distToLand(s, i);
@@ -152,11 +160,14 @@ export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   }
   const river = !!s.rivers[i], road = !!s.roads[i];
   // A longship rows up a great river as easily as it sails the sea; a stream must be portaged.
-  if (a.ship && river && isGreatRiver(s, i)) return TERRAIN.ocean.cost;
+  if (a.ship && river && (a.magic === 'river' || isGreatRiver(s, i))) return TERRAIN.ocean.cost;
   // Roads cross any land quickly, and bridge rivers.
   if (road) return ROAD_COST + (a.ship ? PORTAGE_COST : 0);
-  let cost = 0;
+  // Those who fly pass over everything alike, rivers too.
+  let cost: number = TERRAIN.grass.cost;
+  if (!a.ship && a.units.length && a.units.every((u) => UNITS[u.type].flies)) return cost;
   for (const u of a.units) {
+    if (UNITS[u.type].flies) continue;
     const c = UNITS[u.type].fastIn?.includes(t) ? TERRAIN.grass.cost : TERRAIN[t].cost;
     cost = Math.max(cost, c);
   }
