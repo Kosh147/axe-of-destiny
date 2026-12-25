@@ -4,7 +4,7 @@
 import { createBattle, type Battle, type Side } from './battle';
 import { resolveBattle, type BattleResult } from './combat';
 import { idx, neighbors } from './grid';
-import { CASTLE_BOUNTY, castleName, castleWall, repairGarrisons, seizeCastle } from './building';
+import { CASTLE_ARMS, CASTLE_BOUNTY, castleName, castleWall, repairGarrisons, seizeCastle } from './building';
 import { castleSallies } from './castles';
 import { burnShipsAt, joinShips } from './ships';
 import { rollEncounter, type EncounterKind } from './encounters';
@@ -21,7 +21,7 @@ import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settl
 import type { Army, Castle, GameState, Lair, Settlement, Unit, UnitType } from './types';
 import {
   exhaust, healUnits, needsShip, isOpenWater, woundedBy, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
-  armiesAt, armyById, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
+  armiesAt, armyById, besieged, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
 } from './world';
 import { GROWTH_POWER, INCOME_POWER } from '../data/powers';
 import { ARMY_MAX, HERO_OF_PATH, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
@@ -194,6 +194,8 @@ export interface AttackOutcome {
   targetName: string;
   /** The defeated defenders were the monsters of a lair. */
   lairCleared?: boolean;
+  /** Gold in arms and stores carried out of a castle. */
+  trophies?: number;
 }
 
 export function targetNameAt(s: GameState, attacker: number, x: number, y: number): string {
@@ -209,6 +211,20 @@ export function targetNameAt(s: GameState, attacker: number, x: number, y: numbe
  * Townsfolk, castle garrisons and monsters stand where they are. */
 const mobileIds = (a: Army, d: Defenders) => [...a.units, ...d.armies.flatMap((o) => o.units)].map((u) => u.id);
 
+/** What the place adds to the battle: a river, a road, and gates battered before. */
+const placeOf = (s: GameState, d: Defenders, x: number, y: number) => ({
+  river: !!s.rivers[idx(s, x, y)],
+  road: !!s.roads[idx(s, x, y)],
+  gateHp: (d.castle ?? d.settlement)?.assault?.gateHp,
+});
+
+/** Fight it out without a screen, on the ground where it happens. */
+export const settleBattle = (s: GameState, units: Unit[], d: Defenders, x: number, y: number, mobile: number[]): BattleResult =>
+  resolveBattle(s, units, d.units, d.wall, s.terrain[idx(s, x, y)], mobile, placeOf(s, d, x, y));
+
+/** What the arms and stores of a manned castle are worth to those who take it. */
+export const castleTrophies = (c: Castle): number => CASTLE_BOUNTY * c.level + CASTLE_ARMS * c.garrison.length;
+
 /** Set up a tactical battle for `armyId` attacking (x, y). */
 export function prepareBattle(s: GameState, armyId: number, x: number, y: number, humanSide: Side | null): Battle {
   const a = armyById(s, armyId)!;
@@ -219,6 +235,7 @@ export function prepareBattle(s: GameState, armyId: number, x: number, y: number
     humanSide,
     gates: extendedRules(s),
     mobile: mobileIds(a, d),
+    ...placeOf(s, d, x, y),
   });
 }
 
@@ -226,7 +243,7 @@ export function prepareBattle(s: GameState, armyId: number, x: number, y: number
 export function attack(s: GameState, armyId: number, x: number, y: number): AttackOutcome {
   const a = armyById(s, armyId)!;
   const d = defendersAt(s, a.owner, x, y);
-  const battle = resolveBattle(s, a.units, d.units, d.wall, s.terrain[idx(s, x, y)], mobileIds(a, d));
+  const battle = settleBattle(s, a.units, d, x, y, mobileIds(a, d));
   return finishAttack(s, armyId, x, y, battle);
 }
 
@@ -252,10 +269,17 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
     if (!battle.attackerWon) raiseFallen(s, da, lost);
   }
   if (d.settlement) d.settlement.militia = keep(d.settlement.militia);
+  const trophies = d.castle ? castleTrophies(d.castle) : 0;
   const manned = !!d.castle && (d.castle.garrison.length > 0 || d.armies.some((o) => o.owner === d.castle!.owner));
   if (d.castle) d.castle.garrison = keep(d.castle.garrison);
   // Monsters do not heal between fights.
   if (d.lair) d.lair.units = d.lair.units.filter((u) => battle.survivors.has(u.id));
+
+  // What was won in one assault is not lost before the next: see `besieged`.
+  for (const p of [d.settlement, d.castle]) if (p) {
+    if (battle.attackerWon) delete p.assault;
+    else p.assault = { by: a.owner, gateHp: battle.gateHp };
+  }
 
   // Tell the defenders' owners.
   const owners = new Set([...d.armies.map((o) => o.owner), d.settlement?.owner, d.castle?.owner].filter((o): o is number => o != null));
@@ -285,14 +309,13 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   if (d.lair) clearLair(s, a, d.lair);
   // As in the original, beating a castle's defenders pays.
   if (d.castle && manned) {
-    const gold = CASTLE_BOUNTY * d.castle.level;
-    s.players[a.owner].gold += gold;
-    report(s, a.owner, `Your warriors took ${castle}: +${gold} gold.`);
+    s.players[a.owner].gold += trophies;
+    report(s, a.owner, `Your warriors took ${castle}: +${trophies} gold.`);
   }
   seizeCastle(s, a);
   reveal(s, a.owner);
   pickUpItems(s, a);
-  return { battle, won: true, targetName, settlementId: d.settlement?.id, lairCleared: !!d.lair };
+  return { battle, won: true, targetName, settlementId: d.settlement?.id, lairCleared: !!d.lair, trophies: manned ? trophies : undefined };
 }
 
 /** A beaten army that got away moves to a free neighbouring tile it could walk or sail to. */
@@ -393,6 +416,7 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
   if (choice === 'sack') p.stats.sacks++;
   if (choice === 'settle' && st.owner === a.owner) p.stats.colonies++;
   if (wasCapital && choice !== 'raid') p.stats.capitalsTaken++;
+  if (prevOwner != null && prevOwner !== a.owner && choice !== 'raid') p.stats.rivalTowns = (p.stats.rivalTowns ?? 0) + 1;
   if (recruits) p.volunteers.swordsman = (p.volunteers.swordsman ?? 0) + recruits;
 
   if (prevOwner != null && prevOwner !== a.owner)
@@ -526,9 +550,21 @@ function growSettlement(s: GameState, st: Settlement): number {
   const e2 = economy(s, st);
   st.treasury = Math.min(e2.storeCap, st.treasury + e2.production);
   if (st.breached && --st.breached <= 0) delete st.breached;
+  // Nobody comes to help, and no gate is mended, while the besiegers camp outside.
+  if (besieged(s, st)) return taxOf(s, st);
+  delete st.assault;
   if (st.sacked > 0) st.sacked--;
   else musterMilitia(s, st, Math.max(1, Math.ceil(e2.militiaCap / 4)));
   return taxOf(s, st);
+}
+
+/** The wounds of those who hold settlements and castles close, except where they are under siege. */
+function mendPlaces(s: GameState, owner: number | null): void {
+  for (const st of s.settlements) if (st.owner === owner) {
+    if (!besieged(s, st)) healUnits(st.militia);
+    else if (owner !== null) report(s, owner, `${st.name} is under siege: its defenders are cut off and cannot rest.`);
+  }
+  for (const c of s.castles) if (c.owner === owner && !besieged(s, c)) { healUnits(c.garrison); delete c.assault; }
 }
 
 /** Glory draws warriors: half a percent more volunteers for every point, up to half as many again. */
@@ -565,8 +601,7 @@ export function startTurn(s: GameState, player: number): void {
   repairGarrisons(s, player);
   // The wounds of last turn's battles have closed.
   for (const a of s.armies) if (a.owner === player) healUnits(a.units);
-  for (const st of s.settlements) if (st.owner === player) healUnits(st.militia);
-  for (const c of s.castles) if (c.owner === player) healUnits(c.garrison);
+  mendPlaces(s, player);
   if (p.kind === 'ai') income = Math.round(income * (1 + difficultyOf(s).aiIncome));
   p.gold += income;
   if (income) report(s, player, `Taxes from your settlements: +${income} gold.`);
@@ -638,11 +673,10 @@ export function endTurn(s: GameState): void {
       s.turn++;
       s.year = yearOf(s.turn);
       // Independent towns and the beasts in their lairs lick their wounds once a month.
-      for (const st of s.settlements) if (st.owner === null) healUnits(st.militia);
       for (const l of s.lairs) healUnits(l.units);
       wildReturns(s);
       repairGarrisons(s, null);
-      for (const c of s.castles) if (c.owner === null) healUnits(c.garrison);
+      mendPlaces(s, null);
       // Neutral settlements grow every month.
       for (const st of s.settlements) if (st.owner === null) growSettlement(s, st);
     }

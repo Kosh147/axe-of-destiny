@@ -74,11 +74,18 @@ export interface Settlement {
   built: BuildingId[];
   /** Months until walls brought down by magic stand again. */
   breached?: number;
+  assault?: Assault;
   /** A house of monks: rich and poorly guarded; it can be plundered but never ruled. */
   monastery?: boolean;
 }
 
 export type BuildingId = 'palisade' | 'stoneWalls' | 'market' | 'meadHall';
+
+/** An attack that was beaten off. While warriors of the same chieftain stay close, nothing heals or is mended here. */
+export interface Assault {
+  by: number;
+  gateHp?: number[];
+}
 
 /** A stone keep raised in the wild. Armies inside fight behind stone walls. */
 export interface Castle {
@@ -91,6 +98,7 @@ export interface Castle {
   level: 1 | 2 | 3;
   /** The castle's own warriors. They ride out against foes nearby and come back the same day. */
   garrison: Unit[];
+  assault?: Assault;
   /** Turn of the last building step: one step a turn. */
   raised: number;
   /** Months until walls brought down by magic stand again. */
@@ -161,6 +169,8 @@ export interface Blessing {
 /** Cumulative counters that quests measure progress against. */
 export type StatKey =
   | 'raids' | 'burns' | 'sacks' | 'battlesWon' | 'colonies' | 'capitalsTaken'
+  /** Settlements of other chieftains taken, sacked or burned. */
+  | 'rivalTowns'
   | 'daughtersGiven' | 'offerings' | 'lairsCleared';
 
 export interface QuestState {

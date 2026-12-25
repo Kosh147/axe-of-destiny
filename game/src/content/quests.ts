@@ -10,7 +10,8 @@ import { moddable, onModChange } from '../core/mods';
 
 export type Objective =
   /** Measured from the moment the quest is accepted. */
-  | { type: 'stat'; stat: StatKey; count: number }
+  /** `or`: another deed that will do as well. */
+  | { type: 'stat'; stat: StatKey; count: number; or?: { stat: StatKey; count: number } }
   /** Current values, checked at the end of each of your turns. */
   | { type: 'settlements'; count: number }
   | { type: 'population'; count: number }
@@ -168,8 +169,8 @@ const AESIR: QuestDef[] = [
   {
     id: 'aesir.loki', path: 'aesir', god: 'Loki', epithet: 'the Sly One', tier: 4,
     title: 'Pull Down a Rival',
-    text: 'Loki loves nothing like a great one brought low. Take, sack or burn the capital of a rival chieftain.',
-    objective: { type: 'stat', stat: 'capitalsTaken', count: 1 },
+    text: 'Loki loves nothing like a great one brought low. Take, sack or burn the capital of a rival chieftain, or three of their lesser settlements.',
+    objective: { type: 'stat', stat: 'capitalsTaken', count: 1, or: { stat: 'rivalTowns', count: 3 } },
     rewards: [art({ name: 'Trickster’s Knife', slot: 'weapon', melee: 3 }), { type: 'units', unit: 'drake', count: 1 }],
   },
   {

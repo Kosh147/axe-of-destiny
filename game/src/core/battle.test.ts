@@ -155,6 +155,42 @@ describe('walls and gates', () => {
     expect(legalMoves(b, u).some((m) => m.x === 8 && m.y !== b.gates[0])).toBe(false);
   });
 
+  it('a wall is crossed straight: nobody cuts its corners beside a gateway', () => {
+    const s = game();
+    for (const gates of [true, false]) {
+      const b = createBattle(s, units(s, ['swordsman']), units(s, ['farmer']), { terrain: 'grass', wall: 0.3, humanSide: 0, gates });
+      b.gateHp = b.gateHp.map(() => 0);
+      const g = b.gates[0], u = fighters(b, 0)[0], d = fighters(b, 1)[0];
+      d.x = 11; d.y = 7;
+      const to = (x: number, y: number) => { u.x = x; u.y = y; return legalMoves(b, u); };
+      expect(to(7, g + 1).some((m) => m.x === 8 && m.y === g)).toBe(false);
+      expect(to(7, g).filter((m) => m.x === 8)).toEqual([{ x: 8, y: g }]);
+      expect(to(8, g).map((m) => m.y)).toEqual([g, g]);
+      expect(to(9, g + 1).some((m) => m.x === 8)).toBe(false);
+    }
+  });
+
+  it('no fight ever takes a warrior through the stones', () => {
+    for (const gates of [true, false]) for (let k = 0; k < 12; k++) {
+      const s = newGame({ mapSize: 'small', seed: 100 + k, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'extended' });
+      const b = createBattle(s, units(s, ['hero', 'berserker', 'swordsman', 'swordsman', 'archer']), units(s, ['swordsman', 'archer', 'farmer']), { terrain: 'grass', wall: k % 2 ? 0.3 : 0.15, humanSide: null, gates });
+      let n = 0;
+      while (!b.over && n++ < 2000) {
+        const was = new Map(b.units.map((u) => [u.id, { x: u.x, y: u.y }]));
+        // Half way through, the attackers sound the retreat in some of them.
+        const turn = b.side === 0 && k % 4 === 3 && b.round > 8 && !b.retreat?.[0];
+        const ev = (turn ? act(b, s, { kind: 'retreat' }) : null) ?? aiStep(b, s);
+        for (const e of ev) if (e.t === 'move') {
+          const p = was.get(e.id)!;
+          if (p && (p.x === b.wallX || e.x === b.wallX)) expect(e.y).toBe(p.y);
+          if (e.x === b.wallX && !b.gates.includes(e.y)) expect(ev.some((q) => q.t === 'climb') || b.ladders?.includes(e.y)).toBe(true);
+          was.set(e.id, { x: e.x, y: e.y });
+        }
+      }
+      expect(b.over).toBe(true);
+    }
+  });
+
   it('battering wears a gate down until it breaks', () => {
     const s = game();
     const b = open(s, ['berserker'], ['farmer'], 0.15);

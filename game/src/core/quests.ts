@@ -32,6 +32,20 @@ export const missingFor = (p: Player, q: QuestDef): QuestDef[] =>
 
 export const availableQuests = (p: Player, s?: GameState) => questsForPath(p, s).filter((q) => questStatus(p, q) === 'available');
 
+const seeksSeat = (q: QuestDef) => q.objective.type === 'stat' && q.objective.stat === 'capitalsTaken';
+const rivalSeats = (s: GameState, player: number) =>
+  s.players.filter((o) => o.id !== player && o.alive).map((o) => settlementById(s, o.capitalId)).filter((t) => !!t);
+
+/** The god shows where the nearest rival has his seat. */
+function showSeat(s: GameState, player: number, q: QuestDef): void {
+  const p = s.players[player], home = settlementById(s, p.capitalId);
+  const far = (t: { x: number; y: number }) => (home ? Math.hypot(t.x - home.x, t.y - home.y) : 0);
+  const seat = rivalSeats(s, player).sort((a, b) => far(a) - far(b))[0];
+  if (!seat) return;
+  for (const t of disc(s, seat.x, seat.y, 2)) p.explored[idx(s, t.x, t.y)] = 1;
+  (s.reports[player] ??= []).push(`${q.god} shows you the nearest of your rivals’ capitals: ${seat.name}.`);
+}
+
 export function chooseQuest(s: GameState, player: number, id: string): string | null {
   const p = s.players[player];
   const q = QUEST_BY_ID.get(id);
@@ -52,16 +66,7 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
       for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
   }
   // And one who asks for a rival's seat shows the nearest.
-  if (q.objective.type === 'stat' && q.objective.stat === 'capitalsTaken') {
-    const home = settlementById(s, p.capitalId);
-    const seats = s.players.filter((o) => o.id !== player && o.alive).map((o) => settlementById(s, o.capitalId)).filter((t) => !!t);
-    const far = (t: { x: number; y: number }) => (home ? Math.hypot(t.x - home.x, t.y - home.y) : 0);
-    const seat = seats.sort((a, b) => far(a) - far(b))[0];
-    if (seat) {
-      for (const t of disc(s, seat.x, seat.y, 2)) p.explored[idx(s, t.x, t.y)] = 1;
-      (s.reports[player] ??= []).push(`${q.god} shows you the nearest of your rivals’ capitals: ${seat.name}.`);
-    }
-  }
+  if (seeksSeat(q)) showSeat(s, player, q);
   return null;
 }
 
@@ -73,7 +78,12 @@ export function progress(s: GameState, player: number, o: Objective): { value: n
   const owned = s.settlements.filter((t) => t.owner === player);
   const units = s.armies.filter((a) => a.owner === player).flatMap((a) => a.units);
   switch (o.type) {
-    case 'stat': return { value: p.stats[o.stat] - (p.quest.baseline[o.stat] ?? 0), target: o.count };
+    case 'stat': {
+      const done = (k: StatKey) => (p.stats[k] ?? 0) - (p.quest.baseline[k] ?? 0);
+      // Either will do: the lesser deeds are counted until the great one is done.
+      if (o.or && done(o.stat) < o.count) return { value: done(o.or.stat), target: o.or.count };
+      return { value: done(o.stat), target: o.count };
+    }
     case 'settlements': return { value: owned.length, target: o.count };
     case 'population': return { value: owned.reduce((n, t) => n + t.pop, 0), target: o.count };
     case 'gold': return { value: p.gold, target: o.count };
@@ -94,6 +104,7 @@ const STAT_TEXT: Record<StatKey, [string, string]> = {
   battlesWon: ['Win a battle', 'times'],
   colonies: ['Found a new colony (colonise an empty site or settle a conquered one)', 'times'],
   capitalsTaken: ['Take, sack or burn a rival’s capital', 'times'],
+  rivalTowns: ['Take, sack or burn a rival’s settlement', 'times'],
   daughtersGiven: ['Give a daughter in marriage to the god', ''],
   offerings: ['Offer gold at the god’s altar', 'gold'],
   lairsCleared: ['Clear a monster lair', 'times'],
@@ -103,6 +114,7 @@ export function describeObjective(o: Objective): string {
   switch (o.type) {
     case 'stat': {
       const [text, unit] = STAT_TEXT[o.stat];
+      if (o.or) return `${text}, or take, sack or burn ${o.or.count} settlements of rivals`;
       if (o.stat === 'offerings') return `Offer ${o.count} gold at the god’s altar`;
       if (o.count === 1) return text;
       return `${text} ${o.count} ${unit}`.trim();
@@ -234,7 +246,11 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   const q = activeQuest(p);
   if (!q) return null;
   const { value, target } = progress(s, player, q.objective);
-  if (value < target) return null;
+  if (value < target) {
+    // Seats fall and are moved: when no known place is a rival's capital any more, the god shows another.
+    if (seeksSeat(q) && !rivalSeats(s, player).some((t) => p.explored[idx(s, t.x, t.y)])) showSeat(s, player, q);
+    return null;
+  }
   p.quest.active = null;
   p.quest.baseline = {};
   p.quest.completed.push(q.id);

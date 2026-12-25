@@ -1,6 +1,6 @@
 import { disc, idx, neighbors } from './grid';
 import { RIVER_DIRS } from './mapgen';
-import type { Army, GameState, SailMode, Settlement, Unit, UnitType } from './types';
+import type { Assault, Army, GameState, SailMode, Settlement, Unit, UnitType } from './types';
 import { PORTAGE_COST, RIVER_FORD_COST, ROAD_COST, TERRAIN, UNEXPLORED_COST } from '../data/terrain';
 import { ARMY_MAX, UNITS } from '../data/units';
 
@@ -244,3 +244,7 @@ export function riverFlow(s: Pick<GameState, 'rivers' | 'width'>): Uint16Array {
 
 /** True where a great river runs: wide enough for a longship. */
 export const isGreatRiver = (s: Pick<GameState, 'rivers' | 'width'>, i: number) => riverFlow(s)[i] >= GREAT_RIVER_FLOW;
+
+/** Is the assault on this place still pressed? Someone of the attackers' camps beside it. */
+export const besieged = (s: GameState, p: { x: number; y: number; assault?: Assault }): boolean =>
+  !!p.assault && s.armies.some((a) => a.owner === p.assault!.by && Math.max(Math.abs(a.x - p.x), Math.abs(a.y - p.y)) <= 1);

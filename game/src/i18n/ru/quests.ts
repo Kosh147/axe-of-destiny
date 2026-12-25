@@ -161,8 +161,8 @@ const TEXTS: Record<string, string> = {
     'Хермод девять ночей скакал во тьме, чтобы торговаться с самой Хель. Он благоволит смелым, что берут своё: разорите три поселения.',
   'Ægir brews ale for the gods in a kettle a mile deep. His feasts are for great lords: rule seven settlements, and he will lend you a ship that rides the clouds.':
     'Эгир варит пиво для богов в котле глубиной в милю. Его пиры для великих владык: владейте семью поселениями, и он одолжит вам корабль, что ходит по облакам.',
-  'Loki loves nothing like a great one brought low. Take, sack or burn the capital of a rival chieftain.':
-    'Локи ничто так не любит, как падение великих. Захватите, разорите или сожгите столицу вождя-соперника.',
+  'Loki loves nothing like a great one brought low. Take, sack or burn the capital of a rival chieftain, or three of their lesser settlements.':
+    'Локи ничто так не любит, как падение великих. Захватите, разорите или сожгите столицу вождя-соперника или три поселения поменьше.',
   'Tyr gave his hand to the wolf’s jaws to bind Fenrir. War is his worship: win ten battles in his name.':
     'Тюр отдал руку в волчью пасть, чтобы сковать Фенрира. Война — его молитва: выиграйте десять битв во имя его.',
   'Thor guards the world of men against the giants. Raise an army fit to stand beside him: twenty warriors.':

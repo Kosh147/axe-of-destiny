@@ -184,7 +184,7 @@ export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked
     daughters: 2,
     unlocked: [],
     blessings: [],
-    stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, daughtersGiven: 0, offerings: 0, lairsCleared: 0 },
+    stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, rivalTowns: 0, daughtersGiven: 0, offerings: 0, lairsCleared: 0 },
     quest: { active: null, baseline: {}, completed: [], justCompleted: [] },
     victoryPoints: 0,
     honour: 50,

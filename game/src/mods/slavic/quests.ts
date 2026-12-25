@@ -55,7 +55,7 @@ const MEN: Row[] = [
   ['aegir', 'seatsar', 'The Sea Tsar', 'Host of the Deep', 'Sadko’s Fare',
     'The Sea Tsar dances when he is merry, and ships go down by the dozen. Sadko played the gusli for him until the strings broke. He feasts only with great lords: rule seven settlements, and he will lend you the ship that sails over dry land and cloud.'],
   ['loki', 'likho', 'Likho', 'the One-eyed', 'Do Not Wake It',
-    'While Likho sleeps, let it lie; once it has climbed on a man’s shoulders it rides him to his grave. It wants a new and richer pair of shoulders. Take, sack or burn the capital of a rival chieftain.',
+    'While Likho sleeps, let it lie; once it has climbed on a man’s shoulders it rides him to his grave. It wants a new and richer pair of shoulders. Take, sack or burn the capital of a rival chieftain, or three of their lesser settlements.',
     ['Crooked Knife']],
   ['tyr', 'yarovit', 'Yarovit', 'of the Golden Shield', 'The Shield Comes Down',
     'In Yarovit’s temple hung a great shield covered with gold, and no hand might touch it but in time of war; then it went before the host and the host could not lose. Prove that it hangs there for a reason: win ten battles.',

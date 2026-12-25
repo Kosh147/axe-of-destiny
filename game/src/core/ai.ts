@@ -6,12 +6,11 @@
 import { fightSerpent } from './sea';
 import { settleEncounter } from './encounters';
 import {
-  applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, incomeOf, moveArmy, recruit, recruitableFor,
+  applyVictory, attack, settleBattle, buyShip, canColonize, canColonizeHere, colonize, defendersAt, incomeOf, moveArmy, recruit, recruitableFor,
   joinAll, type VictoryChoice,
 } from './actions';
 import { BUILDINGS, build, buildCastle, buildRoad, cannotBuild, cannotBuildCastle, nextCastleStep, planRoad, roadCost } from './building';
 import { answerProposal, aiAccepts, declareWar, demandTribute, propose, relation, strength, tradeLevel, tributeOf } from './diplomacy';
-import { resolveBattle } from './combat';
 import { idx, neighbors } from './grid';
 import { takeFromHall, unitStats } from './items';
 import { reachOf, type PathStep, type Reach } from './path';
@@ -30,7 +29,7 @@ import type { QuestDef } from '../content/quests';
 const power = (s: GameState, units: Unit[]) =>
   units.reduce((n, u) => {
     const st = unitStats(s, u);
-    return n + (st.melee + st.missile * 0.8 + 1) * st.hp;
+    return n + (st.melee + st.missile * 0.8 + 1) * Math.max(1, st.hp - (u.wounds ?? 0));
   }, 0);
 
 /** What walls are worth to the defenders. Farmers in the open, or behind a palisade, are beaten by a band no
@@ -45,7 +44,7 @@ function rehearse(s: GameState, a: Army, x: number, y: number, n = 3): number {
     const t: GameState = { ...s, rng: (s.rng ^ (0x9e3779b9 * (k + 1))) | 0, items: structuredClone(s.items) };
     const d = defendersAt(s, a.owner, x, y);
     const mine = structuredClone(a.units);
-    if (resolveBattle(t, mine, structuredClone(d.units), d.wall, s.terrain[idx(s, x, y)], mine.map((u) => u.id)).attackerWon) won++;
+    if (settleBattle(t, mine, { ...d, units: structuredClone(d.units) }, x, y, mine.map((u) => u.id)).attackerWon) won++;
   }
   return won / n;
 }
@@ -173,14 +172,14 @@ export function warDesire(s: GameState, me: number, o: number): { want: number; 
       + (t.prey === 'near' ? Math.max(0, 15 - d) : 0),
     grudge: Math.max(0, -att) * 0.7 + (s.turn - (mind.refused[o] ?? -99) < 6 ? 30 : 0),
     envy: (leader ? 45 * t.envy : 0) + (nearlyThere(s, o) ? 40 : 0),
-    gods: questNeedsFighting(s, me) && noNeutralTargets(s, me) ? 35 : wantsCapital(s, me) && knowsSeat(s, me, o) ? 75 : 0,
+    gods: questNeedsFighting(s, me) && noNeutralTargets(s, me) ? 35 : wantsCapital(s, me) ? (knowsSeat(s, me, o) ? 110 : wantsTowns(s, me) ? 90 : -40) : 0,
   };
   // Not everyone at once upon the same victim, unless that one is outshining them all.
   const beset = s.players.filter((x) => x.alive && x.id !== me && x.id !== o && relation(s, x.id, o) === 'war').length;
   const want = parts.greed + parts.grudge + parts.envy + parts.gods
     - Math.max(0, att) * 0.6 - tradeLevel(s, me, o) * 5 - d * 0.4
     - (leader ? 0 : beset * 30) - (relation(s, me, o) === 'peace' ? 40 : 0);
-  const why = (parts.gods && 'gods') || (parts.envy && 'envy') || (parts.grudge > 20 && 'grudge') || 'greed';
+  const why = (parts.gods > 0 && 'gods') || (parts.envy && 'envy') || (parts.grudge > 20 && 'grudge') || 'greed';
   return { want, why: why as Occasion };
 }
 
@@ -201,9 +200,12 @@ function diplomacy(s: GameState, me: number): void {
     const r = relation(s, me, o.id);
     const att = s.diplomacy.attitude[me][o.id];
     if (r === 'war') {
-      wars++;
+      // A war that does not lead to the seat the gods ask for does not stand in the way of one that does.
+      if (!wantsCapital(s, me) || wantsTowns(s, me) || knowsSeat(s, me, o.id)) wars++;
       const began = Math.max(s.diplomacy.declaredWar[me][o.id], s.diplomacy.declaredWar[o.id][me], 0);
-      const losing = strength(s, o.id) > mine * 1.5, weary = s.turn - began > t.patience;
+      const losing = strength(s, o.id) > mine * 1.5, 
+        // The gods have asked for that one's seat: no peace before it falls.
+        weary = s.turn - began > t.patience && !(wantsCapital(s, me) && (wantsTowns(s, me) || knowsSeat(s, me, o.id)));
       if ((losing && rand(s) < 0.3) || (weary && rand(s) < 0.2)) {
         if (o.kind === 'human' && !s.diplomacy.proposals.some((p) => p.from === me && p.to === o.id)) say(s, me, o.id, losing ? 'beaten' : 'weary');
         propose(s, me, o.id, 'peace', losing && s.players[me].sons > 1);
@@ -245,6 +247,11 @@ const statOf = (s: GameState, me: number): StatKey | null => {
   return o?.type === 'stat' ? o.stat : null;
 };
 const wantsCapital = (s: GameState, me: number) => statOf(s, me) === 'capitalsTaken';
+/** Any settlement of a rival counts towards the quest as well. */
+const wantsTowns = (s: GameState, me: number) => {
+  const o = activeQuest(s.players[me])?.objective;
+  return o?.type === 'stat' && o.or?.stat === 'rivalTowns';
+};
 const questNeedsFighting = (s: GameState, me: number) => ['raids', 'sacks', 'burns', 'battlesWon', 'capitalsTaken'].includes(statOf(s, me) ?? '');
 
 function noNeutralTargets(s: GameState, me: number): boolean {
@@ -271,7 +278,7 @@ function monthsFor(s: GameState, me: number, q: QuestDef): number {
     case 'lairsCleared': return target * 5;
     case 'colonies': return target * 4;
     case 'burns': return target * 3;
-    case 'capitalsTaken': return 30 * target;
+    case 'capitalsTaken': return o.or ? 15 : 30 * target;
     case 'battlesWon': return target * 1.5;
     default: return target * 2;
   }
@@ -499,7 +506,7 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
     if (myPower < need) {
       // Too strong for one: the bands gather, and strike when all are near.
       // Those whom the gods have sent against a capital besiege nothing else, and come from far away.
-      if (stat === 'capitalsTaken' && atWar && !prize) return;
+      if (stat === 'capitalsTaken' && !wantsTowns(s, me) && atWar && !prize) return;
       const siege = mindOf(s, me).siege, here = !!siege && siege.x === x && siege.y === y;
       if (siege && !here) return;
       const friends = dif.aiCaution >= 1.5 || a.units.length < 4 ? [] : others.filter((f) => f.units.length >= 4 && far(f, { x, y }) <= (prize ? 40 : 12));
@@ -523,7 +530,8 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
       // Nobody goes twice to a house that has just been emptied, unless to stay there.
       if (st.sacked > 0 && st.treasury < 15 && (st.owner === null || !canColonize(a))) continue;
       let value = 10 + st.treasury + st.pop * 2 + (st.owner !== null ? 70 : 0) + (st.pop > 0 ? 0 : -30);
-      if (st.owner !== null && s.players[st.owner].capitalId === st.id) value += stat === 'capitalsTaken' ? 600 : 90;
+      if (st.owner !== null && s.players[st.owner].capitalId === st.id) value += stat === 'capitalsTaken' ? 600 : wantsTowns(s, me) ? 0 : 90;
+      if (st.owner !== null && wantsTowns(s, me)) value += 250;
       if (['raids', 'sacks', 'burns', 'battlesWon'].includes(stat ?? '')) value += 80;
       if (towns.length < Math.min(t.land, 4 + s.turn / 6) && nearTown(st, 14)) value += 40;
       // When the gods ask for a rival's seat, nobody waits for perfect odds.

@@ -3,7 +3,7 @@ import { castleSallies, underCastles } from './castles';
 import { idx, neighbors } from './grid';
 import { lairsWanted, newLair, wildReturns } from './lairs';
 import { newGame } from './newGame';
-import { chooseQuest } from './quests';
+import { checkQuest, chooseQuest } from './quests';
 import { QUESTS } from '../content/quests';
 import { makeUnit, settlementAt } from './world';
 
@@ -78,5 +78,21 @@ describe('land under a castle', () => {
     expect(underCastles(s, 0, weak).has(idx(s, c.x, c.y))).toBe(true);
     c.garrison = c.garrison.slice(0, 1);
     expect(underCastles(s, 0, Array.from({ length: 8 }, () => makeUnit(s, 'hero'))).size).toBe(0);
+  });
+});
+
+describe('the god who asks for a rival’s seat', () => {
+  it('shows another when no known place is a capital any more, and says it once', () => {
+    const s = game(), q = QUESTS.find((o) => o.objective.type === 'stat' && o.objective.stat === 'capitalsTaken')!;
+    const p = s.players[s.players.findIndex((o) => o.path === q.path)];
+    p.quest.active = q.id;
+    p.quest.baseline = { ...p.stats };
+    p.explored.fill(0);
+    const told = () => (s.reports[p.id] ?? []).filter((m) => m.includes('shows you the nearest')).length;
+    const before = told();
+    checkQuest(s, p.id);
+    checkQuest(s, p.id);
+    expect(told()).toBe(before + 1);
+    expect(s.players.some((o) => { const c = s.settlements.find((x) => x.id === o.capitalId); return o.id !== p.id && !!c && !!p.explored[idx(s, c.x, c.y)]; })).toBe(true);
   });
 });

@@ -5,7 +5,7 @@ import { onAttack } from './diplomacy';
 import { idx, neighbors } from './grid';
 import { sizeOf } from './settlement';
 import type { Army, BuildingId, Castle, GameState, Point, Settlement, Unit } from './types';
-import { armiesAt, armyById, castleAt, exhaust, lairAt, makeUnit, newId, reveal, settlementAt, settlementById } from './world';
+import { besieged, armiesAt, armyById, castleAt, exhaust, lairAt, makeUnit, newId, reveal, settlementAt, settlementById } from './world';
 import { moddable } from './mods';
 
 export interface BuildingDef {
@@ -173,7 +173,7 @@ export function garrisonUnit(s: GameState, c: Castle): Unit {
 export function repairGarrisons(s: GameState, owner: number | null): void {
   for (const c of s.castles) if (c.owner === owner && c.breached && --c.breached <= 0) delete c.breached;
   for (const c of s.castles)
-    if (c.owner === owner && c.garrison.length < CASTLE_LEVELS[c.level].garrison) c.garrison.push(garrisonUnit(s, c));
+    if (c.owner === owner && !besieged(s, c) && c.garrison.length < CASTLE_LEVELS[c.level].garrison) c.garrison.push(garrisonUnit(s, c));
 }
 
 /** Wall bonus for the defenders of a castle at (x, y) against `attacker`, or 0. */
@@ -205,7 +205,9 @@ export function seizeCastle(s: GameState, a: Army): Castle | null {
 }
 
 /** Gold for each level of a manned castle whose defenders are beaten. */
-export const CASTLE_BOUNTY = 40;
+export const CASTLE_BOUNTY = 60;
+/** Gold for the arms of each man of its garrison. */
+export const CASTLE_ARMS = 10;
 
 // What a modification may change (see core/mods.ts).
 moddable('buildings', BUILDINGS);
