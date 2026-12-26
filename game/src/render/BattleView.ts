@@ -116,7 +116,9 @@ export class BattleView {
       if (c) this.onHoverCell(c.x, c.y);
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-    this.app.ticker.add(() => { this.pulse(); this.animateField(); });
+    this.app.ticker.add(() => {
+      try { this.pulse(); this.animateField(); } catch (e) { console.warn('battle picture', e); }
+    });
     window.addEventListener('resize', () => this.battle && this.layout(this.battle));
     // Turning a phone round: the canvas takes its new size a moment after the window does.
     this.app.renderer.on('resize', () => { if (isPhone() && this.battle) this.layout(this.battle); });
@@ -125,6 +127,10 @@ export class BattleView {
 
   /** Start showing a battle. colors: [attacker, defender]. */
   show(b: Battle, colors: [number, number], races: [Race, Race] = ['man', 'man']): void {
+    // Nothing of the last battle plays on in this one.
+    for (const end of [...this.running]) end();
+    this.wake();
+    this.app.resize();
     this.battle = b;
     this.colors = colors;
     this.races = races;
@@ -937,14 +943,43 @@ export class BattleView {
   private tween(ms: number, step: (k: number) => void, ease: (k: number) => number = (k) => k): Promise<void> {
     const dur = ms / this.speed;
     return new Promise((resolve) => {
-      const start = performance.now();
-      const tick = () => {
-        const k = Math.min(1, (performance.now() - start) / dur);
-        step(ease(k));
-        if (k >= 1) { this.app.ticker.remove(tick); resolve(); }
+      const start = performance.now(), ticker = this.app.ticker;
+      let over = false;
+      const end = () => {
+        if (over) return;
+        over = true;
+        ticker.remove(tick);
+        this.running.delete(end);
+        resolve();
       };
-      this.app.ticker.add(tick);
+      const tick = () => {
+        if (over) return;
+        const k = Math.min(1, (performance.now() - start) / dur);
+        // Whatever it moved may be gone by now. An error here would stop the ticker, and the battle with it, for good.
+        try { step(ease(k)); } catch { return end(); }
+        if (k >= 1) end();
+      };
+      this.running.add(end);
+      ticker.add(tick);
+      // If the picture has stopped although the page is being looked at, set it going again and do not wait for it.
+      const watch = () => {
+        if (over) return;
+        if (document.hidden || performance.now() - start < dur + 1000) return void setTimeout(watch, 1000);
+        this.wake();
+        try { step(ease(1)); } catch { /* it is gone */ }
+        end();
+      };
+      setTimeout(watch, dur + 1000);
     });
+  }
+
+  /** How to end each animation that is still playing. */
+  private running = new Set<() => void>();
+
+  /** PixiJS stops for good when a frame throws: start it anew. */
+  private wake(): void {
+    this.app.ticker.stop();
+    this.app.ticker.start();
   }
 
   private center(x: number, y: number) {

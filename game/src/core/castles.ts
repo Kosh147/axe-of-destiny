@@ -123,7 +123,7 @@ function sally(s: GameState, c: Castle, victim: number, t: Target): void {
   }
 }
 
-/** Independent forts and towns keep a castle close by: the greater the place, the likelier and the bigger. */
+/** Independent townships and greater places keep a castle close by: the greater the place, the likelier and the bigger. */
 export function guardTowns(s: GameState, r: Rng, capitals: Point[]): void {
   for (const st of s.settlements) {
     const size = sizeOf(st.pop);

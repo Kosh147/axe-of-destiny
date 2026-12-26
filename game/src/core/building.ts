@@ -205,9 +205,9 @@ export function seizeCastle(s: GameState, a: Army): Castle | null {
 }
 
 /** Gold for each level of a manned castle whose defenders are beaten. */
-export const CASTLE_BOUNTY = 60;
+export const CASTLE_BOUNTY = 75;
 /** Gold for the arms of each man of its garrison. */
-export const CASTLE_ARMS = 10;
+export const CASTLE_ARMS = 12;
 
 // What a modification may change (see core/mods.ts).
 moddable('buildings', BUILDINGS);

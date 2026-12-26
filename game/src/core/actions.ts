@@ -9,6 +9,10 @@ import { castleSallies } from './castles';
 import { burnShipsAt, joinShips } from './ships';
 import { rollEncounter, type EncounterKind } from './encounters';
 import { rollEvent } from './events';
+import { linkedTowns, linkGain } from './links';
+import { gainVolunteers, victoryDraws } from './volunteers';
+
+export { gloryDraw } from './volunteers';
 import { monstersRoam } from './roaming';
 import { openSeaPeril, storm, stormproof } from './sea';
 import { yearOf } from './calendar';
@@ -26,7 +30,7 @@ import {
   armiesAt, armyById, besieged, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
 } from './world';
 import { GROWTH_POWER, INCOME_POWER } from '../data/powers';
-import { ARMY_MAX, HERO_OF_PATH, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
+import { ARMY_MAX, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
 import { moddable } from './mods';
 
 export const recruitableFor = (s: GameState, player: number): UnitType[] =>
@@ -111,7 +115,7 @@ const canRegroup = (s: GameState, a: Army) => s.terrain[idx(s, a.x, a.y)] !== 'o
 
 /** Move the chosen warriors out into a new army on the same tile; the ship stays with the others. At sea only those
  * who step ashore at once (`ashore`), or who can cross the sea by themselves. Returns its id, or an error. */
-export function splitArmy(s: GameState, armyId: number, unitIds: number[], ashore = false): number | string {
+export function splitArmy(s: GameState, armyId: number, unitIds: number[], ashore = false, withShip = false): number | string {
   const a = armyById(s, armyId);
   if (!a) return 'No such army.';
   if (!ashore && !canRegroup(s, a) && !crossesSea({ units: a.units.filter((u) => unitIds.includes(u.id)) })) return 'Warriors cannot leave the ship at sea.';
@@ -122,6 +126,13 @@ export function splitArmy(s: GameState, armyId: number, unitIds: number[], ashor
   const b: Army = { id: newId(s), owner: a.owner, x: a.x, y: a.y, units: [], ship: false, moves: 0 };
   takeUnits(b, a, leaving);
   a.units = a.units.filter((u) => !ids.has(u.id));
+  // On land the ship may go with those who leave.
+  if (withShip && canRegroup(s, a) && (a.ship || a.sky)) {
+    [b.ship, b.sky, b.sail] = [a.ship, a.sky, a.sail];
+    if (a.magic) b.magic = a.magic;
+    a.ship = a.sky = false;
+    delete a.magic;
+  }
   syncMoves(a);
   s.armies.push(b);
   return b.id;
@@ -234,6 +245,8 @@ export interface AttackOutcome {
   lairCleared?: boolean;
   /** Gold in arms and stores carried out of a castle. */
   trophies?: number;
+  /** Treasures of the fallen that nobody has taken up yet: they lie where the bearer died. */
+  relics?: string[];
 }
 
 export function targetNameAt(s: GameState, attacker: number, x: number, y: number): string {
@@ -296,7 +309,15 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   for (const o of new Set(d.armies.map((x) => x.owner))) if (o !== d.settlement?.owner && o !== d.castle?.owner) onAttack(s, a.owner, o, 'army');
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => woundedBy(u, battle));
   const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
+  // What the fallen carried lies where they fell. Attackers who are beaten off never got further than their own tile.
+  const relics = s.items.filter((it) => it.holder !== null && dead.has(it.holder)), at = battle.attackerWon ? { x, y } : { x: a.x, y: a.y };
+  dropItemsOfDead(s, new Set(a.units.map((u) => u.id).filter((id) => dead.has(id))), at.x, at.y);
   dropItemsOfDead(s, dead, x, y);
+  const left = () => {
+    const names = relics.filter((it) => it.holder === null).map((it) => it.name);
+    for (const n of names) report(s, a.owner, `${n}: left on the field where the bearer fell, for the next hero to take up.`);
+    return names;
+  };
 
   const fallen = a.units.filter((u) => dead.has(u.id));
   a.units = keep(a.units);
@@ -332,7 +353,7 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
 
   if (!battle.attackerWon || !a.units.length) {
     for (const da of armiesAt(s, x, y)) pickUpItems(s, da);
-    return { battle, won: false, targetName };
+    return { battle, won: false, targetName, relics: left() };
   }
 
   // Defenders who got away from the field fall back to a tile nearby; with nowhere to go, they are taken.
@@ -341,6 +362,7 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
 
   // Advance into the tile.
   s.players[a.owner].stats.battlesWon++;
+  victoryDraws(s, a.owner, d.units.length);
   a.x = x;
   a.y = y;
   const castle = d.castle && castleName(s, d.castle);
@@ -353,7 +375,7 @@ export function finishAttack(s: GameState, armyId: number, x: number, y: number,
   seizeCastle(s, a);
   reveal(s, a.owner);
   pickUpItems(s, a);
-  return { battle, won: true, targetName, settlementId: d.settlement?.id, lairCleared: !!d.lair, trophies: manned ? trophies : undefined };
+  return { battle, won: true, targetName, settlementId: d.settlement?.id, lairCleared: !!d.lair, trophies: manned ? trophies : undefined, relics: left() };
 }
 
 /** A beaten army that got away moves to a free neighbouring tile it could walk or sail to. */
@@ -394,8 +416,8 @@ function clearLair(s: GameState, a: Army, lair: Lair): void {
 export type VictoryChoice = 'raid' | 'sack' | 'burn' | 'settle';
 
 export const VICTORY_INFO: Record<VictoryChoice, { label: string; loot: number; kill: number; text: string }> = {
-  raid:   { label: 'Raid',   loot: 0.25, kill: 0.1, text: 'Grab what you can and go. Light damage, costs only 10% of your movement.' },
-  sack:   { label: 'Sack',   loot: 0.6,  kill: 0.3, text: 'Plunder the place. The militia is scattered for a while. Costs half your remaining movement.' },
+  raid:   { label: 'Raid',   loot: 0.35, kill: 0.1, text: 'Grab what you can and go. Light damage, costs only 10% of your movement.' },
+  sack:   { label: 'Sack',   loot: 0.75, kill: 0.3, text: 'Plunder the place. The militia is scattered for a while. Costs half your remaining movement.' },
   burn:   { label: 'Burn',   loot: 1,    kill: 1,   text: 'Take everything and put it to the torch. The settlement is left empty. Ends this army’s turn.' },
   settle: { label: 'Settle', loot: 1,    kill: 1,   text: 'Drive out the people and plant one of your warriors as a colonist. Ends this army’s turn.' },
 };
@@ -505,16 +527,22 @@ export function canColonizeHere(s: GameState, a: Army): boolean {
 // ─── Recruiting ────────────────────────────────────────────────────────────
 
 /** The tax a settlement brings its owner, with what magic adds. */
-export const taxOf = (s: GameState, t: Settlement): number =>
-  Math.round(economy(s, t).income * (t.owner !== null && realmPower(s, t.owner, 'income') ? INCOME_POWER : 1));
+export function taxOf(s: GameState, t: Settlement, linked?: Set<number>): number {
+  const own = economy(s, t).income;
+  if (t.owner === null) return own;
+  return Math.round((own + linkGain(s, t, own, linked ?? linkedTowns(s, t.owner))) * (realmPower(s, t.owner, 'income') ? INCOME_POWER : 1));
+}
 
 /** What `player` may expect at the start of next month: taxes place by place, the richest first, and trade. */
 export function incomeOf(s: GameState, player: number) {
-  const taxes = s.settlements.filter((t) => t.owner === player && t.pop > 0)
-    .map((t) => ({ name: t.name, amount: taxOf(s, t) })).sort((a, b) => b.amount - a.amount);
+  const linked = linkedTowns(s, player), none = new Set<number>();
+  const mine = s.settlements.filter((t) => t.owner === player && t.pop > 0);
+  const taxes = mine.map((t) => ({ name: t.name, amount: taxOf(s, t, linked) })).sort((a, b) => b.amount - a.amount);
   const trade = tradeSources(s, player);
   const total = [...taxes, ...trade].reduce((n, x) => n + x.amount, 0);
-  return { taxes, trade, total };
+  /** What roads and rivers add; it is part of the taxes above. */
+  const roads = mine.reduce((n, t) => n + taxOf(s, t, linked) - taxOf(s, t, none), 0);
+  return { taxes, trade, total, roads, joined: linked.size };
 }
 
 export function recruit(s: GameState, player: number, type: UnitType): string | null {
@@ -605,32 +633,6 @@ function mendPlaces(s: GameState, owner: number | null): void {
     else if (owner !== null) report(s, owner, `${st.name} is under siege: its defenders are cut off and cannot rest.`);
   }
   for (const c of s.castles) if (c.owner === owner && !besieged(s, c)) { healUnits(c.garrison); delete c.assault; }
-}
-
-/** Glory draws warriors: half a percent more volunteers for every point, up to half as many again. */
-export const gloryDraw = (p: { victoryPoints: number }) => 1 + Math.min(0.5, p.victoryPoints / 200);
-
-function gainVolunteers(s: GameState, playerId: number): void {
-  const p = s.players[playerId];
-  // Warriors flock to an honourable chieftain.
-  const fame = (0.6 + p.honour / 125) * gloryDraw(p);
-  // A wider realm draws a few more warriors: +10% for every settlement beyond the first, up to double.
-  const realm = s.settlements.filter((t) => t.owner === playerId).length;
-  const reach = Math.min(2, 1 + 0.1 * Math.max(0, realm - 1));
-  const add = (t: UnitType, chance: number, cap: number) => {
-    if (rand(s) < Math.min(0.95, chance * fame * reach)) p.volunteers[t] = Math.min(cap, (p.volunteers[t] ?? 0) + 1);
-  };
-  add('swordsman', 0.7, 6);
-  add('archer', 0.4, 4);
-  add(HERO_OF_PATH[p.path], 0.06, 2);
-  // Wizards are few: one comes now and then, and never more than two wait at a time.
-  for (const t of p.unlocked) {
-    // Elf archers are the finest bowmen there are, and there are not many of them.
-    if (t === 'elfArcher') add(t, 0.28, 3);
-    else if (t !== 'wizard') add(t, 0.45, 4);
-    // Fame and a wide realm do not make more of them.
-    else if (rand(s) < 0.1) p.volunteers.wizard = Math.min(2, (p.volunteers.wizard ?? 0) + 1);
-  }
 }
 
 /** Begin `player`'s turn: economy, volunteers, refreshed movement. */

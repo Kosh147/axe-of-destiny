@@ -161,8 +161,8 @@ export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   const river = !!s.rivers[i], road = !!s.roads[i];
   // A longship rows up a great river as easily as it sails the sea; a stream must be portaged.
   if (a.ship && river && (a.magic === 'river' || isGreatRiver(s, i))) return TERRAIN.ocean.cost;
-  // Roads cross any land quickly, and bridge rivers.
-  if (road) return ROAD_COST + (a.ship ? PORTAGE_COST : 0);
+  // Roads cross any land quickly, and bridge rivers. In Extended the bank of a stream is as good as a road.
+  if (road || (river && (s.settings.rules ?? 'extended') === 'extended' && !isGreatRiver(s, i))) return ROAD_COST + (a.ship ? PORTAGE_COST : 0);
   // Those who fly pass over everything alike, rivers too.
   let cost: number = TERRAIN.grass.cost;
   if (!a.ship && a.units.length && a.units.every((u) => UNITS[u.type].flies)) return cost;

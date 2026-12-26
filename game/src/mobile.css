@@ -17,6 +17,7 @@
   #topbar .brand, #topbar .spacer, #turn-info .rules-tag, .tb-who b { display: none; }
   #turn-info { gap: 5px; flex: 1; min-width: 0; }
   #turn-info .chip { font-size: 13px; padding: 4px 7px 4px 5px; }
+  #turn-info .chip.folk { gap: 2px; padding: 4px 5px; }
   #turn-info .quest-chip { min-height: 38px; font-size: 13px; line-height: 1.1; padding: 2px 8px 2px 5px; }
   #topbar button[data-action] { min-width: 40px; height: 38px; padding: 0; justify-content: center; }
   #bottombar { left: var(--sl); right: var(--sr); bottom: var(--sb); padding: 1px 3px; gap: 5px; }
@@ -50,8 +51,10 @@
   #panel .ph:has(.ph-close) .help { margin-right: 0; }
   #panel .ph-close { right: 40px; top: 4px; width: 32px; height: 32px; font-size: 20px; }
   #panel > .fold { position: absolute; right: 5px; top: 5px; width: 36px; height: 36px; padding: 0; order: 0; flex: none; z-index: 1; font-size: 15px; line-height: 1; justify-content: center; }
-  #panel.folded > :not(.ph, .fold, .iconbar) { display: none; }
+  #panel.folded > :not(.ph, .fold, .iconbar, .shipbar) { display: none; }
   #panel.folded { overflow: hidden; }
+  .shipbar { margin: 2px 0 5px; padding: 2px 6px; }
+  .shipbar .shippic { width: 44px; height: 30px; }
   /* A finger on the heading opens and closes the sheet, so what is written there gives way to buttons. */
   #panel .ph h3 { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 58px; }
 

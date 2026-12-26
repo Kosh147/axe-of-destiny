@@ -15,7 +15,7 @@ import { UNITS } from '../data/units';
 const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
 
 /** Gold and honour for slaying a sea serpent. */
-export const SERPENT_GOLD = 80;
+export const SERPENT_GOLD = 100;
 
 /** A ship has just sailed into open water: perhaps a storm, perhaps a serpent. Returns true for a serpent. */
 export function openSeaPeril(s: GameState, a: Army): boolean {

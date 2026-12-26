@@ -8,7 +8,7 @@ export type Sfx =
   | 'valkyrie' | 'freyja' | 'hel' | 'halls';
 
 import type { PathId } from '../core/types';
-import { MusicPlayer, type CueId, type Track } from './music';
+import { cueFor, MusicPlayer, type CueId, type Track } from './music';
 
 export type Mood = 'none' | 'map' | 'battle' | 'title';
 
@@ -165,7 +165,8 @@ class SoundEngine {
     const t = this.ctx.currentTime + 0.01;
     const r = Math.random;
     if (DUCK[name]) this.duck(DUCK[name]);
-    if (INTERLUDES[name]) this.player?.playInterlude(INTERLUDES[name]);
+    const event = INTERLUDES[name];
+    if (event) this.player?.playInterlude(cueFor(event, this.theme));
     switch (name) {
       case 'click':
         this.tone('triangle', 660, t, 0.003, 0.15, 0.06);
@@ -457,7 +458,8 @@ class SoundEngine {
   setMood(mood: Mood, path?: PathId, cue?: CueId): void {
     const theme = path ?? this.theme;
     this.theme = theme;
-    this.cue = cue ?? (mood === 'none' ? null : mood === 'map' ? `map.${theme}` : mood === 'battle' ? 'battle.field' : 'title');
+    const next = cue ?? (mood === 'none' ? null : mood === 'map' ? `map.${theme}` as const : mood === 'battle' ? 'battle.field' : 'title');
+    this.cue = next && cueFor(next, theme);
     this.player?.setCue(this.cue); // or started on unlock
   }
 

@@ -131,7 +131,7 @@ describe('spoils', () => {
     const s = game(), c = s.castles.find((x) => x.owner === null)!;
     c.garrison = c.garrison.slice(0, 2);
     const worth = castleTrophies(c);
-    expect(worth).toBe(60 * c.level + 20);
+    expect(worth).toBe(75 * c.level + 24);
     const n = [...neighbors(s, c.x, c.y)].find((q) => s.terrain[q.y * s.width + q.x] !== 'ocean')!;
     s.armies = [];
     const a = band(s, 0, n.x, n.y, Array(8).fill('fireGiant'));

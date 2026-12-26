@@ -4,7 +4,7 @@ import { tileHash } from './rng';
 import type { GameState, Settlement, UnitType } from './types';
 import { TERRAIN } from '../data/terrain';
 
-export const SIZE_NAMES = ['Empty site', 'Hamlet', 'Village', 'Fort', 'Stronghold', 'Town'] as const;
+export const SIZE_NAMES = ['Empty site', 'Hamlet', 'Village', 'Township', 'Town', 'City'] as const;
 
 export function sizeOf(pop: number): number {
   if (pop <= 0) return 0;
@@ -31,6 +31,9 @@ export function yields(s: GameState, st: Settlement) {
   food += Math.min(3, river);
   return { food, goods };
 }
+
+/** The part of a settlement's production that its owner takes each month, when the storehouse is full. */
+export const TAX_SHARE = 0.625;
 
 export interface Economy {
   size: number;
@@ -59,8 +62,8 @@ export function economy(s: GameState, st: Settlement): Economy {
     goods: y.goods,
     production,
     storeCap,
-    income: Math.round((production / 2) * fullness * (st.built?.includes('market') ? 1.3 : 1)),
-    // Land feeds only so many: most places become forts or strongholds; only rich land and trade make towns.
+    income: Math.round(production * TAX_SHARE * fullness * (st.built?.includes('market') ? 1.3 : 1)),
+    // Land feeds only so many: most places become townships or towns; only rich land and trade make cities.
     popCap: holy ? 14 : Math.max(8, Math.round(y.food * 3.4)) + (st.built?.includes('market') ? 20 : 0),
     militiaCap: holy ? 2 : Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0),
   };
@@ -77,7 +80,7 @@ export const wizardTown = (st: Pick<Settlement, 'x' | 'y'>, size: number) =>
   size >= 5 || (size === 4 && tileHash(st.x, st.y, 41) < 0.3) || (size === 3 && tileHash(st.x, st.y, 41) < 0.1);
 
 /** Who defends a settlement, by place in the muster: farmers and a slinger in hamlets; farmers, a warrior and
- * a bowman in villages; and from forts up no farmers at all, but knights, warriors and many bowmen, with a
+ * a bowman in villages; and from townships up no farmers at all, but knights, warriors and many bowmen, with a
  * wizard in some of the greatest. Towns famed for their bowmen keep still more of them. */
 export function militiaTypeFor(index: number, size: number, st?: Pick<Settlement, 'x' | 'y'>): UnitType {
   const bows = !!st && archerTown(st);
@@ -86,7 +89,7 @@ export function militiaTypeFor(index: number, size: number, st?: Pick<Settlement
   if (size === 2) return (['swordsman', 'farmer', 'archer', 'farmer', shot, 'farmer'] as UnitType[])[index % 6];
   const wiz: UnitType = st && wizardTown(st, size) ? 'wizard' : 'swordsman';
   const guard: UnitType = bows ? 'archer' : 'housecarl';
-  // A fort has a third of its men on the wall with bows; only bigger places can feed several knights.
+  // A township has a third of its men on the wall with bows; only bigger places can feed several knights.
   if (size === 3) return (['swordsman', 'archer', 'swordsman', 'archer', 'knight', guard, 'archer', 'swordsman'] as UnitType[])[index % 8];
   const muster: UnitType[] = ['knight', 'archer', 'swordsman', 'archer', guard, 'archer', wiz, 'housecarl', 'archer', 'archer', 'knight', guard, 'archer', 'swordsman', 'archer'];
   // Only one wizard to a town.

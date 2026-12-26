@@ -20,10 +20,10 @@ export interface LairDef {
 }
 
 export const LAIRS: Record<LairKind, LairDef> = {
-  wolves:   { name: 'Wolf pack',   title: 'the wolf pack', terrain: ['forest', 'tundra'], guards: [['wolf', 3, 5]], gold: [20, 50], treasure: 0.15, weight: 4 },
-  barrow:   { name: 'Barrow',      title: 'the barrow-wights', terrain: ['hills', 'tundra', 'grass'], guards: [['draugr', 2, 4]], gold: [60, 140], treasure: 0.6, weight: 3 },
-  trollDen: { name: 'Troll den',   title: 'the troll den', terrain: ['hills', 'mountains', 'forest'], guards: [['troll', 2, 3], ['wolf', 0, 2]], gold: [80, 160], treasure: 0.4, weight: 2 },
-  wyrm:     { name: 'Wyrm’s lair', title: 'the wyrm', terrain: ['mountains', 'hills'], guards: [['wyrm', 1, 1]], gold: [300, 500], treasure: 1, weight: 0.7 },
+  wolves:   { name: 'Wolf pack',   title: 'the wolf pack', terrain: ['forest', 'tundra'], guards: [['wolf', 3, 5]], gold: [25, 65], treasure: 0.15, weight: 4 },
+  barrow:   { name: 'Barrow',      title: 'the barrow-wights', terrain: ['hills', 'tundra', 'grass'], guards: [['draugr', 2, 4]], gold: [75, 175], treasure: 0.6, weight: 3 },
+  trollDen: { name: 'Troll den',   title: 'the troll den', terrain: ['hills', 'mountains', 'forest'], guards: [['troll', 2, 3], ['wolf', 0, 2]], gold: [100, 200], treasure: 0.4, weight: 2 },
+  wyrm:     { name: 'Wyrm’s lair', title: 'the wyrm', terrain: ['mountains', 'hills'], guards: [['wyrm', 1, 1]], gold: [375, 625], treasure: 1, weight: 0.7 },
 };
 
 /** Treasures found in lairs (artefacts and charms). */

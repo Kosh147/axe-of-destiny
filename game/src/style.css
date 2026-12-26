@@ -701,3 +701,19 @@ button[data-action="end"].ready {
 .group.on .grow { border-color: #e0b95c; box-shadow: inset 0 0 0 1px #e0b95c; }
 .group .gmoves { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; }
 .group .gjoin { padding: 2px 10px; }
+
+/* How many groups can still move, on the button that goes to the next. */
+[data-action="next"][data-count]:not([data-count="0"])::after, [data-action="moveall"][data-count]:not([data-count="0"])::after { content: attr(data-count); min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: #e0b95c; color: #2a1a08; font-size: 12px; font-weight: bold; line-height: 18px; text-align: center; }
+.chip.folk { gap: 4px; }
+.chip.folk svg + span + svg { margin-left: 5px; }
+
+/* ─── The ship of a group ─── */
+.shipbar { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; padding: 4px 8px; border-radius: 6px; border: 1px solid #e8c88c; background: linear-gradient(90deg, rgba(232, 190, 110, 0.28), rgba(232, 190, 110, 0.06)); }
+.shipbar.sea { border-color: #7fc0e6; background: linear-gradient(90deg, rgba(60, 140, 200, 0.5), rgba(60, 140, 200, 0.12)); }
+.shipbar.sky { border-color: #cfe6f6; background: linear-gradient(90deg, rgba(190, 225, 250, 0.4), rgba(190, 225, 250, 0.08)); }
+.shipbar.lying { border-style: dashed; background: rgba(0, 0, 0, 0.2); }
+.shipbar.lying .shippic { opacity: 0.6; }
+.shipbar > div { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+.shipbar span { font-size: 12px; opacity: 0.85; }
+.shippic { width: 58px; height: 40px; flex: none; }
+.shippic.xs { width: 30px; height: 21px; }

@@ -226,8 +226,8 @@ export class MapView {
     this.lairLabels.clear();
     for (const st of s.settlements) {
       const label = new Text({
-        text: translate(st.name),
-        style: { fontFamily: 'Georgia, serif', fontSize: 11, fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
+        text: st.monastery ? `✝ ${translate(st.name)}` : translate(st.name),
+        style: { fontFamily: 'Georgia, serif', fontSize: 11, fontStyle: st.monastery ? 'italic' : 'normal', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
       });
       label.anchor.set(0.5, 0);
       label.position.set(st.x * TILE + TILE / 2, st.y * TILE + TILE - 6);
@@ -296,7 +296,10 @@ export class MapView {
       const label = this.labelById.get(st.id);
       if (label) {
         label.visible = seen;
-        label.style.fill = st.owner == null ? 0xffffff : shade(s.players[st.owner].color, 0.35);
+        // The greater the place, the bigger its name.
+        const f = st.monastery ? 11 : [10, 10, 11, 12, 13.5, 15.5][sizeOf(st.pop)];
+        if (label.style.fontSize !== f) label.style.fontSize = f;
+        label.style.fill = st.monastery ? 0xffe9a8 : st.owner == null ? 0xffffff : shade(s.players[st.owner].color, 0.35);
       }
       if (!seen) continue;
       const cx = st.x * TILE + TILE / 2, cy = st.y * TILE + TILE / 2;
@@ -310,25 +313,35 @@ export class MapView {
       }
       const r = 9 + size * 2;
       if (st.monastery) {
-        // A stone church with a bell tower inside a low wall, and a little cross on the gable.
-        g.circle(cx, cy, 13).fill({ color: 0x3b3a33, alpha: 0.45 }).stroke({ width: 2, color: 0xcfc8b8, alpha: 0.8 });
-        g.rect(cx - 9, cy - 3, 14, 9).fill(0xd8d0bc).stroke({ width: 1, color: 0x3a3428 });
-        g.poly([cx - 10, cy - 3, cx - 2, cy - 9, cx + 6, cy - 3]).fill(0x5a4e44).stroke({ width: 1, color: 0x2a241c });
-        g.rect(cx + 5, cy - 11, 6, 17).fill(0xcfc6b0).stroke({ width: 1, color: 0x3a3428 });
-        g.poly([cx + 4, cy - 11, cx + 8, cy - 16, cx + 12, cy - 11]).fill(0x5a4e44);
-        g.moveTo(cx + 8, cy - 20).lineTo(cx + 8, cy - 15).moveTo(cx + 6.2, cy - 18.5).lineTo(cx + 9.8, cy - 18.5).stroke({ width: 1.2, color: 0xe8d070 });
-        g.rect(cx - 4, cy + 1, 3, 5).fill(0x3a2a1a);
-        g.circle(cx + 8, cy - 6, 1.2).fill(0x2a241c);
+        // A walled cloister, square where the towns are round: a garden, a church of pale stone under slate, and a tall gold cross.
+        const inkC = 0x2a241c;
+        g.roundRect(cx - 17, cy - 8, 34, 23, 2).fill(0x86a35c).stroke({ width: 4, color: inkC });
+        g.roundRect(cx - 17, cy - 8, 34, 23, 2).stroke({ width: 2.4, color: 0xf2ecdc });
+        for (let k = 0; k < 3; k++) for (let n = 0; n < 4; n++) g.circle(cx - 13 + n * 3, cy + 5 + k * 3, 1).fill(k % 2 ? 0x4f7a35 : 0xc9b45a);
+        g.rect(cx - 9, cy - 5, 15, 9).fill(0xf4efe2).stroke({ width: 1, color: inkC });
+        g.poly([cx - 11, cy - 5, cx - 2, cy - 12, cx + 8, cy - 5]).fill(0x4d6480).stroke({ width: 1, color: inkC });
+        g.circle(cx - 2, cy - 7.5, 1.6).fill(0xe8c050);
+        for (const dx of [-7, -3]) g.roundRect(cx + dx, cy - 2, 2, 4, 1).fill(0x3a5a7a);
+        g.rect(cx + 5, cy - 13, 8, 18).fill(0xe6dfcc).stroke({ width: 1, color: inkC });
+        g.poly([cx + 4, cy - 13, cx + 9, cy - 20, cx + 14, cy - 13]).fill(0x4d6480).stroke({ width: 1, color: inkC });
+        g.roundRect(cx + 7.500, cy - 10, 3, 4, 1.5).fill(inkC);
+        g.moveTo(cx + 9, cy - 31).lineTo(cx + 9, cy - 19).moveTo(cx + 5, cy - 27).lineTo(cx + 13, cy - 27).stroke({ width: 4, color: inkC });
+        g.moveTo(cx + 9, cy - 30).lineTo(cx + 9, cy - 19).moveTo(cx + 6, cy - 27).lineTo(cx + 12, cy - 27).stroke({ width: 2, color: 0xffd75a });
+        g.rect(cx - 1, cy + 11, 7, 5).fill(0x5a3a20).stroke({ width: 1, color: inkC });
         continue;
       }
-      g.circle(cx, cy, r).fill({ color: 0x5a4a30, alpha: 0.45 }).stroke({ width: 3, color: ownerColor });
+      // Trodden earth in small places, paving in towns and cities.
+      g.circle(cx, cy, r).fill(size >= 4 ? { color: 0xa89f8c, alpha: 0.85 } : { color: 0x5a4a30, alpha: 0.45 }).stroke({ width: 3, color: ownerColor });
       // Walls: a stone ring with towers, or a ring of stakes.
       const wall = wallFactor(st);
-      if (wall >= 0.3) {
-        g.circle(cx, cy, r + 3).stroke({ width: 3, color: 0x8d8a82 });
+      if (wall >= 0.3 && size <= 3) {
+        // A township has a low wall of field stones, with no towers.
+        for (let k = 0; k < 22; k++) { const a = (k / 22) * Math.PI * 2; g.circle(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2), 1.9).fill(k % 2 ? 0x9a958a : 0x7f7a70); }
+      } else if (wall >= 0.3) {
+        g.circle(cx, cy, r + 3).stroke({ width: size >= 5 ? 4.5 : 3, color: 0x8d8a82 });
         g.circle(cx, cy, r + 3).stroke({ width: 1, color: 0x4a4640, alpha: 0.8 });
-        for (let k = 0; k < 4; k++) {
-          const a = Math.PI / 4 + (k * Math.PI) / 2;
+        for (let k = 0, n = size >= 5 ? 8 : 4; k < n; k++) {
+          const a = Math.PI / 4 + (k * Math.PI * 2) / n;
           const tx = cx + Math.cos(a) * (r + 3), ty = cy + Math.sin(a) * (r + 3);
           g.rect(tx - 3, ty - 3, 6, 6).fill(0xa09c92).stroke({ width: 1, color: 0x3a3833 });
         }
@@ -386,13 +399,18 @@ export class MapView {
       const cx = c.x * TILE + TILE / 2, cy = c.y * TILE + TILE / 2;
       const color = c.owner === null ? NEUTRAL : s.players[c.owner]?.color ?? NEUTRAL;
       const lv = c.level ?? 2;
+      // A castle that has been taken wears its lord's colours: the ground, the roofs, the gate and the banners.
+      const held = c.owner !== null, roofC = held ? shade(color, -0.12) : lv === 1 ? 0x5a3e24 : 0x6b4a3a;
+      if (held) g.ellipse(cx, cy + 9, 19, 7).fill({ color, alpha: 0.4 }).stroke({ width: 2.2, color });
+      const drape = (x: number, y: number, h: number) => { if (held) g.poly([x - 2.2, y, x + 2.2, y, x + 2.2, y + h, x, y + h - 2, x - 2.2, y + h]).fill(color).stroke({ width: 0.7, color: 0x1c1a17 }); };
       if (lv === 1) {
         // A small castle: a timber tower inside a palisade.
         for (let k = -11; k <= 9; k += 3) g.poly([cx + k, cy + 10, cx + k, cy - 1, cx + k + 1.5, cy - 4, cx + k + 3, cy - 1, cx + k + 3, cy + 10]).fill(0x9a7448).stroke({ width: 0.8, color: 0x3a2814 });
         g.rect(cx - 5, cy - 12, 10, 14).fill(0x7e5d3a).stroke({ width: 1.2, color: 0x3a2814 });
-        g.poly([cx - 7, cy - 12, cx, cy - 18, cx + 7, cy - 12]).fill(0x5a3e24).stroke({ width: 1, color: 0x3a2814 });
+        g.poly([cx - 7, cy - 12, cx, cy - 18, cx + 7, cy - 12]).fill(roofC).stroke({ width: 1, color: 0x3a2814 });
+        drape(cx, cy - 10, 9);
         g.rect(cx - 0.8, cy - 28, 1.6, 11).fill(0x2a2a2a);
-        g.poly([cx + 0.8, cy - 28, cx + 9, cy - 25, cx + 0.8, cy - 22]).fill(color);
+        g.poly([cx + 0.8, cy - 30, cx + 13, cy - 26, cx + 0.8, cy - 21]).fill(color).stroke({ width: 0.8, color: 0x1c1a17 });
       } else {
         // Medium and large: stone keeps; the large one with two towers.
         const w = lv === 3 ? 12 : 9;
@@ -400,11 +418,12 @@ export class MapView {
         for (let k = 0; k < (lv === 3 ? 4 : 3); k++) g.rect(cx - w + k * 7, cy - 12, 4, 4).fill(0x8d8a84).stroke({ width: 1, color: 0x2c2a27 });
         if (lv === 3) for (const dx of [-w - 2, w - 4]) {
           g.rect(cx + dx, cy - 16, 6, 26).fill(0x9a968f).stroke({ width: 1.3, color: 0x2c2a27 });
-          g.poly([cx + dx - 1, cy - 16, cx + dx + 3, cy - 22, cx + dx + 7, cy - 16]).fill(0x6b4a3a).stroke({ width: 1, color: 0x2c2a27 });
+          g.poly([cx + dx - 1, cy - 16, cx + dx + 3, cy - 22, cx + dx + 7, cy - 16]).fill(roofC).stroke({ width: 1, color: 0x2c2a27 });
         }
         g.roundRect(cx - 3, cy + 2, 6, 8, 3).fill(0x2a2118);
-        g.rect(cx - 1, cy - 24, 2, 12).fill(0x2a2a2a);
-        g.poly([cx + 1, cy - 24, cx + 11, cy - 20, cx + 1, cy - 16]).fill(color);
+        for (const d of [-1, 1]) drape(cx + d * 6, cy - 5, 10);
+        g.rect(cx - 1, cy - 27, 2, 15).fill(0x2a2a2a);
+        g.poly([cx + 1, cy - 27, cx + 15, cy - 22, cx + 1, cy - 16]).fill(color).stroke({ width: 0.8, color: 0x1c1a17 });
       }
     }
     // Ships drawn up on land, tilted on their keels, a little below the tile's middle.
@@ -482,11 +501,11 @@ export class MapView {
     const g = this.armyG;
     g.clear();
     for (const t of this.armyLabels.removeChildren()) t.destroy();
-    // Unclaimed magic items: a gold rune-gem in the tile corner.
+    // Unclaimed magic items: a chest in the tile corner.
     for (const it of s.items) {
       if (it.holder !== null || !s.players[v.viewer].explored[idx(s, it.x, it.y)]) continue;
       const gx = it.x * TILE + 7, gy = it.y * TILE + 7;
-      g.poly([gx, gy - 5, gx + 4, gy, gx, gy + 5, gx - 4, gy]).fill(0xffd34d).stroke({ width: 1, color: 0x5a3a00 });
+      treasureChest(g, gx + 3, gy + 3);
     }
     const stackIndex = new Map<string, number>();
     const seen = new Set<number>();
@@ -539,14 +558,14 @@ export class MapView {
         f.ellipse(0, 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
         // Those who cross the sea without a ship leave rings on the water.
         if (atSea) f.ellipse(0, 11, 16, 5.5).stroke({ width: 1.2, color: 0xffffff, alpha: 0.55 }).ellipse(0, 12, 21, 7).stroke({ width: 0.8, color: 0xffffff, alpha: 0.3 });
+        // Their ship, carried along behind them.
+        if (a.ship) { shipMagic(f, -3, 0, a.magic, 0.5); drawLongship(f, -3, 0, tired ? shade(color, -0.4) : color, 0.62, 1); }
         const lead = a.units.find((u) => isHero(u.type)) ?? a.units[0];
         // A couple of the war band tramp along behind the leader.
         const band = a.units.filter((u) => u !== lead);
         const followers = [band.find((u) => u.type !== lead?.type) ?? band[0], band.length > 3 ? band[band.length - 1] : undefined].filter((u): u is NonNullable<typeof u> => !!u);
         followers.forEach((o, i) => drawFigure(f, o.type, shade(tired ? shade(color, -0.4) : color, -0.15), 8, 1, -8 - i * 5, -4 - i * 2.5, race));
         if (lead) drawFigure(f, lead.type, tired ? shade(color, -0.4) : color, 11, 1, 0, -2, race);
-        if (a.ship) shipMagic(f, 0, 16, a.magic, 0.4);
-        if (a.ship) f.poly([-9, 14, 9, 14, 5, 18, -5, 18]).fill(0x6b4423);
       }
       // Who is in the group: one tiny figure per kind of warrior, on a little banner.
       const kinds = [...new Set(a.units.map((u) => u.type))].slice(0, 5);
@@ -925,15 +944,48 @@ function townVignette(g: Graphics, cx: number, cy: number, size: number, seed: n
     add(cy, () => house(cx - 6, cy + 2, 8, 5, 1));
     add(cy + 1, () => house(cx + 6, cy + 3, 7, 5, 3));
     add(cy + 4, () => house(cx, cy + 6, 9, 5, 4));
-  } else {
-    add(cy - 6, () => tower(cx - 8, cy - 2, 5, 10, false));
-    add(cy - 6, () => tower(cx + 8, cy - 2, 5, 10, false));
+  } else if (size === 3) {
+    // A township: a long hall under turf among its houses, and a market stall. No towers yet.
+    add(cy - 5, () => house(cx - 7, cy - 3, 7, 5, 6));
+    add(cy - 4, () => {
+      g.rect(cx - 3, cy - 7, 15, 6).fill(wallC).stroke({ width: 0.8, color: ink });
+      g.poly([cx - 5, cy - 7, cx - 1, cy - 13, cx + 10, cy - 13, cx + 14, cy - 7]).fill(0x7f8f3f).stroke({ width: 0.8, color: ink });
+      g.rect(cx + 3, cy - 5, 2.4, 4).fill(0x3a2a1a);
+    });
+    add(cy + 1, () => house(cx - 8, cy + 5, 8, 5, 1));
+    add(cy + 1.5, () => house(cx + 8, cy + 6, 8, 5, 2));
+    add(cy + 5, () => {
+      g.rect(cx - 2.5, cy + 4, 5, 4).fill(0x8a5a2e).stroke({ width: 0.7, color: ink });
+      for (let k = 0; k < 4; k++) g.rect(cx - 4 + k * 2, cy + 1, 2, 3).fill(k % 2 ? 0xf4efe2 : 0xc23a2a);
+      g.rect(cx - 4, cy + 1, 8, 3).stroke({ width: 0.7, color: ink });
+    });
+  } else if (size === 4) {
+    // A town: a church with a spire between two watch-towers, and streets of houses.
+    add(cy - 6, () => tower(cx - 10, cy - 1, 5, 11, false));
+    add(cy - 6, () => tower(cx + 10, cy - 1, 5, 11, false));
     add(cy - 4, () => tower(cx, cy - 2, 6, 14, true));
     add(cy - 1, () => house(cx - 5, cy + 2, 8, 6, 1));
     add(cy, () => house(cx + 6, cy + 3, 8, 5, 2));
-    add(cy + 3, () => house(cx - 9, cy + 6, 7, 5, 3));
-    add(cy + 4, () => house(cx + 1, cy + 7, 9, 5, 4));
-    add(cy + 5, () => house(cx + 10, cy + 7, 6, 4, 5));
+    add(cy + 3, () => house(cx - 9, cy + 7, 7, 5, 3));
+    add(cy + 4, () => house(cx + 1, cy + 8, 9, 5, 4));
+    add(cy + 5, () => house(cx + 10, cy + 8, 6, 4, 5));
+  } else {
+    // A city: a great church with two spires and a gilded dome, four towers, and roofs from wall to wall.
+    for (const dx of [-14, 14]) add(cy - 9, () => tower(cx + dx, cy - 3, 6, 13, false));
+    add(cy - 8, () => {
+      g.rect(cx - 7, cy - 14, 14, 11).fill(wallC).stroke({ width: 0.8, color: ink });
+      g.circle(cx, cy - 15, 5).fill(0xe0b440).stroke({ width: 0.9, color: ink });
+      g.moveTo(cx, cy - 25).lineTo(cx, cy - 20).moveTo(cx - 1.6, cy - 23.500).lineTo(cx + 1.6, cy - 23.500).stroke({ width: 1.2, color: 0xffe08a });
+    });
+    for (const dx of [-7, 7]) add(cy - 7.500, () => tower(cx + dx, cy - 2, 5, 16, true));
+    add(cy - 2, () => house(cx - 13, cy + 3, 7, 6, 6));
+    add(cy - 2, () => house(cx + 13, cy + 3, 7, 6, 7));
+    add(cy - 1, () => house(cx - 5, cy + 3, 8, 6, 1));
+    add(cy, () => house(cx + 5, cy + 3, 8, 6, 2));
+    for (const dx of [-13, 13]) add(cy + 3, () => tower(cx + dx, cy + 11, 5, 8, false));
+    add(cy + 3, () => house(cx - 7, cy + 9, 7, 5, 3));
+    add(cy + 4, () => house(cx, cy + 11, 8, 5, 4));
+    add(cy + 3.500, () => house(cx + 7, cy + 9, 7, 5, 5));
   }
   parts.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
 }

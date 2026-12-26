@@ -70,7 +70,7 @@ export function newGame(settings: GameSettings): GameState {
   };
 
   s.settlements = map.sites.map((p, i): Settlement => {
-    // Hamlets and villages, a fair number of forts and strongholds, and a few true towns. On the map of Europe, the great cities are great.
+    // Hamlets and villages, a fair number of townships and towns, and a few true cities. On the map of Europe, the great cities are great.
     const roll = r();
     const size = europe?.towns[i].size;
     const pop = size === 3 ? 70 + Math.floor(r() * 45) : size === 2 ? 18 + Math.floor(r() * 24) : size === 1 ? 3 + Math.floor(r() * 8)
