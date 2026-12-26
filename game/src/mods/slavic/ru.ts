@@ -53,6 +53,7 @@ const TALE: Record<string, string> = {
   'None of your warriors survived. May the Valkyries find them.': 'Никто из ваших воинов не выжил. Пусть их найдут птицы Ирия.',
   'Europe in 793: the same map every game': 'Европа 862 года: одна и та же карта',
   'Rune-stone site': 'Место старого идола',
+  'A rune stone stands here, and nobody lives beside it. One swordsman or archer would put down his weapons and found a hamlet of 3 families.': 'Здесь стоит старый идол, а рядом никто не живёт. Один ратник или лучник сложит оружие и заложит хутор на 3 семьи.',
   // ─── Months ───
   ...pairs(['Prosinets', 'Sechen', 'Sukhiy', 'Berezozol', 'Traven', 'Izok', 'Cherven', 'Zarev', 'Ryuen', 'Listopad', 'Gruden', 'Studen'],
     ['Просинец', 'Сечень', 'Сухий', 'Березозол', 'Травень', 'Изок', 'Червень', 'Зарев', 'Рюен', 'Листопад', 'Грудень', 'Студень']),

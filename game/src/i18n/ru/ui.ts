@@ -473,8 +473,8 @@ export const UI: Record<string, string> = {
   'Autosave failed': 'Автосохранение не удалось',
   'An army bound for {place} finds no way on; its orders are cancelled.': 'Войску нет пути ({place}); приказ отменён.',
   'An army on watch sights foes near {place} and awaits your command.': 'Дозорное войско видит врагов рядом ({place}) и ждёт вашего приказа.',
-  'An army has its marching orders. Select it and press Go to march on.': 'У войска есть приказ о походе. Выберите его и нажмите «Вперёд».',
-  '{n} armies have their marching orders. Select each and press Go to march on.': 'Войскам с приказом о походе: {n}. Выбирайте каждое и нажимайте «Вперёд».',
+  'An army has its marching orders. Press Move all (A) to march on.': 'У войска есть приказ о походе. Нажмите «Все в поход» (A), чтобы идти дальше.',
+  '{n} armies have their marching orders. Press Move all (A) to march on.': 'Войск с приказом о походе: {n}. Нажмите «Все в поход» (A), чтобы идти дальше.',
 
   // ─── New game ───
   'New game': 'Новая игра',
@@ -933,4 +933,34 @@ export const UI: Record<string, string> = {
   'That group is full.': 'Этот отряд полон.',
   'That group has room for {n} more.': 'В этом отряде есть место ещё для {n}.',
   'They cannot cross the sea without a ship.': 'Без корабля им море не пересечь.',
+
+  // ─── The hall, roads and streams ───
+  'Families and volunteers': 'Семьи и добровольцы',
+  '{n} families live in your settlements': 'В ваших поселениях семей: {n}',
+  '{n} volunteers wait in your capital to be hired (R)': 'Добровольцев ждёт найма в столице: {n} (R)',
+  'About {n1} more come each month, while fewer than {n2} are waiting': 'Каждый месяц приходит ещё около {n1}, пока ждущих меньше {n2}',
+  'More families, honour, glory and victories bring more': 'Чем больше семей, чести, славы и побед, тем больше приходит',
+  'A hero comes when one has fallen, or rarely when you have none': 'Герой приходит на смену павшему или изредка, когда у вас нет ни одного',
+  'They gather in your capital each month; families in all your settlements, honour, glory and victories draw more': 'Каждый месяц собираются в столице; семьи во всех ваших поселениях, честь, слава и победы привлекают больше',
+  'A settlement joined to your capital by road or river pays a quarter more tax, and the capital gains too': 'Поселение, связанное со столицей дорогой или рекой, платит на четверть больше податей, и столице это тоже выгодно',
+  'Joined to your capital by road or river: a quarter more': 'Связано со столицей дорогой или рекой: на четверть больше',
+  'Of the taxes, roads and rivers bring: +{n}': 'Из податей дороги и реки приносят: +{n}',
+  'Its bank is as good as a road': 'По берегу идти не хуже, чем по дороге',
+  'Along the stream: 1, as on a road': 'Вдоль ручья: 1, как по дороге',
+
+  // ─── Marching together, settling, ships and relics ───
+  'Move all': 'Все в поход',
+  'Every group with marching orders goes on (A)': 'Все войска с приказом о походе идут дальше (A)',
+  'The others wait for this to be settled: then press Move all again.': 'Остальные ждут, чем это кончится: затем снова нажмите «Все в поход».',
+  'No group has marching orders it can follow this month.': 'Ни одно войско не может продолжить поход в этом месяце.',
+  'One group marches on.': 'Одно войско идёт дальше.',
+  '{n} groups march on.': 'Войск продолжает поход: {n}.',
+  'Settle at {who}?': 'Поселиться здесь: {who}?',
+  'A rune stone stands here, and nobody lives beside it. One swordsman or archer would put down his weapons and found a hamlet of 3 families.': 'Здесь стоит рунный камень, а рядом никто не живёт. Один мечник или лучник сложит оружие и заложит хутор на 3 семьи.',
+  'Not now': 'Не сейчас',
+  'Settle here': 'Поселиться',
+  'From the land around': 'С окрестных земель',
+  'As many as this land can feed': 'Столько прокормит эта земля',
+  'lies here': 'лежит здесь',
+  'Left lying where the bearer fell, for another hero to take up:': 'Осталось лежать там, где пал владелец, и ждёт другого героя:',
 };

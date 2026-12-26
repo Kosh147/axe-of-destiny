@@ -8,6 +8,7 @@ import { dropItemsOfDead, pickUpItems, raiseFallen, unitStats } from './items';
 import { hoardTreasure } from './lairs';
 import { extendedRules } from './quests';
 import { rand } from './rng';
+import { victoryDraws } from './volunteers';
 import type { Army, Difficulty, GameState, TerrainId, Unit, UnitType } from './types';
 import { armyById, castleAt, exhaust, isOpenWater, lairAt, makeUnit, maxMoves, newId, settlementAt, spendMoves, woundedBy } from './world';
 import { UNITS } from '../data/units';
@@ -29,11 +30,11 @@ export interface EncounterDef {
 }
 
 export const ENCOUNTERS: Record<EncounterKind, EncounterDef> = {
-  spiders: { name: 'Giant spiders', text: 'The trees are hung with grey webs, and something as big as a calf moves among them.', terrain: ['forest'], type: 'spider', count: [1, 3, 5], gold: [40, 90], treasure: 0.25 },
-  giant: { name: 'Mountain giant', text: 'What looked like a boulder stands up, and reaches for a pine tree.', terrain: ['mountains', 'hills'], type: 'giant', count: [1, 1, 2], gold: [90, 180], treasure: 0.35 },
-  bear: { name: 'Cave bear', text: 'A bear taller than two men blocks the path to its cave, and the cave is full of bones.', terrain: ['forest', 'tundra', 'hills', 'mountains'], type: 'bear', count: [1, 1, 2], gold: [30, 80], treasure: 0.15 },
-  dead: { name: 'Wandering dead', text: 'Dead men walk in the mist, still in the mail they were buried in.', terrain: ['tundra', 'hills'], type: 'draugr', count: [1, 2, 4], gold: [50, 120], treasure: 0.3 },
-  kraken: { name: 'Kraken', text: 'The sea goes smooth and dark. Then the arms come up on both sides of the ship. There is nowhere to run!', terrain: ['ocean'], type: 'kraken', count: [1, 1, 1], gold: [140, 220], treasure: 0 },
+  spiders: { name: 'Giant spiders', text: 'The trees are hung with grey webs, and something as big as a calf moves among them.', terrain: ['forest'], type: 'spider', count: [1, 3, 5], gold: [50, 115], treasure: 0.25 },
+  giant: { name: 'Mountain giant', text: 'What looked like a boulder stands up, and reaches for a pine tree.', terrain: ['mountains', 'hills'], type: 'giant', count: [1, 1, 2], gold: [115, 225], treasure: 0.35 },
+  bear: { name: 'Cave bear', text: 'A bear taller than two men blocks the path to its cave, and the cave is full of bones.', terrain: ['forest', 'tundra', 'hills', 'mountains'], type: 'bear', count: [1, 1, 2], gold: [40, 100], treasure: 0.15 },
+  dead: { name: 'Wandering dead', text: 'Dead men walk in the mist, still in the mail they were buried in.', terrain: ['tundra', 'hills'], type: 'draugr', count: [1, 2, 4], gold: [65, 150], treasure: 0.3 },
+  kraken: { name: 'Kraken', text: 'The sea goes smooth and dark. Then the arms come up on both sides of the ship. There is nowhere to run!', terrain: ['ocean'], type: 'kraken', count: [1, 1, 1], gold: [175, 275], treasure: 0 },
 };
 
 /** Chance for each tile marched, by the land under foot. */
@@ -99,6 +100,7 @@ export function finishEncounter(s: GameState, armyId: number, kind: EncounterKin
   }
   spendMoves(a, Math.ceil(maxMoves(a) * 0.25));
   p.stats.battlesWon++;
+  victoryDraws(s, a.owner, 2);
   if (kind !== 'kraken') raiseFallen(s, a, fallen);
   const gold = between(s, def.gold);
   p.gold += gold;

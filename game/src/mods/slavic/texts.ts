@@ -219,6 +219,7 @@ export const WORDING = {
     'None of your warriors survived. May the Valkyries find them.': 'None of your warriors survived. May the birds of Iriy find them.',
     'Europe in 793: the same map every game': 'Europe in 862: the same map every game',
     'Rune-stone site': 'Site of an old idol',
+    'A rune stone stands here, and nobody lives beside it. One swordsman or archer would put down his weapons and found a hamlet of 3 families.': 'An old idol stands here, and nobody lives beside it. One warrior or archer would put down his weapons and found a hamlet of 3 families.',
   },
   words: {
     en: [

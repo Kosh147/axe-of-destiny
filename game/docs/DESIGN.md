@@ -81,14 +81,14 @@ Everyone starts with the same human Viking troops. The Path only decides which q
 |---|---|---|
 | 1 | Hamlet | 1–9 |
 | 2 | Village | 10–24 |
-| 3 | Fort | 25–49 |
-| 4 | Stronghold | 50–99 |
-| 5 | Town | 100+ |
+| 3 | Township | 25–49 |
+| 4 | Town | 50–99 |
+| 5 | City | 100+ |
 
 - **Production** = sum of the 3×3 terrain yields around the settlement × size.
 - **Growth:** population grows with food, up to a cap.
-- **Storehouse (treasury):** goods fill it each turn up to a cap. The owner's tax income is proportional to **how full the storehouse is**, so raiding a city hurts its owner's income for several turns.
-- **Militia:** defenders grow by **1 unit per turn** up to a cap that depends on size. Hamlets raise farmers and a shooter; villages add warriors (swordsmen) and a bowman. From forts up there are **no farmers** (0.21), but swordsmen, housecarls, many archers and **Knights** (mounted, melee 5, 5 hp, militia only) and sometimes a **Wizard**: every great town, about a third of strongholds and a few forts. About 40% of places are **archer towns**: they keep still more bowmen. Which towns have bows or a wizard is fixed by their position on the map.
+- **Storehouse (treasury):** goods fill it each turn up to a cap. The owner takes 62.5% of the production (`TAX_SHARE`, half before 0.32) in proportion to **how full the storehouse is**, so raiding a city hurts its owner's income for several turns.
+- **Militia:** defenders grow by **1 unit per turn** up to a cap that depends on size. Hamlets raise farmers and a shooter; villages add warriors (swordsmen) and a bowman. From townships up there are **no farmers** (0.21), but swordsmen, housecarls, many archers and **Knights** (mounted, melee 5, 5 hp, militia only) and sometimes a **Wizard**: every city, about a third of towns and a few townships. About 40% of places are **archer towns**: they keep still more bowmen. Which towns have bows or a wizard is fixed by their position on the map.
 - An **empty settlement** (population 0) is a rune-stone site that anyone can colonise.
 
 ### Victory at a settlement
@@ -96,8 +96,8 @@ After winning a battle at a settlement, the attacker chooses:
 
 | Option | Loot | Damage | Movement used |
 |---|---|---|---|
-| **Raid** | small | light | 10% of max |
-| **Sack** | medium | medium; militia wiped and slow to return | 50% of remaining |
+| **Raid** | 35% | light | 10% of max |
+| **Sack** | 75% | medium; militia wiped and slow to return | 50% of remaining |
 | **Burn** | everything | settlement emptied | all |
 | **Settle** | — | old population removed, your colonists move in | all |
 
@@ -110,7 +110,7 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 - take over a neutral settlement peacefully if your colonists outnumber its families.
 
 ### Growth, monasteries and the independent lands
-- **Growth:** settlements grow every year, fast while they have room and slowly near the limit their land can feed. Most become forts or strongholds; only rich land and a market make a town. You hear when one of yours grows a size.
+- **Growth:** settlements grow every year, fast while they have room and slowly near the limit their land can feed. Most become townships or towns; only rich land and a market make a city. You hear when one of yours grows a size.
 - **Independent towns:** some have raised a palisade or stone walls and a mead-hall, and old roads join the larger ones. Walls now show on the map.
 - **Monasteries** (from the year 793, of course): a few quiet places, mostly on the shore, are houses of monks. They hold much silver, are guarded by two old men and refill every year. They can be raided, sacked or burned, but never ruled.
 - **World sizes:** small 64×44, normal 96×64, large 136×88.
@@ -171,7 +171,7 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 | *Troll* | 6 | – | 5 | 9 | 100 | Jotnar special, regenerates 1 HP per round |
 | *Dwarf axeman* | 5 | – | 4 | 10 | 95 | Dvergar special, fast in hills and mountains |
 | Farmer / Slinger / Housecarl | 2 / 1 / 4 | – / 2 (2) / – | 1 / 1 / 3 | – | – | Militia |
-| Knight | 5 | – | 5 | – | – | Militia of forts and strongholds, mounted |
+| Knight | 5 | – | 5 | – | – | Militia of townships and greater places, mounted |
 
 **Creatures the gods give (0.28, both rulesets).** They cannot be hired:
 
@@ -186,7 +186,11 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 A group crosses the sea without a ship only if everyone in it can. Krakens and storms trouble only ships.
 
 ### Recruiting
-- Volunteers gather in your **capital**. The pool grows each turn with your honour and fame, and from raids.
+- Volunteers gather in your **capital** (0.32, `src/core/volunteers.ts`, both rulesets, as the original's manual has it: "heroes are scarce"). At most 3 + families/40 wait, wizards and heroes apart. Each month 0.35 + families/200 come, times honour and glory (at most 2.5). A battle won against two foes or more brings one more half of the time; raids and burnings as before.
+- **Heroes:** one comes the month after a hero of yours has fallen, or rarely (15% a month with none, 6% and falling with some). Never more than one waits.
+- The top bar shows families in all settlements and volunteers waiting; the Next army button counts the groups that can still move, and **Move all** (A) those with marching orders. It sends them on one after another, and stops where one meets a foe, a wild encounter or an empty site.
+- **Relics (0.32):** what the fallen carried lies where they died: on the tile they attacked from if they were beaten off. The report and the outcome window name it, and a chest marks it on the map.
+- **Music of the peoples (0.32):** `CUES` in `src/audio/music.ts` may hold `<event>.<path>`, such as `victory.vanir`; `cueFor` falls back on the common cue.
 - You pay gold to hire them. New troops gather in the capital in a group of their own with no movement until next month (0.21), so warriors already waiting there are not held back.
 - **Glory** (points for completed quests) draws +0.5% volunteers a point, up to +50%, and ranks the chieftains at the end.
 
@@ -203,7 +207,7 @@ Battles are fought on a tactical screen (`src/core/battle.ts` for the rules, `sr
 - **Battlefields (0.29, `src/core/field.ts`, drawn in `src/render/fieldArt.ts`):** the land decides the field. Meadow: open, with a few bushes and a patch of tall grass. Forest: many trees and undergrowth. Hills: ridges. Mountains: a pass between cliffs. Tundra: pools of thin ice and snowdrifts. Where a river runs, a stream crosses the field with three fords, one of them a bridge if a road is there; not before walls. Nobody enters trees, rocks or water, but arrows fly over them. Every field can be crossed.
   - **Footing (Extended only):** from high ground +1 to blows and shots against those below; in cover, arrows from afar hit 25% less often (sorcery does not care).
 - **Sieges (0.29, both rulesets):** a strong place can be taken by one group after another. After an assault that is beaten off, the defenders' wounds stay open, nobody joins them and broken gates stay broken for as long as any army of the attacker stands beside the place (`besieged` in `world.ts`). Once they are gone, it mends as usual. After a lost assault the game offers to send in the next group at once.
-- **Castle trophies (0.29):** whoever beats a manned castle carries off 60 gold for each level and 10 for each man of its garrison.
+- **Castle trophies (0.29):** whoever beats a manned castle carries off 75 gold for each level and 12 for each man (60 and 10 before 0.32) of its garrison.
 - **Walls are crossed straight (0.29, both rulesets):** no diagonal step leads into, out of or along the wall, so nobody cuts the corner beside a gateway. A climber goes up his ladder and leaps onto the wall. A retreating warrior looks for the way out through the gateways.
 - **Range display:** selecting or hovering a shooter shades the squares it can reach.
 - **Ranged:** range comes from the unit type. A shot needs line of sight, and any unit standing in between blocks it. **Wooden walls** reduce the chance to hit defenders by 15% and **stone walls** by 30%.
@@ -229,6 +233,8 @@ Implemented in `src/core/building.ts`.
   | Mead-hall | 150 | +3 militia |
 
   Burning a settlement destroys all its buildings. Seizing one keeps them.
+- **Ways of trade (0.32, `src/core/links.ts`, Extended only):** a settlement joined to the capital by an unbroken way of roads and rivers pays a quarter more tax (2 gold at least), and the capital 5% more for each such settlement, up to 30%. The bank of a stream is walked at the cost of a road; great rivers are still forded.
+- **Ships and groups (0.32):** chosen warriors go on foot where they can; if only the sea leads there, they take the group's ship, or one lying on the shore, and the rest stay behind.
 - **Roads:** built from a settlement panel to another of your settlements, at 20 gold per new tile, over explored land. Moving along a road costs 1 on any land, and roads bridge rivers.
 - **Meetings in the wild (0.21, Extended only since 0.29, `src/core/encounters.ts`):** off the roads, each tile marched has a small chance (forest 4%, mountains 6%, hills 2.5%, tundra 1.5%, open sea 1.2%, scaled by difficulty) of a meeting, once a month at most for each army. The number of beasts follows the size of the army. The player fights, auto-resolves or slips away (which ends the march; impossible at sea). Winners take gold and sometimes a treasure.
 - **Castles:** an army builds one where it stands, a step each month (road and small castle, medium, large: 150, 200 and 300 gold). A castle cannot be within 3 tiles of another.
@@ -236,7 +242,7 @@ Implemented in `src/core/building.ts`.
   - Its tower sees 5 tiles.
   - An enemy who walks into an empty castle takes it. Attacking a castle counts like attacking a settlement for diplomacy.
 - **Computer chieftains** lay roads from their capital, then build markets, palisades, mead-halls and walls with spare gold. They save gold when their quest calls for a hoard.
-- **Independent castles (0.21):** 40% of independent forts, 70% of strongholds and every town keep a castle beside them (small, medium, large), except within reach of a chieftain's capital. The garrison rides out against groups that come near, as a chieftain's does (radius 2, 4 or 6), and is made good month by month.
+- **Independent castles (0.21):** 40% of independent townships, 70% of towns and every city keep a castle beside them (small, medium, large), except within reach of a chieftain's capital. The garrison rides out against groups that come near, as a chieftain's does (radius 2, 4 or 6), and is made good month by month.
 
 ## 9. Gods and quests (the heart of the game)
 
@@ -567,8 +573,9 @@ src/
 | **0.28 Gifts of the gods** | Magic cast on the map, things whose magic lasts, magic ships, and creatures that only the gods give; every Path has its own. See *Reward types* and *Creatures the gods give* |
 | **0.29 The lie of the land** ✅ | Meetings in the wild belong to Extended only: the original had none. A god who asks for a rival's capital shows another when none is known any more; computer chieftains on that quest go to war only where they know the capital, and do not tire of that war. Loki (Likho) is content with three lesser settlements of rivals instead (so is Jörmungand, Chudo-Yudo, since 0.30: every quest for a capital has the same terms). Battlefields differ by the land; strong places can be worn down by several groups; castles pay trophies |
 | **0.30 The bargaining table** ✅ | Barter, ultimatums, gifts of maps and magic, lowering trade, bargains offered by computer chieftains. Every quest for a capital may be fulfilled with three lesser settlements. |
-| **0.31.1 Hands on the tiller** (with 0.31) | Groups on one tile are listed in the panel, each with its own Join button (or Send, for chosen warriors), and a gold coin on the map counts them. Chosen warriors go ashore from a ship at sea while it waits with the others; those who do not get ashore climb back. Gods of another people give warriors and gifts of their own people (`giftKind` in `src/data/units.ts`), in both rulesets |
-| **0.31 Living lands** | Extended: sixteen events that ask for a decision, and monsters that leave their dens. The story campaign waits |
+| **0.32 Few and willing** ✅ | Move all; a ship in plain sight; a question at every rune stone; Township, Town and City in place of Fort, Stronghold and Town, each with its own look; cloistered monasteries; castles in their lord's colours; event music for each people; relics lie where the bearer fell; a battle picture that cannot freeze. A quarter more gold from taxes, lairs, beasts and the sea serpent, and richer raids; Volunteers by families and victories, rare heroes, roads and rivers that pay, streams as roads, easier ships, counts in the bars |
+| **0.31.1 Hands on the tiller** (with 0.31) ✅ | Groups on one tile are listed in the panel, each with its own Join button (or Send, for chosen warriors), and a gold coin on the map counts them. Chosen warriors go ashore from a ship at sea while it waits with the others; those who do not get ashore climb back. Gods of another people give warriors and gifts of their own people (`giftKind` in `src/data/units.ts`), in both rulesets |
+| **0.31 Living lands** ✅ | Extended: sixteen events that ask for a decision, and monsters that leave their dens. The story campaign waits |
 | **0.17 Wounds and bows** ✅ | Wounds last until the owner's next turn; elf-lords and wizards shoot one tile farther than archers (5); the elf-lord carries a bow |
 | **0.16 Months and gods** ✅ | A turn is a month (from March 793; the date shows in the top bar), quests speak of months' march, Classic defenders climb out over their own walls leaving ladders, defenders outranged by the foe's bows march out, quests give each people's own warriors, wizards only at tier 5 from a neighbouring god, two more neighbour-god quests per tree |
 | **0.15 Seafaring** ✅ | Three ways of sailing, storms and sea serpents on the open sea, boarding from the shore, movement per warrior, no movement left after a retreat, battle log that tells advances and withdrawals |

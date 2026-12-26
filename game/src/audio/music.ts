@@ -34,18 +34,35 @@ export const TRACKS = {
   'ancient-rite': { title: 'Ancient Rite', ...MACLEOD },
   'strength-of-the-titans': { title: 'Strength of the Titans', ...MACLEOD },
   'achaidh-cheide': { title: 'Achaidh Cheide', ...MACLEOD },
+  'celtic-impulse': { title: 'Celtic Impulse', ...MACLEOD },
+  errigal: { title: 'Errigal', ...MACLEOD },
+  'hidden-past': { title: 'Hidden Past', ...MACLEOD },
+  'village-consort': { title: 'Village Consort', ...MACLEOD },
+  angevin: { title: 'Angevin', ...MACLEOD },
+  rites: { title: 'Rites', ...MACLEOD },
+  arcane: { title: 'Arcane', ...MACLEOD },
+  'new-hero-in-town': { title: 'New Hero in Town', ...MACLEOD },
+  'crunk-knight': { title: 'Crunk Knight', ...MACLEOD },
+  'heavy-interlude': { title: 'Heavy Interlude', ...MACLEOD },
+  'pippin-the-hunchback': { title: 'Pippin the Hunchback', ...MACLEOD },
+  'angevin-b': { title: 'Angevin B', ...MACLEOD },
+  'old-road': { title: 'Old Road', ...MACLEOD },
   'viking-march': { title: 'Viking March', ...NIGHTM4RE },
 } satisfies Record<string, Track>;
 
 export type TrackId = keyof typeof TRACKS;
 
-export type CueId =
+/** Events and battles, which each people may hear in its own voice. */
+type EventCue = 'battle.field' | 'battle.siege' | 'battle.monster' | 'victory' | 'defeat' | 'war' | 'quest' | 'feast';
+type PlainCue =
   | 'title' | 'intro' | `map.${PathId}` | 'winter'
   | 'battle.field' | 'battle.siege' | 'battle.monster'
   | 'victory' | 'defeat' | 'war' | 'quest' | 'feast' | 'triumph' | 'lament';
+type PeopleCue = `${EventCue}.${PathId}`;
+export type CueId = PlainCue | PeopleCue;
 
 /** What plays when. Tracks of a cue take turns. */
-export const CUES: Record<CueId, TrackId[]> = {
+export const CUES: Record<PlainCue, TrackId[]> & Partial<Record<PeopleCue, TrackId[]>> = {
   title: ['viking-intro-loop', 'the-vikings'],
   // The opening film is cut to this track (src/ui/opening.ts).
   intro: ['gjallar'],
@@ -67,6 +84,41 @@ export const CUES: Record<CueId, TrackId[]> = {
   // The end of the saga.
   triumph: ['the-vikings', 'master-of-the-feast'],
   lament: ['ancient-rite'],
+
+  // Each people has its own music for these. The Aesir hear the Norse tracks above.
+  // Vanir: harp, whistle and pipes.
+  'battle.field.vanir': ['achaidh-cheide', 'celtic-impulse'],
+  'battle.siege.vanir': ['celtic-impulse', 'the-pyre'],
+  'battle.monster.vanir': ['old-road'],
+  'victory.vanir': ['errigal'],
+  'defeat.vanir': ['hidden-past'],
+  'war.vanir': ['celtic-impulse'],
+  'quest.vanir': ['angevin'],
+  'feast.vanir': ['village-consort', 'folk-round'],
+  // Jotnar: drums and deep voices.
+  'battle.field.jotnar': ['arcane', 'wild-west-vikings'],
+  'battle.siege.jotnar': ['arcane', 'the-great-battle'],
+  'battle.monster.jotnar': ['arcane'],
+  'victory.jotnar': ['strength-of-the-titans'],
+  'defeat.jotnar': ['vetur-frosti'],
+  'war.jotnar': ['arcane'],
+  'quest.jotnar': ['rites'],
+  'feast.jotnar': ['crunk-knight'],
+  // Dvergar: hammered strings, lute and a steady beat.
+  'battle.field.dvergar': ['crowd-hammer', 'folkvangr'],
+  'battle.siege.dvergar': ['crowd-hammer', 'the-great-battle'],
+  'battle.monster.dvergar': ['old-road', 'wild-west-vikings'],
+  'victory.dvergar': ['heavy-interlude'],
+  'defeat.dvergar': ['the-pyre'],
+  'war.dvergar': ['new-hero-in-town'],
+  'quest.dvergar': ['angevin-b'],
+  'feast.dvergar': ['pippin-the-hunchback'],
+};
+
+/** The cue of an occasion in the voice of a people, where it has one. */
+export const cueFor = (cue: CueId, path: PathId): CueId => {
+  const own = `${cue}.${path}` as CueId;
+  return CUES[own]?.length ? own : cue;
 };
 
 moddable('music', CUES);
@@ -142,7 +194,7 @@ export class MusicPlayer {
   }
 
   private start(cue: CueId): void {
-    const list = CUES[cue];
+    const list = CUES[cue] ?? [];
     const place = this.places.get(cue) ?? { index: 0, time: 0 };
     const now = Date.now();
     const step = list.findIndex((_, k) => (this.bad.get(list[(place.index + k) % list.length]) ?? 0) <= now);

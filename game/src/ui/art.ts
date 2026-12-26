@@ -156,6 +156,9 @@ const ICONS: Record<string, string> = {
   sword: `<path ${T} d="M18 3 L21 6 L9 18 L6 15Z"/><path d="M18 3 L21 6 L9 18 L6 15Z M5 14 L10 19 M4 20 L7 17"/><path ${L} d="M19 5 L8 16"/><circle ${S} cx="3.6" cy="20.4" r="1.4"/>`,
   shield: `<path ${T} d="M12 3 L20 6 V12 Q20 18 12 21 Q4 18 4 12 V6Z"/><path d="M12 3 L20 6 V12 Q20 18 12 21 Q4 18 4 12 V6Z"/><circle ${S} cx="12" cy="11" r="2.2"/><path ${L} d="M12 3 V21 M4 10 H20"/>`,
   ship: `<path ${T} d="M2 15 Q12 22 22 15 L20 14 Q12 18 4 14Z"/><path d="M2 15 Q12 22 22 15 L20 14 Q12 18 4 14Z M12 16 V3"/><path ${T} d="M7 4 H17 L16 12 H8Z"/><path d="M7 4 H17 L16 12 H8Z"/><path ${L} d="M9.5 4 L9 12 M12 4 V12 M14.5 4 L15 12 M22 15 Q24 12 21 10 M2 15 Q0 12 3 10"/>`,
+  // The ship pushed out (arrow up, afloat) and drawn up on the shore (arrow down, on rollers).
+  takeship: `<path ${T} d="M2 14 Q12 21 22 14 L20 13 Q12 17 4 13Z"/><path d="M2 14 Q12 21 22 14 L20 13 Q12 17 4 13Z"/><path d="M12 11 V3 M8.5 6.5 L12 3 L15.5 6.5"/><path ${L} d="M2 21 Q5 19 8 21 T14 21 T20 21"/>`,
+  leaveship: `<path ${T} d="M2 14 Q12 21 22 14 L20 13 Q12 17 4 13Z"/><path d="M2 14 Q12 21 22 14 L20 13 Q12 17 4 13Z"/><path d="M12 2 V10 M8.5 6.5 L12 10 L15.5 6.5 M2 22 H22"/><circle ${S} cx="8" cy="20" r="1.3"/><circle ${S} cx="16" cy="20" r="1.3"/>`,
   crown: `<path ${T} d="M3 18 L5 7 L10 12 L12 5 L14 12 L19 7 L21 18Z"/><path d="M3 18 L5 7 L10 12 L12 5 L14 12 L19 7 L21 18Z M3 21 H21"/><circle ${S} cx="12" cy="15" r="1.3"/><circle ${S} cx="7.5" cy="15.5" r="1"/><circle ${S} cx="16.5" cy="15.5" r="1"/>`,
   scroll: `<path ${T} d="M6 4 H18 V18 Q18 21 15 21 H6 Q3 21 3 18 V16 H6Z"/><path d="M6 4 H18 V18 Q18 21 15 21 H6 Q3 21 3 18 V16 H6Z M18 4 Q21 4 21 7 H18 M6 4 Q4 4 4 6"/><path ${L} d="M9 8 H15 M9 11 H15 M9 14 H13"/>`,
   sound: `<path ${T} d="M4 9 H8 L13 5 V19 L8 15 H4Z"/><path d="M4 9 H8 L13 5 V19 L8 15 H4Z M16 9 Q18 12 16 15 M18 6 Q22 12 18 18"/>`,
@@ -167,6 +170,17 @@ const ICONS: Record<string, string> = {
 };
 
 /** A small inline icon in currentColor. */
+/** A longship under sail, in its owner's colour: with wings if it flies or sails up rivers, a cloud over the storm ship. */
+export function shipPic(color: string, ship: { sky?: boolean; magic?: string } = {}, cls = ''): string {
+  const ink = 'stroke="#1c120a" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"';
+  const wings = ship.sky || ship.magic === 'river' ? [1, -1].map((d) => `<path transform="translate(32 0) scale(${d} 1)" d="M8 25 L30 11 L27 18 L31 21 L22 25 L26 29 L10 30Z" fill="#f4efe2" ${ink}/>`).join('') : '';
+  const cloud = ship.magic === 'storm' ? '<g fill="#7d8aa0"><circle cx="24" cy="6" r="5"/><circle cx="33" cy="4" r="6"/><circle cx="42" cy="7" r="4.5"/></g>' : '';
+  return `<svg class="shippic ${cls}" viewBox="0 0 64 44" aria-hidden="true">${wings}<path d="M32 34 V5" ${ink}/>
+    <path d="M17 8 Q32 5 47 8 Q50 17 46 26 Q32 23 18 26 Q14 17 17 8Z" fill="#efe4c8" ${ink}/><path d="M25 6.7 Q23.500 16 25.500 24.300 L31.500 23.900 V6.100Z M38.500 6.500 Q41 16 38.700 24.300 L44 25.500 Q47 16 45 7.700Z" fill="${color}"/>
+    <path d="M5 26 Q2 18 8 15 Q12 14 12 18 Q9 18 10 24 Q32 38 54 24 Q55 18 52 17 Q53 13 57 15 Q62 19 58 27 Q50 41 32 41 Q12 41 5 26Z" fill="#8a5a30" ${ink}/>
+    ${[18, 25, 32, 39, 46].map((x, k) => `<circle cx="${x}" cy="${33 - Math.abs(k - 2) * 0.9 + 1}" r="3" fill="${k % 2 ? '#efe4c8' : color}" ${ink} stroke-width="1"/>`).join('')}${cloud}</svg>`;
+}
+
 export function icon(name: string, cls = 'ico'): string {
   const body = ICONS[name];
   if (!body) return '';

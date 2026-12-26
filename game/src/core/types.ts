@@ -260,6 +260,8 @@ export interface Player {
   capitalId: number | null;
   /** Volunteers waiting in the capital, by unit type. */
   volunteers: Partial<Record<UnitType, number>>;
+  /** The heroes who served at the start of this month: whoever is missing at the next has fallen. */
+  heroes?: number[];
   /** 1 = explored, per tile index. */
   explored: number[];
   sons: number;
