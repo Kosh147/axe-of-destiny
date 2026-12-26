@@ -197,7 +197,7 @@ const AESIR: QuestDef[] = [
   {
     id: 'aesir.skadi', path: 'aesir', god: 'Skadi', epithet: 'the Snow-shoe Huntress', tier: 3,
     title: 'Weregild for Thiazi',
-    text: 'The giantess came down from the mountains in mail to avenge her father, and took a husband of the gods instead. She still loves the hunt more than the hall: clear two monster lairs, and her wild hunters will run with your berserkers.',
+    text: 'The giantess came down from the mountains in mail to avenge her father, and took a husband of the gods instead. She still loves the hunt more than the hall: clear two monster lairs, and two trolls of her hunt will run with your warriors.',
     objective: { type: 'stat', stat: 'lairsCleared', count: 2 },
     rewards: [{ type: 'units', unit: 'berserker', count: 2 }, art({ name: 'Wyrm-bane Spear', slot: 'weapon', melee: 1, power: 'wyrmbane' })],
   },
@@ -318,19 +318,19 @@ const VANIR: QuestDef[] = [
     title: 'The Giant’s Bride',
     text: 'When Gerd raised her arms, light shone over sea and sky, and Freyr gave away his sword to win her from the giants. She asks what the elves would give for a lasting peace: rule 400 families who sleep without fear.',
     objective: { type: 'population', count: 400 },
-    rewards: [{ type: 'blessing', blessing: { terrain: 'hills', yield: 'food', name: 'Gefjon’s Furrow' } }, rune('Bridle of the Flame-leaper', 'swift')],
+    rewards: [{ type: 'blessing', blessing: { terrain: 'hills', yield: 'food', name: 'Gymir’s Upland Acres' } }, rune('Bridle of the Flame-leaper', 'swift')],
   },
   {
     id: 'vanir.thor', path: 'vanir', god: 'Thor', epithet: 'the Thunderer', tier: 5,
     title: 'Treasures of Asgard',
     text: 'Mjölnir, Sif’s golden hair, Freyr’s folding ship: the gods keep their treasures close. Show the Thunderer you can do the same. Keep three artefacts.',
     objective: { type: 'artefacts', count: 3 },
-    rewards: [art({ name: 'Brisingamen', slot: 'charm', hp: 2 })],
+    rewards: [art({ name: 'Belt of Strength', slot: 'charm', hp: 2 })],
   },
   {
     id: 'vanir.gymir', path: 'vanir', god: 'Gymir', epithet: 'Father of Gerd', tier: 3,
     title: 'The Bride-price',
-    text: 'Freyr gave away his own sword to win Gerd, daughter of the sea-giant Gymir, and the giant has respected the Vanir ever since. He respects strength above all: win six battles, and one of his frost-bearded kin will walk behind your banner, with an archer of the woods to show him the way.',
+    text: 'Freyr gave away his own sword to win Gerd, daughter of the sea-giant Gymir, and the giant has respected the Vanir ever since. He respects strength above all: win six battles, and one of his frost-bearded kin will walk behind your banner, with a troll to carry his axe.',
     objective: { type: 'stat', stat: 'battlesWon', count: 6 },
     rewards: [{ type: 'units', unit: 'frostGiant', count: 1 }, { type: 'units', unit: 'elfArcher', count: 1 }],
   },
@@ -444,7 +444,7 @@ const JOTNAR: QuestDef[] = [
     title: 'The Ride to Hel',
     text: 'Hermod rode nine nights down to Hel’s gate to beg for Baldr’s life, and Hel named her price. The Jotnar respect a hard bargain: rule 100 families.',
     objective: { type: 'population', count: 100 },
-    rewards: [rune('Sleipnir’s Horseshoe', 'swift'), { type: 'blessing', blessing: { terrain: 'tundra', yield: 'food', name: 'Frost-giant’s Bounty' } }],
+    rewards: [rune('Sleipnir’s Horseshoe', 'swift'), { type: 'blessing', blessing: { terrain: 'tundra', yield: 'food', name: 'Bread of Asgard' } }],
   },
   {
     id: 'jotnar.fenrir', path: 'jotnar', god: 'Fenrir', epithet: 'the Bound Wolf', tier: 5,
@@ -463,7 +463,7 @@ const JOTNAR: QuestDef[] = [
   {
     id: 'jotnar.fjalar', path: 'jotnar', god: 'Fjalar', epithet: 'the Mead-thief', tier: 3,
     title: 'Weregild of Mead',
-    text: 'The dwarves Fjalar and Galar drowned the giant Gilling and paid for it with the Mead of Poetry, which Suttung hid in his mountain. Fjalar has never forgiven the giants that bargain. Burn three settlements for him, and he will send you three of the crew who went down with the giant. They have not let that stop them.',
+    text: 'The dwarves Fjalar and Galar drowned the giant Gilling and paid for it with the Mead of Poetry, which Suttung hid in his mountain. Fjalar has never forgiven the giants that bargain. Burn three settlements for him, and he will send you three axemen of his own kin, who can keep a secret.',
     objective: { type: 'stat', stat: 'burns', count: 3 },
     rewards: [{ type: 'units', unit: 'skeleton', count: 3 }],
   },
@@ -528,7 +528,7 @@ const DVERGAR: QuestDef[] = [
     title: 'Deep Roots',
     text: 'Völund, lord of the elves, was the only smith whose work the dwarves ever envied. He forged in exile, far from home. Before he shares his secrets he wants to see you rooted in the land: hold three settlements.',
     objective: { type: 'settlements', count: 3 },
-    rewards: [{ type: 'blessing', blessing: { terrain: 'hills', yield: 'goods', name: 'Moon-miner’s Blessing' } }, { type: 'units', unit: 'dwarf', count: 1 }],
+    rewards: [{ type: 'blessing', blessing: { terrain: 'hills', yield: 'goods', name: 'Elf-smith’s Blessing' } }, { type: 'units', unit: 'dwarf', count: 1 }],
   },
   {
     id: 'dvergar.dvalin', path: 'dvergar', god: 'Dvalin', epithet: 'the Sleeper', tier: 3,
@@ -584,7 +584,7 @@ const DVERGAR: QuestDef[] = [
     title: 'Gleipnir',
     text: 'The fetter that bound Fenrir was made by dwarves from the roots of a mountain and the breath of a fish, and Tyr paid for it with his hand. Offer 700 gold to the forge that made it.',
     objective: { type: 'stat', stat: 'offerings', count: 700 },
-    rewards: [art({ name: 'Andvaranaut', slot: 'charm', hp: 1, power: 'income' }), { type: 'blessing', blessing: { terrain: 'grass', yield: 'goods', name: 'Ring-gold' } }],
+    rewards: [art({ name: 'Tyr’s Oath-ring', slot: 'charm', hp: 1, power: 'income' }), { type: 'blessing', blessing: { terrain: 'grass', yield: 'goods', name: 'Peace of the Thing' } }],
   },
   {
     id: 'dvergar.thor', path: 'dvergar', god: 'Thor', epithet: 'the Thunderer', tier: 5,
@@ -596,7 +596,7 @@ const DVERGAR: QuestDef[] = [
   {
     id: 'dvergar.odin', path: 'dvergar', god: 'Odin', epithet: 'the Spear-bearer', tier: 3,
     title: 'The Price of Gungnir',
-    text: 'Odin’s spear Gungnir came from the forge of the sons of Ivaldi, and his ring Draupnir from Brokkr’s. The All-father pays for craft with glory: win six battles under his eye, and he will send dwarves who long to be sung of.',
+    text: 'Odin’s spear Gungnir came from the forge of the sons of Ivaldi, and his ring Draupnir from Brokkr’s. The All-father pays for craft with glory: win six battles under his eye, and he will send three berserkers of his own, to guard the forge.',
     objective: { type: 'stat', stat: 'battlesWon', count: 6 },
     rewards: [{ type: 'units', unit: 'dwarf', count: 3 }],
   },

@@ -682,3 +682,22 @@ button[data-action="end"].ready {
 #modal .realm-list button.link { background: none; border: none; box-shadow: none; padding: 0; min-height: 0; color: #6a1a10; font-weight: bold; text-align: left; text-shadow: none; }
 .realm-list svg.mi { margin-right: 4px; }
 .realm details summary { cursor: pointer; font-weight: bold; color: #6a1a10; padding: 5px 0; }
+
+/* Events: what to do, one choice to a line, with its price on the right. */
+.choices.event { margin: 10px 0 4px; }
+.choices.event .choice { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; }
+.choices.event .choice .gold { display: inline-flex; align-items: center; gap: 3px; }
+.choices.event .choice .small { grid-column: 1 / -1; white-space: normal; }
+.changes { margin: 8px 0; color: #7a4a12; font-weight: bold; }
+.changes li { margin: 3px 0; }
+#modal .choices.event .muted { color: #cbbd9f; }
+#modal .choices.event .gold { color: #f0c95a; }
+
+/* Several groups of yours on one tile. */
+.groups { margin-bottom: 8px; display: grid; gap: 4px; }
+.group { display: flex; gap: 4px; align-items: stretch; }
+.group .grow { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 2px 6px; text-align: left; }
+.group .grow > :first-child { flex: 1; min-width: 0; margin: 0; }
+.group.on .grow { border-color: #e0b95c; box-shadow: inset 0 0 0 1px #e0b95c; }
+.group .gmoves { display: inline-flex; align-items: center; gap: 2px; font-size: 12px; }
+.group .gjoin { padding: 2px 10px; }

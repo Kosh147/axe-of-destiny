@@ -22,7 +22,7 @@ import { tip } from './tooltip';
 import { sayingFor } from '../content/sayings';
 import { FILM, PAINTINGS, paintingUrl, playOpening, storyboard, setTitleScene, titleScene, wakeTitleScene } from './opening';
 import {
-  applyVictory, attack, buyShip, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
+  applyVictory, attack, backAboard, buyShip, joinInto, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
   finishAttack, gloryDraw, incomeOf, joinAll, prepareBattle, recruit, recruitableFor, splitAll, splitArmy, targetNameAt, VICTORY_INFO, type VictoryChoice,
 } from '../core/actions';
 import { BattleScreen } from './battleScreen';
@@ -40,6 +40,9 @@ import { dateOf, monthOf } from '../core/calendar';
 import { canSlipAway, encounterFoes, ENCOUNTERS, finishEncounter, prepareEncounter, settleEncounter, slipAway, type EncounterKind, type EncounterOutcome } from '../core/encounters';
 import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
+import { answerEvent, eventGold, eventText } from '../core/events';
+import { ROAMING } from '../core/roaming';
+import { EVENTS } from '../content/events';
 import {
   answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
   lowerTrade, relation, returnHostage, strength, TRADE_MULT, TRADE_NAMES, tradeLevel,
@@ -404,7 +407,7 @@ export class Controller {
         return this.render();
       }
       // A single step within reach happens immediately, like the original.
-      if (path.length === 1 && path[0].cost <= sel.moves) return this.execute(path);
+      if (path.length === 1 && path[0].cost <= this.moverOf(sel).moves) return this.execute(path);
       this.pending = { target: { x, y }, path };
       this.info = null;
       return this.render();
@@ -461,11 +464,11 @@ export class Controller {
     if (!a) return this.toast('Select an army first (right-click it).');
     const x = a.x + d.x, y = a.y + d.y;
     if (!inBounds(s, x, y)) return;
-    if (a.moves <= 0) return this.toast(pick(NO_MOVES));
-    if (hostileAt(s, a.owner, x, y)) return this.confirmAttack(a.id, x, y);
+    if (this.moverOf(a).moves <= 0) return this.toast(pick(NO_MOVES));
+    if (hostileAt(s, a.owner, x, y) && this.moverOf(a) === a) return this.confirmAttack(a.id, x, y);
     const cost = stepCost(s, this.moverOf(a), x, y);
     if (!isFinite(cost)) return this.toast(this.shipFull(this.moverOf(a), x, y) ?? (s.terrain[idx(s, x, y)] === 'ocean' ? 'You need a longship to cross the sea.' : 'Impassable.'));
-    if (cost > a.moves) return this.toast(`Not enough movement (${TERRAIN[s.terrain[idx(s, x, y)]].name} costs ${cost}).`);
+    if (cost > this.moverOf(a).moves) return this.toast(`Not enough movement (${TERRAIN[s.terrain[idx(s, x, y)]].name} costs ${cost}).`);
     this.execute([{ x, y, cost }]);
   }
 
@@ -473,7 +476,7 @@ export class Controller {
     const s = this.game;
     const a = this.selected;
     if (!a) return;
-    const mover = this.detachPicked();
+    const mover = this.detachPicked(path[0]);
     if (!mover) return;
     a.hold = mover.hold = false;
     this.skipped.delete(mover.id);
@@ -490,7 +493,8 @@ export class Controller {
     if (r.kind === 'attack') return void this.afterMarch(r.armyId, () => this.confirmAttack(r.armyId, r.x, r.y));
     if (r.kind === 'serpent') return void this.afterMarch(r.armyId, () => void this.fightSerpent(r.armyId));
     if (r.kind === 'encounter') return void this.afterMarch(r.armyId, () => this.showEncounter(r.armyId, r.foe));
-    if (r.steps === 0) {
+    if (r.steps === 0 && this.reboard()) this.toast('Not enough movement left this turn.');
+    else if (r.steps === 0) {
       const after = armyById(s, r.armyId);
       this.toast(after?.dest ? 'Orders given: the march goes on next month.' : 'Not enough movement left this turn.');
     } else if (r.armyId !== id) this.toast('The armies join.');
@@ -508,6 +512,8 @@ export class Controller {
     this.selectedArmyId = null;
     this.pending = null;
     this.picked.clear();
+    // Several groups in one place stay in the panel, to be looked over and joined.
+    if (this.groupsAt(a).length > 1) this.info = { x: a.x, y: a.y };
   }
 
   /** Show the march to its end, taking no other orders meanwhile, and then go on. */
@@ -529,6 +535,17 @@ export class Controller {
       <div class="ucards pickable">${able.map((u) => `<button class="ucard" data-col="${u.id}" ${tip(`${UNITS[u.type].name}${itemsOf(this.game, u).map((it) => `|★ ${it.name}`).join('')}`)}>${figureImg(u.type, this.me.color, 'fig', this.raceOf(this.me.color))}<b class="small">${UNITS[u.type].name}</b></button>`).join('')}</div>`,
     [{ label: 'Cancel', onClick: () => { if (onCancel) { onCancel(); return false; } } }]);
     box.querySelectorAll<HTMLButtonElement>('[data-col]').forEach((b) => b.addEventListener('click', () => { this.closeModal(); done(Number(b.dataset.col)); }));
+  }
+
+  private groupsAt(p: Point): Army[] {
+    return armiesAt(this.game, p.x, p.y).filter((a) => a.owner === this.game.current);
+  }
+
+  /** Those who did not get ashore are back in their ship, which is selected in their place. */
+  private reboard(): boolean {
+    const moved = backAboard(this.game, this.game.current), to = moved.get(this.selectedArmyId ?? -1);
+    if (to != null) { this.selectedArmyId = to; this.pending = null; }
+    return moved.size > 0;
   }
 
   private selectAt(mine: Army[]): void {
@@ -631,6 +648,7 @@ export class Controller {
 
   private render(): void {
     if (!this.s) return;
+    if (!this.modalOpen && !this.marching) this.reboard();
     applyTheme(this.me.path);
     this.renderTopbar();
     this.renderPanel();
@@ -727,8 +745,29 @@ export class Controller {
       c.addEventListener('click', () => {
         const id = Number(c.dataset.uid);
         if (this.picked.has(id)) this.picked.delete(id); else this.picked.add(id);
+        // The planned way may be another for those who now go.
+        const sel = this.selected;
+        if (sel && this.pending) {
+          const { target } = this.pending, path = findPath(this.game, this.moverOf(sel), target.x, target.y);
+          this.pending = path && { target, path };
+        }
         this.render();
       }));
+    el.querySelectorAll<HTMLElement>('[data-group]').forEach((c) => c.addEventListener('click', () => {
+      const other = armyById(this.game, Number(c.dataset.group));
+      if (other) { this.picked.clear(); this.selectedArmyId = null; this.selectAt([other]); }
+      this.render();
+    }));
+    el.querySelectorAll<HTMLElement>('[data-join]').forEach((c) => c.addEventListener('click', () => {
+      const sel = this.selected, other = Number(c.dataset.join);
+      if (!sel) return;
+      // The chosen go over to the other group; with none chosen, the other group comes to this one.
+      const chosen = this.pickedUnits(sel);
+      const err = chosen.length ? joinInto(this.game, sel.id, other, chosen.map((u) => u.id)) : joinInto(this.game, other, sel.id);
+      if (!err) { this.picked.clear(); if (!armyById(this.game, sel.id)) this.selectedArmyId = other; }
+      this.toast(err ?? 'The armies join.');
+      this.render();
+    }));
     if (isPhone()) this.foldPanel(el);
     else el.classList.remove('folded');
   }
@@ -740,10 +779,10 @@ export class Controller {
   }
 
   /** If only some warriors are chosen, they leave as a new army, which becomes the selected one. */
-  /** The group that would actually march: the chosen warriors, or the whole army. */
+  /** The group that would actually march: the chosen warriors, on foot (the ship stays with the others), or the whole army. */
   private moverOf(a: Army): Army {
     const chosen = this.pickedUnits(a);
-    return chosen.length && chosen.length < a.units.length ? { ...a, units: chosen, moves: Math.min(...chosen.map((u) => unitMoves(u, a))) } : a;
+    return chosen.length && chosen.length < a.units.length ? { ...a, units: chosen, ship: false, sky: false, magic: undefined, moves: Math.min(...chosen.map((u) => unitMoves(u, a))) } : a;
   }
 
   /** Warriors on foot trying to board a ship of theirs at sea that is too full for them all. */
@@ -756,12 +795,12 @@ export class Controller {
     return room <= 0 ? 'That ship is full.' : `That ship has room for ${room} more: choose who boards (click their cards).`;
   }
 
-  private detachPicked(): Army | null {
+  private detachPicked(step?: Point): Army | null {
     const a = this.selected;
     if (!a) return null;
     const chosen = this.pickedUnits(a);
     if (!chosen.length || chosen.length === a.units.length) return a;
-    const r = splitArmy(this.game, a.id, chosen.map((u) => u.id));
+    const r = splitArmy(this.game, a.id, chosen.map((u) => u.id), !!step && this.game.terrain[idx(this.game, step.x, step.y)] !== 'ocean');
     if (typeof r === 'string') { this.toast(r); return null; }
     this.picked.clear();
     this.selectedArmyId = r;
@@ -773,6 +812,18 @@ export class Controller {
   private raceOf(color: number): Race {
     const p = this.game?.players.find((q) => q.color === color);
     return p ? RACE_OF_PATH[p.path] : 'man';
+  }
+
+  /** Your groups on one tile, when there are several: click one to command it, or join them. */
+  private groupsHere(p: Point): string {
+    const all = this.groupsAt(p), sel = this.selected;
+    if (all.length < 2) return '';
+    const chosen = sel ? this.pickedUnits(sel).length : 0;
+    return `<div class="groups"><div class="sect">${icon('army')}<span>${all.length} groups here</span></div>${all.map((g) => `
+      <div class="group${g === sel ? ' on' : ''}"><button class="grow" data-group="${g.id}" ${tip(`${g.units.length} / 8 warriors|Movement left: ${g.moves}|Click to command this group`)}>
+        ${this.figureRow(g.units, this.me.color)}${g.ship || g.sky ? icon('ship', 'mi') : ''}<span class="gmoves">${icon('boot', 'mi')}${g.moves}</span></button>
+        ${sel && g !== sel ? `<button class="gjoin" data-join="${g.id}" ${tip(chosen ? 'Send the chosen here|They go over to this group' : 'Join|This group comes to the one you command (up to 8 warriors)')}>${chosen ? 'Send' : 'Join'}</button>` : ''}</div>`).join('')}
+      ${all.length > 2 || !sel ? `<button data-panel="joinall">${icon('army')}Group all here</button>` : ''}</div>`;
   }
 
   /** Warriors as little figure cards; details on hover. */
@@ -934,6 +985,7 @@ export class Controller {
         <span class="help" ${tip('Orders|Click a tile to plan a route, then Go (O) or click it again|Armies keep their route between months: press Go to march on|Click your own army to march there and join it|Click warriors to choose a group|Right-click an army to select it')}>${icon('help')}</span>
         <button class="ph-close" data-panel="deselect" ${tip('Deselect (Esc)')}>×</button></div>
       ${dividerSvg()}
+      ${this.groupsHere(a)}
       ${this.unitCards(a.units, this.me.color, true, a)}
       <div class="small muted cnt">${a.units.length} / 8 warriors${picked.length ? ` · <b>${picked.length} chosen</b>` : ''}</div>
       ${this.groundItems(a.x, a.y)}
@@ -942,6 +994,7 @@ export class Controller {
         ${ibtn('wait', 'wait', 'Wait (W)|Jump to the next army; this one comes round again later')}
         ${ibtn('skip', 'skip', 'Skip (Space)|Nothing more for this army this turn')}
         ${ibtn('hold', a.hold ? 'eye' : 'shield', a.hold ? 'Wake|Stand ready again' : 'Hold (H)|Keep watch: passed over until you select it or foes come near')}
+        ${friends.length ? ibtn('joinall', 'army', `Group all here|Join the ${friends.length + 1} armies on this tile (up to 8 warriors each)`) : ''}
       </div>
       <div class="iconbar">
         ${a.units.some((u) => UNITS[u.type].carriesMagic) || itemsOnTile(s, a.x, a.y).length ? ibtn('gear', 'chest', `Heroes’ gear|What each hero carries, and treasures here to take up${itemsOnTile(s, a.x, a.y).length ? '|★ Treasure lies here' : ''}`) : ''}
@@ -949,9 +1002,8 @@ export class Controller {
         ${canColonizeHere(s, a) ? ibtn('colonize', 'flag', 'Colonise|Turn a swordsman or archer into 3 families|Choose who settles') : ''}
         ${a.units.length > 1 ? ibtn('split', 'son', picked.length && picked.length < a.units.length
           ? `Split off ${picked.length} chosen|They form a new army here`
-          : 'Split off chosen|Click warriors in the list to choose them first', atSea || !picked.length || picked.length === a.units.length) : ''}
+          : atSea ? 'Go ashore|Choose warriors, then click the shore beside the ship: they land, and the ship waits with the others' : 'Split off chosen|Click warriors in the list to choose them first', atSea || !picked.length || picked.length === a.units.length) : ''}
         ${a.units.length > 1 ? ibtn('splitall', 'family', atSea ? 'Ungroup all|Not at sea' : 'Ungroup all|Every warrior becomes an army of one', atSea) : ''}
-        ${friends.length ? ibtn('joinall', 'army', `Group all here|Join the ${friends.length + 1} armies on this tile (up to 8 warriors each)`) : ''}
         ${(a.ship || a.sky) && !atSea ? ibtn('leaveship', 'ship', `Leave the ${shipWord(a)} here|Walk on without carrying it: no +1 for every step on land|Any group of yours can take it up again|A foe who finds it unguarded burns it`) : ''}
         ${!a.ship && !a.sky && beachedAt(s, a.x, a.y, a.owner).length ? ibtn('takeship', 'ship', `Take the ${shipWord([...beachedAt(s, a.x, a.y, a.owner)].sort((p, q) => shipWorth(q) - shipWorth(p))[0])}|Launch the ship your people left here`) : ''}
         ${a.dest ? ibtn('clear', 'cross', 'Cancel orders') : ''}
@@ -1010,7 +1062,7 @@ export class Controller {
       if (st.built.length || (mine && e.size > 0)) html += this.buildPanel(st, mine && e.size > 0 && extendedRules(s), mine && e.size > 0);
     } else {
       const c = castleAt(s, p.x, p.y);
-      const lair = lairAt(s, p.x, p.y);
+      const den = lairAt(s, p.x, p.y), lair = den?.roams && !visible ? undefined : den;
       if (c) {
         const lv = CASTLE_LEVELS[c.level];
         const lord = c.owner === null ? null : s.players[c.owner];
@@ -1021,9 +1073,9 @@ export class Controller {
         ${visible || c.owner === this.me.id ? this.figureRow(c.garrison, lord?.color ?? INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
       }
       else if (lair) html += `<div class="ph"><div class="ph-t"><h3>${esc(lairName(lair).replace(/^the /, 'The '))}</h3>
-        <div class="muted small">${esc(LAIRS[lair.kind].name)}</div>
+        <div class="muted small">${esc(lair.roams ? ROAMING[lair.kind].name : LAIRS[lair.kind].name)}</div>
         <p class="lore">${esc(lairWoe(lair))}</p>
-        <div class="chips">${chip('chest', lair.treasure ? 'gold & more' : 'gold', 'Hoard|Defeat the monsters to take it|Monsters never leave their lairs', 'gold')}</div></div></div>
+        <div class="chips">${chip('chest', lair.treasure ? 'gold & more' : 'gold', `Hoard|Defeat the monsters to take it|${lair.roams ? 'They are abroad, and take what they find. Stopping them brings honour' : extendedRules(s) ? 'Now and then hunger drives them out of their lair' : 'Monsters never leave their lairs'}`, 'gold')}</div></div></div>
         ${visible ? this.figureRow(lair.units, 0x7a2a22) : '<span class="muted small">Not in sight</span>'}`;
       else html += `<div class="ph"><div class="ph-t"><h3>${t.name}</h3></div></div>`;
     }
@@ -1035,7 +1087,7 @@ export class Controller {
       ${chip('boot', moveText, `Move cost|${s.terrain[i] === 'ocean' ? 'Only by longship' : road ? 'Road: 1 on any land' : great ? 'Ford the river: +1, or sail it by longship' : river ? 'Ford the stream: +1|Too shallow to sail: longships are carried' : 'Movement points to enter'}`)}
       ${great ? chip('river', 'great river', 'Great river|+1 food · longships sail it as fast as the sea') : river ? chip('river', 'stream', 'Stream|+1 food · too shallow for longships, which must be carried') : ''}
       ${road ? chip('road', 'road', 'Road|Moving along it costs 1') : ''}</div>`;
-    html += this.groundItems(p.x, p.y);
+    html += this.groupsHere(p) + this.groundItems(p.x, p.y);
     for (const a of foreign) {
       const o = s.players[a.owner];
       html += `<div class="sect">${shieldSvg(hex(o.color), o.path, 'shield xs')}<span>${esc(o.name)}'s army${a.ship ? ' · longship' : ''}</span></div>${this.figureRow(a.units, o.color)}`;
@@ -1132,8 +1184,9 @@ export class Controller {
         break;
       }
       case 'joinall': {
-        if (!a) return;
-        const id = joinAll(s, a.owner, a.x, a.y);
+        const at = a ?? this.info;
+        if (!at) return;
+        const id = joinAll(s, s.current, at.x, at.y);
         if (id != null) this.selectedArmyId = id;
         this.picked.clear();
         this.toast('The warriors gather under one banner.');
@@ -1537,8 +1590,9 @@ export class Controller {
     const next = () => {
       // Messengers waiting for an answer come first.
       if (s.diplomacy.proposals.some((x) => x.to === s.current)) { this.showProposal(); return false; }
-      // Phase 2 of a turn: pick a quest if none is active.
       const p = this.me;
+      if (p.event && EVENTS[p.event.id]) { this.showEvent(); return false; }
+      // Phase 2 of a turn: pick a quest if none is active.
       if (!activeQuest(p) && availableQuests(p, this.game).length) { this.showGods(); return false; }
       return true;
     };
@@ -1586,7 +1640,7 @@ export class Controller {
         .map((o) => attackWarning(s, a.owner, o, o === d.settlement?.owner ? 'settlement' : 'army'))
         .filter(Boolean).map((w) => `<p class="warn">⚠ <span>${esc(w)}</span></p>`).join('')}`,
     [
-      { label: 'Cancel', onClick: () => { a.dest = undefined; this.render(); } },
+      { label: 'Cancel', onClick: () => { a.dest = undefined; this.reboard(); this.render(); } },
       { label: 'Auto-resolve', onClick: () => { this.resolveAttack(armyId, x, y); return false; } },
       { label: 'Fight!', cls: 'primary', onClick: () => { void this.fight(armyId, x, y); return false; } },
     ]);
@@ -1970,7 +2024,7 @@ export class Controller {
         <div class="kv">
           <span>Task</span><span>${esc(describeObjective(sel.objective))}</span>
           ${status === 'active' ? `<span>Progress</span><span>${Math.min(pr.value, pr.target)} / ${pr.target}</span>` : ''}
-          <span>Gifts</span><span>${sel.final ? 'Victory: you are named the Chosen of the Gods' : esc(sel.rewards.map((r) => describeReward(r, this.me.path)).join('; '))}</span>
+          <span>Gifts</span><span>${sel.final ? 'Victory: you are named the Chosen of the Gods' : esc(sel.rewards.map((r) => describeReward(r, home(sel))).join('; '))}</span>
           <span>Glory</span><span>✦ ${victoryPointsFor(sel)}</span>
           ${status === 'locked' ? `<span>Requires</span><span>${esc(needs)}</span>` : ''}
           ${status === 'completed' ? '<span>Status</span><span class="good">Completed</span>' : ''}
@@ -2010,12 +2064,35 @@ export class Controller {
     const s = this.game, p = this.me;
     const home = settlementById(s, p.capitalId) ?? s.settlements.find((t) => t.owner === p.id);
     if (!home || !s.lairs.length) return '<p class="muted small">No lairs remain in the world.</p>';
-    const near = [...s.lairs].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, 2);
+    const near = s.lairs.filter((l) => !l.roams).sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, 2);
     return `<div class="hunt"><b>Where the skalds say to hunt:</b><ul>${near.map((l) => {
       const seen = p.explored[idx(s, l.x, l.y)];
       const land = TERRAIN[s.terrain[idx(s, l.x, l.y)]].name.toLowerCase();
       return `<li><b>${esc(lairName(l).replace(/^the /, 'The '))}</b> <span class="muted">(${esc(LAIRS[l.kind].name.toLowerCase())})</span>: ${esc(directionFrom(home, l))}, in the ${esc(land)}${seen ? '' : ', beyond your maps'}. <i>${esc(lairWoe(l))}</i></li>`;
     }).join('')}</ul></div>`;
+  }
+
+  /** Something has happened in your lands: what is to be done? */
+  private showEvent(): void {
+    const s = this.game, p = this.me, e = p.event;
+    if (!e) return this.showReports();
+    const def = EVENTS[e.id], picture = eventScene(def.scene, hex(p.color));
+    const box = this.modal(`${picture}
+      <h2>${esc(def.title)}</h2>
+      <p>${esc(eventText(s, e, def.text))}</p>
+      <div class="choices event">${def.options.map((o, i) => {
+        const cost = eventGold(s, p.id, o.cost ?? 0);
+        return `<button class="choice" data-option="${i}" ${cost > p.gold ? 'disabled' : ''}><b>${esc(eventText(s, e, o.label))}</b>${cost ? `<span class="gold">${icon('gold', 'mi')}<span>−${cost}</span></span>` : ''}<span class="muted small">${esc(eventText(s, e, o.hint))}</span></button>`;
+      }).join('')}</div>`, []);
+    box.querySelectorAll<HTMLButtonElement>('[data-option]').forEach((btn) => btn.addEventListener('click', () => {
+      const out = answerEvent(s, p.id, Number(btn.dataset.option));
+      if (!out) return;
+      sound.play(out.changes.some((c) => /^\+/.test(c)) ? 'coins' : 'turn');
+      this.render();
+      this.modal(`${picture}<h2>${esc(def.title)}</h2><p>${esc(out.text)}</p>
+        ${out.changes.length ? `<ul class="changes">${out.changes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}`,
+      [{ label: 'Close', cls: 'primary', onClick: () => { this.showReports(); return false; } }]);
+    }));
   }
 
   private showProposal(): void {

@@ -207,6 +207,12 @@ export const ENCOUNTERS = {
   kraken: { name: 'The Vodyanoy’s catfish', text: 'The water goes smooth and dark. Then a mouth opens under the ship, as wide as a barn door, with whiskers like ropes. There is nowhere to run!' },
 };
 
+export const ROAMING = {
+  barrow: { name: 'Navi on the road', omen: 'The kurgan stands open ({name}). The dead are riding towards {place}, and their horses leave no tracks.' },
+  trollDen: { name: 'Upyrs on the prowl', omen: 'The graveyard is empty ({name}). The upyrs are making for {place}, and they walk only by night.' },
+  wyrm: { name: 'A zmey abroad', omen: 'The zmey has woken ({name}). Smoke drifts over the steppe towards {place}.' },
+};
+
 /** Texts of the screens and the rules, said in the words of the tale. The Russian of each is in ru.ts. */
 export const WORDING = {
   phrases: {
