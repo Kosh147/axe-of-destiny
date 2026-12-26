@@ -81,6 +81,20 @@ export const isHero = (t: UnitType) => !!UNITS[t].hero;
 /** A Path's own version of a unit: 'hero' means its people's hero. */
 export const ownKind = (path: PathId, t: UnitType): UnitType => (t === 'hero' ? HERO_OF_PATH[path] : t);
 
+/** Whose warriors these are. Those not named here serve anyone. */
+export const UNIT_HOME: Partial<Record<UnitType, PathId>> = {
+  hero: 'aesir', berserker: 'aesir', elfLord: 'vanir', elfArcher: 'vanir', dwarf: 'dvergar', thane: 'dvergar',
+  jotun: 'jotnar', troll: 'jotnar', ogre: 'jotnar', skeleton: 'jotnar', fireGiant: 'jotnar', frostGiant: 'jotnar',
+};
+const FIGHTER_OF_PATH: Record<PathId, UnitType> = { aesir: 'berserker', vanir: 'elfArcher', jotnar: 'troll', dvergar: 'dwarf' };
+/** What a god gives: warriors of the god's own people, whoever receives them. For the strongest of another
+ * people a hero comes instead, for the others the best fighters of the god's people. */
+export function giftKind(giver: PathId, t: UnitType): UnitType {
+  const kind = ownKind(giver, t), home = UNIT_HOME[kind];
+  if (!home || home === giver) return kind;
+  return UNITS[kind].hero || kind === 'fireGiant' || kind === 'frostGiant' ? HERO_OF_PATH[giver] : FIGHTER_OF_PATH[giver];
+}
+
 export let SHIP_COST = 300;
 export let ARMY_MAX = 8;
 

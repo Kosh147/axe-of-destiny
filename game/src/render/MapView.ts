@@ -8,6 +8,7 @@ import { tileHash } from '../core/rng';
 import { sizeOf, wallFactor } from '../core/settlement';
 import { relation } from '../core/diplomacy';
 import { lairName } from '../core/lairs';
+import { ROAMING } from '../core/roaming';
 import { translate } from '../i18n/i18n';
 import type { GameState, Lair, Point, ShipMagic } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
@@ -244,7 +245,7 @@ export class MapView {
     this.drawRoads(s, explored);
     this.life.refresh(s, explored);
     this.drawSettlements(s, explored);
-    this.drawFeatures(s, explored);
+    this.drawFeatures(s, explored, vis);
     this.drawArmies(s, v, vis);
     this.drawFog(s, explored, vis);
     this.drawOverlay(s, v);
@@ -378,7 +379,7 @@ export class MapView {
   }
 
   /** Castles and monster lairs. */
-  private drawFeatures(s: GameState, explored: number[]): void {
+  private drawFeatures(s: GameState, explored: number[], vis: Uint8Array): void {
     const g = this.siteG;
     for (const c of s.castles) {
       if (!explored[idx(s, c.x, c.y)]) continue;
@@ -418,8 +419,17 @@ export class MapView {
     for (const [id, label] of this.lairLabels) if (!s.lairs.some((l) => l.id === id)) { label.destroy(); this.lairLabels.delete(id); }
     for (const l of s.lairs) {
       if (!explored[idx(s, l.x, l.y)]) continue;
+      // A band abroad is seen only by those who have eyes there.
+      const hidden = !!l.roams && !vis[idx(s, l.x, l.y)];
+      if (hidden) { const label = this.lairLabels.get(l.id); if (label) label.visible = false; continue; }
       this.nameLair(l);
       const cx = l.x * TILE + TILE / 2, cy = l.y * TILE + TILE / 2;
+      if (l.roams) {
+        g.ellipse(cx, cy + 10, 14, 4.5).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: 0xb3261e });
+        l.units.slice(1, 3).forEach((u, i) => drawFigure(g, u.type, 0x6a2620, 8.5, 1, cx - 8 + i * 17, cy - 5 - i));
+        if (l.units[0]) drawFigure(g, l.units[0].type, 0x8a2f26, 11.5, 1, cx, cy - 2);
+        continue;
+      }
       switch (l.kind) {
         case 'wolves':
           // A wolf's head.
@@ -458,12 +468,13 @@ export class MapView {
         style: { fontFamily: 'Georgia, serif', fontStyle: 'italic', fontSize: 11, lineHeight: 12, align: 'center', wordWrap: true, wordWrapWidth: TILE * 3, fill: 0xffe6b0, stroke: { color: 0x1a0803, width: 3.5 } },
       });
       label.anchor.set(0.5, 0);
-      label.position.set(l.x * TILE + TILE / 2, l.y * TILE + TILE - 7);
       this.siteLabels.addChild(label);
       this.lairLabels.set(l.id, label);
     }
+    label.visible = true;
+    label.position.set(l.x * TILE + TILE / 2, l.y * TILE + TILE - 7);
     // The language may have changed since the last look.
-    const name = translate(lairName(l));
+    const name = translate(l.roams ? ROAMING[l.kind].name : lairName(l));
     label.text = name.charAt(0).toUpperCase() + name.slice(1);
   }
 
@@ -489,7 +500,7 @@ export class MapView {
       const onSite = s.settlements.some((st) => st.x === a.x && st.y === a.y);
       const color = s.players[a.owner].color;
       const race = RACE_OF_PATH[s.players[a.owner].path];
-      let cx = a.x * TILE + TILE / 2 + k * 5, cy = a.y * TILE + TILE / 2 - k * 5;
+      let cx = a.x * TILE + TILE / 2 + k * 9, cy = a.y * TILE + TILE / 2 - k * 7;
       if (onSite) { cx += 9; cy += 9; }
       const atSea = s.terrain[idx(s, a.x, a.y)] === 'ocean';
       const tired = a.owner === v.viewer && a.moves <= 0;
@@ -570,6 +581,16 @@ export class MapView {
       sp.x = cx;
       sp.y = cy;
       if (!sp.anim) sp.root.position.set(cx, cy);
+    }
+    // How many groups stand together, on a gold coin at the corner of the tile.
+    for (const [key, n] of stackIndex) {
+      if (n < 2) continue;
+      const [x, y] = key.split(',').map(Number), px = x * TILE + 5, py = y * TILE + TILE - 7;
+      const coin = new Graphics().circle(px, py, 7).fill(0xe0b95c).stroke({ width: 1.5, color: 0x3a2410 });
+      const label = new Text({ text: String(n), style: { fontFamily: 'Georgia, serif', fontSize: 10, fontWeight: 'bold', fill: 0x2a1a08 } });
+      label.anchor.set(0.5);
+      label.position.set(px, py);
+      this.armyLabels.addChild(coin, label);
     }
     for (const [id, sp] of this.sprites)
       if (!seen.has(id) && !sp.leaving) {

@@ -130,7 +130,12 @@ export interface Lair {
   gold: number;
   /** Artefact or charm in the hoard, dropped on the tile when the lair is cleared. */
   treasure: Omit<Item, 'id' | 'holder' | 'x' | 'y'> | null;
+  /** Its beasts are abroad (core/roaming.ts): where their den was, the settlement they make for (null: they go home), and since when. */
+  roams?: { home: { x: number; y: number }; goal: number | null; since: number };
 }
+
+/** Something that has happened and waits for a decision (core/events.ts). */
+export interface PendingEvent { id: string; place: number; rival: number }
 
 export type ItemSlot = 'weapon' | 'bow' | 'armour' | 'charm';
 /** Battle spells, and those cast on the map at a place next to the caster (core/magic.ts). */
@@ -269,6 +274,12 @@ export interface Player {
   news?: { turn: number; lines: string[] }[];
   /** 0–100. Falls when treaties are broken; rises while they are kept. */
   honour: number;
+  /** Extended: the event that waits for an answer, when the last one came, and the last few, so that none returns too soon. */
+  event?: PendingEvent;
+  eventAt?: number;
+  eventsSeen?: string[];
+  /** Silver lent to a merchant: when he is due, and with how much (0: never). */
+  venture?: { turn: number; gold: number; place: string };
   /** Computer chieftains only. */
   mind?: Mind;
 }

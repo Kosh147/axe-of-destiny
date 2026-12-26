@@ -548,7 +548,7 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
   // Monster lairs: gold and treasure for those strong enough.
   for (const l of s.lairs) {
     if (!ex[idx(s, l.x, l.y)]) continue;
-    const value = l.gold + (l.treasure ? (o?.type === 'artefacts' ? 300 : 100) : 0) + (stat === 'lairsCleared' ? 250 : stat === 'battlesWon' ? 60 : 0);
+    const value = l.gold + (l.treasure ? (o?.type === 'artefacts' ? 300 : 100) : 0) + (stat === 'lairsCleared' ? 250 : stat === 'battlesWon' ? 60 : 0) + (l.roams && nearTown(l, 7) ? 130 : 0);
     weigh(l.x, l.y, value, care * (stat === 'lairsCleared' ? 1 : 1.15));
   }
   // Castles: a bounty, and an end to their sallies.

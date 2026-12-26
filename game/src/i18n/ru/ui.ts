@@ -919,4 +919,18 @@ export const UI: Record<string, string> = {
   'Known in three valleys': 'Известен в трёх долинах',
   'Remembered at home': 'Дома ещё помнят',
   'Forgotten by the skalds': 'Забыт скальдами',
+
+  // ─── Groups on one tile, and going ashore ───
+  '{n} groups here': 'Здесь {n} {n|отряд|отряда|отрядов}',
+  'Movement left: {n}': 'Осталось хода: {n}',
+  'Click to command this group': 'Щёлкните, чтобы командовать этим отрядом',
+  'Send the chosen here': 'Отправить выбранных сюда',
+  'They go over to this group': 'Они перейдут в этот отряд',
+  'Join': 'Соединить',
+  'This group comes to the one you command (up to 8 warriors)': 'Этот отряд вольётся в тот, которым вы командуете (до 8 воинов)',
+  'Go ashore': 'Высадка',
+  'Choose warriors, then click the shore beside the ship: they land, and the ship waits with the others': 'Выберите воинов и щёлкните берег рядом с кораблём: они высадятся, а корабль с остальными подождёт',
+  'That group is full.': 'Этот отряд полон.',
+  'That group has room for {n} more.': 'В этом отряде есть место ещё для {n}.',
+  'They cannot cross the sea without a ship.': 'Без корабля им море не пересечь.',
 };

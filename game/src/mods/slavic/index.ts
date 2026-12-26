@@ -110,6 +110,7 @@ export const SLAVIC: Mod = {
     hoard: (base: { name: string }[]) => base.map((it, i) => ({ ...it, name: texts.HOARD[i] })),
     wyrmHoard: (base: { name: string }[]) => base.map((it, i) => ({ ...it, name: texts.ZMEY_HOARD[i] })),
     encounters: texts.ENCOUNTERS,
+    roaming: texts.ROAMING,
 
     sayings: texts.SAYINGS,
     advice: texts.advice,

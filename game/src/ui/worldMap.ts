@@ -34,7 +34,7 @@ export function paintWorld(s: GameState, viewer: number, k: number): HTMLCanvasE
     g.stroke();
   };
   const known = (p: { x: number; y: number }) => !!explored[idx(s, p.x, p.y)];
-  for (const l of s.lairs) if (known(l)) mark(l.x, l.y, '#1c1c1c', k * 0.45, true);
+  for (const l of s.lairs) if (l.roams ? sees[idx(s, l.x, l.y)] : known(l)) mark(l.x, l.y, l.roams ? '#b3261e' : '#1c1c1c', k * (l.roams ? 0.6 : 0.45), true);
   for (const h of s.castles) if (known(h)) mark(h.x, h.y, h.owner === null ? '#9a958a' : hex(s.players[h.owner].color), k * 0.5);
   for (const t of s.settlements) if (known(t)) {
     const own = t.owner !== null, seat = own && s.players[t.owner!].capitalId === t.id;

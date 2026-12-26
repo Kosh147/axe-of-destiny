@@ -8,9 +8,11 @@ import { CASTLE_ARMS, CASTLE_BOUNTY, castleName, castleWall, repairGarrisons, se
 import { castleSallies } from './castles';
 import { burnShipsAt, joinShips } from './ships';
 import { rollEncounter, type EncounterKind } from './encounters';
+import { rollEvent } from './events';
+import { monstersRoam } from './roaming';
 import { openSeaPeril, storm, stormproof } from './sea';
 import { yearOf } from './calendar';
-import { onAttack, tradeIncome, tradeSources, yearlyDiplomacy } from './diplomacy';
+import { changeHonour, onAttack, tradeIncome, tradeSources, yearlyDiplomacy } from './diplomacy';
 import { lairName, wildReturns } from './lairs';
 import { dropItemsOfDead, groupPower, pickUpItems, raiseFallen, realmPower } from './items';
 import { difficultyOf } from '../data/difficulty';
@@ -20,7 +22,7 @@ import { rand } from './rng';
 import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
 import type { Army, Castle, GameState, Lair, Settlement, Unit, UnitType } from './types';
 import {
-  exhaust, healUnits, needsShip, isOpenWater, woundedBy, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
+  crossesSea, exhaust, healUnits, needsShip, isOpenWater, woundedBy, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
   armiesAt, armyById, besieged, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost,
 } from './world';
 import { GROWTH_POWER, INCOME_POWER } from '../data/powers';
@@ -104,14 +106,15 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
 
 // ─── Forming armies ────────────────────────────────────────────────────────
 
-/** Can units leave this army here? Not at sea: those not on the longship would drown. */
+/** Can this army be broken up here? Not at sea: those not on the longship would drown. */
 const canRegroup = (s: GameState, a: Army) => s.terrain[idx(s, a.x, a.y)] !== 'ocean';
 
-/** Move the chosen warriors out into a new army on the same tile. Returns its id, or an error. */
-export function splitArmy(s: GameState, armyId: number, unitIds: number[]): number | string {
+/** Move the chosen warriors out into a new army on the same tile; the ship stays with the others. At sea only those
+ * who step ashore at once (`ashore`), or who can cross the sea by themselves. Returns its id, or an error. */
+export function splitArmy(s: GameState, armyId: number, unitIds: number[], ashore = false): number | string {
   const a = armyById(s, armyId);
   if (!a) return 'No such army.';
-  if (!canRegroup(s, a)) return 'Warriors cannot leave the ship at sea.';
+  if (!ashore && !canRegroup(s, a) && !crossesSea({ units: a.units.filter((u) => unitIds.includes(u.id)) })) return 'Warriors cannot leave the ship at sea.';
   const ids = new Set(unitIds);
   const leaving = a.units.filter((u) => ids.has(u.id));
   if (!leaving.length) return 'Choose the warriors who should go.';
@@ -133,6 +136,41 @@ export function splitAll(s: GameState, armyId: number): string | null {
     const r = splitArmy(s, a.id, [u.id]);
     if (typeof r === 'string') return r;
   }
+  return null;
+}
+
+/** Warriors who meant to go ashore and did not (too tired, beaten back, called off) climb back into the ship beside them. */
+export function backAboard(s: GameState, owner: number): Map<number, number> {
+  const moved = new Map<number, number>();
+  for (const a of s.armies.filter((o) => o.owner === owner && o.units.length && needsShip(o) && s.terrain[idx(s, o.x, o.y)] === 'ocean')) {
+    const ship = shipToBoard(s, a, a.x, a.y);
+    if (!ship) continue;
+    takeUnits(ship, a);
+    s.armies = s.armies.filter((o) => o !== a);
+    moved.set(a.id, ship.id);
+  }
+  return moved;
+}
+
+/** Warriors of one group go over to another on the same tile: the chosen ones, or as many as there is room for. */
+export function joinInto(s: GameState, fromId: number, intoId: number, unitIds?: number[]): string | null {
+  const from = armyById(s, fromId), into = armyById(s, intoId);
+  if (!from || !into || from === into || from.owner !== into.owner || from.x !== into.x || from.y !== into.y) return 'No such army.';
+  const room = ARMY_MAX - into.units.length;
+  if (room <= 0) return 'That group is full.';
+  const chosen = unitIds ? from.units.filter((u) => unitIds.includes(u.id)) : from.units.slice(0, room);
+  if (!chosen.length) return 'Choose the warriors who should go.';
+  if (chosen.length > room) return `That group has room for ${room} more.`;
+  const all = chosen.length === from.units.length;
+  if (!all && !canRegroup(s, from) && needsShip({ ...into, units: [...into.units, ...chosen] })) return 'They cannot cross the sea without a ship.';
+  takeUnits(into, from, chosen);
+  from.units = from.units.filter((u) => !chosen.includes(u));
+  if (all) {
+    joinShips(s, into, from);
+    s.armies = s.armies.filter((o) => o !== from);
+  } else syncMoves(from);
+  into.dest = undefined;
+  pickUpItems(s, into);
   return null;
 }
 
@@ -345,6 +383,8 @@ function clearLair(s: GameState, a: Army, lair: Lair): void {
   s.lairs = s.lairs.filter((l) => l !== lair);
   p.gold += lair.gold;
   p.stats.lairsCleared++;
+  // Those who stop a band on the march are thanked for it.
+  if (lair.roams) changeHonour(s, a.owner, 2);
   if (lair.treasure) s.items.push({ ...lair.treasure, id: newId(s), holder: null, x: lair.x, y: lair.y });
   report(s, a.owner, `Your warriors cleared ${lairName(lair)} and carried off ${lair.gold} gold${lair.treasure ? `, and found ${lair.treasure.name}` : ''}.`);
 }
@@ -622,6 +662,7 @@ export function startTurn(s: GameState, player: number): void {
     pickUpItems(s, a);
   }
   seaHazards(s, player);
+  rollEvent(s, player);
   reveal(s, player);
 }
 
@@ -659,6 +700,7 @@ function checkEliminations(s: GameState): void {
 /** End the current player's turn and start the next living player's turn. */
 export function endTurn(s: GameState): void {
   if (s.over) return;
+  backAboard(s, s.current);
   // Quests are judged at the end of the turn in which they are fulfilled.
   if (s.players[s.current].alive) checkQuest(s, s.current);
   if (s.over) return;
@@ -675,6 +717,7 @@ export function endTurn(s: GameState): void {
       // Independent towns and the beasts in their lairs lick their wounds once a month.
       for (const l of s.lairs) healUnits(l.units);
       wildReturns(s);
+      monstersRoam(s);
       repairGarrisons(s, null);
       mendPlaces(s, null);
       // Neutral settlements grow every month.

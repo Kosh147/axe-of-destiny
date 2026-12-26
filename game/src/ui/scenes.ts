@@ -28,7 +28,7 @@ export const PEACE_NEWS = /accepts peace|accepted your offer of peace/;
 const NEWS: [RegExp, SceneKind][] = [
   [/has taken your castle|(seized|sacked) .+!$/, 'sack'],
   [/burned (?!a ship).+!$/, 'burn'],
-  [/raided .+!$|castle raided .+ and carried off/, 'raid'],
+  [/^Monsters .+ broke into|raided .+!$|castle raided .+ and carried off/, 'raid'],
   [/put your son to death/, 'lament'],
   [WAR_NEWS, 'war'],
   [/: we were defeated\.$|were cut down|destroyed it\.$/, 'defeat'],

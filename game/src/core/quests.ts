@@ -6,9 +6,10 @@ import { disc, idx } from './grid';
 import { artefactCount, describeItem } from './items';
 import { newLair } from './lairs';
 import { rand } from './rng';
-import type { GameState, PathId, Player, ShipMagic, StatKey } from './types';
+import type { GameState, PathId, Player, ShipMagic, StatKey, UnitType } from './types';
+import { godHome } from '../content/gods';
 import { armiesAt, makeUnit, newId, reveal, settlementById } from './world';
-import { ARMY_MAX, isHero, ownKind, UNITS } from '../data/units';
+import { ARMY_MAX, giftKind, isHero, UNITS } from '../data/units';
 
 export type QuestStatus = 'locked' | 'available' | 'active' | 'completed';
 
@@ -132,8 +133,9 @@ export function describeObjective(o: Objective): string {
 /** What the magic ships are called. */
 export const SHIP_NAMES: Record<ShipMagic, string> = { river: 'A river ship', storm: 'A storm ship' };
 
-export function describeReward(r: Reward, path?: PathId): string {
-  const kind = (t: Reward & { unit: unknown }) => (path ? ownKind(path, t.unit as never) : (t.unit as never));
+/** `giver` is the people of the god who gives it: the warriors are theirs. */
+export function describeReward(r: Reward, giver?: PathId): string {
+  const kind = (t: { unit: UnitType }) => (giver ? giftKind(giver, t.unit) : t.unit);
   switch (r.type) {
     case 'item': return `${r.item.name} (${describeItem(r.item)})`;
     case 'units': return `${r.count} ${r.count === 1 ? UNITS[kind(r)].name : UNITS[kind(r)].plural}`;
@@ -173,7 +175,7 @@ export function makeOffering(s: GameState, player: number): string | null {
   return null;
 }
 
-function grant(s: GameState, player: number, r: Reward): void {
+function grant(s: GameState, player: number, r: Reward, giver: PathId): void {
   const p = s.players[player];
   const cap = settlementById(s, p.capitalId);
   switch (r.type) {
@@ -207,7 +209,7 @@ function grant(s: GameState, player: number, r: Reward): void {
           army = { id: newId(s), owner: player, x: cap.x, y: cap.y, units: [], ship: false, moves: 0 };
           s.armies.push(army);
         }
-        army.units.push(makeUnit(s, ownKind(p.path, r.unit)));
+        army.units.push(makeUnit(s, giftKind(giver, r.unit)));
       }
       break;
     }
@@ -256,10 +258,11 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   p.quest.completed.push(q.id);
   p.quest.justCompleted.push(q.id);
   p.victoryPoints += victoryPointsFor(q);
-  for (const r of q.rewards) grant(s, player, r);
+  const giver = godHome(q.god, q.path);
+  for (const r of q.rewards) grant(s, player, r, giver);
   reveal(s, player);
 
-  const gifts = q.rewards.map((r) => describeReward(r, p.path));
+  const gifts = q.rewards.map((r) => describeReward(r, giver));
   (s.reports[player] ??= []).push(`${q.god} ${q.epithet} is pleased: “${q.title}” is complete.${gifts.length ? ` Gifts: ${gifts.join('; ')}.` : ''}`);
   for (const o of s.players) if (o.id !== player && o.alive)
     (s.reports[o.id] ??= []).push(`The skalds say ${p.name} has won the favour of ${q.god}.`);

@@ -115,20 +115,20 @@ const TITLES: Record<string, string> = {
 };
 
 const TEXTS: Record<string, string> = {
-  'The giantess came down from the mountains in mail to avenge her father, and took a husband of the gods instead. She still loves the hunt more than the hall: clear two monster lairs, and her wild hunters will run with your berserkers.':
-    'Великанша спустилась с гор в кольчуге, чтобы отомстить за отца, а взяла вместо этого мужа из богов. Охоту она по-прежнему любит больше чертога: очистите два логова чудовищ, и её дикие охотники побегут рядом с вашими берсерками.',
+  'The giantess came down from the mountains in mail to avenge her father, and took a husband of the gods instead. She still loves the hunt more than the hall: clear two monster lairs, and two trolls of her hunt will run with your warriors.':
+    'Великанша спустилась с гор в кольчуге, чтобы отомстить за отца, а взяла вместо этого мужа из богов. Охоту она по-прежнему любит больше чертога: очистите два логова чудовищ, и два тролля из её охоты побегут рядом с вашими воинами.',
   'It was Freya of the Vanir who first taught seidr to the Aesir, and Odin himself sat at her feet to learn it. She teaches only those whose halls are rich: hold 1,200 gold, and she will send you a wizard who walks on the waves, and teach others of your people.':
     'Это Фрейя из ванов первой научила асов сейду, и сам Один сидел у её ног, постигая его. Учит она лишь тех, чьи чертоги богаты: соберите 1200 золота, и она пришлёт вам колдуна, что ходит по волнам, и обучит других из вашего народа.',
-  'Freyr gave away his own sword to win Gerd, daughter of the sea-giant Gymir, and the giant has respected the Vanir ever since. He respects strength above all: win six battles, and one of his frost-bearded kin will walk behind your banner, with an archer of the woods to show him the way.':
-    'Фрейр отдал собственный меч, чтобы добыть Герд, дочь морского великана Гюмира, и с тех пор великан уважает ванов. Превыше всего он чтит силу: выиграйте шесть битв, и один из его заиндевелых родичей пойдёт за вашим знаменем, а лесной лучник покажет ему дорогу.',
+  'Freyr gave away his own sword to win Gerd, daughter of the sea-giant Gymir, and the giant has respected the Vanir ever since. He respects strength above all: win six battles, and one of his frost-bearded kin will walk behind your banner, with a troll to carry his axe.':
+    'Фрейр отдал собственный меч, чтобы добыть Герд, дочь морского великана Гюмира, и с тех пор великан уважает ванов. Превыше всего он чтит силу: выиграйте шесть битв, и один из его заиндевелых родичей пойдёт за вашим знаменем, а тролль понесёт его топор.',
   "The Vanir cut off Mímir's head when the hostage-peace soured, and Odin kept it alive with herbs and charms. From his well beneath the world-tree the head still whispers wisdom. Know half the world, and he will teach a wizard of your people.":
     'Ваны отрубили Мимиру голову, когда мир заложников расстроился, и Один сохранил её живой травами и заговорами. Из источника под Мировым древом голова всё ещё шепчет мудрость. Познайте полмира, и он обучит чародея вашего народа.',
-  'The dwarves Fjalar and Galar drowned the giant Gilling and paid for it with the Mead of Poetry, which Suttung hid in his mountain. Fjalar has never forgiven the giants that bargain. Burn three settlements for him, and he will send you three of the crew who went down with the giant. They have not let that stop them.':
-    'Гномы Фьялар и Галар утопили великана Гиллинга и заплатили за это мёдом поэзии, который Суттунг спрятал в своей горе. Фьялар так и не простил великанам этой сделки. Сожгите для него три поселения, и он пришлёт троих из команды, что ушла на дно вместе с великаном. Им это ничуть не помешало.',
+  'The dwarves Fjalar and Galar drowned the giant Gilling and paid for it with the Mead of Poetry, which Suttung hid in his mountain. Fjalar has never forgiven the giants that bargain. Burn three settlements for him, and he will send you three axemen of his own kin, who can keep a secret.':
+    'Гномы Фьялар и Галар утопили великана Гиллинга и заплатили за это мёдом поэзии, который Суттунг спрятал в своей горе. Фьялар так и не простил великанам этой сделки. Сожгите для него три поселения, и он пришлёт трёх секироносцев из своей родни, умеющих хранить тайны.',
   'The All-father of the Aesir comes among giants in a wide hat, calling himself Gagnrad, and stakes his head on riddles. Beat his riddles with deeds: sack five settlements, and he will leave one of his secrets behind with a wizard of your kin.':
     'Всеотец асов приходит к великанам в широкополой шляпе, называя себя Гагнрадом, и ставит голову на загадки. Ответьте на его загадки делами: разорите пять поселений, и он оставит одну из своих тайн чародею вашего рода.',
-  "Odin's spear Gungnir came from the forge of the sons of Ivaldi, and his ring Draupnir from Brokkr's. The All-father pays for craft with glory: win six battles under his eye, and he will send dwarves who long to be sung of.":
-    'Копьё Одина Гунгнир вышло из кузни сыновей Ивальди, а кольцо Драупнир из кузни Брокка. Всеотец платит за мастерство славой: выиграйте шесть битв у него на глазах, и он пришлёт гномов, жаждущих песен о себе.',
+  "Odin's spear Gungnir came from the forge of the sons of Ivaldi, and his ring Draupnir from Brokkr's. The All-father pays for craft with glory: win six battles under his eye, and he will send three berserkers of his own, to guard the forge.":
+    'Копьё Одина Гунгнир вышло из кузни сыновей Ивальди, а кольцо Драупнир из кузни Брокка. Всеотец платит за мастерство славой: выиграйте шесть битв у него на глазах, и он пришлёт трёх своих берсерков стеречь кузню.',
   'Four dwarf smiths forged the Brisingamen, and Freya of the Vanir paid their price to wear it. She has not forgotten the smoke of their forge. Hold four artefacts of dwarf-craft, and she will send a wizard who knows the fire-craft.':
     'Четыре гнома-кузнеца выковали Брисингамен, и Фрейя из ванов заплатила их цену, чтобы его носить. Дым их кузни она не забыла. Владейте четырьмя артефактами гномьей работы, и она пришлёт чародея, знающего искусство огня.',
   'Völund has hammered alone in his smoke-black forge since the swan-maiden flew from him. Send him a daughter of your house to keep his hearth, and he will send back a blade fit for a chieftain.':
@@ -291,15 +291,15 @@ const ITEMS: Record<string, string> = {
   'Staff of the Völva': 'Посох вёльвы',
   'Seidr-song of Dread': 'Песнь сейда об ужасе',
   'Gullveig’s Spear': 'Копьё Гулльвейг',
-  'Gefjon’s Furrow': 'Борозда Гефьон',
-  'Brisingamen': 'Брисингамен',
+  'Gefjon’s Furrow': 'Борозда Гефьон', 'Gymir’s Upland Acres': 'Нагорные пашни Гюмира',
+  'Brisingamen': 'Брисингамен', 'Belt of Strength': 'Пояс силы',
   'Whetstone Shield': 'Щит-точило',
   'Iron-wood Club': 'Дубина из Железного леса',
   'Witch-bone of Dread': 'Ведьмина кость ужаса',
   'Iron Gauntlet': 'Железная рукавица',
   'Hel’s Shroud': 'Саван Хель',
   'Corpse-gate': 'Врата мертвецов',
-  'Frost-giant’s Bounty': 'Щедрость инеистого великана',
+  'Frost-giant’s Bounty': 'Щедрость инеистого великана', 'Bread of Asgard': 'Хлеб Асгарда',
   'Fang of Fenrir': 'Клык Фенрира',
   'Serpent-scale Mail': 'Кольчуга из змеиной чешуи',
   'Rune-etched Axe': 'Секира с рунами',
@@ -307,13 +307,13 @@ const ITEMS: Record<string, string> = {
   'Forge-spark': 'Искра горна',
   'Miner’s Blessing': 'Благословение рудокопа',
   'Bellows-iron Helm': 'Шлем из мехового железа',
-  'Moon-miner’s Blessing': 'Благословение лунного рудокопа',
+  'Moon-miner’s Blessing': 'Благословение лунного рудокопа', 'Elf-smith’s Blessing': 'Благословение альва-кузнеца',
   'Eitri’s Bow': 'Лук Эйтри',
   'Charcoal Blessing': 'Благословение углежога',
   'Gram': 'Грам',
   'Helm of Terror': 'Шлем ужаса',
-  'Andvaranaut': 'Андваранаут',
-  'Ring-gold': 'Кольцевое золото',
+  'Andvaranaut': 'Андваранаут', 'Tyr’s Oath-ring': 'Кольцо клятвы Тюра',
+  'Ring-gold': 'Кольцевое золото', 'Peace of the Thing': 'Мир тинга',
   'Apple of Idunn': 'Яблоко Идунн',
   'Basket of Golden Apples': 'Корзина золотых яблок',
   'Eagle-feather Torch': 'Факел из орлиных перьев',

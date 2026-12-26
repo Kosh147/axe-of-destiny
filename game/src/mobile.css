@@ -42,6 +42,8 @@
   #panel .sail button { min-height: 36px; font-size: 12px; }
   #panel > .ucards { order: 3; display: flex; overflow-x: auto; gap: 5px; overscroll-behavior: contain; }
   #panel > .ucards .ucard { flex: 0 0 66px; }
+  #panel > .groups { order: 2; }
+  #panel .group button { min-height: 40px; }
   #panel > .cnt { order: 4; }
   #panel .build-row button, #panel .road-row button, #panel .btile { min-height: 40px; }
   #panel .ph .help { right: 74px; top: 8px; }
