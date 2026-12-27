@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { incomeOf, endTurn, gloryDraw } from './actions';
+import { incomeOf, endTurn, gloryDraw, moveArmy } from './actions';
 import { castleSallies } from './castles';
-import { canSlipAway, encounterFoes, ENCOUNTERS, rollEncounter, settleEncounter, slipAway, type EncounterKind } from './encounters';
+import { MEETINGS } from '../content/meetings';
+import { answerMeeting, canSlipAway, encounterFoes, ENCOUNTERS, meetAt, settleMeeting, travellersMove, settleEncounter, slipAway, type EncounterKind } from './encounters';
+import { unitStats } from './items';
 import { newGame } from './newGame';
 import { militiaCap, militiaTypeFor } from './settlement';
 import type { Army, GameState, Rules, TerrainId, UnitType } from './types';
-import { isOpenWater, makeUnit, newId, refreshMoves } from './world';
+import { hostileAt, isOpenWater, makeUnit, newId, refreshMoves } from './world';
 
 const game = (rules: Rules = 'core', seed = 5) => {
   const s = newGame({ mapSize: 'normal', seed, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules });
@@ -26,37 +28,70 @@ const wild = (s: GameState, t: TerrainId) => {
 };
 
 describe('meetings in the wild', () => {
-  it('happen now and then off the roads, once a month at most, with beasts of that land', () => {
-    const s = game('extended');
-    for (const t of ['forest', 'mountains', 'hills', 'ocean'] as TerrainId[]) {
-      const at = wild(s, t);
-      const a = band(s, at.x, at.y, ['hero', 'swordsman']);
-      a.ship = t === 'ocean';
-      let met = 0;
-      for (let k = 0; k < 1500; k++) {
-        const kind = rollEncounter(s, a);
-        if (!kind) continue;
-        met++;
-        expect(ENCOUNTERS[kind].terrain).toContain(t);
-        expect(rollEncounter(s, a)).toBeNull();
-        a.met = undefined;
+  it('stand on the map where someone travels, and nobody meets them twice', () => {
+    const s = game('extended'), at = wild(s, 'forest');
+    const a = band(s, at.x, at.y, ['hero', 'swordsman', 'swordsman']);
+    let near = 0;
+    for (let k = 0; k < 60; k++) {
+      s.sights = [];
+      travellersMove(s);
+      near += s.sights.filter((q) => Math.max(Math.abs(q.x - a.x), Math.abs(q.y - a.y)) <= 3).length;
+      for (const q of s.sights) {
+        const t = s.terrain[q.y * s.width + q.x];
+        expect(q.beast ? ENCOUNTERS[q.beast].terrain : MEETINGS[q.meeting!].terrain).toContain(t);
+        expect(s.settlements.some((st) => Math.max(Math.abs(st.x - q.x), Math.abs(st.y - q.y)) < 2)).toBe(false);
       }
-      expect(met, t).toBeGreaterThan(3);
-      expect(met, t).toBeLessThan(200);
     }
-    const at = wild(s, 'forest');
-    s.roads[at.y * s.width + at.x] = 1;
-    const a = band(s, at.x, at.y, ['hero']);
-    for (let k = 0; k < 300; k++) expect(rollEncounter(s, a)).toBeNull();
+    expect(near).toBeGreaterThan(6);
+    expect(near).toBeLessThan(40);
+    s.sights = [{ id: 1, x: a.x, y: a.y, meeting: 'stag', until: 99 }];
+    expect(meetAt(s, a)?.meeting).toBe('stag');
+    expect(meetAt(s, a)).toBeNull();
+    // They do not wait for ever.
+    s.armies = [];
+    s.sights = [{ id: 1, x: a.x, y: a.y, meeting: 'stag', until: s.turn }];
+    travellersMove(s);
+    expect(s.sights.some((q) => q.id === 1)).toBe(false);
+  });
+
+  it('stop a band that walks into them, with orders to go on', () => {
+    const s = game('extended');
+    const y = [...Array(s.height).keys()].find((r) => [...Array(s.width - 5).keys()].some((c) => [0, 1, 2, 3].every((k) => ['grass', 'forest', 'hills'].includes(s.terrain[r * s.width + c + k]) && !hostileAt(s, 0, c + k, r))))!;
+    const x = [...Array(s.width - 5).keys()].find((c) => [0, 1, 2, 3].every((k) => ['grass', 'forest', 'hills'].includes(s.terrain[y * s.width + c + k]) && !hostileAt(s, 0, c + k, y)))!;
+    const a = band(s, x, y, ['hero', 'swordsman']);
+    a.moves = 50;
+    s.sights = [{ id: 1, x: x + 1, y, meeting: 'toll', until: 99 }];
+    const r = moveArmy(s, a.id, [1, 2, 3].map((k) => ({ x: x + k, y, cost: k })));
+    expect(r).toMatchObject({ kind: 'meeting', meeting: 'toll', steps: 1 });
+    expect(a.dest).toEqual({ x: x + 3, y });
+  });
+
+  it('every choice can be made, and those for heroes only by heroes', () => {
+    const s = game('extended'), at = wild(s, 'forest');
+    for (const [id, def] of Object.entries(MEETINGS)) {
+      expect(def.options.some((o) => !o.hero && !o.cost), id).toBe(true);
+      def.options.forEach((o, i) => {
+        for (let k = 0; k < 6; k++) {
+          s.players[0].gold = 500;
+          s.armies = [];
+          const a = band(s, at.x, at.y, ['hero', 'swordsman', 'archer']), folk = band(s, at.x, at.y, ['swordsman', 'archer']);
+          const out = answerMeeting(s, a.id, id, i)!;
+          expect(out.text.length).toBeGreaterThan(5);
+          expect(a.units.every((u) => (u.wounds ?? 0) < unitStats(s, u).hp)).toBe(true);
+          expect(answerMeeting(s, folk.id, id, i) === null).toBe(!!o.hero);
+        }
+      });
+      s.players[0].gold = 0;
+      const a = band(s, at.x, at.y, ['swordsman', 'archer']);
+      settleMeeting(s, a.id, id);
+    }
   });
 
   it('never happen in Classic, as in the original', () => {
-    const s = game('core');
-    for (const t of ['forest', 'mountains', 'hills', 'tundra', 'ocean'] as TerrainId[]) {
-      const at = wild(s, t), a = band(s, at.x, at.y, ['hero', 'swordsman']);
-      a.ship = t === 'ocean';
-      for (let k = 0; k < 1500; k++) expect(rollEncounter(s, a)).toBeNull();
-    }
+    const s = game('core'), at = wild(s, 'forest');
+    band(s, at.x, at.y, ['hero', 'swordsman']);
+    for (let k = 0; k < 200; k++) travellersMove(s);
+    expect(s.sights ?? []).toEqual([]);
   });
 
   it('grow with the band, pay the winner, and can be slipped away from on land', () => {

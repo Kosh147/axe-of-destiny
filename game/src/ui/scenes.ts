@@ -26,7 +26,7 @@ export const PEACE_NEWS = /accepts peace|accepted your offer of peace/;
 
 /** News that deserve a picture, the weightiest first. */
 const NEWS: [RegExp, SceneKind][] = [
-  [/has taken your castle|(seized|sacked) .+!$/, 'sack'],
+  [/has taken your castle|(seized|sacked|plundered) .+!$/, 'sack'],
   [/burned (?!a ship).+!$/, 'burn'],
   [/^Monsters .+ broke into|raided .+!$|castle raided .+ and carried off/, 'raid'],
   [/put your son to death/, 'lament'],

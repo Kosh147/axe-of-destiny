@@ -65,12 +65,21 @@ export function economy(s: GameState, st: Settlement): Economy {
     income: Math.round(production * TAX_SHARE * fullness * (st.built?.includes('market') ? 1.3 : 1)),
     // Land feeds only so many: most places become townships or towns; only rich land and trade make cities.
     popCap: holy ? 14 : Math.max(8, Math.round(y.food * 3.4)) + (st.built?.includes('market') ? 20 : 0),
-    militiaCap: holy ? 2 : Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0),
+    militiaCap: holy ? monasteryGuard(st.peace).length : Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0),
   };
 }
 
 export function militiaCap(size: number): number {
   return [0, 4, 6, 8, 11, 13][size] ?? 13;
+}
+
+/** Who joins the monks of a monastery, one for every few months that nobody comes to plunder it. */
+export const PEACE_STEP = 4;
+const PEACE_GUARDS: UnitType[] = ['knight', 'archer', 'monk', 'knight', 'archer', 'knight', 'wizard', 'knight'];
+
+/** Who guards a monastery: a few monks, and after long years of peace knights and even a wizard, for whom the silver pays. */
+export function monasteryGuard(peace = 0): UnitType[] {
+  return ['monk', 'monk', 'monk', 'monk', 'knight', 'knight', ...PEACE_GUARDS.slice(0, Math.floor(peace / PEACE_STEP))];
 }
 
 /** Some towns are famed for their bowmen. */
@@ -99,7 +108,9 @@ export function militiaTypeFor(index: number, size: number, st?: Pick<Settlement
 
 export function wallFactor(st: Settlement): number {
   const size = sizeOf(st.pop);
-  if (size === 0 || st.monastery || st.breached) return 0;
+  if (size === 0 || st.breached) return 0;
+  // A wall round the orchard and a gate: enough against wolves.
+  if (st.monastery) return 0.15;
   if (size >= 3 || st.built?.includes('stoneWalls')) return 0.3; // stone walls
   if (size === 2 || st.built?.includes('palisade')) return 0.15; // wooden palisade
   return 0;

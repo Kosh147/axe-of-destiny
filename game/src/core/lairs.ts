@@ -6,6 +6,7 @@ import type { GameState, Lair, LairKind, TerrainId, UnitType } from './types';
 import { makeUnit, newId } from './world';
 import type { ItemTemplate } from '../content/quests';
 import { moddable } from './mods';
+import { difficultyOf } from '../data/difficulty';
 
 export interface LairDef {
   name: string;
@@ -13,6 +14,8 @@ export interface LairDef {
   title: string;
   terrain: TerrainId[];
   guards: [UnitType, number, number][];
+  /** A den left alone grows: a newcomer of this kind now and then, until there are so many warriors in all. */
+  grows: [UnitType, number];
   gold: [number, number];
   /** Chance that the hoard holds a treasure. */
   treasure: number;
@@ -20,10 +23,10 @@ export interface LairDef {
 }
 
 export const LAIRS: Record<LairKind, LairDef> = {
-  wolves:   { name: 'Wolf pack',   title: 'the wolf pack', terrain: ['forest', 'tundra'], guards: [['wolf', 3, 5]], gold: [25, 65], treasure: 0.15, weight: 4 },
-  barrow:   { name: 'Barrow',      title: 'the barrow-wights', terrain: ['hills', 'tundra', 'grass'], guards: [['draugr', 2, 4]], gold: [75, 175], treasure: 0.6, weight: 3 },
-  trollDen: { name: 'Troll den',   title: 'the troll den', terrain: ['hills', 'mountains', 'forest'], guards: [['troll', 2, 3], ['wolf', 0, 2]], gold: [100, 200], treasure: 0.4, weight: 2 },
-  wyrm:     { name: 'Wyrm’s lair', title: 'the wyrm', terrain: ['mountains', 'hills'], guards: [['wyrm', 1, 1]], gold: [375, 625], treasure: 1, weight: 0.7 },
+  wolves:   { name: 'Wolf pack',   title: 'the wolf pack', terrain: ['forest', 'tundra'], guards: [['wolf', 7, 9]], grows: ['wolf', 14], gold: [25, 65], treasure: 0.15, weight: 4 },
+  barrow:   { name: 'Barrow',      title: 'the barrow-wights', terrain: ['hills', 'tundra', 'grass'], guards: [['draugr', 4, 6]], grows: ['draugr', 12], gold: [75, 175], treasure: 0.6, weight: 3 },
+  trollDen: { name: 'Troll den',   title: 'the troll den', terrain: ['hills', 'mountains', 'forest'], guards: [['troll', 3, 3], ['wolf', 1, 3]], grows: ['troll', 9], gold: [100, 200], treasure: 0.4, weight: 2 },
+  wyrm:     { name: 'Wyrm’s lair', title: 'the wyrm', terrain: ['mountains', 'hills'], guards: [['wyrm', 1, 1], ['drake', 1, 2]], grows: ['drake', 4], gold: [375, 625], treasure: 1, weight: 0.7 },
 };
 
 /** Treasures found in lairs (artefacts and charms). */
@@ -52,6 +55,9 @@ const WYRM_HOARD: ItemTemplate[] = [
 /** Something from a common hoard. */
 export const hoardTreasure = (r: Rng): ItemTemplate => ({ ...HOARD[Math.floor(r() * HOARD.length)] });
 
+/** An artefact from a common hoard. */
+export const hoardArtefact = (r: Rng): ItemTemplate => { const l = HOARD.filter((h) => h.artefact); return { ...l[Math.floor(r() * l.length)] }; };
+
 const between = (r: Rng, [lo, hi]: [number, number]) => lo + Math.floor(r() * (hi - lo + 1));
 
 function pickKind(r: Rng, t: TerrainId): LairKind | null {
@@ -65,7 +71,7 @@ function pickKind(r: Rng, t: TerrainId): LairKind | null {
 
 export function makeLair(s: GameState, r: Rng, kind: LairKind, x: number, y: number): Lair {
   const def = LAIRS[kind];
-  const units = def.guards.flatMap(([type, lo, hi]) => Array.from({ length: between(r, [lo, hi]) }, () => makeUnit(s, type)));
+  const units = def.guards.flatMap(([type, lo, hi]) => Array.from({ length: type === 'wyrm' ? 1 : Math.max(lo - 1, Math.round(between(r, [lo, hi]) * (0.5 + difficultyOf(s).militia / 2))) }, () => makeUnit(s, type)));
   const pool = kind === 'wyrm' ? WYRM_HOARD : HOARD;
   const treasure = r() < def.treasure ? { ...pool[Math.floor(r() * pool.length)] } : null;
   return { id: newId(s), kind, x, y, units, gold: between(r, def.gold), treasure };
@@ -115,8 +121,21 @@ export function newLair(s: GameState): Lair | null {
   return null;
 }
 
+/** The months that pass make a den stronger, and its hoard larger. */
+const GROWTH = 0.05;
+function densGrow(s: GameState): void {
+  for (const l of s.lairs) {
+    if (l.roams || rand(s) >= GROWTH) continue;
+    const [type, most] = LAIRS[l.kind].grows;
+    if (l.units.length >= most) continue;
+    l.units.push(makeUnit(s, type));
+    l.gold += 15;
+  }
+}
+
 /** Once a month: when most of the dens stand empty, the wild fills them again, and those who live near hear of it. */
 export function wildReturns(s: GameState): void {
+  densGrow(s);
   if (s.lairs.length >= lairsWanted(s) * 0.4 || rand(s) >= 0.5) return;
   const l = newLair(s);
   if (!l) return;

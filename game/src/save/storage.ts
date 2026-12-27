@@ -159,6 +159,12 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
     saveVersion: 16,
     players: s.players.map(({ honour, victoryPoints, ...p }: any) => ({ ...p, glory: (honour ?? 50) + (victoryPoints ?? 0), stats: { monasteries: 0, ...p.stats } })),
   }),
+  // 0.35: monks guard their own monasteries.
+  17: (s) => ({
+    ...s,
+    saveVersion: 18,
+    settlements: s.settlements.map((t: any) => (t.monastery ? { ...t, peace: 8, militia: t.militia.map((u: any) => (u.type === 'farmer' ? { ...u, type: 'monk' } : u)) } : t)),
+  }),
   // 0.34: a god stands on the same tier in every tree, and so some quests have passed to others.
   16: (s) => {
     const passed = QUESTS_PASSED_ON[modOf(s.settings)] ?? {}, ren = (id: string) => passed[id] ?? id;

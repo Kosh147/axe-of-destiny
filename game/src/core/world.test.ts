@@ -91,7 +91,9 @@ describe('the world', () => {
     a.units = Array.from({ length: 8 }, () => makeUnit(s, 'hero'));
     a.x = lair.x + 1; a.y = lair.y; a.moves = 12;
     const gold = s.players[0].gold;
-    const out = attack(s, a.id, lair.x, lair.y);
+    let out = attack(s, a.id, lair.x, lair.y);
+    // A large pack waits deeper in.
+    if (out.broken) out = attack(s, a.id, lair.x, lair.y);
     expect(out.won).toBe(true);
     expect(s.lairs.includes(lair)).toBe(false);
     expect(s.players[0].gold).toBe(gold + lair.gold);

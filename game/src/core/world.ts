@@ -13,6 +13,17 @@ export function makeUnit(s: GameState, type: UnitType): Unit {
 export const settlementAt = (s: GameState, x: number, y: number) =>
   s.settlements.find((t) => t.x === x && t.y === y);
 
+const siteMaps = new WeakMap<object, { n: number; at: Map<number, Settlement> }>();
+/** The settlement on tile `i`, if people live there. The path finders ask this for every tile. */
+function livedIn(s: GameState, i: number): boolean {
+  let m = siteMaps.get(s.settlements);
+  if (!m || m.n !== s.settlements.length) {
+    m = { n: s.settlements.length, at: new Map(s.settlements.map((t) => [idx(s, t.x, t.y), t])) };
+    siteMaps.set(s.settlements, m);
+  }
+  return (m.at.get(i)?.pop ?? 0) > 0;
+}
+
 export const castleAt = (s: GameState, x: number, y: number) =>
   s.castles.find((c) => c.x === x && c.y === y);
 
@@ -150,15 +161,16 @@ export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   if (a.sky) return TERRAIN.ocean.cost;
   if (!s.players[a.owner].explored[i]) return t === 'ocean' && needsShip(a) ? Infinity : UNEXPLORED_COST;
   if (t === 'ocean') {
-    // Without a ship, only to step aboard one of your own waiting just off the shore.
+    // Without a ship, only to step aboard one of your own: from the shore, or over the rail from the boat beside it.
     if (!a.ship && crossesSea(a)) return Math.max(...a.units.map((u) => (UNITS[u.type].flies ? TERRAIN.grass.cost : UNITS[u.type].seaCost!)));
-    if (!a.ship) return s.terrain[idx(s, a.x, a.y)] !== 'ocean' && shipToBoard(s, a, x, y) ? TERRAIN.ocean.cost : Infinity;
+    if (!a.ship) return shipToBoard(s, a, x, y) ? TERRAIN.ocean.cost : Infinity;
     // The way of sailing bounds how far from land the ship goes (it may always come nearer).
     const d = distToLand(s, i);
     if (d > SAIL_REACH[a.sail ?? 'mid'] && d >= distToLand(s, idx(s, a.x, a.y))) return Infinity;
     return TERRAIN.ocean.cost;
   }
-  const river = !!s.rivers[i], road = !!s.roads[i];
+  // The streets of a settlement are as good as a road.
+  const river = !!s.rivers[i], road = !!s.roads[i] || livedIn(s, i);
   // A longship rows up a great river as easily as it sails the sea; a stream must be portaged.
   if (a.ship && river && (a.magic === 'river' || isGreatRiver(s, i))) return TERRAIN.ocean.cost;
   // Roads cross any land quickly, and bridge rivers. In Extended the bank of a stream is as good as a road.

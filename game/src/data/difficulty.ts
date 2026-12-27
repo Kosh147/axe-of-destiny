@@ -20,9 +20,9 @@ export interface DifficultyDef {
 
 export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   easy:   { name: 'Easy',   blurb: 'Calm seas, small militias, cautious rivals.', militia: 0.7, aiIncome: -0.25, aiCaution: 1.7, aiWarFrom: 30, aiBold: 0.5, storm: 0 },
-  normal: { name: 'Normal', blurb: 'Storms at sea. Rivals take their chances.', militia: 1, aiIncome: 0, aiCaution: 1.15, aiWarFrom: 18, aiBold: 1, storm: 0.04 },
-  hard:   { name: 'Hard',   blurb: 'Stronger militias, richer and bolder rivals, rough seas.', militia: 1.3, aiIncome: 0.2, aiCaution: 1.05, aiWarFrom: 12, aiBold: 1.3, storm: 0.07 },
-  mythic: { name: 'Mythic', blurb: 'Every hall a fortress, every rival a wolf, serpents in the deep.', militia: 1.6, aiIncome: 0.4, aiCaution: 0.95, aiWarFrom: 8, aiBold: 1.7, storm: 0.1 },
+  normal: { name: 'Normal', blurb: 'Storms at sea. Rivals take their chances.', militia: 1, aiIncome: 0.15, aiCaution: 1.15, aiWarFrom: 18, aiBold: 1, storm: 0.04 },
+  hard:   { name: 'Hard',   blurb: 'Stronger militias, richer and bolder rivals, rough seas.', militia: 1.3, aiIncome: 0.35, aiCaution: 1.05, aiWarFrom: 12, aiBold: 1.3, storm: 0.07 },
+  mythic: { name: 'Mythic', blurb: 'Every hall a fortress, every rival a wolf, serpents in the deep.', militia: 1.6, aiIncome: 0.55, aiCaution: 0.95, aiWarFrom: 8, aiBold: 1.7, storm: 0.1 },
 };
 
 export const difficultyOf = (s: GameState): DifficultyDef => DIFFICULTIES[s.settings.difficulty ?? 'normal'];

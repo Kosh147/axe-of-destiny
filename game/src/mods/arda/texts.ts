@@ -250,19 +250,21 @@ export const WORDING = {
   phrases: {
     'None of your warriors survived. May the Valkyries find them.': 'None of your warriors survived. May the eagles find them.',
     'Europe in 793: the same map every game': 'Middle-earth late in the Third Age: the same map every game',
+    'The brothers are back at the gate.': 'The priests are back at the gate.',
     'Rune-stone site': 'Site of a standing stone',
     'A rune stone stands here, and nobody lives beside it. One swordsman or archer would put down his weapons and found a hamlet of 3 families.': 'A standing stone of the old kingdom stands here, and nobody lives beside it. One swordsman or archer would put down his weapons and found a hamlet of 3 families.',
   },
   words: {
     en: [
       ['\\bskald', 'minstrel'], ['\\bSkald', 'Minstrel'], ['\\blongship', 'ship'], ['\\bLongship', 'Ship'], ['\\bsaga', 'tale'], ['\\bSaga', 'Tale'], ['\\bmead-hall', 'feast-hall'], ['\\bMead-hall', 'Feast-hall'],
-      ['\\bmonasteries\\b', 'temples'], ['\\bMonasteries\\b', 'Temples'], ['\\bmonastery\\b', 'temple'], ['\\bMonastery\\b', 'Temple'], ['\\bmonks\\b', 'priests'], ['\\bMonks\\b', 'Priests'],
+      ['\\bmonasteries\\b', 'temples'], ['\\bMonasteries\\b', 'Temples'], ['\\bmonastery\\b', 'temple'], ['\\bMonastery\\b', 'Temple'], ['\\bcloister\\b', 'inner court'], ['\\bmonks\\b', 'priests'], ['\\bMonks\\b', 'Priests'],
     ] as [string, string][],
     ru: [
       ['(?<!\\p{L})альв', 'эльф'], ['(?<!\\p{L})Альв', 'Эльф'],
       ...soft('скальд', 'менестрел'), ...soft('Скальд', 'Менестрел'),
       ...Object.entries({ ь: '', я: 'а', ю: 'у', ём: 'ом', ем: 'ом', е: 'е', и: 'ы', ей: 'ов', ям: 'ам', ях: 'ах', ями: 'ами' })
         .flatMap(([a, b]) => [[`(?<!\\p{L})монастыр${a}(?!\\p{L})`, `храм${b}`], [`(?<!\\p{L})Монастыр${a}(?!\\p{L})`, `Храм${b}`]]),
+      ['(?<!\\p{L})монастырск', 'храмов'], ['(?<!\\p{L})Монастырский', 'Храмовый'],
       ['(?<!\\p{L})монах(?!\\p{L})', 'жрец'], ['(?<!\\p{L})монахи(?!\\p{L})', 'жрецы'], ['(?<!\\p{L})Монахи(?!\\p{L})', 'Жрецы'], ['(?<!\\p{L})монахов(?!\\p{L})', 'жрецов'], ['(?<!\\p{L})монахам(?!\\p{L})', 'жрецам'], ['(?<!\\p{L})монахами(?!\\p{L})', 'жрецами'],
       ...soft('драккар', 'корабл'), ...soft('Драккар', 'Корабл'),
       ['(?<!\\p{L})саги(?!\\p{L})', 'были'], ['(?<!\\p{L})Саги(?!\\p{L})', 'Были'], ['(?<!\\p{L})сага(?!\\p{L})', 'быль'], ['(?<!\\p{L})Сага(?!\\p{L})', 'Быль'], ['(?<!\\p{L})сагу(?!\\p{L})', 'быль'], ['(?<!\\p{L})Сагу(?!\\p{L})', 'Быль'],

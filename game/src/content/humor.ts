@@ -50,6 +50,12 @@ const BY_TYPE: Partial<Record<UnitType, Partial<Record<Moment, string[]>>>> = {
     kill: ['Like threshing, really.', 'That\'s for the harvest!'],
     flee: ['The cows need milking!'],
   },
+  monk: {
+    start: ['We were promised eternal peace!', 'The silver is not even ours!', 'Deliver us from the Northmen!', 'Brother, hide the good candlesticks!'],
+    kill: ['I shall do penance for that.', 'Forgive me. And you. Mostly you.'],
+    hurt: ['I only came to copy books!'],
+    flee: ['The bell! I must ring the bell!'],
+  },
   wizard: {
     start: ['Stand back. Further.', 'I only know one spell. It is enough.'],
     kill: ['Science!', 'Magic, darling.'],

@@ -13,6 +13,8 @@ import { lairTexts } from '../core/lairs';
 import { encounterTexts } from '../core/encounters';
 import { roamingTexts } from '../core/roaming';
 import { eventTexts } from '../content/events';
+import { meetingTexts } from '../content/meetings';
+import { STANDS } from '../core/actions';
 import { EUROPE_TOWNS } from '../core/europe';
 import { MONTH_NOTES, MONTHS } from '../core/calendar';
 import { UNITS } from '../data/units';
@@ -38,7 +40,7 @@ const allTexts = (): string[] => [
   ...QUESTS.flatMap((q) => q.rewards.flatMap((r) => (r.type === 'item' ? [r.item.name] : r.type === 'blessing' ? [r.blessing.name] : []))),
   ...SAYINGS, ...Object.values(PATH_LORE).flatMap((l) => [l.motto, l.lore, l.music]),
   ...allBarks(), ...EPITAPHS, ...Object.values(HERO_FATES), ...BEHEADED, ...VICTORY_QUIPS, ...DEFEAT_QUIPS, ...RAID_QUIPS, ...SACK_QUIPS, ...BURN_QUIPS,
-  ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(), ...encounterTexts(), ...roamingTexts(), ...eventTexts(), ...MONTHS, ...MONTH_NOTES,
+  ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(), ...encounterTexts(), ...roamingTexts(), ...eventTexts(), ...meetingTexts(), ...Object.values(STANDS).flatMap((x) => [x.taken, x.next]), ...MONTHS, ...MONTH_NOTES,
   ...Object.values(UNITS).flatMap((u) => [u.name, u.plural]),
   ...Object.values(TERRAIN).map((x) => x.name),
   ...Object.values(BUILDINGS).flatMap((b) => [b.name, b.text]),
@@ -131,7 +133,7 @@ describe('The Tale of Arda', () => {
     expect(translate('5 Eagle-riders')).toBe('5 орлиных всадников');
     expect(translate('Your captain attacks their cave-troll.')).toBe('Ваш полководец атакует их пещерного тролля.');
     expect(translate('You need a longship to cross the sea.')).toBe('Чтобы пересечь море, нужен корабль.');
-    expect(translate('Plunder 3 different monasteries (raid, sack or burn)')).toBe('Разграбить 3 разных храма (набег, разорение или огонь)');
+    expect(translate('Plunder 3 different monasteries')).toBe('Разграбить 3 разных храма');
     expect(translate('The skalds say Dáin has won the favour of Aulë.')).toContain('Менестрели');
   }));
   it('is told without the gods and words of the North, and without the plot of the books', async () => {

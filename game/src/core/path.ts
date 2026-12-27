@@ -54,6 +54,8 @@ export function reachOf(s: GameState, a: Army, max: number): Reach {
   const hostile = hostileMask(s, a.owner);
   // Costs depend on the tile stepped from only for ships leaving the shore.
   const here = { ...a };
+  const known = a.ship ? null : new Float64Array(n).fill(-1);
+  const priced = (x: number, y: number, i: number): number => (known![i] < 0 ? (known![i] = stepCost(s, a, x, y)) : known![i]);
   const onFoot = needsShip(a);
   const { heap, push, pop } = makeHeap();
   cost[start] = 0;
@@ -71,7 +73,7 @@ export function reachOf(s: GameState, a: Army, max: number): Reach {
       if (!inBounds(s, nx, ny)) continue;
       const ni = idx(s, nx, ny);
       if (closed[ni]) continue;
-      const c = cost[cur] + stepCost(s, a.ship ? here : a, nx, ny);
+      const c = cost[cur] + (known ? priced(nx, ny, ni) : stepCost(s, here, nx, ny));
       if (c < cost[ni] && c <= max) {
         cost[ni] = c;
         from[ni] = cur;
@@ -108,7 +110,7 @@ export function findPath(s: GameState, a: Army, tx: number, ty: number): PathSte
   const { heap, push, pop } = makeHeap();
   const hostile = hostileMask(s, a.owner);
 
-  const onFoot = needsShip(a);
+  const onFoot = needsShip(a), waits = new Set((s.sights ?? []).map((q) => idx(s, q.x, q.y)));
   g[start] = 0;
   push(h(start), start);
   while (heap.length) {
@@ -127,7 +129,8 @@ export function findPath(s: GameState, a: Army, tx: number, ty: number): PathSte
       if (ni !== goal && hostile[ni]) continue;
       const c = stepCost(s, a, nx, ny);
       if (!isFinite(c)) continue;
-      const ng = g[cur] + c;
+      // Of two ways equally long, the one where nobody waits.
+      const ng = g[cur] + c + (ni !== goal && waits.has(ni) ? 0.001 : 0);
       if (ng < g[ni]) {
         g[ni] = ng;
         from[ni] = cur;
@@ -138,6 +141,6 @@ export function findPath(s: GameState, a: Army, tx: number, ty: number): PathSte
   if (!isFinite(g[goal])) return null;
 
   const steps: PathStep[] = [];
-  for (let i = goal; i !== start; i = from[i]) steps.push({ x: i % s.width, y: Math.floor(i / s.width), cost: g[i] });
+  for (let i = goal; i !== start; i = from[i]) steps.push({ x: i % s.width, y: Math.floor(i / s.width), cost: Math.round(g[i] * 100) / 100 });
   return steps.reverse();
 }

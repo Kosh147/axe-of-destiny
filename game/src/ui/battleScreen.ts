@@ -35,6 +35,14 @@ export interface BattleInfo {
 /** A shooter's reach, to shade on the field. */
 const rangeOf = (u: BUnit) => (u.st.missile > 0 ? { x: u.x, y: u.y, r: u.range, side: u.side } : null);
 
+/** Said when the last defenders of a place make their stand behind its walls. */
+const FOUGHT_IN: Record<NonNullable<Battle['inside']>, string> = {
+  plaza: 'The ramparts are behind you. They have drawn up in the market square. The defenders move first.',
+  keep: 'The last of them stand between the pillars, before the high seat. The defenders move first.',
+  cloister: 'The gate is behind you. They stand together round the garden of the cloister. The defenders move first.',
+  den: 'It is dark here, and it smells of old bones. The defenders move first.',
+};
+
 export class BattleScreen {
   private view = new BattleView();
   private b!: Battle;
@@ -78,8 +86,10 @@ export class BattleScreen {
     this.view.show(b, [info.attackerColor, info.defenderColor], [info.attackerRace ?? 'man', info.defenderRace ?? 'man']);
     window.addEventListener('keydown', this.keyHandler);
     const promise = new Promise<BattleResult>((resolve) => (this.done = resolve));
-    this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, before ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
-    if (b.terrain === 'ocean') this.say(b.units.some((u) => u.type === 'kraken')
+    if (b.inside) this.say(FOUGHT_IN[b.inside]);
+    else this.say(`Battle on ${TERRAIN[b.terrain].name.toLowerCase()}${b.wallX !== null ? `, before ${b.wall >= 0.3 ? 'stone walls' : 'a wooden palisade'}` : ''}. The defenders move first.`);
+    if (b.planks) this.say(`The two ships lie side by side. Nobody can cross but over the ${b.planks.length} boarding planks.`);
+    else if (b.terrain === 'ocean') this.say(b.units.some((u) => u.type === 'kraken')
       ? 'A kraken has the ship in its arms! There is nowhere to run: kill it or drown.'
       : 'A sea serpent rises beside the ship! There is nowhere to run: kill it or drown.');
     if (b.wallX !== null) this.say(b.gated
@@ -90,7 +100,7 @@ export class BattleScreen {
         ? 'Hold the gateways with your warriors while your archers shoot over the wall. March out if theirs keep out of reach.'
         : 'Force your way through the open gateways, or shoot the defenders from out of reach. They will not wait to be shot for ever.'));
     const lie = [
-      b.water?.length ? (b.terrain === 'tundra' ? 'The ice on the pools will not bear a warrior.' : `A stream cuts the field: cross at the fords${b.bridge !== undefined ? ' or by the bridge' : ''}.`) : '',
+      b.water?.length && !b.planks ? (b.terrain === 'tundra' ? 'The ice on the pools will not bear a warrior.' : `A stream cuts the field: cross at the fords${b.bridge !== undefined ? ' or by the bridge' : ''}.`) : '',
       b.cliffs?.length ? 'The battle is in a pass between cliffs.' : '',
       b.high?.length ? 'Whoever holds the high ground strikes and shoots better at those below.' : '',
     ].filter(Boolean);

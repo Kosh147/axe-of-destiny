@@ -28,10 +28,11 @@ const TALE: Record<string, string> = {
   // ─── Said in other words ───
   'None of your warriors survived. May the Valkyries find them.': 'Никто из ваших воинов не выжил. Пусть их найдут орлы.',
   'Europe in 793: the same map every game': 'Средиземье на исходе Третьей эпохи: одна и та же карта',
+  'The brothers are back at the gate.': 'Жрецы снова у ворот.',
   'Rune-stone site': 'Место стоячего камня',
   'A rune stone stands here, and nobody lives beside it. One swordsman or archer would put down his weapons and found a hamlet of 3 families.':
     'Здесь стоит камень старого королевства, а рядом никто не живёт. Один мечник или лучник сложит оружие и заложит хутор на 3 семьи.',
-  'A house of monks: rich, poorly guarded': 'Обитель жрецов: богата и плохо охраняется',
+  'A house of monks: rich, and better guarded with every year of peace': 'Обитель жрецов: богата, и с каждым мирным годом её охраняют лучше',
   // ─── Months ───
   'Narvinyë': 'Нарвиньэ', 'Nénimë': 'Нэнимэ', 'Súlimë': 'Сулимэ', 'Víressë': 'Вирессэ', 'Lótessë': 'Лотэссэ', 'Nárië': 'Нариэ', 'Cermië': 'Кермиэ', 'Urimë': 'Уримэ',
   'Yavannië': 'Йаванниэ', 'Narquelië': 'Наркелиэ', 'Hísimë': 'Хисимэ', 'Ringarë': 'Рингарэ',
@@ -91,6 +92,7 @@ export function ardaRussian(): Record<string, string> {
       boarRider: ['всадник на лосе', 'всадника на лосе', 'всадников на лосях', 'всадники на лосях'],
       stoneGuard: ['каменный страж', 'каменного стража', 'каменных стражей', 'каменные стражи'],
       housecarl: ['страж цитадели', 'стража цитадели', 'стражей цитадели', 'стражи цитадели'],
+      monk: ['жрец', 'жреца', 'жрецов', 'жрецы'],
       knight: ['всадник', 'всадника', 'всадников', 'всадники'],
       draugr: ['могильный житель', 'могильного жителя', 'могильных жителей', 'могильные жители'],
       wyrm: ['дракон', 'дракона', 'драконов', 'драконы'],

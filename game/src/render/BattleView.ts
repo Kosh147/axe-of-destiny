@@ -8,6 +8,8 @@ import { tileHash } from '../core/rng';
 import { TERRAIN } from '../data/terrain';
 import { drawFigure, type Race } from './figures';
 import { drawLie, drawObstacles } from './fieldArt';
+import { drawInside, furnish, roofed } from './insideArt';
+import { drawBoarding } from './shipDeck';
 import { UNITS } from '../data/units';
 import { ELBOWROOM, HEADROOM, PASSING_OF, passing } from './passings';
 import { sound } from '../audio/sound';
@@ -64,6 +66,8 @@ export class BattleView {
   private ambient = new Graphics();
   private flags: { x: number; y: number; color: number; s: number }[] = [];
   private torches: { x: number; y: number }[] = [];
+  /** Fires that burn inside a hall. */
+  private lamps: { x: number; y: number }[] = [];
   private motes: { x: number; y: number; vx: number; vy: number; r: number; ph: number }[] = [];
   private birds: { x: number; y: number; vx: number; t0: number }[] = [];
   private nextBird = 0;
@@ -121,7 +125,7 @@ export class BattleView {
     });
     window.addEventListener('resize', () => this.battle && this.layout(this.battle));
     // Turning a phone round: the canvas takes its new size a moment after the window does.
-    this.app.renderer.on('resize', () => { if (isPhone() && this.battle) this.layout(this.battle); });
+    this.app.renderer.on('resize', () => { if (this.battle) this.layout(this.battle); });
     this.ready = true;
   }
 
@@ -183,6 +187,15 @@ export class BattleView {
   private drawGround(b: Battle): void {
     const g = this.ground, c = this.cell;
     g.clear();
+    if (b.inside) {
+      drawInside(g, b, c, this.colors);
+      for (let x = 0; x <= BW; x++) g.moveTo(x * c, 0).lineTo(x * c, BH * c);
+      for (let y = 0; y <= BH; y++) g.moveTo(0, y * c).lineTo(BW * c, y * c);
+      g.stroke({ width: 1, color: 0x000000, alpha: 0.18 });
+      this.lamps = furnish(g, b, c);
+      return;
+    }
+    this.lamps = [];
     const base = TERRAIN[b.terrain].color;
     for (let y = 0; y < BH; y++)
       for (let x = 0; x < BW; x++) {
@@ -190,16 +203,21 @@ export class BattleView {
         g.rect(x * c, y * c, c, c).fill(shade(base, v));
       }
     // Deployment zones, faintly tinted.
-    g.rect(0, 0, c * 2, c * BH).fill({ color: this.colors[0], alpha: 0.08 });
-    g.rect(c * 9, 0, c * 3, c * BH).fill({ color: this.colors[1], alpha: b.wallX !== null ? 0.04 : 0.08 });
+    if (!b.planks) g.rect(0, 0, c * 2, c * BH).fill({ color: this.colors[0], alpha: 0.08 });
+    if (!b.planks) g.rect(c * 9, 0, c * 3, c * BH).fill({ color: this.colors[1], alpha: b.wallX !== null ? 0.04 : 0.08 });
     if (b.wallX !== null) {
       // Inside the walls: a yard of packed earth and the edge of the houses.
       g.rect(c * 9, 0, c * 3, c * BH).fill({ color: 0x7a6448, alpha: 0.25 });
     }
-    drawLie(g, b, c, base);
-    for (let x = 0; x <= BW; x++) g.moveTo(x * c, 0).lineTo(x * c, BH * c);
-    for (let y = 0; y <= BH; y++) g.moveTo(0, y * c).lineTo(BW * c, y * c);
-    g.stroke({ width: 1, color: 0x000000, alpha: 0.12 });
+    if (!b.planks) drawLie(g, b, c, base);
+    const grid = () => {
+      if (!b.planks) {
+        for (let x = 0; x <= BW; x++) g.moveTo(x * c, 0).lineTo(x * c, BH * c);
+        for (let y = 0; y <= BH; y++) g.moveTo(0, y * c).lineTo(BW * c, y * c);
+      } else for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) if (!b.water?.includes(y * BW + x)) g.rect(x * c, y * c, c, c);
+      g.stroke({ width: 1, color: 0x000000, alpha: b.planks ? 0.2 : 0.12 });
+    };
+    if (!b.planks) grid();
 
     // At sea: waves for ground, and the deck of the longship under the crew's feet.
     if (b.terrain === 'ocean') {
@@ -212,6 +230,7 @@ export class BattleView {
           }
         }
       g.stroke({ width: 1.5, color: 0xffffff, alpha: 0.3 });
+      if (b.planks) { drawBoarding(g, b, c, this.colors); grid(); return; }
       g.roundRect(c * 0.05, c * 0.3, c * 2.9, c * (BH - 0.6), c * 0.9).fill(0x7a5634).stroke({ width: 3, color: 0x3a2814 });
       for (let k = 1; k < 8; k++) g.moveTo(c * 0.4, c * 0.3 + k * c * (BH - 0.6) / 8).lineTo(c * 2.6, c * 0.3 + k * c * (BH - 0.6) / 8);
       g.stroke({ width: 1, color: 0x3a2814, alpha: 0.5 });
@@ -401,7 +420,7 @@ export class BattleView {
       for (let k = 6; k >= 0; k--) { const t = k / 6; pts.push(fl.x + t * w * (k === 6 ? 0.85 : 1), fl.y - pole + h * (1 - t * 0.2) + Math.sin(now / 180 - t * 4 + fl.x) * 2 * t * fl.s); }
       f.poly(pts).fill(fl.color).stroke({ width: 1, color: 0x2b1a0c });
     }
-    for (const t of this.torches) {
+    for (const t of [...this.torches, ...this.lamps]) {
       const k = 0.7 + 0.3 * Math.sin(now / 70 + t.x) * Math.sin(now / 113 + t.y);
       f.circle(t.x, t.y, c * 0.22 * k).fill({ color: 0xffa030, alpha: 0.18 });
       f.circle(t.x, t.y - 1, c * 0.05 * (0.8 + k * 0.4)).fill(0xffd060);
@@ -409,6 +428,7 @@ export class BattleView {
 
     const a = this.ambient;
     a.clear();
+    if (roofed(b)) return;
     const W = BW * c, H = BH * c;
     // Cloud shadows.
     for (let k = 0; k < 3; k++) {

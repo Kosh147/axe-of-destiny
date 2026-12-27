@@ -15,7 +15,7 @@
 // The same engine with AI on both sides is the "auto-resolve".
 
 import { BH, BW } from './battleSize';
-import { layField } from './field';
+import { layField, layShips, RAIL, type Field, type Inside } from './field';
 import { unitStats, type UnitStats } from './items';
 import { rand } from './rng';
 import type { GameState, SpellKind, TerrainId, Unit, UnitType } from './types';
@@ -75,11 +75,15 @@ export interface Battle {
   cover?: number[];
   cliffs?: number[];
   bridge?: number;
+  /** Two ships lying side by side: the rows where a boarding plank joins them. */
+  planks?: number[];
   units: BUnit[];
   /** Units that may leave the field (they belong to a chieftain's army). Unset: all the attackers. */
   mobile?: number[];
   /** A side has sounded the retreat: its mobile warriors make for their edge. */
   retreat?: [boolean, boolean];
+  /** Fought in the market square, a hall, a cloister or a den. */
+  inside?: Inside;
   /** Units that did not fit on the field. They share their side's fate. */
   reserves: { id: number; side: Side }[];
   round: number;
@@ -151,6 +155,10 @@ export interface BattleOptions {
   /** A river runs here, or a road. */
   river?: boolean;
   road?: boolean;
+  /** Crew against crew at sea, each on the deck of its own ship. */
+  ships?: boolean;
+  /** Fought inside a place whose walls are already lost. */
+  inside?: Inside;
   /** Gates battered in an earlier assault. */
   gateHp?: number[];
 }
@@ -162,27 +170,32 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
     return { id: u.id, type: u.type, side, x, y, hp: Math.max(1, st.hp - (u.wounds ?? 0)), st, range: UNITS[u.type].range, state: 'ready' };
   };
   const ranged = (u: Unit) => UNITS[u.type].missile > 0;
+  const field: Field = o.ships
+    ? layShips(() => rand(s))
+    : layField(() => rand(s), { terrain: o.terrain, walled: o.wall > 0, river: o.river, road: o.road, inside: o.inside, footing: o.gates !== false });
+  // Where the lines draw up. On a ship there are three ranks, and no standing beyond the narrow prow and stern.
+  const lines = [o.ships ? [2, 1, 0] : [1, 0], [9, 10, 11]];
+  const rows = (x: number) => Array.from({ length: BH }, (_, y) => y).filter((y) => !o.ships || !field.water.includes(y * BW + x));
+  const [roomA, roomD] = lines.map((cols) => cols.reduce((n, x) => n + rows(x).length, 0));
   // Melee in the front line, shooters behind it; full columns spill backwards. Centred vertically.
   const deploy = (units: Unit[], side: Side, cols: number[]) => {
     const columns: Unit[][] = cols.map(() => []);
     const place = (u: Unit, from: number) => {
-      for (let c = from; c < cols.length; c++) if (columns[c].length < BH) { columns[c].push(u); return; }
-      for (let c = from - 1; c >= 0; c--) if (columns[c].length < BH) { columns[c].push(u); return; }
+      for (let c = from; c < cols.length; c++) if (columns[c].length < rows(cols[c]).length) { columns[c].push(u); return; }
+      for (let c = from - 1; c >= 0; c--) if (columns[c].length < rows(cols[c]).length) { columns[c].push(u); return; }
     };
     for (const u of units.filter((x) => !ranged(x))) place(u, 0);
     for (const u of units.filter(ranged)) place(u, 1);
     return columns.flatMap((col, c) => {
-      const top = Math.floor((BH - col.length) / 2);
-      return col.map((u, k) => mk(u, side, cols[c], top + k));
+      const open = rows(cols[c]), top = Math.floor((open.length - col.length) / 2);
+      return col.map((u, k) => mk(u, side, cols[c], open[top + k]));
     });
   };
-  const units = [...deploy(attackers.slice(0, BH * 2), 0, [1, 0]), ...deploy(defenders.slice(0, BH * 3), 1, [9, 10, 11])];
+  const units = [...deploy(attackers.slice(0, roomA), 0, lines[0]), ...deploy(defenders.slice(0, roomD), 1, lines[1])];
   const reserves = [
-    ...attackers.slice(BH * 2).map((u) => ({ id: u.id, side: 0 as Side })),
-    ...defenders.slice(BH * 3).map((u) => ({ id: u.id, side: 1 as Side })),
+    ...attackers.slice(roomA).map((u) => ({ id: u.id, side: 0 as Side })),
+    ...defenders.slice(roomD).map((u) => ({ id: u.id, side: 1 as Side })),
   ];
-
-  const field = layField(() => rand(s), { terrain: o.terrain, walled: o.wall > 0, river: o.river, road: o.road, footing: o.gates !== false });
 
   // A palisade has one gateway, stone walls two. Only in Extended do they have gates that shut.
   const gated = o.gates !== false && o.wall > 0;
@@ -191,7 +204,7 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
   const b: Battle = {
     terrain: o.terrain, wall: o.wall, wallX: o.wall > 0 ? 8 : null,
     gates, gateHp: gates.map((_, i) => Math.min(gateMax, o.gateHp?.[i] ?? gateMax)), gateMax, sally: false, gated, classic: o.gates === false, pelted: 0,
-    ...field, units, reserves,
+    ...field, ...(o.inside && { inside: o.inside }), units, reserves,
     round: 1, side: 1, activeId: null, humanSide: o.humanSide, over: false, winner: null,
     mobile: o.mobile ?? attackers.map((u) => u.id), retreat: [false, false],
   };
@@ -238,9 +251,11 @@ export function wallBlocks(b: Battle, side: Side, nx: number, ny: number, u?: BU
   return side === 0 && gateShut(b, ny);
 }
 
-/** A wall is crossed straight, through its gateway or up a ladder: nobody cuts across its corners. */
+const overSea = (b: Battle, x: number) => !!b.planks && x > RAIL && x < BW - 1 - RAIL;
+/** A wall is crossed straight, through its gateway or up a ladder: nobody cuts across its corners.
+ * The same goes for a plank between two ships. */
 const cutsWall = (b: Battle, x: number, y: number, nx: number, ny: number) =>
-  b.wallX !== null && (x === b.wallX || nx === b.wallX) && y !== ny;
+  y !== ny && ((b.wallX !== null && (x === b.wallX || nx === b.wallX)) || overSea(b, x) || overSea(b, nx));
 
 export function legalMoves(b: Battle, u: BUnit): { x: number; y: number }[] {
   const out = [];
@@ -592,8 +607,8 @@ function holdBack(b: Battle, u: BUnit): boolean {
 
 /** How far a square lies towards the foe. */
 const ahead = (side: Side, x: number) => (side === 0 ? x : BW - 1 - x);
-/** Before a wall held against them, the attackers' front rank stops two squares short. */
-const lineLimit = (b: Battle, side: Side) => (side === 0 && b.wallX !== null && !b.sally ? b.wallX - 2 : BW - 1);
+/** Before a wall held against them, the attackers' front rank stops two squares short; on a ship it stops at the rail. */
+const lineLimit = (b: Battle, side: Side) => (b.planks ? RAIL : side === 0 && b.wallX !== null && !b.sally ? b.wallX - 2 : BW - 1);
 
 /** Would this step take a bowman level with, or past, the foremost of his own warriors? He waits for them. */
 function outrunsScreen(b: Battle, u: BUnit, x: number): boolean {

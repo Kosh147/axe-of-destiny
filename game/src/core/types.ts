@@ -1,7 +1,9 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 17;
+import type { EncounterKind } from './encounters';
+
+export const SAVE_VERSION = 18;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -9,7 +11,7 @@ export type UnitType =
   | 'hero' | 'elfLord' | 'jotun' | 'thane' | 'swordsman' | 'archer' | 'wizard'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
   | 'drake' | 'skeleton' | 'ogre' | 'fireGiant' | 'frostGiant' | 'valkyrie' | 'boarRider' | 'stoneGuard' | 'seaWizard' | 'windWizard' | 'fireWizard' | 'necromancer'
-  | 'farmer' | 'slinger' | 'housecarl' | 'knight'
+  | 'farmer' | 'monk' | 'slinger' | 'housecarl' | 'knight'
   | 'wolf' | 'draugr' | 'wyrm' | 'serpent' | 'spider' | 'bear' | 'giant' | 'kraken';
 
 export type SailMode = 'coast' | 'mid' | 'open';
@@ -68,15 +70,17 @@ export interface Settlement {
   /** Storehouse contents; drives tax income and raid loot. */
   treasury: number;
   militia: Unit[];
-  /** Turns until militia starts to regrow after a sack. */
+  /** Months the place still burns after it was struck. */
   sacked: number;
   /** Buildings raised here by the owner. Burned settlements lose them all. */
   built: BuildingId[];
   /** Months until walls brought down by magic stand again. */
   breached?: number;
   assault?: Assault;
-  /** A house of monks: rich and poorly guarded; it can be plundered but never ruled. */
+  /** A house of monks: rich, and better guarded the longer it has peace; it can be plundered but never ruled. */
   monastery?: boolean;
+  /** Months a monastery has been left in peace: the longer, the better it is guarded. */
+  peace?: number;
 }
 
 export type BuildingId = 'palisade' | 'stoneWalls' | 'market' | 'meadHall';
@@ -85,6 +89,8 @@ export type BuildingId = 'palisade' | 'stoneWalls' | 'market' | 'meadHall';
 export interface Assault {
   by: number;
   gateHp?: number[];
+  /** How many lines of defenders have been broken: the ramparts, the market square… */
+  stage?: number;
 }
 
 /** A stone keep raised in the wild. Armies inside fight behind stone walls. */
@@ -128,11 +134,15 @@ export interface Lair {
   y: number;
   units: Unit[];
   gold: number;
+  assault?: Assault;
   /** Artefact or charm in the hoard, dropped on the tile when the lair is cleared. */
   treasure: Omit<Item, 'id' | 'holder' | 'x' | 'y'> | null;
   /** Its beasts are abroad (core/roaming.ts): where their den was, the settlement they make for (null: they go home), and since when. */
   roams?: { home: { x: number; y: number }; goal: number | null; since: number };
 }
+
+/** Someone or something that waits in the wild for whoever comes by (core/encounters.ts): a beast, or a tale from content/meetings.ts. */
+export interface Sight { id: number; x: number; y: number; beast?: EncounterKind; meeting?: string; until: number }
 
 /** Something that has happened and waits for a decision (core/events.ts). */
 export interface PendingEvent { id: string; place: number; rival: number }
@@ -176,7 +186,7 @@ export type StatKey =
   | 'raids' | 'burns' | 'sacks' | 'battlesWon' | 'colonies' | 'capitalsTaken'
   /** Settlements of other chieftains taken, sacked or burned. */
   | 'rivalTowns'
-  /** Houses of monks raided, sacked or burned: each counts once for a quest. */
+  /** Houses of monks plundered: each counts once for a quest. */
   | 'monasteries'
   | 'daughtersGiven' | 'offerings' | 'lairsCleared';
 
@@ -184,6 +194,8 @@ export interface QuestState {
   active: string | null;
   /** Stat values when the active quest was accepted. */
   baseline: Partial<Record<StatKey, number>>;
+  /** How much is asked of what one can have before (settlements, gold, warriors…): settled when the quest is taken. */
+  goal?: number;
   completed: string[];
   /** Places struck since the active quest was accepted: rivals' settlements with the families that lived there, and monasteries. */
   struck?: { id: number; pop: number; holy?: boolean }[];
@@ -334,6 +346,8 @@ export interface GameState {
   castles: Castle[];
   /** Ships left on land, waiting for their owners' groups. */
   beached: BeachedShip[];
+  /** Those who wait on the way (Extended). */
+  sights?: Sight[];
   lairs: Lair[];
   /** Where the mountain of fire stands, in a world that has one (core/fireMountain.ts). */
   fireMountain?: { x: number; y: number };

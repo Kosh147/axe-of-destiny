@@ -5,8 +5,8 @@ import { guardTowns } from './castles';
 import { placeLairs } from './lairs';
 import { generateMap, makeNames } from './mapgen';
 import { EUROPE, europeMap } from './europe';
-import { makeRng, type Rng } from './rng';
-import { economy, militiaTypeFor, sizeOf } from './settlement';
+import { makeRng, tileHash, type Rng } from './rng';
+import { economy, militiaTypeFor, monasteryGuard, sizeOf } from './settlement';
 import {
   SAVE_VERSION, type GameSettings, type GameState, type MapSize, type PathId, type Player, type Point, type Settlement,
 } from './types';
@@ -138,10 +138,12 @@ export function newGame(settings: GameSettings): GameState {
 
   // Fill storehouses halfway and muster full militias.
   for (const st of s.settlements) {
+    // The older houses have lived in peace for a while already.
+    if (st.monastery) st.peace = Math.floor(tileHash(st.x, st.y, 61) * 8);
     const e = economy(s, st);
     st.treasury = Math.floor(e.storeCap / 2);
     const size = sizeOf(st.pop);
-    for (let k = 0; k < e.militiaCap; k++) st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(k, size, st)));
+    for (let k = 0; k < e.militiaCap; k++) st.militia.push(makeUnit(s, st.monastery ? monasteryGuard(st.peace)[k] : militiaTypeFor(k, size, st)));
   }
 
   guardTowns(s, r, capitals);

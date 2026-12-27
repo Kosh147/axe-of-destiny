@@ -21,14 +21,14 @@ export const named = (p: Player, own = ''): string =>
 /** What a line is about: its sign, and how early it is read. */
 const KINDS: [RegExp, string, number][] = [
   [/declared war on|broken the peace|attacked you without warning|put your son to death/, 'flame', 0],
-  [/we were defeated|we held|(seized|burned|sacked|raided) .+!$|capital has fallen|taken your castle|castle raided|fell upon your army|under siege|cut down\.|rode out against|broke into|got away from the field|ran from the field|^Monsters|stood fast/, 'sword', 1],
+  [/we were defeated|we held|(seized|burned|sacked|raided|plundered) .+!$|capital has fallen|taken your castle|castle raided|fell upon your army|under siege|cut down\.|rode out against|broke into|got away from the field|ran from the field|^Monsters|stood fast/, 'sword', 1],
   [/ship|storm in the open sea|serpent/, 'ship', 2],
   [/peace|treaty|tribute|trade with you|offer of|messenger|gift of|daughter in marriage|son home/, 'scroll', 3],
   [/is complete|won the favour|shows you the nearest|Monks have raised/, 'quest', 4],
   [/lies with your army|lies in the hall|left on the field|and found/, 'gem', 4],
   [/worked? magic|sent by|at the word of/, 'magic', 2],
   [/waits in your hall|has come to|is born to|comes? to serve/, 'recruit', 6],
-  [/(raided|sacked|burned|seized) |gone from the saga|declared war|made peace/, 'terrain', 7],
+  [/(raided|sacked|burned|seized|plundered) |gone from the saga|declared war|made peace/, 'terrain', 7],
   [/has grown into|families/, 'hut', 8],
 ];
 const MONEY = /^(Taxes from your settlements|Trade with other chieftains): \+(\d+) gold\.$/;
