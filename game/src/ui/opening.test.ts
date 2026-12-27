@@ -15,7 +15,7 @@ describe('The opening film', () => {
     }
     expect(titleScene()).toContain(paintingUrl('hunt'));
   });
-  it.each([['slavic', 'bogatyrs'], ['arda', 'vesuvius']] as const)('is told over pictures of its own in the game %s', (id, menu) => {
+  it.each([['slavic', 'bogatyrs'], ['arda', 'vesuvius'], ['britain', 'riders']] as const)('is told over pictures of its own in the game %s', (id, menu) => {
     const before = plan(1);
     useMod(id);
     const { shots } = plan(1);

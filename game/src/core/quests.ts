@@ -12,6 +12,7 @@ import { monasteryGuard } from './settlement';
 import type { GameState, PathId, Player, ShipMagic, StatKey, UnitType } from './types';
 import { godHome } from '../content/gods';
 import { armiesAt, makeUnit, newId, reveal, settlementById } from './world';
+import { difficultyOf } from '../data/difficulty';
 import { ARMY_MAX, giftKind, isHero, UNITS } from '../data/units';
 
 export type QuestStatus = 'locked' | 'available' | 'active' | 'completed';
@@ -100,10 +101,28 @@ function possessed(s: GameState, player: number, o: Objective): number | null {
   }
 }
 
+/** The gods ask less of players on the easier levels. Computer chieftains are always held to the tale. */
+const lenience = (s: GameState, player: number) => (s.players[player].kind === 'ai' ? 1 : difficultyOf(s).quest);
+
+const softer = new Map<string, Objective>();
+/** The task of the tale, as large as this level of difficulty makes it. Single deeds and the last task stay as they are. */
+export function softened(s: GameState, player: number, o: Objective): Objective {
+  const k = lenience(s, player);
+  if (k === 1 || o.type === 'dominion') return o;
+  const key = `${k}:${JSON.stringify(o)}`, had = softer.get(key);
+  if (had) return had;
+  const least = (n: number, step = 1) => Math.max(1, Math.round((n * k) / step) * step);
+  const made: Objective = o.type === 'explored' ? { ...o, percent: least(o.percent, 5) || 5 }
+    : o.type === 'stat' ? { ...o, count: least(o.count, o.stat === 'offerings' ? 10 : 1), ...(o.or && { or: { ...o.or, count: least(o.or.count) } }) }
+    : { ...o, count: least(o.count, o.type === 'gold' ? 50 : o.type === 'population' ? 10 : 1) };
+  softer.set(key, made);
+  return made;
+}
+
 /** What a god asks of this chieftain. Nobody is thanked for what they had already: those who have as much as the
  * tale asks, or nearly, are asked for more, and the higher the god the more. */
 export function goalOf(s: GameState, player: number, q: QuestDef): number {
-  const o = q.objective, t = q.tier, have = possessed(s, player, o) ?? 0;
+  const o = softened(s, player, q.objective), t = q.tier * lenience(s, player), have = possessed(s, player, o) ?? 0;
   // Computer chieftains cannot plan for it as people can: of them a little more than they have is enough.
   if (s.players[player].kind === 'ai' && possessed(s, player, o) !== null) return Math.min(Math.max(o.type === 'explored' ? o.percent : (o as { count: number }).count, have + 1), o.type === 'explored' ? 100 : Infinity);
   switch (o.type) {
@@ -134,17 +153,18 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
   delete p.quest.struck;
   delete p.quest.seats;
   if (q.final) for (const o of s.players) if (o.id !== player && o.alive)
-    (s.reports[o.id] ??= []).push(`${q.god} has set ${p.name} the last task of all: \u201c${describeObjective(q.objective)}\u201d. Once it is done, the saga is theirs.`);
+    (s.reports[o.id] ??= []).push(`${q.god} has set ${p.name} the last task of all: \u201c${describeObjective(softened(s, player, q.objective))}\u201d. Once it is done, the saga is theirs.`);
   // A god who asks for monsters slain sees to it that there are some, and shows where they lair.
-  if (q.objective.type === 'stat' && q.objective.stat === 'lairsCleared') {
-    const enough = q.objective.count + 1;
+  const task = softened(s, player, q.objective);
+  if (task.type === 'stat' && task.stat === 'lairsCleared') {
+    const enough = task.count + 1;
     // Wyrms do not count: few can face one.
     for (let k = 0; k < 12 && s.lairs.filter((l) => l.kind !== 'wyrm').length < enough; k++) if (!newLair(s)) break;
     const home = settlementById(s, p.capitalId);
-    if (home) for (const l of [...s.lairs].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, q.objective.count + 1))
+    if (home) for (const l of [...s.lairs].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, task.count + 1))
       for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
   }
-  if (q.objective.type === 'stat' && q.objective.stat === 'monasteries') showMonasteries(s, player, q.objective.count);
+  if (task.type === 'stat' && task.stat === 'monasteries') showMonasteries(s, player, task.count);
   if (q.objective.type === 'artefacts') showHoards(s, player, p.quest.goal! - artefactCount(s, player));
   // And one who asks for a rival's seat shows the nearest.
   if (seeksSeat(q)) showSeat(s, player, q);
@@ -165,10 +185,11 @@ export function dominionOf(s: GameState, player: number, [a, b]: [number, number
 }
 
 /** Current and target values of a quest objective. */
-export function progress(s: GameState, player: number, o: Objective): { value: number; target: number } {
+export function progress(s: GameState, player: number, told: Objective): { value: number; target: number } {
   const p = s.players[player];
-  const have = possessed(s, player, o);
-  if (have !== null) return { value: have, target: askedOf(s, player, o) };
+  const have = possessed(s, player, told);
+  if (have !== null) return { value: have, target: askedOf(s, player, told) };
+  const o = softened(s, player, told);
   switch (o.type) {
     case 'stat': {
       const done = (k: StatKey) => (p.stats[k] ?? 0) - (p.quest.baseline[k] ?? 0);
@@ -198,14 +219,16 @@ function askedOf(s: GameState, player: number, o: Objective): number {
 /** The task as this chieftain would have to do it. */
 export function taskOf(s: GameState, player: number, q: QuestDef): string {
   const o = q.objective;
-  if (possessed(s, player, o) === null) return describeObjective(o);
+  if (possessed(s, player, o) === null) return describeObjective(softened(s, player, o));
   const n = askedOf(s, player, o);
   return describeObjective((o.type === 'explored' ? { ...o, percent: n } : { ...o, count: n }) as Objective);
 }
 
 /** Has the god asked for more than the tale says, because so much was there already? */
-export const raisedTask = (s: GameState, player: number, q: QuestDef): boolean =>
-  possessed(s, player, q.objective) !== null && askedOf(s, player, q.objective) > ('percent' in q.objective ? q.objective.percent : (q.objective as { count: number }).count);
+export function raisedTask(s: GameState, player: number, q: QuestDef): boolean {
+  const o = softened(s, player, q.objective);
+  return possessed(s, player, o) !== null && askedOf(s, player, q.objective) > ('percent' in o ? o.percent : (o as { count: number }).count);
+}
 
 const STAT_TEXT: Record<StatKey, [string, string]> = {
   raids: ['Raid, sack, burn or seize a settlement', 'times'],

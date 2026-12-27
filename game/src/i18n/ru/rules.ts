@@ -109,6 +109,14 @@ export const RULES: Record<string, string> = {
   'The garrison of the castle of {who} rode out against your army and was beaten back.': 'Гарнизон замка у поселения {who} сделал вылазку против вашего войска, но был отбит.',
   'The garrison of the castle of {who} rode out against {b} and was beaten back.': 'Гарнизон замка у поселения {who} сделал вылазку, цель — {b}, но был отбит.',
   'The garrison of the castle of {who} raided {b} and carried off {n} gold.': 'Гарнизон замка у поселения {who} налетел на {b} и унёс {n} золота.',
+  'The garrison of the castle of {who} fell upon your army and drove it from the field.': 'Гарнизон замка у поселения {who} напал на ваше войско и прогнал его с поля.',
+  "The garrison of {who}'s castle fell upon your army and drove it from the field.": 'Гарнизон замка (владелец: {who}) напал на ваше войско и прогнал его с поля.',
+  'The garrison of the castle of {who} rides out.': 'Гарнизон замка у поселения {who} выходит на вылазку.',
+  "The garrison of {who}'s castle rides out.": 'Гарнизон замка (владелец: {who}) выходит на вылазку.',
+  'The garrison of the castle of {who} was beaten back.': 'Гарнизон замка у поселения {who} отбит.',
+  "The garrison of {who}'s castle was beaten back.": 'Гарнизон замка (владелец: {who}) отбит.',
+  'The garrison of the castle of {who} is back behind its walls.': 'Гарнизон замка у поселения {who} снова за своими стенами.',
+  "The garrison of {who}'s castle is back behind its walls.": 'Гарнизон замка (владелец: {who}) снова за своими стенами.',
   'The garrison of the castle of {who} fell upon your army and destroyed it.': 'Гарнизон замка у поселения {who} напал на ваше войско и уничтожил его.',
   'Your warriors took the castle of {who}: +{n} gold.': 'Ваши воины взяли замок у поселения {who}: +{n} золота.',
   // ─── Meetings in the wild ───
@@ -303,11 +311,11 @@ export const RULES: Record<string, string> = {
 
   // ─── Difficulty ───
   'Easy': 'Лёгкая',
-  'Calm seas, small militias, cautious rivals.': 'Спокойное море, малые ополчения, осторожные соперники.',
+  'Calm seas, small militias, cautious rivals, lenient gods.': 'Спокойное море, малые ополчения, осторожные соперники, нетребовательные боги.',
   'Normal': 'Обычная',
   'Storms at sea. Rivals take their chances.': 'Бури на море. Соперники не упускают своего.',
   'Hard': 'Трудная',
-  'Stronger militias, richer and bolder rivals, rough seas.': 'Сильнее ополчения, богаче и смелее соперники, бурное море.',
+  'Stronger militias, richer and bolder rivals, rough seas, demanding gods.': 'Сильнее ополчения, богаче и смелее соперники, бурное море, требовательные боги.',
   'Mythic': 'Мифическая',
   'Every hall a fortress, every rival a wolf, serpents in the deep.': 'Каждый чертог — крепость, каждый соперник — волк, в пучине змеи.',
 

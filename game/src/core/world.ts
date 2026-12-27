@@ -159,7 +159,7 @@ export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   const t = s.terrain[i];
   // A flying ship passes over everything, sea or mountain, at the speed of a ship at sea.
   if (a.sky) return TERRAIN.ocean.cost;
-  if (!s.players[a.owner].explored[i]) return t === 'ocean' && needsShip(a) ? Infinity : UNEXPLORED_COST;
+  if (!s.players[a.owner].explored[i]) return t === 'ocean' ? (needsShip(a) ? Infinity : UNEXPLORED_COST) : UNEXPLORED_COST + (a.ship ? PORTAGE_COST : 0);
   if (t === 'ocean') {
     // Without a ship, only to step aboard one of your own: from the shore, or over the rail from the boat beside it.
     if (!a.ship && crossesSea(a)) return Math.max(...a.units.map((u) => (UNITS[u.type].flies ? TERRAIN.grass.cost : UNITS[u.type].seaCost!)));
@@ -192,6 +192,22 @@ export function canStillMove(s: GameState, a: Army): boolean {
   if (a.moves <= 0) return false;
   for (const n of neighbors(s, a.x, a.y)) {
     if (hostileAt(s, a.owner, n.x, n.y) || stepCost(s, a, n.x, n.y) <= a.moves) return true;
+  }
+  return false;
+}
+
+/** Does the army still wait for orders? It must be able to take a step with what movement it has left. The last of
+ * its strength is enough only to fall upon an enemy at war who stands beside it. */
+export function awaitsOrders(s: GameState, a: Army): boolean {
+  if (a.moves <= 0) return false;
+  const seen = s.players[a.owner].explored, at = (o: number) => s.diplomacy.relations[a.owner]?.[o];
+  for (const n of neighbors(s, a.x, a.y)) {
+    const cost = stepCost(s, a, n.x, n.y);
+    if (!isFinite(cost)) continue;
+    if (!seen[idx(s, n.x, n.y)] || !hostileAt(s, a.owner, n.x, n.y)) { if (cost <= a.moves) return true; continue; }
+    const st = settlementAt(s, n.x, n.y), c = castleAt(s, n.x, n.y);
+    const lords = [...armiesAt(s, n.x, n.y).map((o) => o.owner), st?.owner, c?.owner].filter((o): o is number => o != null && o !== a.owner);
+    if (lords.some((o) => at(o) === 'war') || (cost <= a.moves && !lords.some((o) => at(o) === 'peace'))) return true;
   }
   return false;
 }

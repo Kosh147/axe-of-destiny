@@ -15,7 +15,7 @@ describe('The chart of unknown lands', () => {
   });
 
   it('has no Latin', () => {
-    for (const mod of [BASE, 'slavic', 'arda']) {
+    for (const mod of [BASE, 'slavic', 'arda', 'britain']) {
       useMod(mod);
       expect(chartTexts().filter((x) => /\b(mare|terra|oceanus|hic|mappa|ultima|septentrio\w*|incognita)\b/i.test(x))).toEqual([]);
     }
@@ -23,7 +23,7 @@ describe('The chart of unknown lands', () => {
 
   it('is read in Russian, in both games', async () => {
     await setLang('ru');
-    for (const mod of [BASE, 'slavic', 'arda']) {
+    for (const mod of [BASE, 'slavic', 'arda', 'britain']) {
       useMod(mod);
       expect(chartTexts().filter((x) => /[A-Za-z]/.test(translate(x)))).toEqual([]);
     }

@@ -8,6 +8,7 @@ import { tileHash } from '../core/rng';
 import { sizeOf } from '../core/settlement';
 import type { GameState, TerrainId } from '../core/types';
 import { farmland, pasture, scorch, TILE, type Ground } from './terrainArt';
+import type { RoadNet } from './roads';
 
 type Kind = 'sheep' | 'cow' | 'horse' | 'goat' | 'deer' | 'hare' | 'fox' | 'boar' | 'reindeer' | 'man' | 'woman' | 'child' | 'monk' | 'cart' | 'boat' | 'gull' | 'crow' | 'eagle' | 'goose';
 type Spot = [number, number];
@@ -28,6 +29,8 @@ interface Creature {
   town?: { id: number; nth: number; spots: Spot[]; gate: Spot; out: boolean };
   /** Carts: the road tile left behind and the one ahead. */
   road?: { from: number; to: number };
+  /** The bends still ahead of it. */
+  way?: Spot[];
   boat?: Spot[];
 }
 
@@ -269,12 +272,18 @@ export class MapLife {
     }
   }
 
+  private net: RoadNet | null = null;
+  /** The roads as they are drawn. */
+  follow(net: RoadNet): void { this.net = net; }
+
   private putOnRoad(c: Creature): void {
     if (!this.roads.length) { c.road = undefined; return; }
     const i = this.roads[Math.floor(Math.random() * this.roads.length)], s = this.state!;
     c.road = { from: i, to: i };
-    c.x = c.tx = (i % s.width) * TILE + TILE / 2;
-    c.y = c.ty = Math.floor(i / s.width) * TILE + TILE / 2;
+    const [x, y] = this.net?.at(i) ?? [(i % s.width + 0.5) * TILE, (Math.floor(i / s.width) + 0.5) * TILE];
+    c.x = c.tx = x;
+    c.y = c.ty = y;
+    c.way = [];
     c.alpha = 0;
   }
 
@@ -377,7 +386,10 @@ export class MapLife {
   }
 
   private arrive(c: Creature): void {
-    if (c.kind === 'cart') { this.next(c); return; }
+    if (c.kind === 'cart') {
+      if (c.way?.length) [c.tx, c.ty] = c.way.shift()!; else this.next(c);
+      return;
+    }
     if (c.town && !c.boat && Math.hypot(c.x - c.town.gate[0], c.y - c.town.gate[1]) < 1) { c.town.out = false; c.wait = 2 + Math.random() * 9; return; }
     c.wait = c.kind === 'hare' || c.kind === 'child' ? 0.6 + Math.random() * 3 : 3 + Math.random() * 8;
   }
@@ -385,22 +397,15 @@ export class MapLife {
   /** What to do after standing about. */
   private next(c: Creature): void {
     if (c.road) {
-      const s = this.state!, { from, to } = c.road, w = s.width, x = to % w, y = Math.floor(to / w);
+      const { from, to } = c.road;
       if (!this.onRoad.has(to)) { this.putOnRoad(c); return; }
-      const ways: number[] = [];
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          if ((!dx && !dy) || !inBounds(s, x + dx, y + dy)) continue;
-          // As the roads are drawn: no cutting a corner that the road goes round.
-          if (dx && dy && (this.onRoad.has(idx(s, x + dx, y)) || this.onRoad.has(idx(s, x, y + dy)))) continue;
-          const n = idx(s, x + dx, y + dy);
-          if (this.onRoad.has(n) && n !== from) ways.push(n);
-        }
-      const go = ways.length ? ways[Math.floor(Math.random() * ways.length)] : from;
-      c.road = { from: to, to: go };
-      c.tx = (go % w) * TILE + TILE / 2;
-      c.ty = Math.floor(go / w) * TILE + TILE / 2;
-      c.wait = go === to ? 5 : 0;
+      const ways = (this.net?.next(to) ?? []).filter((n) => this.onRoad.has(n) && n !== from);
+      const go = ways.length ? ways[Math.floor(Math.random() * ways.length)] : from, bends = this.net?.way(to, go);
+      c.road = { from: to, to: bends ? go : to };
+      if (!bends) { c.wait = 5; return; }
+      c.way = bends.slice(1);
+      [c.tx, c.ty] = c.way.shift()!;
+      c.wait = 0;
       return;
     }
     if (c.boat) {

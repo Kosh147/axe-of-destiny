@@ -657,6 +657,7 @@ button[data-action="end"].ready {
 /* ─── 0.22: choosing a game ───────────────────────────────────────────── */
 .game-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 10px 0 14px; }
 #modal:has(.game-cards) { max-width: 860px; }
+#modal:has(.game-card:nth-child(4)) { max-width: 1100px; }
 #modal .game-card { display: flex; flex-direction: column; align-items: stretch; padding: 0; overflow: hidden; text-align: left; white-space: normal; }
 .game-card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: filter 0.2s; }
 .game-card:hover img, .game-card:focus-visible img { filter: brightness(1.2); }
@@ -700,6 +701,11 @@ button[data-action="end"].ready {
 #minimap.folded #minimap-fold { position: static; }
 #modal:has(.realm) { width: min(720px, 94vw); max-width: 720px; }
 .realm { min-height: 300px; }
+/* A world taller than wide keeps to the height of the window. */
+@media not (pointer: coarse) {
+  #modal #world-map.tall { width: auto; max-width: 100%; max-height: calc(100vh - 350px); margin: 0 auto; }
+  #minimap canvas.tall { width: 150px; }
+}
 #world-map { width: 100%; height: auto; display: block; cursor: crosshair; border: 1px solid #8a6a3e; touch-action: none; }
 .realm-list { width: 100%; border-collapse: collapse; }
 .realm-list th { text-align: left; font-weight: normal; font-size: 12px; color: #6b5536; padding: 2px 6px; }
@@ -757,3 +763,10 @@ button[data-action="end"].ready {
 .help-row p { margin: 1px 0 0; font-size: 13.5px; line-height: 1.35; }
 .title-screen .menu .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .title-screen .menu .pair button { padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+
+/* ─── The way out of a dialog, always in the same corner ─── */
+#modal .corner { position: sticky; top: -6px; height: 0; z-index: 6; display: flex; justify-content: flex-end; }
+#modal .corner .shut { width: 34px; height: 34px; min-height: 0; margin: -10px -14px 0 0; padding: 0; flex: none; display: grid; place-items: center; border-radius: 50%; }
+#modal .corner .shut svg.ico { width: 18px; height: 18px; margin: 0; }
+#modal > .corner ~ h2:first-of-type { padding-right: 26px; }
+#modal > .buttons:empty { margin-top: 0; }

@@ -79,7 +79,7 @@ export const HELMETS = { tower, horsetail, orcpot, star, ashcrown };
 // ─── Beasts and warriors ───────────────────────────────────────────────────
 
 /** An elk at a walk, with a crown of antlers; `saddle` in the rider's colour. */
-function elk(g: Graphics, r: number, dir: number, color: number): void {
+export function elk(g: Graphics, r: number, dir: number, color: number): void {
   const { u, P, flat, blob, ink } = pens(r, dir);
   const COAT = 0x8a6a48, PALE = 0xcdb491;
   const leg = (pts: Pt[], c: number) => {
@@ -235,7 +235,7 @@ export const FIGURES: Partial<Record<UnitType, Painter>> = {
   hero: (g, r, dir, color) => warrior(g, r * 1.04, dir, color, { helmet: 'circlet', plate: STEEL, tunic: color, shield: true, drop: true, weapon: 'sword', beard: 0x6a4a2a, hair: 0x5a3c22, longHair: true, bulk: 1.12, mail: true, cloak: shade(color, -0.45), trim: GOLD, scabbard: true }, 'man'),
   elfLord: (g, r, dir, color) => {
     g.circle(0, -4 * (r / 18), 17 * (r / 18)).fill({ color: 0xdfeaff, alpha: 0.13 });
-    warrior(g, r * 1.08, dir, color, { helmet: 'star', plate: 0xe6edf2, tunic: mix(color, 0xeef2f6, 0.4), weapon: 'sword', hair: 0x3a2c22, longHair: true, cloak: mix(color, 0x9fb4c8, 0.5), mail: true, trim: 0xe6edf2 }, 'elf');
+    warrior(g, r * 1.08, dir, color, { helmet: 'star', plate: 0xe6edf2, tunic: mix(color, 0xeef2f6, 0.4), weapon: 'elfbow', aiming: true, quiver: true, hair: 0x3a2c22, longHair: true, cloak: mix(color, 0x9fb4c8, 0.5), mail: true, trim: 0xe6edf2 }, 'elf');
   },
   jotun: (g, r, dir, color) => {
     g.circle(0, -4 * (r / 18), 17 * (r / 18)).fill({ color: 0xff7a1f, alpha: 0.1 });

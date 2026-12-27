@@ -16,6 +16,7 @@ import '../content/sayings';
 import '../i18n/i18n';
 import '../ui/opening';
 import '../render/fogArt';
+import '../audio/music';
 import '../ui/ornaments';
 import { UNITS } from '../data/units';
 import { EMBLEMS } from '../ui/art';
@@ -66,7 +67,7 @@ describe('Modifications', () => {
     expect(() => useMod('nowhere')).toThrow();
   });
 
-  it.each([BASE, 'slavic', 'arda'])('a god stands on the same tier in every tree, and nobody asks for help in the last task (%s)', (mod) => {
+  it.each([BASE, 'slavic', 'arda', 'britain'])('a god stands on the same tier in every tree, and nobody asks for help in the last task (%s)', (mod) => {
     useMod(mod);
     const tiers = new Map<string, Set<number>>();
     for (const q of QUESTS) tiers.set(q.god, (tiers.get(q.god) ?? new Set()).add(q.tier));
@@ -194,6 +195,66 @@ describe('The Tale of Arna', () => {
 
   it('is played by the computer for three years', () => {
     const s = newGame(opts({ mod: 'arda' }));
+    for (let i = 0; i < 3 * 12 * 4 && !s.over; i++) { playAiTurn(s); endTurn(s); }
+    expect(s.players.some((p) => p.stats.battlesWon > 0)).toBe(true);
+    expect(s.players.flatMap((p) => p.quest.completed).every((q) => QUEST_BY_ID.has(q))).toBe(true);
+  }, 90000);
+});
+
+describe('The Matter of Britain', () => {
+  it('asks and gives exactly what the saga does', () => {
+    const others = [undefined, 'slavic', 'arda'].map((m) => tableOf<QuestDef[]>('quests', m)), own = tableOf<QuestDef[]>('quests', 'britain'), base = others[0];
+    const bones = (q: QuestDef) => ({ path: q.path, tier: q.tier, final: q.final, objective: q.objective, rewards: q.rewards.map((r) => (r.type === 'item' ? { ...r, item: { ...r.item, name: '' } } : r.type === 'blessing' ? { ...r, blessing: { ...r.blessing, name: '' } } : r)) });
+    expect(own.map(bones)).toEqual(base.map(bones));
+    expect(new Set([...own, ...others.flat()].map((q) => q.id)).size).toBe(4 * 88);
+    expect(own.filter((q) => base.some((b) => b.title === q.title || b.text === q.text)).map((q) => q.id)).toEqual([]);
+    const strength = (mod?: string) => Object.values(tableOf<typeof UNITS>('units', mod)).map(({ name, plural, short, kin, fastIn, ...rest }) => rest);
+    expect(strength('britain')).toEqual(strength());
+  });
+
+  it('gives every god a home, a face and a sign, and borrows few from other peoples', () => {
+    useMod('britain');
+    const faces = tableOf<Record<string, object>>('portraits', 'britain'), signs = tableOf<Record<string, string>>('godEmblems', 'britain');
+    for (const q of QUESTS) {
+      expect(faces[q.god], q.god).toBeTruthy();
+      expect(EMBLEMS[signs[q.god]], q.god).toBeTruthy();
+      expect(portrait(q.god, q.path), q.god).toMatch(/[ᚁ-ᚚ]/);
+    }
+    for (const p of PATHS) expect(new Set(QUESTS.filter((q) => q.path === p.id).map((q) => godHome(q.god, p.id)).filter((h) => h !== p.id)).size, p.id).toBeLessThanOrEqual(2);
+    for (const k of Object.keys(tableOf<object>('scenes', 'britain')) as SceneKind[]) expect(sceneUrl(k), k).toBeTruthy();
+  });
+
+  it('is played on the British Isles, a sheet taller than wide, where every seat lies by one sea', () => {
+    for (const mapSize of ['small', 'large'] as const) {
+      const s = newGame(opts({ mod: 'britain', world: 'europe', mapSize }));
+      expect([s.width, s.height, s.year]).toEqual([64, 96, 600]);
+      expect(s.terrain).toHaveLength(64 * 96);
+      const seats = PATHS.map((p) => s.settlements.find((t) => t.id === s.players.find((q) => q.path === p.id)!.capitalId)!);
+      expect(seats.map((c) => c.name)).toEqual(['Caerleon', 'Tara', 'Craig Phadrig', 'Cantwaraburh']);
+      // Everywhere a ship can come from the north-west corner.
+      const sea = new Set<number>([0]), next = [[0, 0]];
+      expect(s.terrain[0]).toBe('ocean');
+      while (next.length) {
+        const [x, y] = next.pop()!;
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+          const X = x + dx, Y = y + dy, i = Y * s.width + X;
+          if (X < 0 || Y < 0 || X >= s.width || Y >= s.height || sea.has(i) || s.terrain[i] !== 'ocean') continue;
+          sea.add(i);
+          next.push([X, Y]);
+        }
+      }
+      for (const c of seats) {
+        let near = false;
+        for (let dx = -8; dx <= 8; dx++) for (let dy = -8; dy <= 8; dy++) if (sea.has((c.y + dy) * s.width + c.x + dx)) near = true;
+        expect(near, c.name).toBe(true);
+      }
+    }
+    const e = newGame(opts({ mod: 'arda', world: 'europe' }));
+    expect([e.width, e.height]).toEqual([96, 64]);
+  });
+
+  it.each(['random', 'europe'] as const)('is played by the computer for three years (%s)', (world) => {
+    const s = newGame(opts({ mod: 'britain', world }));
     for (let i = 0; i < 3 * 12 * 4 && !s.over; i++) { playAiTurn(s); endTurn(s); }
     expect(s.players.some((p) => p.stats.battlesWon > 0)).toBe(true);
     expect(s.players.flatMap((p) => p.quest.completed).every((q) => QUEST_BY_ID.has(q))).toBe(true);

@@ -52,3 +52,16 @@ Made by `engrave.py` as well, from the paintings listed in `docs/paintings/READM
 | bard | A quest fulfilled | Martin, The Bard |
 | pandemonium | A monster’s lair | Martin, Pandemonium |
 | vesuvius | The tale won | Wright of Derby, Vesuvius from Portici |
+
+## The Matter of Britain
+
+Made by `engrave.py` as well, from the paintings listed in `docs/paintings/README.md`, all free of copyright.
+
+| Picture | Event | Painting |
+|---|---|---|
+| riders | A battle won | Duncan, The Riders of the Sidhe |
+| lastbard | A battle lost | Jones, The Bard |
+| avalon | A hero slain | Burne-Jones, The Last Sleep of Arthur in Avalon |
+| excalibur | A quest fulfilled | Duncan, The Taking of Excalibur |
+| tantallon | Lost at sea, a storm | Nasmyth, A View of Tantallon Castle |
+| stonehenge | The tale won | Constable, Stonehenge |

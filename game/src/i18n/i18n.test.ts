@@ -148,3 +148,23 @@ describe('The Tale of Arna', () => {
     await inTale('ru', () => expect(texts().map((x) => translate(x)).filter((x) => sever.test(x))).toEqual([]));
   });
 });
+
+describe('The Matter of Britain', () => {
+  const inTale = async (l: 'en' | 'ru', fn: () => void) => { await i18n.setLang(l); useMod('britain'); try { fn(); } finally { useMod(BASE); await i18n.setLang('en'); } };
+  const texts = () => [...new Set([...allTexts(), ...EUROPE_TOWNS.map((x) => x.name), ...DEFAULT_NAMES, FILM.title, FILM.aria, FILM.year.replace('{year}', '600'), FILM.dream, FILM.thunder, FILM.quest])];
+
+  it('has every text in Russian', () => inTale('ru', () => {
+    expect(texts().filter((x) => /[A-Za-z]{2}/.test(translate(x).replace(/\{\w+\}/g, '')))).toEqual([]);
+    expect(translate('Owain of the Britons, path of the red dragon, has laid a hand on the standing stone and sworn. “We are still here.”'))
+      .toBe('Овайн из рода бриттов, путь Красного Дракона, кладёт руку на стоячий камень и клянётся. «Мы всё ещё здесь.»');
+    expect(translate('5 Urisks')).toBe('5 урисков');
+    expect(translate('Your knight attacks their fachan.')).toBe('Ваш рыцарь атакует их фахана.');
+    expect(translate('You need a longship to cross the sea.')).toBe('Чтобы пересечь море, нужен корабль.');
+  }));
+  it('is told without the gods and words of the North', async () => {
+    const north = /\b(Odin|Thor|Freya|Freyr|Loki|Hel|Asgard|Midgard|Valhalla|Valkyr\w*|Norns?|jarls?|skalds?|longships?|runes?|Vikings?|sagas?|jotuns?|J\u00f6tnar|\u00c6sir|Vanir|Dvergar|draugr|berserkers?|trolls?|dwar(f|ves)|elf|elves)\b/i;
+    await inTale('en', () => expect(texts().map((x) => translate(x)).filter((x) => north.test(x))).toEqual([]));
+    const sever = /(?<!\p{L})(Один(а|у|ом)(?!\p{L})|Тор(?!\p{L})|Фрей|Локи|Асгард|Вальхалл|валькири|норн|ярл|скальд|драккар|рун(а|ы|ный)|викинг|саг(а|и|у)|альв|ётун|цверг|тролл|драуг(?!л)|берсерк)/iu;
+    await inTale('ru', () => expect(texts().map((x) => translate(x)).filter((x) => sever.test(x))).toEqual([]));
+  });
+});

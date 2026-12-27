@@ -2,10 +2,10 @@
 
 A browser turn-based strategy game about Viking chieftains and the Norse gods. It is inspired by *Hammer of the Gods* (1994).
 
-> **Not affiliated with** *Hammer of the Gods*, New World Computing, Holistic Design or their successors. Axe of Destiny is a fan project: all of its code, art, sound effects and text are original, the music is freely licensed ([credits](public/music/CREDITS.md)), the event pictures are public-domain drawings from 1899 ([sources](docs/scenes/README.md)), the title screen and opening film show public-domain paintings ([sources](docs/paintings/README.md)), the narrator is a computer-made voice from free models ([sources](docs/voice/README.md)), and none of the original game's files are used.
+> **Not affiliated with** *Hammer of the Gods*, New World Computing, Holistic Design or their successors. Axe of Destiny is a fan project: all of its code, art and text are original, the music is freely licensed ([credits](public/music/CREDITS.md)), the sound effects are mixed from free recordings ([sources](docs/sounds/README.md)), the event pictures are public-domain drawings from 1899 ([sources](docs/scenes/README.md)), the title screen and opening film show public-domain paintings ([sources](docs/paintings/README.md)), the narrator is a computer-made voice from free models ([sources](docs/voice/README.md)), and none of the original game's files are used.
 The design is in [docs/DESIGN.md](docs/DESIGN.md).
 
-The Extended rules can be played as more than one game: the Northern saga, the Slavic tale of Perun, Baba Yaga and Koschei, or the Tale of Arna, a high fantasy of elves, dwarves and a growing Shadow. [docs/MODS.md](docs/MODS.md) tells how to make another.
+The Extended rules can be played as more than one game: the Northern saga, the Slavic tale of Perun, Baba Yaga and Koschei, the Tale of Arna, a high fantasy of elves, dwarves and a growing Shadow, or the Matter of Britain, with Britons, Gaels, Picts and Saxons on a map of the British Isles. [docs/MODS.md](docs/MODS.md) tells how to make another.
 
 ## Run
 

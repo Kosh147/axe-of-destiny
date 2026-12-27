@@ -11,13 +11,14 @@ This is not an open-source licence. The source code is published so that it can 
 2. What you may not do without written permission from the copyright holder
    You may not copy, change, publish, distribute, host, sell, rent or sublicense the game or any part of it, make other works
    from it, or use any part of it in another work, commercial or not. This covers the code, texts, translations, rules, maps,
-   names, drawings, sound effects and the design of the game,
+   names, drawings and the design of the game,
    as far as the law protects them.
 
 3. The work of others
    Some parts belong to other people, or to nobody, and are not covered by the terms above. They keep their own licences,
    and nothing here limits what those licences allow:
    - the music: game/public/music/CREDITS.md (CC BY 4.0 and CC0);
+   - the recordings that the sound effects were mixed from: game/docs/sounds/README.md (CC0 and CC BY 3.0);
    - the old pictures and paintings, in the public domain: game/docs/scenes/README.md and game/docs/paintings/README.md;
    - the models of the narrator's voice: game/docs/voice/README.md;
    - the software libraries, under the licences that come with them (licenses.md in the published game).

@@ -209,6 +209,7 @@ describe('quests', () => {
 
   it('offerings take gold up to what the god asks', () => {
     const s = game();
+    s.settings.difficulty = 'hard';
     const p = s.players[0];
     p.quest.completed.push('aesir.volund', 'aesir.tjalfi', 'aesir.ratatosk', 'aesir.sif');
     expect(chooseQuest(s, 0, 'aesir.groa')).toBeNull();

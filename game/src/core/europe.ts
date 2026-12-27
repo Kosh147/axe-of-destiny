@@ -7,12 +7,12 @@ import { tileHash } from './rng';
 import type { PathId, TerrainId } from './types';
 import { moddable } from './mods';
 
-export const EUROPE = { width: 96, height: 64 } as const;
-const LON0 = -12, LON1 = 42, LAT0 = 71, LAT1 = 35;
-const toX = (lon: number) => ((lon - LON0) / (LON1 - LON0)) * EUROPE.width;
-const toY = (lat: number) => ((LAT0 - lat) / (LAT0 - LAT1)) * EUROPE.height;
-const toLon = (x: number) => LON0 + (x / EUROPE.width) * (LON1 - LON0);
-const toLat = (y: number) => LAT0 - (y / EUROPE.height) * (LAT0 - LAT1);
+/** The sheet the world is drawn on: its size in tiles, and the degrees at its edges. */
+export const EUROPE = moddable('worldSheet', { width: 96, height: 64, west: -12, east: 42, north: 71, south: 35 });
+const toX = (lon: number) => ((lon - EUROPE.west) / (EUROPE.east - EUROPE.west)) * EUROPE.width;
+const toY = (lat: number) => ((EUROPE.north - lat) / (EUROPE.north - EUROPE.south)) * EUROPE.height;
+const toLon = (x: number) => EUROPE.west + (x / EUROPE.width) * (EUROPE.east - EUROPE.west);
+const toLat = (y: number) => EUROPE.north - (y / EUROPE.height) * (EUROPE.north - EUROPE.south);
 
 type Poly = [number, number][];
 
