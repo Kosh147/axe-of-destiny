@@ -24,7 +24,7 @@ import { tip } from './tooltip';
 import { sayingFor } from '../content/sayings';
 import { FILM, PAINTINGS, paintingUrl, playOpening, storyboard, setTitleScene, titleScene, wakeTitleScene } from './opening';
 import {
-  applyVictory, attack, backAboard, buyShip, joinInto, canColonize, canColonizeHere, colonize, defendersAt, endTurn, moveArmy,
+  applyVictory, attack, backAboard, buyShip, joinInto, canColonize, canColonizeHere, colonize, defendersAt, endTurn, endingTurn, moveArmy,
   finishAttack, STANDS, type Stand, gloryDraw, incomeOf, joinAll, prepareBattle, recruit, recruitableFor, splitAll, splitArmy, targetNameAt, VICTORY_INFO, victoryChoices, type VictoryChoice,
 } from '../core/actions';
 import { BattleScreen } from './battleScreen';
@@ -34,7 +34,8 @@ import { aiTurn, warMood, type AiBeat } from '../core/ai';
 import type { BattleResult } from '../core/battle';
 import { gloryFor, SHAME, shameOf, standingOf } from '../core/glory';
 import { RIVAL_WORDS, TEMPERS } from '../content/rivals';
-import { sound } from '../audio/sound';
+import { prepareSally, type SallyBeat } from '../core/castles';
+import { sound, SOUND_CREDITS } from '../audio/sound';
 import { LICENSE_URL, TRACKS } from '../audio/music';
 import {
   BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, castleName, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
@@ -75,7 +76,7 @@ import { SPELLS } from '../data/spells';
 import type { Army, BuildingId, Deal, GameState, Item, ItemSlot, MapSize, MapSpell, PathId, Point, SailMode, Settlement, ShipMagic, Term, Unit, UnitType } from '../core/types';
 import {
   shipToBoard,
-  armiesAt, armyById, besieged, canStillMove, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
+  armiesAt, armyById, besieged, awaitsOrders, canStillMove, exhaust, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
 import { ARMY_MAX, SHIP_COST, UNITS } from '../data/units';
@@ -215,6 +216,7 @@ export class Controller {
     document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) =>
       btn.addEventListener('click', () => this.onAction(btn.dataset.action!)));
     window.addEventListener('keydown', (e) => this.onKey(e));
+    $('modal-backdrop').addEventListener('click', (e) => { if (this.wayOut && e.target === e.currentTarget) $('modal').querySelector<HTMLElement>('.shut')?.click(); });
     $('import-file').addEventListener('change', (e) => this.onImport(e));
     if (isTouch()) this.bindPhone();
     // How long a saga takes at the table, for the hall of fame.
@@ -252,6 +254,7 @@ export class Controller {
   private measureCover(): void {
     const none = { top: 0, right: 0, bottom: 0, left: 0 };
     if (!isPhone()) { this.view.covered = none; return; }
+    this.view.lee = 0;
     const top = $('topbar').getBoundingClientRect().bottom, panel = $('panel').getBoundingClientRect();
     this.view.covered = isUpright() ? { ...none, top, bottom: window.innerHeight - panel.top } : { ...none, top, right: window.innerWidth - panel.left };
   }
@@ -365,8 +368,81 @@ export class Controller {
 
   private async endTurnClicked(): Promise<void> {
     if (!this.s || this.modalOpen || this.marching || this.settleLater()) return;
-    endTurn(this.s);
+    await this.closeTurn(this.s);
     await this.finishTurn();
+  }
+
+  /** End the turn. If a castle's garrison rides out against the player, they may command the defence themselves. */
+  private async closeTurn(s: GameState): Promise<void> {
+    const me = s.current, steps = endingTurn(s);
+    let answer: BattleResult | undefined;
+    this.marching = true;
+    this.seat = me;
+    this.selectedArmyId = this.pending = this.info = null;
+    try {
+      for (;;) {
+        const step = steps.next(answer);
+        answer = undefined;
+        if (step.done) break;
+        const b = step.value;
+        if (b.t === 'ride') answer = await this.meetSally(s, b);
+        else await this.showSally(s, b);
+      }
+    } finally {
+      this.marching = false;
+      this.seat = null;
+    }
+  }
+
+  private async meetSally(s: GameState, { castle, at }: Extract<SallyBeat, { t: 'ride' }>): Promise<BattleResult | undefined> {
+    const me = this.me, name = castleName(s, castle), st = settlementById(s, at.settlementId), wall = st ? wallFactor(st) : 0;
+    const lord = castle.owner === null ? null : s.players[castle.owner], color = lord?.color ?? INDEPENDENT_COLOR;
+    this.focusOn(at.x, at.y);
+    this.refreshView();
+    sound.play('horn');
+    const fight = await new Promise<boolean>((done) => {
+      this.modal(`
+        <h2>${st ? `${esc(st.name)} is under attack!` : 'Your warriors are under attack!'}</h2>
+        <p>The garrison of ${esc(name)} rides out.</p>
+        ${dividerSvg()}
+        <div class="versus">
+          <div class="side">${shieldSvg(hex(color), lord?.path ?? '')}${lord ? `<div>${named(lord)}</div>` : ''}${this.figureRow(castle.garrison, color)}</div>
+          <div class="vs">${icon('sword', 'ico big')}${wall ? chip('wall', `−${wall * 100}%`, 'Your walls|Their arrows hit less often, and they must break the gate to get in') : ''}</div>
+          <div class="side">${shieldSvg(hex(me.color), me.path)}<div>${named(me)}</div>${this.figureRow(at.units, me.color)}</div>
+        </div>`,
+      [
+        { label: 'Auto-resolve', onClick: () => done(false) },
+        { label: 'Defend!', cls: 'primary', onClick: () => done(true) },
+      ]);
+    });
+    if (!fight) return undefined;
+    this.modalOpen = true;
+    sound.setMood('battle', me.path, st ? 'battle.siege' : 'battle.field');
+    const result = await this.battleScreen.run(s, prepareSally(s, castle, at, me.id), {
+      attackerName: capFirst(name), attackerColor: color, attackerRace: lord ? RACE_OF_PATH[lord.path] : 'man',
+      defenderName: st?.name ?? me.name, defenderColor: me.color, defenderRace: RACE_OF_PATH[me.path],
+    });
+    this.modalOpen = false;
+    sound.setMood('map', me.path, this.seasonCue());
+    return result;
+  }
+
+  private async showSally(s: GameState, { castle, battle, place, loot }: Extract<SallyBeat, { t: 'fought' }>): Promise<void> {
+    const held = !battle.attackerWon;
+    this.refreshView();
+    sound.play(held ? 'victory' : 'defeat');
+    await new Promise<void>((done) => {
+      this.modal(`
+        ${eventScene(held ? 'victory' : 'defeat', hex(this.me.color))}
+        <h2>${held ? 'We held!' : 'We were defeated'}</h2>
+        <p>The garrison of ${esc(castleName(s, castle))} ${held ? 'was beaten back.' : place ? `raided ${esc(place)} and carried off ${loot} gold.` : 'is back behind its walls.'}</p>
+        <div class="kv">
+          <span>You lost</span><span>${summarize(battle.defenderLosses)}</span>
+          <span>They lost</span><span>${summarize(battle.attackerLosses)}</span>
+        </div>
+        ${battle.retreated?.[1] ? `<p class="muted small">Your warriors ran from the field, and it is talked of: glory −${SHAME.retreat}.</p>` : ''}`,
+      [{ label: 'Close', cls: 'primary', onClick: () => done() }]);
+    });
   }
 
   /** Let the computer chieftains play until a human's turn comes round. */
@@ -830,7 +906,7 @@ export class Controller {
    * Armies told to wait come last, in the order they were told. */
   private readyArmies(): Army[] {
     const s = this.game;
-    const ready = s.armies.filter((a) => a.owner === s.current && canStillMove(s, a) && !a.hold && !this.skipped.has(a.id));
+    const ready = s.armies.filter((a) => a.owner === s.current && awaitsOrders(s, a) && !a.hold && !this.skipped.has(a.id));
     const w = (a: Army) => this.waited.indexOf(a.id);
     return [...ready.filter((a) => w(a) < 0), ...ready.filter((a) => w(a) >= 0).sort((a, b) => w(a) - w(b))];
   }
@@ -906,6 +982,7 @@ export class Controller {
 
   private render(): void {
     if (!this.s) return;
+    if (!isPhone()) this.view.lee = $('panel').offsetWidth + 60;
     if (!this.modalOpen && !this.marching) this.reboard();
     applyTheme(this.me.path);
     this.renderTopbar();
@@ -1322,7 +1399,7 @@ export class Controller {
     const [cls, state, text] = a.sky ? ['sky', 'flying', 'Flying ship|Sails over land and sea alike, fast as a ship at sea|No storm can reach it']
       : sea ? ['sea', 'at sea', `${SHIP_TIP(a)}|Sailing`]
       : isGreatRiver(s, i) || (a.magic === 'river' && s.rivers[i]) ? ['sea', 'on the river', `${SHIP_TIP(a)}|Rowing up the river, as fast as at sea`]
-      : ['land', 'carried', `${SHIP_TIP(a)}|Carried overland: +1 per step|Great rivers can be sailed`];
+      : ['land', 'carried', `${SHIP_TIP(a)}|Carried overland: +2 per step|Great rivers can be sailed`];
     return `<div class="shipbar ${cls}" ${tip(text)}>${shipPic(hex(this.me.color), a)}<div><b>${capFirst(shipWord(a))}</b><span>${state}</span></div>
       ${sea ? '' : `<button class="ibtn" data-panel="leaveship" ${tip(`Leave the ${shipWord(a)} here|Walk on without carrying it: no +1 for every step on land|Any group of yours can take it up again|A foe who finds it unguarded burns it`)}>${icon('leaveship')}</button>`}</div>`;
   }
@@ -1599,7 +1676,18 @@ export class Controller {
     box.innerHTML = `${html}<div class="buttons"></div>`;
     if (isPhone()) box.scrollTop = 0;
     const bar = box.querySelector('.buttons')!;
+    // The way out is always in the same corner. Only a dialog that asks something also has it among the answers.
+    const out = buttons.find((b) => b.label === 'Close') ?? buttons.find((b) => b.label === 'Cancel');
+    this.wayOut = !!out && buttons.length === 1;
+    if (out) {
+      box.insertAdjacentHTML('afterbegin', `<div class="corner"><button type="button" class="shut" data-cancel="1" aria-label="${translate(out.label)}">${icon('cross')}</button></div>`);
+      box.querySelector('.shut')!.addEventListener('click', async () => {
+        const page = box.firstElementChild, keep = (await out.onClick?.()) === false;
+        if (!keep && box.firstElementChild === page) this.closeModal();
+      });
+    }
     for (const b of buttons) {
+      if (b.label === 'Close' || this.wayOut) continue;
       const btn = document.createElement('button');
       const ic = BUTTON_ICONS[b.label];
       btn.innerHTML = `${ic ? icon(ic) : ''}${esc(b.label)}`;
@@ -1615,6 +1703,9 @@ export class Controller {
     this.modalOpen = true;
     return box;
   }
+
+  /** The dialog open now only tells something: a click beside it closes it too. */
+  private wayOut = false;
 
   private closeModal(): void {
     // Back to the game under the menus, whichever was being looked at.
@@ -1733,9 +1824,11 @@ export class Controller {
       </div>
       ${isTouch() ? '' : '<p class="muted small">Press <b>M</b> at any time to mute or unmute.</p>'}
       ${now ? `<p class="muted small"><span>Now playing</span>: <b data-raw>${esc(now.title)} — ${esc(now.by)}</b></p>` : ''}
-      <details class="small music-credits"><summary>Music credits</summary>
+      <details class="small music-credits"><summary>Music and sound credits</summary>
         <p class="muted">The tracks were compressed and levelled for the game.</p>
         <ul data-raw>${Object.values(TRACKS).map((t) => `<li>“${esc(t.title)}” — <a href="${t.url}" target="_blank" rel="noopener">${esc(t.by)}</a>, <a href="${LICENSE_URL[t.license]}" target="_blank" rel="noopener">${t.license}</a></li>`).join('')}</ul>
+        <p class="muted">The sounds were mixed for the game from these recordings:</p>
+        <ul data-raw>${SOUND_CREDITS.map((c) => `<li>“${esc(c.title)}” — <a href="${c.url}" target="_blank" rel="noopener">${esc(c.by)}</a>, ${c.license}</li>`).join('')}</ul>
       </details>
       <p class="muted small">The narrator’s voice is computer-made, with the free Kokoro and Piper voices.</p>
       <details class="small music-credits"><summary>Picture credits</summary>
@@ -2219,7 +2312,8 @@ export class Controller {
       </div>
       <p class="muted small">What you have taken stays yours while your warriors camp beside it.</p>`,
     [
-      { label: 'Hold here', onClick: () => this.render() },
+      // To hold what is taken is a month's work.
+      { label: 'Hold here', onClick: () => { if (a) exhaust(a); this.letGo(); this.render(); } },
       ...(next ? [{ label: `Send in the next group (${next.units.length})`, cls: fresher ? 'primary' : undefined, onClick: on(next.id) }] : []),
       ...(a && a.moves > 0 ? [{ label: `Press on (${a.units.length})`, cls: fresher ? undefined : 'primary', onClick: on(armyId) }] : []),
     ]));

@@ -142,6 +142,7 @@ describe('spoils', () => {
 
   it('Loki takes a capital, or four greater places of rivals, each of them once', () => {
     const s = game(), q = QUESTS.find((x) => x.id === 'aesir.loki')!, me = s.players.findIndex((p) => p.path === 'aesir'), foe = (me + 1) % 4;
+    s.settings.difficulty = 'hard';
     s.players[me].quest.baseline = { ...s.players[me].stats };
     expect(progress(s, me, q.objective)).toEqual({ value: 0, target: 4 });
     expect(describeObjective(q.objective)).toMatch(/capital, or 4 of their settlements with 25 families or more/);

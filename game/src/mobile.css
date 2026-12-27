@@ -159,9 +159,9 @@
 
   /* The gods: one god at a time, or the whole tree. */
   .gods-title { text-align: left; }
-  #modal .gods-title { padding-right: 122px; font-size: 18px; line-height: 1.1; }
+  #modal .gods-title { padding-right: 164px; font-size: 18px; line-height: 1.1; }
   .gods-title > span { display: none; }
-  .gods-flip { position: absolute; top: 8px; right: 12px; min-height: 36px; padding: 4px 12px; font-size: 14px; }
+  .gods-flip { position: absolute; top: 8px; right: 54px; min-height: 36px; padding: 4px 12px; font-size: 14px; }
   .gods-layout, .gods-layout .quest-detail { display: block; }
   .gods-layout:not(.whole) .tree, #modal .gods-lore { display: none; }
   .gods-layout.whole .quest-detail > :not(.buttons), .gods-layout.whole [data-q] { display: none; }
@@ -338,8 +338,9 @@
     .slot.empty { flex-direction: column; }
     #modal:has(> .gear-hero) > h2 { margin-bottom: 0; }
     .choice.card img.scene { height: 30dvh; }
-    .game-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .game-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .game-card img { aspect-ratio: auto; height: 23dvh; }
+    .game-card .small { font-size: 12px; line-height: 1.25; }
     #modal .game-card .game-text { padding: 4px 9px 6px; gap: 2px; }
     .game-cards { margin: 4px 0; }
     /* The answers beside the heading leave the height to the rest. */
@@ -503,4 +504,18 @@
 @media (pointer: coarse) and (orientation: portrait) and (max-height: 700px) {
   #modal .title-screen .tagline { display: none; }
   #modal .title-screen .logo-h svg { max-height: 130px; }
+}
+
+/* ─── 0.38: the ✕ in the corner ──────────────── */
+@media (pointer: coarse) {
+  #modal .corner { top: 0; }
+  #modal .corner .shut { width: 40px; height: 40px; margin: -4px -8px 0 0; }
+  #modal > .corner ~ h2:first-of-type { padding-right: 36px; }
+}
+@media (pointer: coarse) and (max-height: 500px) and (orientation: landscape) {
+  /* The tabs of the realm run the whole width: the last of them leaves room for it. */
+  #modal:has(> .corner) > .realm-tabs { margin-right: 36px; }
+  /* In two columns it stands above both, and takes no row. */
+  #modal:has(> .path-cards, > .dip-table) > .corner { grid-column: 1 / -1; grid-row: 1; justify-self: stretch; }
+  #modal:has(> .path-cards, > .dip-table) > h2 { grid-row: 1; }
 }

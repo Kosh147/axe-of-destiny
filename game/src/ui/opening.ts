@@ -36,6 +36,15 @@ export const PAINTINGS: Record<string, { title: string; by: string; year: number
   departure: { title: 'The Departure', by: 'Thomas Cole', year: 1837 },
   bard: { title: 'The Bard', by: 'John Martin', year: 1817 },
   goblet: { title: 'The Titan’s Goblet', by: 'Thomas Cole', year: 1833 },
+  // The Matter of Britain.
+  highlands: { title: 'Scottish Highlands', by: 'Gustave Doré', year: 1875 },
+  avalon: { title: 'The Last Sleep of Arthur in Avalon', by: 'Edward Burne-Jones', year: 1898 },
+  tantallon: { title: 'A View of Tantallon Castle', by: 'Alexander Nasmyth', year: 1816 },
+  stonehenge: { title: 'Stonehenge', by: 'John Constable', year: 1835 },
+  riders: { title: 'The Riders of the Sidhe', by: 'John Duncan', year: 1911 },
+  lastbard: { title: 'The Bard', by: 'Thomas Jones', year: 1774 },
+  excalibur: { title: 'The Taking of Excalibur', by: 'John Duncan', year: 1897 },
+  monarch: { title: 'The Monarch of the Glen', by: 'Edwin Landseer', year: 1851 },
 };
 
 type Weather = 'snow' | 'embers' | 'rain';

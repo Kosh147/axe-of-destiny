@@ -3,7 +3,7 @@ import { castleSallies, underCastles } from './castles';
 import { idx, neighbors } from './grid';
 import { lairsWanted, newLair, wildReturns } from './lairs';
 import { newGame } from './newGame';
-import { checkQuest, chooseQuest } from './quests';
+import { checkQuest, chooseQuest, softened } from './quests';
 import { QUESTS } from '../content/quests';
 import { makeUnit, settlementAt } from './world';
 
@@ -38,7 +38,7 @@ describe('the wild', () => {
       s.lairs = [];
       p.quest.completed = QUESTS.filter((o) => o.path === q.path && o.tier < q.tier).map((o) => o.id);
       expect(chooseQuest(s, p.id, q.id)).toBeNull();
-      expect(s.lairs.filter((l) => l.kind !== 'wyrm').length).toBeGreaterThan((q.objective as { count: number }).count);
+      expect(s.lairs.filter((l) => l.kind !== 'wyrm').length).toBeGreaterThan((softened(s, p.id, q.objective) as { count: number }).count);
     }
     expect(newLair(game())).not.toBeNull();
   });

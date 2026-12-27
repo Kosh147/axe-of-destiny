@@ -6,7 +6,7 @@ import { resolveBattle, type BattleResult } from './combat';
 import type { Inside } from './field';
 import { idx, neighbors } from './grid';
 import { CASTLE_ARMS, CASTLE_BOUNTY, castleName, castleWall, repairGarrisons, seizeCastle } from './building';
-import { castleSallies } from './castles';
+import { sallies, type SallyBeat } from './castles';
 import { captureShip, joinShips, seizeShipsAt } from './ships';
 import { meetAt, travellersMove, type EncounterKind } from './encounters';
 import { rollEvent } from './events';
@@ -469,7 +469,7 @@ function breakLine(s: GameState, a: Army, d: Defenders, x: number, y: number, ba
 }
 
 /** A beaten army that got away moves to a free neighbouring tile it could walk or sail to. */
-function withdraw(s: GameState, da: Army): void {
+export function withdraw(s: GameState, da: Army): void {
   const spots = [...neighbors(s, da.x, da.y)].filter((n) =>
     isFinite(stepCost(s, { ...da, moves: 99 }, n.x, n.y)) && !hostileAt(s, da.owner, n.x, n.y));
   const to = spots.sort((p, q) => Number(!!settlementAt(s, q.x, q.y)) - Number(!!settlementAt(s, p.x, p.y)))[0];
@@ -749,6 +749,9 @@ function musterMilitia(s: GameState, st: Settlement, n: number): void {
     st.militia.push(makeUnit(s, militiaTypeFor(st.militia.length, e.size, st)));
 }
 
+/** How fast independent places grow beside those that a chieftain looks after. */
+const WILD_GROWTH = 0.2;
+
 function growSettlement(s: GameState, st: Settlement): void {
   if (st.sacked > 0) st.sacked--;
   if (st.pop <= 0) return;
@@ -757,7 +760,9 @@ function growSettlement(s: GameState, st: Settlement): void {
   if (st.pop < e.popCap) {
     // Families have children and newcomers settle: faster while there is room, slower near the limit.
     const room = 1 - st.pop / e.popCap;
-    const grow = Math.round((st.pop * 0.045 * room + rand(s) * 0.9) * (st.owner !== null && realmPower(s, st.owner, 'growth') ? GROWTH_POWER : 1));
+    const born = st.pop * 0.045 * room + rand(s) * 0.9;
+    // Nobody clears new fields for a place without a lord: it grows slowly, a family now and then.
+    const grow = st.owner === null ? Math.floor(born * WILD_GROWTH + rand(s)) : Math.round(born * (realmPower(s, st.owner, 'growth') ? GROWTH_POWER : 1));
     st.pop = Math.min(e.popCap, st.pop + grow);
   }
   if (st.owner != null && sizeOf(st.pop) > before)
@@ -858,13 +863,19 @@ function checkEliminations(s: GameState): void {
 
 /** End the current player's turn and start the next living player's turn. */
 export function endTurn(s: GameState): void {
+  const steps = endingTurn(s);
+  while (!steps.next().done);
+}
+
+/** The same step by step: stops where a garrison rides out, so that the player it falls upon can command the defence. */
+export function* endingTurn(s: GameState): Generator<SallyBeat, void, BattleResult | undefined> {
   if (s.over) return;
   backAboard(s, s.current);
   // Quests are judged at the end of the turn in which they are fulfilled.
   if (s.players[s.current].alive) checkQuest(s, s.current);
   if (s.over) return;
   // Garrisons of nearby castles ride out against the armies and villages of whoever has just moved.
-  castleSallies(s, s.current);
+  yield* sallies(s, s.current);
   checkEliminations(s);
   if (s.over) return;
   let next = s.current;

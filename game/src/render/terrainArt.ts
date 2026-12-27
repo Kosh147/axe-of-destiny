@@ -82,8 +82,12 @@ export function tileColor(s: GameState, x: number, y: number, depth: Float32Arra
 
 // ─── Terrain ───────────────────────────────────────────────────────────────
 
+/** The course of a river as it is drawn: how wide it is and how much water it carries at each point. */
+export interface RiverLine { pts: [number, number][]; width: number[]; flow: number[] }
+
 /** What the drawn land is like at any point, in map pixels: the drawn shore wanders off the tiles. */
 export interface Ground {
+  rivers: RiverLine[];
   /** Tiles to the nearest land. */
   depth: Float32Array;
   /** Within `r` of a river. */
@@ -165,7 +169,7 @@ export function drawTerrainArt(g: Graphics, s: GameState): Ground {
 
   // 4. Rivers, cut off where they meet the drawn shore.
   const lf = landField(s);
-  const riverPts = drawRivers(g, s, lf);
+  const { clear: riverPts, rivers } = drawRivers(g, s, lf);
   // Inside the drawn coastline, with a little margin: peaks, trees and fields never hang over the sea.
   const dry = (px: number, py: number) => lf(px / TILE, py / TILE) > 0.12;
   // Points of river per tile, so trees and peaks keep out of the water.
@@ -199,7 +203,7 @@ export function drawTerrainArt(g: Graphics, s: GameState): Ground {
   for (let y = 0; y <= H; y++) g.moveTo(0, y * TILE).lineTo(W * TILE, y * TILE);
   g.stroke({ width: 1, color: 0x000000, alpha: 0.05 });
   g.beginPath();
-  return { depth, wet, dry, shore: lf };
+  return { depth, wet, dry, shore: lf, rivers };
 }
 
 // ─── Coasts ────────────────────────────────────────────────────────────────
@@ -298,7 +302,7 @@ function drawCoasts(g: Graphics, s: GameState, depth: Float32Array): void {
 
 // ─── Rivers ────────────────────────────────────────────────────────────────
 
-function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => number): [number, number][] {
+function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => number): { clear: [number, number][]; rivers: RiverLine[] } {
   const W = s.width;
   const r = s.rivers ?? [];
   const down = (i: number) => {
@@ -441,7 +445,7 @@ function drawRivers(g: Graphics, s: GameState, field: (u: number, v: number) => 
       const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
       keepClear.push([pt[0] - (dy / L) * half, pt[1] + (dx / L) * half], [pt[0] + (dy / L) * half, pt[1] - (dx / L) * half]);
     });
-  return keepClear;
+  return { clear: keepClear, rivers: paths.map((p) => ({ pts: p.pts.slice(0, p.shore + 1), width: p.pts.map((_, k) => look(p, k).w + bank(p, Math.min(k, p.shore))), flow: p.flow })) };
 }
 
 /** Points drawn past the shore, where the mouth fades into the sea, and points before it over which it widens. */

@@ -12,9 +12,10 @@ import { lairName } from '../core/lairs';
 import { ROAMING } from '../core/roaming';
 import { translate } from '../i18n/i18n';
 import type { GameState, Lair, Point, ShipMagic } from '../core/types';
-import { settlementAt, visibleSet } from '../core/world';
+import { visibleSet } from '../core/world';
 import { FogArt } from './fogArt';
-import { drawTerrainArt, seaCanvas } from './terrainArt';
+import { drawRoads, layRoads, type RoadNet } from './roads';
+import { drawTerrainArt, seaCanvas, type Ground } from './terrainArt';
 import { drawBlazes, scorchMark, type Blaze } from './fire';
 import { MapLife } from './mapLife';
 import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
@@ -103,6 +104,8 @@ export class MapView {
   onHover: (p: Point | null) => void = () => {};
   /** How much of each side of the map lies under bars and panels (phones only). */
   covered = { top: 0, right: 0, bottom: 0, left: 0 };
+  /** How far the map's right edge may be drawn in from the screen's, so that nothing need stay under the panel there. */
+  lee = 0;
 
   async init(parent: HTMLElement): Promise<void> {
     await this.app.init({
@@ -282,6 +285,8 @@ export class MapView {
   private drawTerrain(s: GameState): void {
     const land = drawTerrainArt(this.terrainG, s);
     this.depth = land.depth;
+    this.land = land;
+    this.net = null;
     this.life.settle(s, land);
     // The sea beneath, one pixel per tile, smoothed as it is scaled up.
     const old = this.seaSprite.texture;
@@ -378,30 +383,21 @@ export class MapView {
     }
   }
 
+  private net: RoadNet | null = null;
+  private land: Ground | null = null;
+  private roadKey = '';
+  private roadsSeen = '';
+
+  /** The roads are laid out anew only when one has been built, and drawn anew only when more of them is seen. */
   private drawRoads(s: GameState, explored: number[]): void {
-    const g = this.roadG;
-    g.clear();
-    const node = (x: number, y: number) => inBounds(s, x, y) && (!!s.roads[idx(s, x, y)] || !!settlementAt(s, x, y));
-    const segs: [number, number, number, number][] = [];
-    for (let y = 0; y < s.height; y++)
-      for (let x = 0; x < s.width; x++) {
-        if (!s.roads?.[idx(s, x, y)] || !explored[idx(s, x, y)]) continue;
-        for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]]) {
-          const nx = x + dx, ny = y + dy;
-          if (!node(nx, ny)) continue;
-          // Draw each road segment once; always draw into settlements.
-          if (s.roads[idx(s, nx, ny)] && (dy < 0 || (dy === 0 && dx < 0))) continue;
-          // Skip a diagonal when the two orthogonal steps already join the tiles.
-          if (dx && dy && (node(x + dx, y) || node(x, y + dy))) continue;
-          segs.push([x * TILE + TILE / 2, y * TILE + TILE / 2, nx * TILE + TILE / 2, ny * TILE + TILE / 2]);
-        }
-      }
-    for (const [width, color, alpha] of [[7, 0x4a3620, 0.6], [3, 0xc29a5e, 0.95]] as const) {
-      if (!segs.length) break;
-      g.beginPath();
-      for (const [ax, ay, bx, by] of segs) g.moveTo(ax, ay).lineTo(bx, by);
-      g.stroke({ width, color, alpha, cap: 'round', join: 'round' });
-    }
+    const tiles = s.roads.flatMap((r, i) => (r ? [i] : []));
+    const key = `${tiles.join()}|${s.settlements.length}|${s.castles.map((c) => c.id).join()}`, seen = tiles.map((i) => (explored[i] ? 1 : 0)).join('');
+    if (this.net && key === this.roadKey && seen === this.roadsSeen) return;
+    if (!this.net || key !== this.roadKey) this.net = layRoads(s, this.land!, TILE);
+    this.roadKey = key;
+    this.roadsSeen = seen;
+    drawRoads(this.roadG, this.net, (i) => !!explored[i], TILE, s.width);
+    this.life.follow(this.net);
   }
 
   /** Castles and monster lairs. */
@@ -969,13 +965,13 @@ export class MapView {
     if (!s) { this.world.position.set(x, y); return; }
     const sc = this.world.scale.x, margin = 120;
     // What lies under bars and panels (phones only) does not count as view.
-    const clamp = (v: number, size: number, full: number, before: number, after: number) => {
+    const clamp = (v: number, size: number, full: number, before: number, after: number, far = margin) => {
       const view = full - before - after, at = v - before;
-      const lo = Math.min(view - size - margin, margin), hi = Math.max(margin, view - size - margin);
-      return before + (size + 2 * margin > view ? Math.min(margin, Math.max(view - size - margin, at)) : Math.min(hi, Math.max(lo, at)));
+      const lo = Math.min(view - size - far, margin), hi = Math.max(margin, view - size - far);
+      return before + (size + margin + far > view ? Math.min(margin, Math.max(view - size - far, at)) : Math.min(hi, Math.max(lo, at)));
     };
     const c = this.covered;
-    this.world.position.set(clamp(x, s.width * TILE * sc, this.app.screen.width, c.left, c.right), clamp(y, s.height * TILE * sc, this.app.screen.height, c.top, c.bottom));
+    this.world.position.set(clamp(x, s.width * TILE * sc, this.app.screen.width, c.left, c.right, Math.max(margin, this.lee)), clamp(y, s.height * TILE * sc, this.app.screen.height, c.top, c.bottom));
   }
 }
 

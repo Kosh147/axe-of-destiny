@@ -1264,7 +1264,7 @@ export class BattleView {
           if (tok) { this.float('+', tok.root.x, tok.root.y, 0x7ee07e); this.burst(tok.root.x, tok.root.y, 0x9ff0a0, 10); }
           break;
         case 'die':
-          sound.play('death');
+          sound.play(u && WILD.has(u.type) ? 'beast' : 'death');
           if (tok && u) await this.die(tok, u);
           else if (u) { const z = this.center(u.x, u.y); this.decal('fallen', z.x, z.y, this.colors[u.side], { type: u.type, side: u.side }); }
           break;
@@ -1304,7 +1304,7 @@ export class BattleView {
         case 'breach': {
           if (!this.battle || this.battle.wallX === null) break;
           const z = this.center(this.battle.wallX, e.y);
-          sound.play('death');
+          sound.play('build');
           this.drawWall(this.battle);
           this.splinters(z.x, z.y, 18);
           this.dust(z.x, z.y + this.cell * 0.2, 8);
@@ -1344,6 +1344,8 @@ export class BattleView {
 
 // ─── Easing ──────────────────────────────────────────────────────────────
 
+/** Those who do not cry out like people. */
+const WILD: ReadonlySet<string> = new Set(['wolf', 'wyrm', 'serpent', 'spider', 'bear', 'kraken', 'drake', 'troll', 'ogre', 'giant']);
 const easeInOut = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
 const easeOut = (k: number) => 1 - (1 - k) ** 3;
 const easeIn = (k: number) => k * k * k;

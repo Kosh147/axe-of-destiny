@@ -9,9 +9,10 @@ import { UI } from './ui';
 import { unitEntries } from './units';
 import '../../mods';
 import { ardaRussian } from '../../mods/arda/ru';
+import { britainRussian } from '../../mods/britain/ru';
 import { slavicRussian } from '../../mods/slavic/ru';
 
 export const RU: Record<string, string> = { ...RU_EVENTS, ...RU_MEETINGS, ...FLAVOUR, ...questEntries(), ...unitEntries(), ...RULES, ...UI };
 
 /** What each modification says otherwise. */
-export const MOD_RU: Record<string, Record<string, string>> = { slavic: slavicRussian(), arda: ardaRussian() };
+export const MOD_RU: Record<string, Record<string, string>> = { slavic: slavicRussian(), arda: ardaRussian(), britain: britainRussian() };

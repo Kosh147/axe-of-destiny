@@ -400,8 +400,8 @@ function legend(name: string, x: number, y: number, size: number, color: number)
     t.style.letterSpacing = big ? 4 : 2;
     c.addChild(t);
     under = size * 0.85;
-    // A Russian reads the old spelling well enough.
-    if (lang === 'ru' && old) under = 0;
+    // A Russian reads the old spelling well enough, and a name without one is a reading already.
+    if (lang === 'ru' || !old) under = 0;
   }
   if (under) {
     const t = label(name, 0, under, Math.max(11, size * 0.55), color, true);

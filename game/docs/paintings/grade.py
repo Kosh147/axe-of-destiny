@@ -32,6 +32,15 @@ S = {
     'departure': ('departure', 1920, (0.01, 0.01, 0.99, 0.99), 0.84, 0.85),
     'bard': ('bard', 1400, (0.01, 0.01, 0.99, 0.99), 1.0, 0.92),
     'goblet': ('goblet', 1400, (0.02, 0.02, 0.98, 0.98), 0.95, 0.9),
+    # The Matter of Britain
+    'highlands': ('highlands', 1920, (0.005, 0.01, 0.995, 0.99), 0.88, 0.88),
+    'avalon': ('avalon', 1920, (0.005, 0.01, 0.995, 0.99), 1.08, 0.92),
+    'tantallon': ('tantallon', 1600, (0.01, 0.01, 0.99, 0.99), 0.88, 0.88),
+    'stonehenge': ('stonehenge', 1800, (0.035, 0.05, 0.965, 0.95), 0.82, 1.0),
+    'riders': ('riders', 2200, (0.01, 0.015, 0.99, 0.985), 0.9, 0.9),
+    'lastbard': ('lastbard', 1920, (0.005, 0.005, 0.995, 0.995), 0.98, 0.9),
+    'excalibur': ('excalibur', 1800, (0.01, 0.01, 0.99, 0.99), 0.92, 1.0),
+    'monarch': ('monarch', 1500, (0.02, 0.02, 0.98, 0.98), 0.92, 0.9),
 }
 # The naked figures of the Wild Hunt are lost in cloud and shadow, so that the title screen suits everyone.
 # Points of a stroke and its radius, in fractions of the finished picture; then how much light is left,

@@ -42,7 +42,7 @@ export const HEADGEAR: Record<string, (cloak: string) => string> = {
 const leafTuft = (x: number, y: number, k: number, c: string) => `<path d="M${x - 13 * k} ${y + 5 * k} Q${x - 18 * k} ${y - 4 * k} ${x - 9 * k} ${y - 8 * k} Q${x - 5 * k} ${y - 17 * k} ${x + 4 * k} ${y - 12 * k} Q${x + 15 * k} ${y - 13 * k} ${x + 14 * k} ${y - 2 * k} Q${x + 17 * k} ${y + 8 * k} ${x + 5 * k} ${y + 9 * k} Q${x - 5 * k} ${y + 13 * k} ${x - 13 * k} ${y + 5 * k}Z" fill="${c}" ${ln()}/>
   <path d="M${x - 8 * k} ${y} q3 -4 6 0 M${x + 1 * k} ${y - 5 * k} q3 -4 6 0 M${x + 2 * k} ${y + 3 * k} q3 -4 6 0" fill="none" stroke="#fff" stroke-width="1" opacity="0.4"/>`;
 /** An oak with a face in the bark; `hate` for the one that has had enough. */
-const oak = (bark: string, leaf: string, hate = false, axe = false) => (): string => `
+export const oak = (bark: string, leaf: string, hate = false, axe = false) => (): string => `
   <path d="M38 92 Q18 84 16 60 Q12 50 6 46 M16 60 Q22 50 20 40 M82 92 Q102 84 104 58 Q108 48 114 44 M104 58 Q98 48 100 36" fill="none" stroke="#2a1a0c" stroke-width="10" stroke-linecap="round"/>
   <path d="M38 92 Q18 84 16 60 Q12 50 6 46 M16 60 Q22 50 20 40 M82 92 Q102 84 104 58 Q108 48 114 44 M104 58 Q98 48 100 36" fill="none" stroke="${bark}" stroke-width="7" stroke-linecap="round"/>
   ${hate ? '<path d="M40 40 L30 14 M48 34 L46 6 M60 32 L62 4 M72 34 L80 10 M80 40 L94 20 M46 18 L38 10 M62 16 L70 8" stroke="#2a1a0c" stroke-width="5" stroke-linecap="round"/>' : ''}
@@ -75,7 +75,7 @@ const chained = (): string => `<path d="M20 160 Q8 110 28 84 Q22 62 34 40 Q38 58
   ${[[18, 126, 20], [32, 132, 8], [46, 135, -4], [60, 136, 4], [74, 135, -4], [88, 132, -10], [102, 126, -20]].map(([x, y, a]) => `<ellipse cx="${x}" cy="${y}" rx="9" ry="5.6" fill="none" stroke="#2a1a0c" stroke-width="6" transform="rotate(${a} ${x} ${y})"/><ellipse cx="${x}" cy="${y}" rx="9" ry="5.6" fill="none" stroke="#9aa2ad" stroke-width="3.4" transform="rotate(${a} ${x} ${y})"/>`).join('')}`;
 
 /** The dragon of the North's portraits in other scales. */
-const dragon = (skin: string, belly: string) => (): string => `<path d="M18 112 Q24 64 60 56 Q92 50 104 66 L88 70 Q102 76 104 88 L74 86 Q62 104 40 116Z" fill="${skin}" ${ln()}/>
+export const dragon = (skin: string, belly: string) => (): string => `<path d="M18 112 Q24 64 60 56 Q92 50 104 66 L88 70 Q102 76 104 88 L74 86 Q62 104 40 116Z" fill="${skin}" ${ln()}/>
         <path d="M46 62 L36 34 L54 56 M64 56 L62 28 L74 54" fill="#e8dcc0" ${ln(1)}/>
         <path d="M74 86 L78 92 L82 86 L86 92 L90 86 M88 70 L92 66 L96 70" fill="#fff" ${ln(0.6)}/>
         <path d="M72 62 L84 64 L74 68Z" fill="#ffcf3a" ${ln(0.8)}/>
@@ -213,8 +213,8 @@ export const GOD_EMBLEMS: Record<string, string> = {
 
 // ─── Frames ────────────────────────────────────────────────────────────────
 
-const path = (d: string, c: string, w = 1.6) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
-const starCorner = (a: string, b: string) => `<path d="M10 0 L12 8 L20 10 L12 12 L10 20 L8 12 L0 10 L8 8Z" fill="${a}"/><circle cx="10" cy="10" r="2.6" fill="${b}"/>`;
+export const path = (d: string, c: string, w = 1.6) => `<path d="${d}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+export const starCorner = (a: string, b: string) => `<path d="M10 0 L12 8 L20 10 L12 12 L10 20 L8 12 L0 10 L8 8Z" fill="${a}"/><circle cx="10" cy="10" r="2.6" fill="${b}"/>`;
 /** Edges run from x = 20 to 40, and are tiled. */
 const TOWERS = (c: string) => path('M20 14 V8 H23 V11 H26 V8 H29 V14 H32 V6 L34.5 3 L37 6 V14 H40', c, 1.4);
 const VINES = (c: string, d: string) => path('M20 10 Q25 3 30 10 T40 10', c) + `<path d="M25 6 q-3 -4 -5 -1 q2 3 5 1Z M35 14 q3 4 5 1 q-2 -3 -5 -1Z" fill="${d}"/>`;

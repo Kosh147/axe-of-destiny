@@ -42,3 +42,18 @@ Saved under their own names in the folder of scans; the shots are in `src/mods/a
 | departure | The chieftains’ oaths | Thomas Cole | [Thomas Cole, The Departure, 1837, NGA 166439.jpg](https://commons.wikimedia.org/wiki/File:Thomas_Cole,_The_Departure,_1837,_NGA_166439.jpg) |
 | bard | The favour of the powers | John Martin | [John Martin - The Bard - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:John_Martin_-_The_Bard_-_Google_Art_Project.jpg) |
 | goblet | The film’s title | Thomas Cole | [Thomas Cole - The Titan's Goblet.jpg](https://commons.wikimedia.org/wiki/File:Thomas_Cole_-_The_Titan's_Goblet.jpg) |
+
+## The Matter of Britain
+
+Saved under their own names in the folder of scans; the shots are in `src/mods/britain/looks.ts`. Jones’s Bard is CC0, the others are in the public domain (John Duncan died in 1945).
+
+| Picture | Where | Painter | Source |
+|---|---|---|---|
+| riders | Menu, and the gods riding out | John Duncan | [Riders of th Sidhe (big).jpg](https://commons.wikimedia.org/wiki/File:Riders_of_th_Sidhe_(big).jpg) |
+| highlands | The first caption | Gustave Doré | [Gustave Doré - Scottish Highlands - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:Gustave_Dor%C3%A9_-_Scottish_Highlands_-_Google_Art_Project.jpg) |
+| avalon | The dream | Edward Burne-Jones | [Burne-Jones Last Sleep of Arthur in Avalon v2.jpg](https://commons.wikimedia.org/wiki/File:Burne-Jones_Last_Sleep_of_Arthur_in_Avalon_v2.jpg) |
+| tantallon | The first drum | Alexander Nasmyth | [Alexander Nasmyth - A View of Tantallon Castle - WGA16442.jpg](https://commons.wikimedia.org/wiki/File:Alexander_Nasmyth_-_A_View_of_Tantallon_Castle_-_WGA16442.jpg) |
+| stonehenge | The swell of the music | John Constable | [John Constable - Stonehenge - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:John_Constable_-_Stonehenge_-_Google_Art_Project.jpg) |
+| lastbard | The chieftains’ oaths | Thomas Jones | [Amgueddfa Cymru - Y Bardd - The Bard - 2568.jpeg](https://commons.wikimedia.org/wiki/File:Amgueddfa_Cymru_-_Y_Bardd_-_The_Bard_-_2568.jpeg) |
+| excalibur | The favour of the gods | John Duncan | [The taking of Excalibur, by John Duncan.jpg](https://commons.wikimedia.org/wiki/File:The_taking_of_Excalibur,_by_John_Duncan.jpg) |
+| monarch | The film’s title | Edwin Landseer | [The Monarch of the Glen, Edwin Landseer, 1851.png](https://commons.wikimedia.org/wiki/File:The_Monarch_of_the_Glen,_Edwin_Landseer,_1851.png) |

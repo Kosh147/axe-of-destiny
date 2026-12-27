@@ -8,8 +8,12 @@
 
 import { report } from './news';
 import { CASTLE_LEVELS, castleName, garrisonUnit } from './building';
+import { createBattle, type Battle, type BattleResult } from './battle';
 import { resolveBattle } from './combat';
+import { withdraw } from './actions';
+import { ranAway } from './glory';
 import { changeAttitude, onAttack, relation } from './diplomacy';
+import { extendedRules } from './quests';
 import { idx, neighbors } from './grid';
 import { dropItemsOfDead } from './items';
 import { sizeOf, wallFactor } from './settlement';
@@ -51,7 +55,7 @@ export function underCastles(s: GameState, player: number, units: Unit[]): Set<n
   return out;
 }
 
-interface Target { x: number; y: number; units: Unit[]; settlementId?: number }
+export interface Target { x: number; y: number; units: Unit[]; settlementId?: number }
 
 function targetsFor(s: GameState, c: Castle, victim: number): Target[] {
   const rel = c.owner === null ? 'neutral' : relation(s, c.owner, victim);
@@ -76,8 +80,19 @@ function targetsFor(s: GameState, c: Castle, victim: number): Target[] {
   return out;
 }
 
+/** A garrison rides out (whoever watches may answer with a battle fought by hand), and what came of it. */
+export type SallyBeat =
+  | { t: 'ride'; castle: Castle; at: Target }
+  | { t: 'fought'; castle: Castle; at: Target; battle: BattleResult; place: string | null; loot: number };
+
 /** Every castle not belonging to `victim` may make one sally against them. */
 export function castleSallies(s: GameState, victim: number): void {
+  const all = sallies(s, victim);
+  while (!all.next().done);
+}
+
+/** The same, one at a time. */
+export function* sallies(s: GameState, victim: number): Generator<SallyBeat, void, BattleResult | undefined> {
   for (const c of s.castles) {
     if (c.owner === victim || (c.owner !== null && !s.players[c.owner]?.alive) || !c.garrison.length) continue;
     const mine = power(c.garrison);
@@ -85,11 +100,23 @@ export function castleSallies(s: GameState, victim: number): void {
     const t = targetsFor(s, c, victim)
       .filter((x) => mine >= power(x.units))
       .sort((p, q) => power(p.units) - power(q.units))[0];
-    if (t) sally(s, c, victim, t);
+    if (t) yield* sally(s, c, victim, t);
   }
 }
 
-function sally(s: GameState, c: Castle, victim: number, t: Target): void {
+const mobileOf = (s: GameState, t: Target, victim: number) =>
+  s.armies.filter((a) => a.owner === victim && a.x === t.x && a.y === t.y).flatMap((a) => a.units.map((u) => u.id));
+
+/** The battle with a garrison that has ridden out, for the player it fell upon to command. */
+export function prepareSally(s: GameState, c: Castle, t: Target, victim: number): Battle {
+  const st = t.settlementId != null ? s.settlements.find((x) => x.id === t.settlementId) : undefined, i = idx(s, t.x, t.y);
+  return createBattle(s, c.garrison, t.units, {
+    terrain: s.terrain[i], wall: st ? wallFactor(st) : 0, humanSide: 1, gates: extendedRules(s),
+    mobile: mobileOf(s, t, victim), river: !!s.rivers[i], road: !!s.roads[i],
+  });
+}
+
+function* sally(s: GameState, c: Castle, victim: number, t: Target): Generator<SallyBeat, void, BattleResult | undefined> {
   const st = t.settlementId != null ? s.settlements.find((x) => x.id === t.settlementId) : undefined;
   const lord = c.owner, castle = castleName(s, c);
   // Whoever is struck learns where the blow came from.
@@ -97,7 +124,8 @@ function sally(s: GameState, c: Castle, victim: number, t: Target): void {
   const tell = (msg: string) => { if (lord !== null) report(s, lord, msg); };
   // A garrison guards the land it stands in: striking a stranger's band is resented, but it is no ambush.
   if (lord !== null) { if (st || relation(s, lord, victim) === 'war') onAttack(s, lord, victim, st ? 'settlement' : 'army'); else changeAttitude(s, victim, lord, -15); }
-  const battle = resolveBattle(s, c.garrison, t.units, st ? wallFactor(st) : 0, s.terrain[idx(s, t.x, t.y)]);
+  const by = yield { t: 'ride', castle: c, at: t };
+  const battle = by ?? resolveBattle(s, c.garrison, t.units, st ? wallFactor(st) : 0, s.terrain[idx(s, t.x, t.y)]);
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => woundedBy(u, battle));
   const dead = new Set([...c.garrison, ...t.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
   dropItemsOfDead(s, dead, t.x, t.y);
@@ -105,24 +133,33 @@ function sally(s: GameState, c: Castle, victim: number, t: Target): void {
   for (const a of s.armies) if (a.owner === victim && a.x === t.x && a.y === t.y) a.units = keep(a.units);
   for (const a of s.armies) if (a.owner === victim && a.x === t.x && a.y === t.y && !a.units.length) captureShip(s, a, lord);
   s.armies = s.armies.filter((a) => a.units.length > 0);
+  // Warriors who sounded the retreat fall back; townsfolk have nowhere to run.
+  if (battle.attackerWon && battle.retreated?.[1]) {
+    for (const a of s.armies.filter((o) => o.owner === victim && o.x === t.x && o.y === t.y)) withdraw(s, a);
+    const lost = ranAway(s, victim);
+    if (lost) report(s, victim, `Your warriors ran from the field, and it is talked of: glory −${lost}.`, t);
+    s.armies = s.armies.filter((a) => a.units.length > 0);
+  }
   const place = st ? st.name : 'your army';
+  const loot = battle.attackerWon && st ? Math.floor(st.treasury * 0.25) : 0;
   if (!battle.attackerWon) {
     report(s, victim, `The garrison of ${castle} rode out against ${place} and was beaten back.`, t);
     tell(`Your castle’s garrison rode out and was beaten back.`);
+    yield { t: 'fought', castle: c, at: t, battle, place: st?.name ?? null, loot };
     return;
   }
   if (st) {
     st.militia = keep(st.militia);
-    const loot = Math.floor(st.treasury * 0.25);
     st.treasury -= loot;
     st.pop = Math.max(1, st.pop - Math.ceil(st.pop * 0.1));
     if (lord !== null) s.players[lord].gold += loot;
     report(s, victim, `The garrison of ${castle} raided ${st.name} and carried off ${loot} gold.`, t);
     tell(`Your castle’s garrison raided ${st.name}: +${loot} gold.`);
   } else {
-    report(s, victim, `The garrison of ${castle} fell upon your army and destroyed it.`, t);
+    report(s, victim, battle.retreated?.[1] ? `The garrison of ${castle} fell upon your army and drove it from the field.` : `The garrison of ${castle} fell upon your army and destroyed it.`, t);
     tell(`Your castle’s garrison rode out and destroyed an army of ${s.players[victim].name}.`);
   }
+  yield { t: 'fought', castle: c, at: t, battle, place: st?.name ?? null, loot };
 }
 
 /** Independent townships and greater places keep a castle close by: the greater the place, the likelier and the bigger. */

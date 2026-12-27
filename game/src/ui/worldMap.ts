@@ -86,6 +86,7 @@ export class WorldMap {
     this.base = paintWorld(s, viewer, this.k);
     this.canvas.width = this.base.width;
     this.canvas.height = this.base.height;
+    this.canvas.classList.toggle('tall', s.height > s.width);
     this.last = '';
   }
 

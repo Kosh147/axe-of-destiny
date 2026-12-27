@@ -25,7 +25,7 @@ What is worked out from the tables (such as the index of quests) is rebuilt in `
 | Kind | Tables |
 |---|---|
 | Rules | `units`, `recruitable`, `heroOfPath`, `shipCost`, `armyMax`, `spells`, `powers` (what lasting magic does), `buildings`, `difficulties`, `terrain`, `victoryChoices`, `encounterChance`, `unitHome` (whose gods send a warrior), `fireMountain` (a burning mountain on the map, as a landmark) |
-| World | `paths`, `chieftains`, `startYear`, `months`, `monthNotes`, `mapSizes`, `monasteries`, `placeBeginnings`, `placeEndings`, `europeTowns`, `worldMap` (lands, waters, ranges, rivers and climate of the world that is the same in every game), `lairs`, `lairLore`, `hoard`, `wyrmHoard`, `encounters`, `roaming`, `events` |
+| World | `paths`, `chieftains`, `startYear`, `months`, `monthNotes`, `mapSizes`, `monasteries`, `placeBeginnings`, `placeEndings`, `europeTowns`, `worldMap` (lands, waters, ranges, rivers and climate of the world that is the same in every game), `worldSheet` (its size in tiles, and the degrees it spans), `lairs`, `lairLore`, `hoard`, `wyrmHoard`, `encounters`, `roaming`, `events` |
 | Gods and tales | `quests`, `homes`, `people`, `pathLore`, `sayings`, `tempers` (how each computer chieftain behaves), `rivalWords` (what they say), `score` and `titles` (what a saga is worth) |
 | Jokes | `barks`, `barksByRace`, `barksByType`, `epitaphs`, `heroFates`, `beheaded`, `victoryQuips`, `defeatQuips`, `raidQuips`, `sackQuips`, `burnQuips`, `settleQuips`, `advice`, `noRoute`, `noMoves` |
 | Wording | `wording`: whole phrases of the screens, and words replaced everywhere, in each language |
@@ -33,7 +33,7 @@ What is worked out from the tables (such as the index of quests) is rebuilt in `
 | Gods' stones | `portraits`, `headgearArt`, `beastArt`, `letters`, `godRealms`, `pathRealms`, `portraitRaces`, `emblems`, `godEmblems`, `pathSigns` |
 | Look and sound | `themes`, `scenes`, `film`, `chart`, `music` |
 
-`chart` holds every word on the map of unexplored lands. With `runes: true` the great names are carved in runes, with the reading beneath; with `runes: false` they are written as `old` spells them.
+`chart` holds every word on the map of unexplored lands. With `runes: true` the great names are carved in runes, with the reading beneath; with `runes: false` they are written as `old` spells them, or plainly where it is silent.
 
 ## Making one
 
@@ -44,6 +44,27 @@ What is worked out from the tables (such as the index of quests) is rebuilt in `
 5. `npm test` tells of unknown tables, missing recordings and paintings. The checks of the Slavic tale (same tasks and gifts, a face and a home for each god, everything in Russian) are a good beginning for another.
 
 The ids of the four Paths (`aesir`, `vanir`, `jotnar`, `dvergar`) and of the warriors are only slots: they stay the same whatever they are called.
+
+## The Matter of Britain
+
+`src/mods/britain`, set in the British Isles in the year 600. The tasks and their gifts are those of the Northern saga, place for place.
+
+| Path | People | Their gods and heroes | Final quest | Hero |
+|---|---|---|---|---|
+| The Red Dragon | Britons | Lleu, Rhiannon, Merlin, Gwyn ap Nudd, Boudica | Arthur | Knight, fetched to Avalon by the three queens |
+| The Harp | Gaels | the Dagda, the Morrígan, Manannán, Cú Chulainn, Danu | Lugh | Sídhe Lord, for whom the hill opens |
+| The Painted Stone | Picts | Scáthach, Broichan, the Stoor Worm, the Nuckelavee, Bride | the Cailleach | Mormaer, who becomes a carved stone |
+| The White Horse | Anglo-Saxons | Thunor, Tiw, Frige, Weland, Beowulf | Woden | Thegn, given to the sea in a ship |
+
+- The Angles and the Saxons had the same gods, so they are one people here, and the Gaels of Ireland have the fourth place.
+- The world is `map.ts`: 64 tiles by 96, from the Channel to Shetland, with a corner of Gaul. The seats are Caerleon, Tara, Craig Phadrig (Inverness) and Cantwaraburh (Canterbury). Towns bear the names of the time as far as they are known.
+- The months are those that Bede gives for the English. The names round the gods' stones are in ogham, a loose transliteration.
+
+**How old is it?** The tale mixes layers on purpose:
+
+- *Early:* the gods of the days of the week, the poems of Widsith, Beowulf and the Gododdin, the Irish cycles, the Welsh tales of the Mabinogion, all written down centuries after 600 by Christian hands. The names of Pictish kings come from their king lists; Calgacus and Boudica are in Tacitus.
+- *Later:* what the Picts believed is not known. Their tree is filled from the folklore of the Highlands and Orkney (the Cailleach, the Blue Men, the Nuckelavee), written down in the last three hundred years. The Lady of the Lake and the sword come from the romances.
+- *Barely attested:* Eostre is known from one sentence of Bede. The wicker giant is Caesar's report about Gaul.
 
 ## The Tale of Arna
 
