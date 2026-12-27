@@ -262,6 +262,12 @@ function forestBias(lon: number, lat: number): number {
   return 0.3;
 }
 
+/** Cold or barren ground. */
+const frozen = (lat: number, _lon: number, chance: number) => lat >= 68.5 || (lat >= 66 && chance < 0.6);
+
+/** The land itself, for a modification with a world of its own. */
+const WORLD = moddable('worldMap', { mainland: MAINLAND, islands: ISLANDS, waters: WATERS, ranges: RANGES, rivers: RIVERS, forest: forestBias, frozen });
+
 export interface EuropeMap {
   terrain: TerrainId[];
   rivers: number[];
@@ -276,18 +282,18 @@ export function europeMap(): EuropeMap {
     for (let x = 0; x < w; x++) {
       // Sample a little off the centre so coasts are ragged rather than stepped.
       const lon = toLon(x + 0.5 + (noise(x, y, 2, 11) - 0.5) * 0.7), lat = toLat(y + 0.5 + (noise(x, y, 2, 12) - 0.5) * 0.7);
-      const land = (inside(MAINLAND, lon, lat) || ISLANDS.some((p) => inside(p, lon, lat))) && !WATERS.some((p) => inside(p, lon, lat));
+      const land = (inside(WORLD.mainland, lon, lat) || WORLD.islands.some((p) => inside(p, lon, lat))) && !WORLD.waters.some((p) => inside(p, lon, lat));
       if (!land) continue;
       const clat = toLat(y + 0.5), clon = toLon(x + 0.5);
       let t: TerrainId = 'grass';
-      for (const r of RANGES) {
+      for (const r of WORLD.ranges) {
         const d = distToLine(r.line, clon, clat);
         if (d < r.w * 0.55 && !r.hillsOnly && noise(x, y, 2, 13) > 0.25) { t = 'mountains'; break; }
         if (d < r.w) t = 'hills';
       }
       if (t === 'grass') {
-        if (clat >= 68.5 || (clat >= 66 && noise(x, y, 3, 14) < 0.6)) t = 'tundra';
-        else if (noise(x, y, 3, 15) < forestBias(clon, clat)) t = 'forest';
+        if (WORLD.frozen(clat, clon, noise(x, y, 3, 14))) t = 'tundra';
+        else if (noise(x, y, 3, 15) < WORLD.forest(clon, clat)) t = 'forest';
         else if (noise(x, y, 2, 16) > 0.88) t = 'hills';
       }
       terrain[y * w + x] = t;
@@ -295,7 +301,7 @@ export function europeMap(): EuropeMap {
 
   // Rivers, traced tile by tile in straight steps until they reach the sea or another river.
   const rivers: number[] = new Array(w * h).fill(0);
-  for (const line of RIVERS) {
+  for (const line of WORLD.rivers) {
     const tiles: number[] = [];
     const push = (x: number, y: number) => {
       const i = y * w + x;

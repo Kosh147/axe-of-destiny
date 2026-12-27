@@ -10,7 +10,7 @@
 import type { Graphics } from 'pixi.js';
 import type { PathId, UnitType } from '../core/types';
 import { moddable } from '../core/mods';
-import { drake, elemental, fireGiant, frostGiant, ogre, skeleton } from './giftFigures';
+import { boarRider, drake, elemental, fireGiant, frostGiant, ogre, skeleton, stoneGuard, valkyrie } from './giftFigures';
 
 export type Race = 'man' | 'elf' | 'giant' | 'dwarf';
 
@@ -904,7 +904,7 @@ function spider(g: Graphics, r: number, dir: number): void {
 }
 
 /** A cave bear, scarred and grey about the muzzle, roaring with a paw lifted. */
-function bear(g: Graphics, r: number, dir: number): void {
+export function bear(g: Graphics, r: number, dir: number): void {
   const { u, P, blob, flat, ink } = beast(r, dir);
   const fur = 0x5e4028, dark = shade(fur, -0.38), pale = 0x9b7a55;
   // Far legs.
@@ -1094,6 +1094,9 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
     case 'ogre': return ogre(g, r, dir, color, race);
     case 'fireGiant': return fireGiant(g, r, dir, color, race);
     case 'frostGiant': return frostGiant(g, r, dir, color, race);
+    case 'valkyrie': return valkyrie(g, r, dir, color, race);
+    case 'boarRider': return boarRider(g, r, dir, color, race);
+    case 'stoneGuard': return stoneGuard(g, r, dir, color, race);
     case 'seaWizard': return elemental(g, r, dir, color, race, 'sea');
     case 'windWizard': return elemental(g, r, dir, color, race, 'wind');
     case 'fireWizard': return elemental(g, r, dir, color, race, 'fire');

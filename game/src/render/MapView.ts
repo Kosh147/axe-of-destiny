@@ -16,7 +16,7 @@ import { FogArt } from './fogArt';
 import { drawTerrainArt, seaCanvas } from './terrainArt';
 import { MapLife } from './mapLife';
 import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
-import { isHero } from '../data/units';
+import { seniorOf } from '../data/units';
 
 export const TILE = 40;
 
@@ -88,6 +88,8 @@ export class MapView {
   /** Dust kicked up by marching armies. */
   private puffs: { g: Graphics; t0: number }[] = [];
   private moveHints = new Map<number, Point[]>();
+  /** Bands that are watched walk slower, so that the eye can follow. */
+  private strolls = new Set<number>();
   private overlayG = new Graphics();
   private selectG = new Graphics();
   private labelById = new Map<number, Text>();
@@ -435,6 +437,7 @@ export class MapView {
       if (sh.sky) for (const sd of [-1, 1]) g.poly([cx + sd * 3, cy - 4, cx + sd * 12, cy - 9, cx + sd * 9, cy - 3]).fill({ color: 0xf4efe2, alpha: 0.9 }).stroke({ width: 0.8, color: 0x6a6050 });
       drawLongship(g, cx, cy, s.players[sh.owner]?.color ?? NEUTRAL, 0.5, 1);
     }
+    if (s.fireMountain && explored[idx(s, s.fireMountain.x, s.fireMountain.y)]) this.drawFireMountain(s.fireMountain);
     for (const [id, label] of this.lairLabels) if (!s.lairs.some((l) => l.id === id)) { label.destroy(); this.lairLabels.delete(id); }
     for (const l of s.lairs) {
       if (!explored[idx(s, l.x, l.y)]) continue;
@@ -476,6 +479,18 @@ export class MapView {
           break;
       }
     }
+  }
+
+  /** The mountain of fire: a black cone, a glow in its mouth, and smoke. */
+  private drawFireMountain(at: { x: number; y: number }): void {
+    const g = this.siteG, cx = at.x * TILE + TILE / 2, cy = at.y * TILE + TILE / 2;
+    for (const [r, a] of [[30, 0.1], [21, 0.14], [13, 0.2]]) g.circle(cx, cy - 13, r).fill({ color: 0xff6a1f, alpha: a });
+    for (const [x, y, r] of [[4, -26, 6], [10, -32, 7.5], [18, -36, 8.5], [27, -37, 7]]) g.circle(cx + x, cy + y, r).fill({ color: 0x3a3230, alpha: 0.75 });
+    g.poly([cx - 21, cy + 15, cx - 12, cy - 1, cx - 6, cy - 16, cx - 2, cy - 13, cx + 2, cy - 14, cx + 6, cy - 17, cx + 13, cy, cx + 22, cy + 15]).fill(0x3d3230).stroke({ width: 1.6, color: 0x140c0a });
+    g.poly([cx - 21, cy + 15, cx - 12, cy - 1, cx - 6, cy - 16, cx - 4, cy - 2, cx - 8, cy + 15]).fill({ color: 0x000000, alpha: 0.28 });
+    g.ellipse(cx, cy - 14.5, 6, 2.6).fill(0xffd050).stroke({ width: 1.2, color: 0xff6a1f });
+    g.moveTo(cx - 1, cy - 13).lineTo(cx + 2, cy - 5).lineTo(cx - 3, cy + 2).lineTo(cx + 1, cy + 9).moveTo(cx + 4, cy - 13).lineTo(cx + 7, cy - 3).lineTo(cx + 12, cy + 6).stroke({ width: 2.4, color: 0xff6a1f, cap: 'round', join: 'round' });
+    g.moveTo(cx - 1, cy - 13).lineTo(cx + 2, cy - 5).lineTo(cx - 3, cy + 2).stroke({ width: 1, color: 0xffe08a, cap: 'round' });
   }
 
   /** The name of a den under it, once it has been found. */
@@ -525,7 +540,7 @@ export class MapView {
       const tired = a.owner === v.viewer && a.moves <= 0;
 
       let sp = this.sprites.get(a.id);
-      const isNew = !sp;
+      const isNew = !sp, slow = this.strolls.has(a.id) ? 2 : 1;
       if (!sp) {
         const root = new Container(), body = new Container(), fig = new Graphics(), banner = new Graphics();
         const count = new Text({ text: '', style: { fontFamily: 'Georgia, serif', fontSize: 11, fontWeight: 'bold', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } } });
@@ -554,13 +569,13 @@ export class MapView {
         shipMagic(f, 0, 4, a.magic, 0.8);
         drawLongship(f, 0, 4, tired ? shade(color, -0.4) : color, 0.8, 1);
       } else {
-        // The army's leader (a hero if it has one) on a ring in the owner's colour.
+        // The most senior of the army on a ring in the owner's colour.
         f.ellipse(0, 10, 12, 4).fill({ color: 0x000000, alpha: 0.35 }).stroke({ width: 2, color: tired ? shade(color, -0.4) : color });
         // Those who cross the sea without a ship leave rings on the water.
         if (atSea) f.ellipse(0, 11, 16, 5.5).stroke({ width: 1.2, color: 0xffffff, alpha: 0.55 }).ellipse(0, 12, 21, 7).stroke({ width: 0.8, color: 0xffffff, alpha: 0.3 });
         // Their ship, carried along behind them.
         if (a.ship) { shipMagic(f, -3, 0, a.magic, 0.5); drawLongship(f, -3, 0, tired ? shade(color, -0.4) : color, 0.62, 1); }
-        const lead = a.units.find((u) => isHero(u.type)) ?? a.units[0];
+        const lead = seniorOf(a.units);
         // A couple of the war band tramp along behind the leader.
         const band = a.units.filter((u) => u !== lead);
         const followers = [band.find((u) => u.type !== lead?.type) ?? band[0], band.length > 3 ? band[band.length - 1] : undefined].filter((u): u is NonNullable<typeof u> => !!u);
@@ -582,7 +597,12 @@ export class MapView {
       // Movement: walk along the route we were told about, or glide from where it was last drawn.
       const hint = this.moveHints.get(a.id);
       this.moveHints.delete(a.id);
-      if (isNew) {
+      if (isNew && hint && hint.length > 1) {
+        // It comes out of the unseen, already on the march.
+        const pts: [number, number][] = [...hint.slice(0, -1).map((p) => [p.x * TILE + TILE / 2, p.y * TILE + TILE / 2] as [number, number]), [cx, cy]];
+        sp.root.position.set(...pts[0]);
+        sp.anim = { pts, t0: now, dur: marchTime(routeLength(pts)) * slow, pop: false };
+      } else if (isNew) {
         sp.root.position.set(cx, cy);
         sp.anim = { pts: [[cx, cy]], t0: now, dur: 260, pop: true };
       } else if (sp.x !== cx || sp.y !== cy) {
@@ -595,7 +615,7 @@ export class MapView {
         if (Math.abs(dxm) > 2) sp.face = dxm > 0 ? 1 : -1;
         // Only a stranger's leap between two glimpses of it is not walked.
         if (!hint && len > TILE * 14) { sp.anim = null; sp.root.position.set(cx, cy); }
-        else sp.anim = { pts, t0: now, dur: marchTime(len), pop: false };
+        else sp.anim = { pts, t0: now, dur: marchTime(len) * slow, pop: false };
       }
       sp.x = cx;
       sp.y = cy;
@@ -626,18 +646,39 @@ export class MapView {
   }
 
   /** Tell the view the route an army just marched, so it can walk it rather than glide. */
-  hintMove(armyId: number, route: Point[]): void {
+  hintMove(armyId: number, route: Point[], watched = false): void {
+    if (watched) this.strolls.add(armyId); else this.strolls.delete(armyId);
     this.moveHints.set(armyId, route);
   }
 
+  /** Carry the eye to a place without a jump. */
+  glideTo(x: number, y: number, ms = 380): Promise<void> {
+    const from = { x: this.world.x, y: this.world.y };
+    this.centerOn(x, y);
+    const to = { x: this.world.x, y: this.world.y };
+    if (this.still || document.hidden) return Promise.resolve();
+    const t0 = performance.now();
+    return new Promise((done) => {
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / ms), e = 1 - (1 - k) ** 3;
+        this.placeWorld(from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e);
+        if (k < 1 && !document.hidden) requestAnimationFrame(step);
+        else { this.placeWorld(to.x, to.y); done(); }
+      };
+      // A page that goes to the background draws no more: never wait for ever.
+      window.setTimeout(done, ms + 600);
+      step();
+    });
+  }
+
   /** Settles when an army has walked its march to the end on the map (at once if it is not walking). */
-  arrived(armyId: number): Promise<void> {
+  arrived(armyId: number, hurry?: () => boolean): Promise<void> {
     const t0 = performance.now();
     return new Promise((done) => {
       const look = () => {
         const a = this.sprites.get(armyId)?.anim;
         // A page in the background draws no frames: never wait for ever.
-        if (!a || a.pop || performance.now() - t0 > a.dur + 1500) done();
+        if (!a || a.pop || hurry?.() || performance.now() - t0 > a.dur + 1500) done();
         else window.setTimeout(look, 40);
       };
       look();

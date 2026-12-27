@@ -256,8 +256,6 @@ export class BattleView {
     this.ladderGs.push(g);
   }
   private ladderGs: Graphics[] = [];
-  /** The ladder under a warrior on his way up. */
-  private climbing: Graphics | null = null;
 
   private drawWall(b: Battle): void {
     const g = this.wallG, c = this.cell;
@@ -673,6 +671,13 @@ export class BattleView {
   private pulse(): void {
     const b = this.battle;
     if (!b) return;
+    // Arrows go wherever the body they stick in goes: they lean, jump and turn with it.
+    for (const t of this.tokens.values()) if (t.arrows) {
+      t.stuck.pivot.copyFrom(t.body.pivot);
+      t.stuck.position.copyFrom(t.body.position);
+      t.stuck.scale.copyFrom(t.body.scale);
+      t.stuck.rotation = t.body.rotation;
+    }
     const now = performance.now();
     // Everyone breathes, out of step with each other; the wounded stoop and breathe hard; the one
     // whose turn it is bounces on their toes; now and then someone hops, swings or glances back.
@@ -795,11 +800,19 @@ export class BattleView {
   private stickArrow(tok: Token, u: BUnit | undefined): void {
     if (tok.arrows >= 7) return;
     tok.arrows++;
-    const from = u?.side === 1 ? -1 : 1; // arrows at defenders come from the left
     const r = this.cell * 0.36;
-    const x = (Math.random() - 0.5) * r * 0.9, y = -r * (0.1 + Math.random() * 0.9);
-    const a = (from > 0 ? Math.PI : 0) + (Math.random() - 0.5) * 0.7;
-    const L = r * 0.8, ex = x + Math.cos(a) * L, ey = y + Math.sin(a) * L * 0.6;
+    // The shaft points back at whoever shot it, and a little upwards: arrows fall. Whoever holds the left shoots from there.
+    const by = this.battle && this.lastActor !== null ? unitById(this.battle, this.lastActor) : undefined;
+    const back = by && u && (by.x !== u.x || by.y !== u.y) ? Math.atan2(by.y - u.y, by.x - u.x) : u?.side === 1 ? Math.PI : 0;
+    const dx = Math.cos(back), dy = Math.sin(back) * 0.6 - 0.35;
+    const a = Math.atan2(dy, dx) + (Math.random() - 0.5) * 0.4;
+    // It sticks in the warrior, not in the air beside: try spots about the chest until one is on the figure.
+    let x = 0, y = -r * 0.1;
+    for (let i = 0; i < 24; i++) {
+      const px = (Math.random() - 0.5) * r * (i < 12 ? 0.6 : 1), py = r * (-0.5 + Math.random() * 0.75);
+      if (tok.body.containsPoint({ x: px, y: py } as never)) { x = px; y = py; break; }
+    }
+    const L = r * 0.7, ex = x + Math.cos(a) * L, ey = y + Math.sin(a) * L;
     tok.stuck.moveTo(x, y).lineTo(ex, ey).stroke({ width: 3, color: 0x1e140c });
     tok.stuck.moveTo(x, y).lineTo(ex, ey).stroke({ width: 1.6, color: 0xe0cfa0 });
     tok.stuck.circle(x, y, 1.6).fill(0x8a1208);
@@ -1042,43 +1055,6 @@ export class BattleView {
       const tok = 'id' in e ? this.tokens.get(e.id) : undefined;
       const u = 'id' in e ? unitById(b, e.id) : undefined;
       switch (e.t) {
-        case 'climb': {
-          if (!tok || !this.battle || this.battle.wallX === null) break;
-          // A ladder against the wall; a failed climber slides back down it.
-          const home = { x: tok.root.x, y: tok.root.y }, top = this.center(this.battle.wallX, unitById(b, e.id)?.y ?? 0);
-          const lad = new Graphics();
-          const lx = top.x - this.cell * 0.5, ly0 = top.y + this.cell * 0.35, ly1 = top.y - this.cell * 0.45;
-          lad.moveTo(lx - 4, ly0).lineTo(lx - 2, ly1).moveTo(lx + 4, ly0).lineTo(lx + 6, ly1);
-          for (let k = 1; k < 6; k++) { const yy = ly0 + (ly1 - ly0) * (k / 6); lad.moveTo(lx - 4 + k * 0.3, yy).lineTo(lx + 4 + k * 0.3, yy); }
-          lad.stroke({ width: 2, color: 0x6b4a2b });
-          this.fx.addChild(lad);
-          if (u && sometimes(0.5)) this.say(tok, u, e.ok ? 'climbOk' : 'climbFail', true);
-          if (e.ok) {
-            // Up the rungs; the step onto the wall itself is the move that follows.
-            tok.busy = true;
-            await this.tween(420, (k) => {
-              const m = Math.min(1, k * 2.5), up = Math.max(0, (k - 0.4) / 0.6);
-              tok.root.position.set(home.x + (lx - this.cell * 0.12 - home.x) * m, home.y - this.cell * 0.4 * up);
-              tok.body.rotation = up > 0 ? Math.sin(up * Math.PI * 5) * 0.07 : 0;
-            });
-            tok.body.rotation = 0;
-            tok.busy = false;
-            this.climbing?.destroy();
-            this.climbing = lad;
-            break;
-          } else {
-            tok.busy = true;
-            await this.tween(220, (k) => tok.root.position.set(home.x + (lx - home.x) * k * 0.6, home.y - this.cell * 0.35 * k));
-            sound.play('hit');
-            this.float('thrown down!', lx, top.y - this.cell * 0.3, 0xffc070);
-            await this.tween(200, (k) => tok.root.position.set(home.x + (lx - home.x) * 0.6 * (1 - k), home.y - this.cell * 0.35 * (1 - k)));
-            tok.root.position.set(home.x, home.y);
-            this.dust(home.x, home.y + this.cell * 0.3, 5);
-            tok.busy = false;
-          }
-          lad.destroy();
-          break;
-        }
         case 'move': {
           if (!tok) break;
           // A walk of several squares is one smooth march along a curve, not a hop per square.
@@ -1113,8 +1089,6 @@ export class BattleView {
             tok.body.scale.set(flip * (1 + crouch - air * 0.03), 1 - crouch + air * 0.05);
             if (Math.floor(ph) > lastStep && Math.floor(ph) < steps) { lastStep = Math.floor(ph); this.dust(p.x, p.y + this.cell * 0.3, 1); }
           });
-          this.climbing?.destroy();
-          this.climbing = null;
           const to = pts[steps];
           tok.root.position.set(to.x, to.y);
           this.dust(to.x, to.y + this.cell * 0.3, 2);

@@ -49,6 +49,7 @@ export const EMBLEMS: Record<string, string> = {
 };
 
 const GOD_EMBLEM: Record<string, string> = {
+  'Sif': 'wheat', 'Baldr': 'spear', 'Nerthus': 'earth', 'Ód': 'cloak', 'Gunnlöd': 'cup', 'Vafthrúdnir': 'eye', 'Dáinn': 'boar', 'The Four Dwarves': 'mountain',
   'Völund': 'anvil', 'Ratatosk': 'squirrel', 'Thjalfi': 'runner', 'Gróa': 'eye', 'Nanna': 'ring', 'Magni': 'hammer',
   'Váli': 'bow', 'Vidar': 'cloak', 'Ullr': 'bow', 'Heimdall': 'horn', 'Bragi': 'harp', 'Forseti': 'scales', 'Jörd': 'earth',
   'Hermod': 'runner', 'Ægir': 'wave', 'Loki': 'flame', 'Tyr': 'hand', 'Thor': 'hammer', 'Frigg': 'key', 'Odin': 'eye',

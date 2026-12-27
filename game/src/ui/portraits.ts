@@ -76,6 +76,14 @@ const DWARF: Spec = { skin: 'ruddy', beard: 'long', head: 'dhelm', extra: 'apron
 const GIANT: Spec = { skin: 'frost', eye: 'glow', head: 'horns' };
 
 const SPECS: Record<string, Spec> = {
+  'Sif': { f: true, young: true, hair: 'gold', style: 'long', head: 'diadem', robe: '#7a5a1a', cloak: '#e8dcb8', hold: 'wheat', scene: 'sun' },
+  'Baldr': { young: true, skin: 'fair', hair: 'gold', style: 'long', beard: 'none', head: 'garland', eye: 'glow', robe: '#f4ecd8', cloak: '#d9b44a', hold: 'spear', scene: 'sun' },
+  'Nerthus': { f: true, hair: 'brown', style: 'long', head: 'veil', robe: '#5a6a34', cloak: '#c8c0a4', hold: 'earth', scene: 'meadow' },
+  'Ód': { hair: 'brown', style: 'long', beard: 'short', head: 'hood', robe: '#7a2a2a', cloak: '#4a5a4a', hold: 'staff', scene: 'night' },
+  'Gunnlöd': { ...GIANT, f: true, young: true, hair: 'gold', style: 'braids', head: 'diadem', robe: '#5a3a5a', hold: 'cup', scene: 'cave' },
+  'Vafthrúdnir': { ...GIANT, old: true, skin: 'stone', hair: 'white', style: 'long', beard: 'long', head: 'crown', robe: '#3a3a52', hold: 'eye', scene: 'runes' },
+  'Dáinn': { ...DWARF, hair: 'brown', beard: 'fork', head: 'cap', robe: '#6a3a22', hold: 'hammer', pets: ['boar'] },
+  'The Four Dwarves': { ...DWARF, old: true, hair: 'grey', head: 'dhelm', robe: '#34466a', extra: undefined, hold: 'mountain', scene: 'bifrost' },
   // Aesir
   'Völund': { hair: 'white', style: 'long', head: 'diadem', robe: '#2a4a3a', hold: 'hammer', extra: 'apron' },
   'Ratatosk': { beast: 'squirrel' },

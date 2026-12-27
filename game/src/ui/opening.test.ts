@@ -15,11 +15,11 @@ describe('The opening film', () => {
     }
     expect(titleScene()).toContain(paintingUrl('hunt'));
   });
-  it('is told over pictures of its own in the Slavic tale', () => {
+  it.each([['slavic', 'bogatyrs'], ['arda', 'vesuvius']] as const)('is told over pictures of its own in the game %s', (id, menu) => {
     const before = plan(1);
-    useMod('slavic');
+    useMod(id);
     const { shots } = plan(1);
-    expect(titleScene()).toContain(paintingUrl('bogatyrs'));
+    expect(titleScene()).toContain(paintingUrl(menu));
     useMod(BASE);
     for (const s of shots) { expect(PAINTINGS[s.painting], s.painting).toBeTruthy(); expect(paintingUrl(s.painting)).toBeTruthy(); }
     expect(shots.filter((s, i) => s.painting === before.shots[i].painting)).toEqual([]);

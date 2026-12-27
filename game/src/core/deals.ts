@@ -3,9 +3,10 @@
 
 import { TEMPERS } from '../content/rivals';
 import {
-  attitude, changeAttitude, changeHonour, declareWar, executeHostage, giftDaughter, holdsHostage, lowerTrade, makePeace, maxTrade,
+  attitude, changeAttitude, declareWar, executeHostage, giftDaughter, holdsHostage, lowerTrade, makePeace, maxTrade,
   raiseTrade, relation, strength, TRADE_MULT, tradeLevel,
 } from './diplomacy';
+import { changeGlory, standingOf } from './glory';
 import { unequipItem } from './items';
 import { economy } from './settlement';
 import type { Deal, GameState, Item, Term, Threat } from './types';
@@ -17,7 +18,7 @@ export const ULTIMATUM_REST = 12;
 /** Everything of the gods' that a chieftain owns: borne by his warriors or kept in his halls. */
 export function itemsOwned(s: GameState, p: number): Item[] {
   const mine = new Set(s.armies.filter((a) => a.owner === p).flatMap((a) => a.units.map((u) => u.id)));
-  return s.items.filter((it) => (it.holder !== null ? mine.has(it.holder) : settlementAt(s, it.x, it.y)?.owner === p));
+  return s.items.filter((it) => it.holder !== null ? mine.has(it.holder) : settlementAt(s, it.x, it.y)?.owner === p);
 }
 
 /** Tiles that `from` has seen and `to` has not. */
@@ -104,7 +105,7 @@ function worth(s: GameState, ai: number, other: number, t: Term, gives: boolean)
 
 /** Peace and trade: worth something to those who like the other one or fear them. */
 function bondWorth(s: GameState, ai: number, from: number, bond: 'peace' | 'trade'): number {
-  const heart = attitude(s, ai, from) + (s.players[from].honour - 50) / 2;
+  const heart = attitude(s, ai, from) + standingOf(s.players[from]) / 2;
   if (bond === 'trade') return Math.max(-120, Math.min(40, (heart + 10) * 2));
   let score = heart - 10;
   if (strength(s, ai) < strength(s, from)) score += 15;
@@ -118,7 +119,7 @@ export function dealScore(s: GameState, ai: number, from: number, d: Deal): numb
   const gain = d.give.reduce((n, t) => n + worth(s, ai, from, t, false), 0) + d.both.reduce((n, b) => n + bondWorth(s, ai, from, b), 0);
   const cost = d.want.reduce((n, t) => n + worth(s, ai, from, t, true), 0);
   if (!isFinite(cost)) return -Infinity;
-  const heart = attitude(s, ai, from) * 0.4 + (s.players[from].honour - 50) * 0.3;
+  const heart = attitude(s, ai, from) * 0.4 + standingOf(s.players[from]) * 0.3;
   if (d.threat) return fear(s, ai, from, d.threat) + gain - cost * 1.1 - 15 - TEMPERS[s.players[ai].path].envy * 20 + heart * 0.5;
   if (!d.want.length) return gain;
   // A friend asks no profit; an enemy, a great deal.
@@ -203,7 +204,7 @@ export function settleDeal(s: GameState, from: number, to: number, d: Deal, acce
   }
   if (d.threat) {
     changeAttitude(s, to, from, -15);
-    changeHonour(s, to, 1);
+    changeGlory(s, to, 1);
     if (!threatProblem(s, from, to, d.threat)) makeGood(s, from, to, d.threat);
   } else changeAttitude(s, to, from, -1);
   return null;

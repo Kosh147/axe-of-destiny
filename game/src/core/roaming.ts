@@ -2,8 +2,9 @@
 // band that roams is a den that walks: it has the same warriors, hoard and name, can be attacked like one, and
 // counts as one for a hunting quest. It makes for a settlement, plunders it, and carries the loot home.
 
+import { report } from './news';
 import { resolveBattle } from './combat';
-import { changeHonour } from './diplomacy';
+import { changeGlory } from './glory';
 import { idx, neighbors } from './grid';
 import { dropItemsOfDead, unitStats } from './items';
 import { directionFrom, lairName } from './lairs';
@@ -38,7 +39,6 @@ const CHANCE: Record<Difficulty, number> = { easy: 0.05, normal: 0.1, hard: 0.15
 /** A band that has found nothing in this many months makes itself a new den where it stands. */
 const PATIENCE = 14;
 
-const report = (s: GameState, p: number, msg: string) => (s.reports[p] ??= []).push(msg);
 const far = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 const might = (s: GameState, units: Unit[]) => units.reduce((n, u) => { const st = unitStats(s, u); return n + (st.melee + st.missile) * u.hp; }, 0);
 export const roamers = (s: GameState) => s.lairs.filter((l) => l.roams);
@@ -82,7 +82,7 @@ function setOut(s: GameState, l: Lair, goal?: Settlement): void {
   if (!goals.length) return;
   const st = goals[Math.floor(rand(s) * goals.length)];
   l.roams = { home: { x: l.x, y: l.y }, goal: st.id, since: s.turn };
-  if (st.owner !== null) report(s, st.owner, def.omen.replace('{name}', lairName(l)).replace('{place}', st.name));
+  if (st.owner !== null) report(s, st.owner, def.omen.replace('{name}', lairName(l)).replace('{place}', st.name), l);
 }
 
 function walk(s: GameState, l: Lair): void {
@@ -126,7 +126,7 @@ function fight(s: GameState, l: Lair, foes: Unit[], x: number, y: number, wall: 
 /** The band is slain: what it had hoarded goes to whoever stood against it. */
 function spoils(s: GameState, l: Lair, owner: number, at: { x: number; y: number }): number {
   s.players[owner].gold += l.gold;
-  changeHonour(s, owner, 2);
+  changeGlory(s, owner, 2);
   if (l.treasure) s.items.push({ ...l.treasure, id: newId(s), holder: null, x: at.x, y: at.y });
   return l.gold;
 }
@@ -134,9 +134,9 @@ function spoils(s: GameState, l: Lair, owner: number, at: { x: number; y: number
 function fallUpon(s: GameState, l: Lair, x: number, y: number): void {
   const owner = armiesAt(s, x, y)[0].owner, name = lairName(l);
   const { won } = fight(s, l, armiesAt(s, x, y).flatMap((a) => a.units), x, y, 0);
-  if (won) report(s, owner, `Monsters (${name}) fell upon your army in the open and destroyed it.`);
-  else if (!l.units.length) report(s, owner, `Monsters (${name}) fell upon your army, and your warriors killed every one of them: +${spoils(s, l, owner, { x, y })} gold from their hoard.`);
-  else { report(s, owner, `Monsters (${name}) fell upon your army and were driven off.`); l.roams!.goal = null; }
+  if (won) report(s, owner, `Monsters (${name}) fell upon your army in the open and destroyed it.`, { x, y });
+  else if (!l.units.length) report(s, owner, `Monsters (${name}) fell upon your army, and your warriors killed every one of them: +${spoils(s, l, owner, { x, y })} gold from their hoard.`, { x, y });
+  else { report(s, owner, `Monsters (${name}) fell upon your army and were driven off.`, { x, y }); l.roams!.goal = null; }
 }
 
 function plunder(s: GameState, l: Lair, st: Settlement): void {
@@ -150,12 +150,12 @@ function plunder(s: GameState, l: Lair, st: Settlement): void {
     st.pop = Math.max(1, st.pop - dead);
     l.gold += loot;
     l.roams!.goal = null;
-    if (owner !== null) report(s, owner, `Monsters (${name}) broke into ${st.name}: ${dead} families are dead and ${loot} gold is gone. Whoever finds their den will find it there.`);
+    if (owner !== null) report(s, owner, `Monsters (${name}) broke into ${st.name}: ${dead} families are dead and ${loot} gold is gone. Whoever finds their den will find it there.`, st);
   } else if (!l.units.length) {
-    if (owner !== null) report(s, owner, `${st.name} stood fast against the monsters (${name}) and killed them all: +${spoils(s, l, owner, st)} gold from their hoard.`);
+    if (owner !== null) report(s, owner, `${st.name} stood fast against the monsters (${name}) and killed them all: +${spoils(s, l, owner, st)} gold from their hoard.`, st);
   } else {
     l.roams!.goal = null;
-    if (owner !== null) report(s, owner, `${st.name} stood fast against the monsters (${name}), and they slunk away.`);
+    if (owner !== null) report(s, owner, `${st.name} stood fast against the monsters (${name}), and they slunk away.`, st);
   }
 }
 

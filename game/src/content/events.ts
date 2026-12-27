@@ -8,7 +8,7 @@ import type { UnitType } from '../core/types';
 export interface Effects {
   /** Gold won, before it is scaled to the size of the realm. What an option costs is `cost`. */
   gold?: number;
-  honour?: number;
+  glory?: number;
   /** Share of the people of the place who come (or, below 0, are lost). */
   pop?: number;
   /** Share of its storehouse lost. */
@@ -41,7 +41,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     title: 'A thin harvest', scene: 'lament',
     text: 'Rain has spoiled the grain around {place}. The old people there say they are not hungry, and give their bread to the children.',
     options: [
-      { label: 'Send grain', cost: 50, hint: 'honour', outcomes: [{ text: 'The carts reach {place} before the snow. Nobody there will forget who sent them.', effects: { honour: 3 } }] },
+      { label: 'Send grain', cost: 50, hint: 'glory', outcomes: [{ text: 'The carts reach {place} before the snow. Nobody there will forget who sent them.', effects: { glory: 3 } }] },
       { label: 'They must manage', hint: 'some will leave', outcomes: [{ text: 'Carts roll away from {place}, and some of the houses stay dark.', effects: { pop: -0.12 } }] },
     ],
   },
@@ -49,17 +49,17 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     title: 'A wreck on the shore', scene: 'drowned', needs: { coast: true },
     text: 'A strange ship has broken on the rocks near {place}. There are men in the surf, and there is good cloth in the hold.',
     options: [
-      { label: 'Save the men', hint: 'honour, and perhaps a warrior', outcomes: [{ weight: 2, text: 'They are pulled out half dead. One of them has nowhere else to go, and stays.', effects: { honour: 2, join: ['swordsman', 1] } }, { weight: 1, text: 'They are pulled out half dead, and go home to tell of it.', effects: { honour: 3 } }] },
-      { label: 'Save the cloth', hint: 'gold, at the price of honour', outcomes: [{ text: 'The cloth is dry by evening. Nobody speaks of the men.', effects: { gold: 70, honour: -4 } }] },
+      { label: 'Save the men', hint: 'glory, and perhaps a warrior', outcomes: [{ weight: 2, text: 'They are pulled out half dead. One of them has nowhere else to go, and stays.', effects: { glory: 2, join: ['swordsman', 1] } }, { weight: 1, text: 'They are pulled out half dead, and go home to tell of it.', effects: { glory: 3 } }] },
+      { label: 'Save the cloth', hint: 'gold, at the price of glory', outcomes: [{ text: 'The cloth is dry by evening. Nobody speaks of the men.', effects: { gold: 70, glory: -4 } }] },
     ],
   },
   brothers: {
     title: 'Two brothers, one farm', scene: 'peace',
     text: 'Two brothers of {place} both claim their father’s farm. They have stopped speaking, and begun to sharpen things.',
     options: [
-      { label: 'Divide it, and pay for the fence', cost: 20, hint: 'honour', outcomes: [{ text: 'Each is sure that the other got the better half. That is how one knows a fair judgement.', effects: { honour: 2 } }] },
-      { label: 'Let silver decide', hint: 'gold, at the price of honour', outcomes: [{ text: 'The richer brother was in the right, as it turned out.', effects: { gold: 40, honour: -3 } }] },
-      { label: 'Let them fight for it', hint: 'who knows', outcomes: [{ text: 'They fight until noon, then laugh, and come to your hall together to look for a better quarrel.', effects: { join: ['swordsman', 2] } }, { text: 'One of them wins the farm. He sells it before winter and goes away.', effects: { honour: -1, pop: -0.04 } }] },
+      { label: 'Divide it, and pay for the fence', cost: 20, hint: 'glory', outcomes: [{ text: 'Each is sure that the other got the better half. That is how one knows a fair judgement.', effects: { glory: 2 } }] },
+      { label: 'Let silver decide', hint: 'gold, at the price of glory', outcomes: [{ text: 'The richer brother was in the right, as it turned out.', effects: { gold: 40, glory: -3 } }] },
+      { label: 'Let them fight for it', hint: 'who knows', outcomes: [{ text: 'They fight until noon, then laugh, and come to your hall together to look for a better quarrel.', effects: { join: ['swordsman', 2] } }, { text: 'One of them wins the farm. He sells it before winter and goes away.', effects: { glory: -1, pop: -0.04 } }] },
     ],
   },
   smith: {
@@ -74,7 +74,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     title: 'The coughing sickness', scene: 'lament',
     text: 'It began with a pedlar. Now every second house in {place} has someone lying by the fire.',
     options: [
-      { label: 'Send those who can heal', cost: 60, hint: 'most will live', outcomes: [{ weight: 3, text: 'They sleep in the byres and boil herbs day and night. The sickness passes.', effects: { honour: 1 } }, { weight: 1, text: 'They do what they can, but the winter does the rest.', effects: { pop: -0.06 } }] },
+      { label: 'Send those who can heal', cost: 60, hint: 'most will live', outcomes: [{ weight: 3, text: 'They sleep in the byres and boil herbs day and night. The sickness passes.', effects: { glory: 1 } }, { weight: 1, text: 'They do what they can, but the winter does the rest.', effects: { pop: -0.06 } }] },
       { label: 'Shut the gates', hint: 'some will die', outcomes: [{ text: 'Nobody goes in and nobody comes out. When the gates are opened again, there is digging to do.', effects: { pop: -0.1 } }] },
       { label: 'It will pass', hint: 'who knows', outcomes: [{ weight: 2, text: 'It passes, and takes a hard toll on its way.', effects: { pop: -0.2 } }, { weight: 1, text: 'And so it does.' }] },
     ],
@@ -83,9 +83,9 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     title: 'A singer at the door', scene: 'envoy', needs: { rival: true },
     text: 'A singer with a cracked voice and a long memory asks for a place at your table. Last winter it was {rival} who fed him.',
     options: [
-      { label: 'Give him the good seat', cost: 40, hint: 'honour', outcomes: [{ text: 'By spring they sing of you in places you have never seen.', effects: { honour: 4 } }] },
-      { label: 'Ask for songs about {rival}', cost: 20, hint: 'laughter, and an offended neighbour', outcomes: [{ text: 'The one about the bath-house is repeated everywhere, and reaches {rival} within the week.', effects: { honour: 1, goodwill: -15, join: ['swordsman', 1] } }] },
-      { label: 'There is no room', hint: 'he will tell of it', outcomes: [{ text: 'He makes a song of that too. It is short and it is catchy.', effects: { honour: -2 } }] },
+      { label: 'Give him the good seat', cost: 40, hint: 'glory', outcomes: [{ text: 'By spring they sing of you in places you have never seen.', effects: { glory: 4 } }] },
+      { label: 'Ask for songs about {rival}', cost: 20, hint: 'laughter, and an offended neighbour', outcomes: [{ text: 'The one about the bath-house is repeated everywhere, and reaches {rival} within the week.', effects: { glory: 1, goodwill: -15, join: ['swordsman', 1] } }] },
+      { label: 'There is no room', hint: 'he will tell of it', outcomes: [{ text: 'He makes a song of that too. It is short and it is catchy.', effects: { glory: -2 } }] },
     ],
   },
   masterless: {
@@ -94,7 +94,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     options: [
       { label: 'Hire them', cost: 70, hint: 'warriors', outcomes: [{ text: 'They wash, and turn out to be quite presentable.', effects: { join: ['swordsman', 3] } }] },
       { label: 'Give them land', hint: 'more people', outcomes: [{ text: 'By summer they quarrel about hens like everyone else.', effects: { pop: 0.1 } }] },
-      { label: 'Drive them off', hint: 'who knows', outcomes: [{ text: 'They go, looking back over their shoulders.', effects: { honour: 1 } }, { text: 'They go by night, by way of the storehouse.', effects: { store: 0.6 } }] },
+      { label: 'Drive them off', hint: 'who knows', outcomes: [{ text: 'They go, looking back over their shoulders.', effects: { glory: 1 } }, { text: 'They go by night, by way of the storehouse.', effects: { store: 0.6 } }] },
     ],
   },
   mound: {
@@ -102,7 +102,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     text: 'Three nights running, a blue light has burned on the grave-mound beyond {place}. The young men have already found their spades.',
     options: [
       { label: 'Dig', hint: 'a treasure, or worse', outcomes: [{ weight: 4, text: 'Under a stone lies something that was made to be used, not buried.', effects: { treasure: true } }, { weight: 3, text: 'There is silver, and a skull that seems to be smiling.', effects: { gold: 90 } }, { weight: 4, text: 'There is nothing in the mound. That night, something in the wild wakes and comes to see who was digging.', effects: { wakes: true } }] },
-      { label: 'Let the dead lie', hint: 'honour', outcomes: [{ text: 'The light burns one more night, and goes out.', effects: { honour: 1 } }] },
+      { label: 'Let the dead lie', hint: 'glory', outcomes: [{ text: 'The light burns one more night, and goes out.', effects: { glory: 1 } }] },
     ],
   },
   merchant: {
@@ -117,7 +117,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     title: 'A year of plenty', scene: 'peace',
     text: 'The barns of {place} are so full that the doors no longer shut. Everyone has an idea of what to do about it.',
     options: [
-      { label: 'Hold a feast', hint: 'honour and a volunteer', outcomes: [{ text: 'It lasts nine days. On the tenth, people start asking whose idea it was, and thank you.', effects: { honour: 3, join: ['archer', 1] } }] },
+      { label: 'Hold a feast', hint: 'glory and a volunteer', outcomes: [{ text: 'It lasts nine days. On the tenth, people start asking whose idea it was, and thank you.', effects: { glory: 3, join: ['archer', 1] } }] },
       { label: 'Sell the grain', hint: 'gold', outcomes: [{ text: 'The buyers grumble at the price, and pay it.', effects: { gold: 80 } }] },
       { label: 'Call in new families', hint: 'more people', outcomes: [{ text: 'They come with goats, grandmothers and great hopes.', effects: { pop: 0.12 } }] },
     ],
@@ -126,8 +126,8 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     title: 'Someone at the back door', scene: 'envoy', needs: { rival: true },
     text: 'A man has run from the hall of {rival}, and begs for shelter in {place}. His back shows why he ran.',
     options: [
-      { label: 'Take him in', hint: 'honour, and an angry neighbour', outcomes: [{ text: 'He sleeps for two days. Then he asks what needs mending.', effects: { honour: 3, goodwill: -15 } }] },
-      { label: 'Send him back', hint: 'a grateful neighbour, at the price of honour', outcomes: [{ text: '{rival} sends thanks. Your own people say nothing, and say it loudly.', effects: { honour: -3, goodwill: 15 } }] },
+      { label: 'Take him in', hint: 'glory, and an angry neighbour', outcomes: [{ text: 'He sleeps for two days. Then he asks what needs mending.', effects: { glory: 3, goodwill: -15 } }] },
+      { label: 'Send him back', hint: 'a grateful neighbour, at the price of glory', outcomes: [{ text: '{rival} sends thanks. Your own people say nothing, and say it loudly.', effects: { glory: -3, goodwill: 15 } }] },
       { label: 'Ask what he knows, and let him go', hint: 'what lies around the hall of {rival}', outcomes: [{ text: 'He draws it all in the ashes with a stick: the hall, the roads, the dogs.', effects: { land: true, goodwill: -5 } }] },
     ],
   },
@@ -135,7 +135,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     title: 'Fire in the night', scene: 'burn',
     text: 'A candle, a cat and a dry summer: a third of {place} is ash by morning.',
     options: [
-      { label: 'Help them build', cost: 70, hint: 'nobody leaves', outcomes: [{ text: 'The new roofs are better than the old ones. The cat has been forgiven.', effects: { honour: 1 } }] },
+      { label: 'Help them build', cost: 70, hint: 'nobody leaves', outcomes: [{ text: 'The new roofs are better than the old ones. The cat has been forgiven.', effects: { glory: 1 } }] },
       { label: 'Leave them to it', hint: 'some will leave', outcomes: [{ text: 'Some build again. Others look at the ashes, and then at the road.', effects: { pop: -0.15 } }] },
     ],
   },
@@ -144,7 +144,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     text: 'A stranger in a good cloak has beaten everyone in {place} at wrestling, one after another, and is now bored.',
     options: [
       { label: 'Offer a place worthy of a hero', cost: 100, hint: 'a hero may join', outcomes: [{ weight: 3, text: 'The stranger looks at the hall, at you, and at the beer, and unpacks.', effects: { join: ['hero', 1] } }, { weight: 1, text: 'The stranger drinks to your health for three days and is gone, and so is the silver.' }] },
-      { label: 'Wrestle', hint: 'honour, one way or the other', outcomes: [{ text: 'You win. Perhaps you were allowed to; nobody dares to ask.', effects: { honour: 3 } }, { text: 'You land in the pigsty. The whole of {place} was watching.', effects: { honour: -2 } }] },
+      { label: 'Wrestle', hint: 'glory, one way or the other', outcomes: [{ text: 'You win. Perhaps you were allowed to; nobody dares to ask.', effects: { glory: 3 } }, { text: 'You land in the pigsty. The whole of {place} was watching.', effects: { glory: -2 } }] },
     ],
   },
   herds: {
@@ -159,7 +159,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     title: 'A suitor', scene: 'peace', needs: { rival: true, daughter: true },
     text: 'A cousin of {rival} has come with gifts, a clean shirt and a question about your daughter. She has seen him, and has not said no.',
     options: [
-      { label: 'Give them your blessing', hint: 'goodwill and honour', outcomes: [{ text: 'She sails with him, and gives the orders before they are out of the harbour.', effects: { daughter: -1, goodwill: 30, honour: 2, gold: 60 } }] },
+      { label: 'Give them your blessing', hint: 'goodwill and glory', outcomes: [{ text: 'She sails with him, and gives the orders before they are out of the harbour.', effects: { daughter: -1, goodwill: 30, glory: 2, gold: 60 } }] },
       { label: 'She is too young', hint: 'a small offence', outcomes: [{ text: 'He goes home with his gifts. The shirt is no longer clean.', effects: { goodwill: -5 } }] },
     ],
   },
@@ -168,7 +168,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
     text: 'The watch of {place} has caught a pedlar with no wares and a drawing of your walls. He admits that {rival} paid him for it.',
     options: [
       { label: 'Ask {rival} for a ransom', hint: 'gold', outcomes: [{ text: 'The silver comes quickly, with a letter that explains nothing.', effects: { gold: 70, goodwill: -5 } }] },
-      { label: 'Send him home with a gift', hint: 'goodwill', outcomes: [{ text: '{rival} is so ashamed that a real messenger comes to apologise.', effects: { goodwill: 15, honour: 1 } }] },
+      { label: 'Send him home with a gift', hint: 'goodwill', outcomes: [{ text: '{rival} is so ashamed that a real messenger comes to apologise.', effects: { goodwill: 15, glory: 1 } }] },
       { label: 'Make him talk', hint: 'what lies around the hall of {rival}', outcomes: [{ text: 'He draws another set of walls, and this time they are not yours.', effects: { land: true, goodwill: -10 } }] },
     ],
   },

@@ -4,6 +4,8 @@
 
 import { autoResolve, battleResult, createBattle, type Battle, type BattleResult, type Side } from './battle';
 import { idx } from './grid';
+import { ranAway } from './glory';
+import { report } from './news';
 import { dropItemsOfDead, pickUpItems, raiseFallen, unitStats } from './items';
 import { hoardTreasure } from './lairs';
 import { extendedRules } from './quests';
@@ -88,12 +90,12 @@ export function finishEncounter(s: GameState, armyId: number, kind: EncounterKin
   const a = armyById(s, armyId);
   if (!a) return lost;
   const def = ENCOUNTERS[kind], p = s.players[a.owner];
-  const say = (msg: string) => (s.reports[a.owner] ??= []).push(msg);
+  const say = (msg: string) => report(s, a.owner, msg, a);
   dropItemsOfDead(s, new Set(a.units.map((u) => u.id).filter((id) => !r.survivors.has(id))), a.x, a.y);
   const fallen = a.units.filter((u) => !r.survivors.has(u.id));
   a.units = a.units.filter((u) => r.survivors.has(u.id)).map((u) => woundedBy(u, r));
   if (!r.attackerWon || !a.units.length) {
-    if (a.units.length) exhaust(a);
+    if (a.units.length) { exhaust(a); if (r.retreated?.[0]) say(`Your warriors ran from the field, and it is talked of: glory −${ranAway(s, a.owner)}.`); }
     else s.armies = s.armies.filter((o) => o !== a);
     say(`${def.name}: your warriors were beaten in the wild.`);
     return lost;

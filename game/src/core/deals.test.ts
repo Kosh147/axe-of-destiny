@@ -41,7 +41,7 @@ describe('deals', () => {
     expect(sendDeal(s, 0, 1, fair).msg).toMatch(/agrees/);
     expect([s.players[0].gold, s.players[1].gold]).toEqual([800, 1200]);
     // Gold for more gold is never to be had, however good the friendship.
-    changeAttitude(s, 1, 0, 100); s.players[0].honour = 100;
+    changeAttitude(s, 1, 0, 100); s.players[0].glory = 100;
     expect(dealScore(s, 1, 0, deal({ give: [{ t: 'gold', n: 100 }], want: [{ t: 'gold', n: 101 }] }))).toBeLessThan(0);
   });
 

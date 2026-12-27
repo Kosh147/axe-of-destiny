@@ -112,6 +112,9 @@ const TALE: Record<string, string> = {
   ]),
 
   // ─── Jokes ───
+  'One feather on the sill, and here I am.': 'Пёрышко на окошке, а вот и я.', 'Look up.': 'Голову подними.', 'He never saw me.': 'Он меня и не видел.', 'Back to the clouds.': 'Назад, к облакам.', 'My feathers!': 'Мои пёрышки!',
+  'He only looks sleepy.': 'Это он с виду сонный.', 'Do not run. He likes it when they run.': 'Не бегите. Он любит, когда бегут.', 'Good bear!': 'Хороший мишка!', 'No honey for you.': 'Мёда тебе не будет.', 'Now he is awake.': 'Вот теперь он проснулся.',
+  '*stone grinds on stone*': '*камень скрежещет о камень*', '*crunch*': '*хрусть*', '*a pebble falls*': '*падает камешек*',
   ...pairs([
     'Perun is watching. Look busy.', 'And I was only asked to hold the horse.', 'For the land and for the pies!', 'Greetings to Koschei!', 'Fly to Iriy, falcon!',
     'Oh, mother of earth!', 'That was my good shirt!', 'Iriy can wait.', 'Morning is wiser than evening!', 'Now to the bath-house!',
@@ -229,6 +232,9 @@ export function slavicRussian(): Record<string, string> {
       elfArcher: ['лучник вил', 'лучника вил', 'лучников вил', 'лучники вил'],
       troll: ['упырь', 'упыря', 'упырей', 'упыри'],
       dwarf: ['чудской рудокоп', 'чудского рудокопа', 'чудских рудокопов', 'чудские рудокопы'],
+      valkyrie: ['ясный сокол', 'ясного сокола', 'ясных соколов', 'ясные соколы'],
+      boarRider: ['наездник на медведе', 'наездника на медведе', 'наездников на медведях', 'наездники на медведях'],
+      stoneGuard: ['каменный богатырь', 'каменного богатыря', 'каменных богатырей', 'каменные богатыри'],
       drake: ['змеёныш', 'змеёныша', 'змеёнышей', 'змеёныши'],
       skeleton: ['мертвяк', 'мертвяка', 'мертвяков', 'мертвяки'],
       ogre: ['див', 'дива', 'дивов', 'дивы'],

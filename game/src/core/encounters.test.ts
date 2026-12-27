@@ -133,9 +133,9 @@ describe('gold and glory', () => {
     expect(inc.total).toBe([...inc.taxes, ...inc.trade].reduce((n, x) => n + x.amount, 0));
     expect(inc.total).toBeGreaterThan(0);
   });
-  it('glory draws up to half as many volunteers again', () => {
-    expect(gloryDraw({ victoryPoints: 0 })).toBe(1);
-    expect(gloryDraw({ victoryPoints: 40 })).toBeCloseTo(1.2);
-    expect(gloryDraw({ victoryPoints: 900 })).toBe(1.5);
+  it('a great name draws more volunteers, a shamed one fewer', () => {
+    expect(gloryDraw({ glory: 50 })).toBe(1);
+    expect(gloryDraw({ glory: 0 })).toBeCloseTo(0.6);
+    expect(gloryDraw({ glory: 900 })).toBeCloseTo(1.8);
   });
 });

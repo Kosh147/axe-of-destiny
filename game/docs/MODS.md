@@ -24,8 +24,8 @@ What is worked out from the tables (such as the index of quests) is rebuilt in `
 
 | Kind | Tables |
 |---|---|
-| Rules | `units`, `recruitable`, `heroOfPath`, `shipCost`, `armyMax`, `spells`, `powers` (what lasting magic does), `buildings`, `difficulties`, `terrain`, `victoryChoices`, `encounterChance` |
-| World | `paths`, `chieftains`, `startYear`, `months`, `monthNotes`, `mapSizes`, `monasteries`, `placeBeginnings`, `placeEndings`, `europeTowns`, `lairs`, `lairLore`, `hoard`, `wyrmHoard`, `encounters`, `roaming`, `events` |
+| Rules | `units`, `recruitable`, `heroOfPath`, `shipCost`, `armyMax`, `spells`, `powers` (what lasting magic does), `buildings`, `difficulties`, `terrain`, `victoryChoices`, `encounterChance`, `unitHome` (whose gods send a warrior), `fireMountain` (a burning mountain on the map, as a landmark) |
+| World | `paths`, `chieftains`, `startYear`, `months`, `monthNotes`, `mapSizes`, `monasteries`, `placeBeginnings`, `placeEndings`, `europeTowns`, `worldMap` (lands, waters, ranges, rivers and climate of the world that is the same in every game), `lairs`, `lairLore`, `hoard`, `wyrmHoard`, `encounters`, `roaming`, `events` |
 | Gods and tales | `quests`, `homes`, `people`, `pathLore`, `sayings`, `tempers` (how each computer chieftain behaves), `rivalWords` (what they say), `score` and `titles` (what a saga is worth) |
 | Jokes | `barks`, `barksByRace`, `barksByType`, `epitaphs`, `heroFates`, `beheaded`, `victoryQuips`, `defeatQuips`, `raidQuips`, `sackQuips`, `burnQuips`, `settleQuips`, `advice`, `noRoute`, `noMoves` |
 | Wording | `wording`: whole phrases of the screens, and words replaced everywhere, in each language |
@@ -44,6 +44,21 @@ What is worked out from the tables (such as the index of quests) is rebuilt in `
 5. `npm test` tells of unknown tables, missing recordings and paintings. The checks of the Slavic tale (same tasks and gifts, a face and a home for each god, everything in Russian) are a good beginning for another.
 
 The ids of the four Paths (`aesir`, `vanir`, `jotnar`, `dvergar`) and of the warriors are only slots: they stay the same whatever they are called.
+
+## The Tale of Arda
+
+`src/mods/arda`, set in J.R.R. Tolkien's Middle-earth in the year 2950 of the Third Age. It takes his peoples, lands and powers for a contest of four realms, and leaves the plot of his books alone: there is no Ring to find or carry. The wording, the pictures and the voices are this game's own; no text of his is quoted, and no picture or music from a film or a game is used. The chooser says that it is unofficial (`notice`).
+
+| Path | People | Their powers | Final quest | Hero |
+|---|---|---|---|---|
+| The White Tree | Edain: Gondor, Rohan, the Rangers | Valar who pitied Men, heroes of the three houses, Thorondor | Manwë | Captain, fetched by an eagle |
+| The Stars | Eldar: Lórien, Rivendell, Mirkwood | Varda's friends among the Valar, Lúthien, Fëanor, Treebeard | Varda | Elven-lord, who sails into the West |
+| The Eye | Shadow: Orcs, trolls, wraiths | Sauron, Balrogs, dragons, Ungoliant and Shelob, orc chieftains | Morgoth | Black Númenórean |
+| The Stone | Khazâd: Erebor and the Iron Hills | Durin, Telchar, Thorin and other kings and smiths | Aulë | Dwarf-lord |
+
+- The world is `map.ts`: Middle-earth from the Grey Havens to Rhûn. The seats are Minas Tirith, Caras Galadhon, Barad-dûr and Erebor.
+- The table `fireMountain` (`src/core/fireMountain.ts`, off in every other game) sets Orodruin on the map. It is a landmark: the land about it is drawn burnt, and nothing else depends on it.
+- The raiders' "monasteries" are temples of the dark cults.
 
 ## The Slavic tale
 

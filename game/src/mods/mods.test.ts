@@ -66,6 +66,27 @@ describe('Modifications', () => {
     expect(() => useMod('nowhere')).toThrow();
   });
 
+  it.each([BASE, 'slavic', 'arda'])('a god stands on the same tier in every tree, and nobody asks for help in the last task (%s)', (mod) => {
+    useMod(mod);
+    const tiers = new Map<string, Set<number>>();
+    for (const q of QUESTS) tiers.set(q.god, (tiers.get(q.god) ?? new Set()).add(q.tier));
+    expect([...tiers].filter(([, t]) => t.size > 1).map(([god, t]) => `${god}: ${[...t]}`)).toEqual([]);
+    expect(QUESTS.filter((q) => q.tier === 6 && godHome(q.god, q.path) !== q.path)).toEqual([]);
+    for (const p of PATHS) {
+      const tree = QUESTS.filter((q) => q.path === p.id), heroes = tree.flatMap((q) => q.rewards).reduce((n, r) => n + (r.type === 'units' && r.unit === 'hero' ? r.count : 0), 0);
+      expect(tree, p.id).toHaveLength(p.id === 'aesir' ? 25 : 21);
+      expect(heroes, p.id).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it('old saves keep the favour of gods whose quests have passed to others', () => {
+    const s = JSON.parse(JSON.stringify(newGame(opts({ mod: 'slavic' }))));
+    s.saveVersion = 16;
+    s.players[1].quest = { ...s.players[1].quest, active: 'vanir.perun', completed: ['vanir.rusalka', 'vanir.stribog'] };
+    const q = migrate(s).players[1].quest;
+    expect([q.active, ...q.completed]).toEqual(['vanir.dazhbog', 'vanir.rusalka', 'vanir.herdsman']);
+  });
+
   it('are named in saves, and an unknown one is refused', () => {
     const s = newGame(opts({ mod: 'slavic' }));
     expect(migrate(JSON.parse(JSON.stringify(s))).settings.mod).toBe('slavic');
@@ -78,7 +99,7 @@ describe('The Slavic tale', () => {
     const base = tableOf<QuestDef[]>('quests'), own = tableOf<QuestDef[]>('quests', 'slavic');
     const bones = (q: QuestDef) => ({ path: q.path, tier: q.tier, final: q.final, objective: q.objective, rewards: q.rewards.map((r) => (r.type === 'item' ? { ...r, item: { ...r.item, name: '' } } : r.type === 'blessing' ? { ...r, blessing: { ...r.blessing, name: '' } } : r)) });
     expect(own.map(bones)).toEqual(base.map(bones));
-    expect(new Set(own.map((q) => q.id)).size).toBe(76);
+    expect(new Set(own.map((q) => q.id)).size).toBe(88);
     expect(own.filter((q) => base.some((b) => b.id === q.id || b.god === q.god || b.title === q.title || b.text === q.text)).map((q) => q.id)).toEqual([]);
     const strength = (mod?: string) => Object.values(tableOf<typeof UNITS>('units', mod)).map(({ name, plural, short, ...rest }) => rest);
     expect(strength('slavic')).toEqual(strength());
@@ -118,6 +139,61 @@ describe('The Slavic tale', () => {
 
   it('is played by the computer for three years', () => {
     const s = newGame(opts({ mod: 'slavic' }));
+    for (let i = 0; i < 3 * 12 * 4 && !s.over; i++) { playAiTurn(s); endTurn(s); }
+    expect(s.players.some((p) => p.stats.battlesWon > 0)).toBe(true);
+    expect(s.players.flatMap((p) => p.quest.completed).every((q) => QUEST_BY_ID.has(q))).toBe(true);
+  }, 90000);
+});
+
+describe('The Tale of Arda', () => {
+  it('asks and gives exactly what the saga does', () => {
+    const base = tableOf<QuestDef[]>('quests'), own = tableOf<QuestDef[]>('quests', 'arda'), slavic = tableOf<QuestDef[]>('quests', 'slavic');
+    const bones = (q: QuestDef) => ({ path: q.path, tier: q.tier, final: q.final, objective: q.objective, rewards: q.rewards.map((r) => (r.type === 'item' ? { ...r, item: { ...r.item, name: '' } } : r.type === 'blessing' ? { ...r, blessing: { ...r.blessing, name: '' } } : r)) });
+    expect(own.map(bones)).toEqual(base.map(bones));
+    expect(new Set([...own, ...slavic, ...base].map((q) => q.id)).size).toBe(3 * 88);
+    expect(own.filter((q) => base.some((b) => b.title === q.title || b.text === q.text)).map((q) => q.id)).toEqual([]);
+    const strength = (mod?: string) => Object.values(tableOf<typeof UNITS>('units', mod)).map(({ name, plural, short, kin, fastIn, ...rest }) => rest);
+    expect(strength('arda')).toEqual(strength());
+  });
+
+  it('gives every power a home, a face and a sign, and borrows few from other peoples', () => {
+    useMod('arda');
+    const faces = tableOf<Record<string, object>>('portraits', 'arda'), signs = tableOf<Record<string, string>>('godEmblems', 'arda');
+    for (const q of QUESTS) {
+      expect(faces[q.god], q.god).toBeTruthy();
+      expect(EMBLEMS[signs[q.god]], q.god).toBeTruthy();
+      expect(portrait(q.god, q.path).length).toBeGreaterThan(500);
+    }
+    for (const p of PATHS) expect(new Set(QUESTS.filter((q) => q.path === p.id).map((q) => godHome(q.god, p.id)).filter((h) => h !== p.id)).size, p.id).toBeLessThanOrEqual(2);
+    for (const k of Object.keys(tableOf<object>('scenes', 'arda')) as SceneKind[]) expect(sceneUrl(k), k).toBeTruthy();
+  });
+
+  it('has a world of its own, where every seat can be reached from every other', () => {
+    for (const mapSize of ['small', 'normal', 'large'] as const) {
+      const s = newGame(opts({ mod: 'arda', world: 'europe', mapSize }));
+      const seats = PATHS.map((p) => s.settlements.find((t) => t.id === s.players.find((q) => q.path === p.id)!.capitalId)!);
+      expect(seats.map((c) => c.name)).toEqual(['Minas Tirith', 'Caras Galadhon', 'Barad-dûr', 'Erebor']);
+      expect(s.year).toBe(2950);
+      const seen = new Set<number>(), next = [[seats[0].x, seats[0].y]];
+      while (next.length) {
+        const [x, y] = next.pop()!;
+        for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+          const X = x + dx, Y = y + dy, i = Y * s.width + X;
+          if (X < 0 || Y < 0 || X >= s.width || Y >= s.height || seen.has(i) || s.terrain[i] === 'ocean') continue;
+          seen.add(i);
+          next.push([X, Y]);
+        }
+      }
+      for (const c of seats) expect(seen.has(c.y * s.width + c.x), `${mapSize} ${c.name}`).toBe(true);
+      const m = s.fireMountain!, dark = seats[2];
+      expect(Math.max(Math.abs(m.x - dark.x), Math.abs(m.y - dark.y)), mapSize).toBeLessThan(14);
+    }
+    expect(newGame(opts({ mod: 'arda' })).fireMountain).toBeTruthy();
+    expect(newGame(opts({ mod: 'slavic' })).fireMountain).toBeUndefined();
+  });
+
+  it('is played by the computer for three years', () => {
+    const s = newGame(opts({ mod: 'arda' }));
     for (let i = 0; i < 3 * 12 * 4 && !s.over; i++) { playAiTurn(s); endTurn(s); }
     expect(s.players.some((p) => p.stats.battlesWon > 0)).toBe(true);
     expect(s.players.flatMap((p) => p.quest.completed).every((q) => QUEST_BY_ID.has(q))).toBe(true);

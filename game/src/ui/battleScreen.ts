@@ -84,8 +84,8 @@ export class BattleScreen {
       : 'A sea serpent rises beside the ship! There is nowhere to run: kill it or drown.');
     if (b.wallX !== null) this.say(b.gated
       ? (b.humanSide === 1
-        ? 'Your gates open for you: march out if their archers outshoot yours. Throw down any who climb the wall.'
-        : 'The gates are shut: batter them down, scale the wall with ladders, or let your archers shoot over it.')
+        ? 'Your gates open for you: march out if their archers outshoot yours. Nobody gets in while the gates hold.'
+        : 'The gates are shut: batter them down, or let your archers shoot over the wall.')
       : (b.humanSide === 1
         ? 'Hold the gateways with your warriors while your archers shoot over the wall. March out if theirs keep out of reach.'
         : 'Force your way through the open gateways, or shoot the defenders from out of reach. They will not wait to be shot for ever.'));
@@ -288,7 +288,6 @@ export class BattleScreen {
         case 'ladder': this.say('A defender climbs over the wall. The ladder stays: now either side can cross there.'); break;
         case 'retreat': this.say(e.side === (this.mySide ?? 0) ? 'You sound the retreat! Your warriors make for the edge of the field.' : 'They sound the retreat and run for the edge of the field!'); break;
         case 'sally': this.say(this.b.gated ? 'The defenders throw open their gates and march out!' : 'The defenders leave their walls and charge out through the gateways!'); break;
-        case 'climb': this.say(e.ok ? `${cap(this.name(e.id))} scales the wall!` : `${cap(this.name(e.id))} is thrown down from the ladder.`); break;
       }
     }
   }

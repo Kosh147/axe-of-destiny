@@ -1,11 +1,11 @@
 // Who comes to the chieftain's hall to serve. As in the original, few come by themselves, victories bring more, and
-// heroes are scarce: one shows up when a hero has fallen, or now and then when the chieftain has none.
+// heroes are fewer still: one shows up when a hero has fallen, soon enough when the chieftain has none, and now and then to join the others.
 
+import { report } from './news';
 import { HERO_OF_PATH, isHero, UNITS } from '../data/units';
+import { gloryDraw } from './glory';
 import { rand } from './rng';
 import type { GameState, UnitType } from './types';
-
-const report = (s: GameState, p: number, msg: string) => (s.reports[p] ??= []).push(msg);
 
 /** Families in all of a chieftain's settlements. */
 export const familiesOf = (s: GameState, player: number): number =>
@@ -21,13 +21,10 @@ const waiting = (s: GameState, player: number) =>
 /** Everyone waiting to be hired. */
 export const allWaiting = (s: GameState, player: number): number => Object.values(s.players[player].volunteers).reduce((n, k) => n + (k ?? 0), 0);
 
-/** Glory draws warriors: half a percent more volunteers for every point, up to half as many again. */
-export const gloryDraw = (p: { victoryPoints: number }) => 1 + Math.min(0.5, p.victoryPoints / 200);
-
 /** Volunteers to expect in a month, while there is room for them. */
 export const drawOf = (s: GameState, player: number): number => {
   const p = s.players[player];
-  return Math.min(2.5, (0.35 + familiesOf(s, player) / 200) * (0.6 + p.honour / 125) * gloryDraw(p));
+  return Math.min(2.5, (0.35 + familiesOf(s, player) / 200) * gloryDraw(p));
 };
 
 function oneComes(s: GameState, player: number): UnitType {
@@ -58,8 +55,8 @@ export function gainVolunteers(s: GameState, player: number): void {
   const fallen = (p.heroes ?? []).some((id) => !alive.includes(id)), idle = p.volunteers[hero] ?? 0;
   p.heroes = alive;
   if (idle) return;
-  // Need calls them; those who are well served rarely see another.
-  const chance = fallen ? 1 : alive.length ? 0.06 / (1 + alive.length) : 0.15;
+  // Need calls them; the more a chieftain has, the longer the next one takes.
+  const chance = fallen ? 1 : alive.length ? 0.2 / (1 + alive.length) : 0.35;
   if (rand(s) >= chance) return;
   p.volunteers[hero] = 1;
   report(s, player, fallen ? `Word of the fallen has spread: ${UNITS[hero].name} has come to take their place, and waits in your hall.` : `${UNITS[hero].name} has come to your hall and offers to serve you.`);

@@ -159,9 +159,33 @@ table.units td { text-align: right; padding: 1px 2px; border-top: 1px solid rgba
 .verdict { font-style: italic; min-height: 1.4em; margin: 0 0 8px; }
 .terms { margin: 4px 0 10px; }
 #modal:has(.barter) { width: min(620px, 94vw); }
-.dip-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
+.dip-table td { width: 34%; }
+.dip-table td:first-child { width: auto; white-space: nowrap; }
+.dip-table td.num { width: 34px; text-align: right; }
+.dip-cards button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 7px; text-align: left; }
+.dip-cards .dc { display: grid; line-height: 1.25; justify-items: start; }
+.rel { font-size: 11px; padding: 0 7px; border-radius: 8px; background: #6b5536; color: #f4ead2; }
+.rel.war { background: #8a2216; }
+.rel.peace { background: #3f6b32; }
+.fac { font-size: 0.85em; opacity: 0.8; }
+.who { white-space: nowrap; }
+.dip-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; align-items: center; }
+.dip-actions h4, .dip-actions p { flex: 1 0 100%; margin: 0; }
+.dip-actions h4 { margin-top: 6px; padding-bottom: 2px; border-bottom: 1px solid #8a6a3e; font-size: 13px; color: #6b5536; }
+.dip-actions button { flex-wrap: wrap; }
+.dip-actions button small { display: block; font-size: 11px; font-weight: normal; text-align: center; }
+#modal .dip-actions button small.good { color: #b8e6a0; }
+#modal .dip-actions button small.bad { color: #ffb09a; }
 .dip-actions .gift { display: inline-flex; gap: 4px; }
 .dip-actions .gift input { width: 80px; }
+/* News: a sign, a line, and places that can be clicked. */
+#modal ul.news { list-style: none; padding: 0; margin: 8px 0; }
+#modal ul.news li { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 4px 2px; border-top: 1px solid #8a6a3e55; line-height: 1.35; }
+#modal ul.news li:first-child { border-top: 0; }
+#modal ul.news svg.mi { flex: none; margin-top: 3px; }
+#modal button.link.place { background: none; border: 0; box-shadow: none; padding: 0; margin: 0; min-height: 0; display: inline; color: #6a1a10; font: inherit; font-weight: bold; text-shadow: none; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+#modal button.link.place:hover { text-decoration-style: solid; }
+#bottombar.busy button { opacity: 0.45; }
 .bad { color: var(--bad); }
 .warn { color: var(--bad); font-size: 13px; margin: 6px 0 0; }
 #modal:has(.dip-table) { max-width: 720px; }
@@ -458,6 +482,9 @@ button[data-action="end"].ready {
 .tree .tier .side.r { justify-content: flex-end; }
 .tree .tier.peoples { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.9; text-shadow: 0 1px 2px #000; }
 .tree .tier.peoples .mid { font-size: 12px; }
+.tree .tier.peoples .side i { margin-left: 6px; color: #d8c8a0; text-transform: none; letter-spacing: 0; }
+.gods-layout .quest-detail .optional { color: #6b4a1e; }
+.gods-layout .quest-detail .optional::first-letter { all: unset; }
 .tree .tier.peoples .side span { padding: 0 6px; border-bottom: 1px dashed currentColor; }
 .god.kin { border-color: var(--kin); box-shadow: inset 0 0 0 1px var(--kin), 0 0 8px color-mix(in srgb, var(--kin) 40%, transparent); }
 .god.kin .gname { color: color-mix(in srgb, var(--kin) 55%, #fff); }
@@ -628,8 +655,8 @@ button[data-action="end"].ready {
 @media (prefers-reduced-motion: reduce) { .title-scene img { animation: none; } }
 
 /* ─── 0.22: choosing a game ───────────────────────────────────────────── */
-.game-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 10px 0 14px; }
-#modal:has(.game-cards) { max-width: 680px; }
+.game-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 10px 0 14px; }
+#modal:has(.game-cards) { max-width: 860px; }
 #modal .game-card { display: flex; flex-direction: column; align-items: stretch; padding: 0; overflow: hidden; text-align: left; white-space: normal; }
 .game-card img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; transition: filter 0.2s; }
 .game-card:hover img, .game-card:focus-visible img { filter: brightness(1.2); }
@@ -717,3 +744,4 @@ button[data-action="end"].ready {
 .shipbar span { font-size: 12px; opacity: 0.85; }
 .shippic { width: 58px; height: 40px; flex: none; }
 .shippic.xs { width: 30px; height: 21px; }
+.game-notice { margin: 8px 0 0; }

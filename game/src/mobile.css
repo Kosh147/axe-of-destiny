@@ -24,6 +24,8 @@
   #bottombar .spacer, #hint { display: none; }
   #bottombar button { flex: 1; min-height: 42px; justify-content: center; padding: 4px 6px; font-size: 14px; line-height: 1.1; }
   #bottombar button.primary { flex: 1.25; }
+  #bottombar [data-action="news"] { flex: 0 0 44px; font-size: 0; padding: 4px; }
+  #bottombar [data-action="news"] svg { margin: 0; }
   #bottombar.busy button { opacity: 0.45; }
 
   /* ─── The panel: a sheet that folds down to its heading and its orders ─── */
@@ -146,7 +148,7 @@
   /* New game: a row for each Path. Its tale opens at a tap on the shield or the name. */
   .mode-blurb, .path-lore:not(.gods-lore), #modal:has(.path-cards) > .divider, #modal:has(.path-cards) > p.small { display: none; }
   .path-cards { grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 8px; }
-  .path-card { display: grid; grid-template-columns: 34px 64px minmax(0, 1fr) auto; gap: 7px; padding: 3px 6px; text-align: left; }
+  .path-card { display: grid; grid-template-columns: 34px minmax(64px, auto) minmax(0, 1fr) auto; gap: 7px; padding: 3px 6px; text-align: left; }
   .path-card svg.shield.lg { width: 34px; height: 34px; }
   .path-card .motto, .path-card > span.small { display: none; }
   .path-card input { margin: 0; }
@@ -175,6 +177,7 @@
   #modal .kv b[data-tip] { text-decoration: underline dotted; }
   .tabs { margin: 4px 0 6px; }
   .dip-actions { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; }
+  .dip-actions :is(h4, p) { grid-column: 1 / -1; }
   .dip-actions button { font-size: 13.5px; line-height: 1.1; padding: 3px 6px; min-width: 0; }
   .dip-actions .gift { min-width: 0; }
   #modal .dip-actions .gift input { width: 62px; flex: none; padding: 4px; }
@@ -229,6 +232,11 @@
     /* Everything but the bar on top stands in one column at the right. */
     #panel { top: calc(54px + var(--st)); right: var(--sr); width: 268px; max-height: calc(100dvh - 114px - var(--st) - var(--sb)); }
     #bottombar { left: auto; width: 268px; }
+    #bottombar button { position: relative; padding: 4px 2px; font-size: 11.5px; gap: 0; min-width: 0; }
+    #bottombar [data-count]::after { position: absolute; top: -9px; right: -3px; margin: 0; transform: scale(0.85); }
+    #bottombar button svg.ico { margin: 0; }
+    #bottombar [data-action="next"] svg, #bottombar [data-action="moveall"] svg, #bottombar [data-action="end"] svg { display: none; }
+    #bottombar [data-action="news"] { flex-basis: 38px; font-size: 0; }
     #toast { top: calc(var(--st) + 62px); }
     #modal#modal { max-width: 760px; }
     #modal-backdrop.start { justify-content: center; }

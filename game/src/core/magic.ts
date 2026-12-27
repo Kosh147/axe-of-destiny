@@ -2,6 +2,7 @@
 // bound in a charm that holds a few of them and crumbles after the last. The victims know who did it:
 // to work magic on a chieftain's people counts as an attack on them.
 
+import { report as tell } from './news';
 import { CASTLE_LEVELS, castleName } from './building';
 import { onAttack } from './diplomacy';
 import { area } from './grid';
@@ -12,8 +13,6 @@ import type { Army, GameState, Item, MapSpell, Unit } from './types';
 import { armiesAt, armyById, castleAt, exhaust, isHostileSettlement, settlementAt } from './world';
 import { isMapSpell, SPELLS } from '../data/spells';
 import { UNITS } from '../data/units';
-
-const report = (s: GameState, player: number | null, msg: string) => { if (player !== null) (s.reports[player] ??= []).push(msg); };
 
 /** Months that walls brought down by magic lie in ruins. */
 export const BREACH_MONTHS = 2;
@@ -32,6 +31,7 @@ export interface SpellTarget {
   kind: 'settlement' | 'army';
 }
 
+const report = (s: GameState, player: number | null, msg: string, at?: { x: number; y: number }) => { if (player !== null) tell(s, player, msg, at); };
 const foesAt = (s: GameState, me: number, x: number, y: number) => armiesAt(s, x, y).filter((a) => a.owner !== me);
 const armyName = (s: GameState, a: Army) => `${s.players[a.owner].name}’s army`;
 
@@ -87,7 +87,7 @@ export function castOnMap(s: GameState, armyId: number, itemId: number, x: numbe
   if (it.charges! <= 0) s.items = s.items.filter((i) => i !== it);
   onAttack(s, a.owner, t.owner, t.kind);
   if (rand(s) >= SPELLS[spell].chance) {
-    report(s, t.owner, `${me.name} tried to work magic against ${t.name}, and failed.`);
+    report(s, t.owner, `${me.name} tried to work magic against ${t.name}, and failed.`, t);
     return { ok: false, text: 'The spell goes astray, and the charge is spent.' };
   }
   const st = settlementAt(s, x, y), c = castleAt(s, x, y), armies = foesAt(s, a.owner, x, y);
@@ -95,7 +95,7 @@ export function castOnMap(s: GameState, armyId: number, itemId: number, x: numbe
     case 'storm': {
       const ship = armies.find((o) => o.ship && !o.sky)!;
       if (ship.magic === 'storm' || groupPower(s, ship.units, 'calm')) {
-        report(s, t.owner, `${me.name} raised a storm against your ship, and it rode the waves unharmed.`);
+        report(s, t.owner, `${me.name} raised a storm against your ship, and it rode the waves unharmed.`, t);
         return { ok: false, text: 'The storm breaks over the ship, and it sails on: no wind can harm it.' };
       }
       const lost: Unit[] = [];
@@ -105,7 +105,7 @@ export function castOnMap(s: GameState, armyId: number, itemId: number, x: numbe
       // The rest bail water for the rest of the month.
       exhaust(ship);
       if (!ship.units.length) s.armies = s.armies.filter((o) => o !== ship);
-      report(s, t.owner, `${me.name} raised a storm against your ship: ${lost.length} of the crew drowned.`);
+      report(s, t.owner, `${me.name} raised a storm against your ship: ${lost.length} of the crew drowned.`, t);
       return { ok: true, text: `The sea rises at your word: ${lost.length} of the crew drowned.` };
     }
     case 'slay': {
@@ -115,26 +115,26 @@ export function castOnMap(s: GameState, armyId: number, itemId: number, x: numbe
       dropItemsOfDead(s, new Set([v.id]), x, y);
       s.armies = s.armies.filter((o) => o.units.length > 0);
       const who = UNITS[v.type].name.toLowerCase();
-      report(s, t.owner, `An unseen blade sent by ${me.name} struck in the night at ${t.name}. The dead: ${who}.`);
+      report(s, t.owner, `An unseen blade sent by ${me.name} struck in the night at ${t.name}. The dead: ${who}.`, t);
       return { ok: true, text: `In the morning they find one of their own dead: ${who}.` };
     }
     case 'pilfer': {
       const gold = st!.treasury;
       st!.treasury = 0;
       me.gold += gold;
-      report(s, t.owner, `Small hands sent by ${me.name} emptied the storehouse of ${t.name} in the night.`);
+      report(s, t.owner, `Small hands sent by ${me.name} emptied the storehouse of ${t.name} in the night.`, t);
       return { ok: true, text: `Small hands bring you everything from the storehouse of ${t.name}: +${gold} gold.` };
     }
     case 'wither': {
       const dead = Math.ceil(st!.pop / 2);
       st!.pop = Math.max(1, st!.pop - dead);
       st!.treasury = 0;
-      report(s, t.owner, `A pestilence sent by ${me.name} has taken half the people of ${t.name}.`);
+      report(s, t.owner, `A pestilence sent by ${me.name} has taken half the people of ${t.name}.`, t);
       return { ok: true, text: `A pestilence passes over ${t.name}: ${dead} families are gone, and the storehouse has rotted.` };
     }
     case 'tunnel':
       (st && isHostileSettlement(st, a.owner) ? st : c!).breached = BREACH_MONTHS;
-      report(s, t.owner, `The earth moved at the word of ${me.name}, and the walls of ${t.name} came down.`);
+      report(s, t.owner, `The earth moved at the word of ${me.name}, and the walls of ${t.name} came down.`, t);
       return { ok: true, text: `The earth moves, and the walls of ${t.name} come down.` };
   }
 }

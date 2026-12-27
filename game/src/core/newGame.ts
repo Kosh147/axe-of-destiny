@@ -1,3 +1,4 @@
+import { GLORY_START } from './glory';
 import { startTurn } from './actions';
 import { newDiplomacy } from './diplomacy';
 import { guardTowns } from './castles';
@@ -31,6 +32,7 @@ export const DEFAULT_NAMES = ['Ragnhild', 'Bjorn', 'Sigurd', 'Astrid'];
 export { START_YEAR } from './calendar';
 import { START_YEAR } from './calendar';
 import { moddable, modOf, useMod } from './mods';
+import { raiseMountain } from './fireMountain';
 
 export function newGame(settings: GameSettings): GameState {
   useMod(modOf(settings));
@@ -146,6 +148,7 @@ export function newGame(settings: GameSettings): GameState {
 
   // Monster dens in both rulesets: the original had its dragons lying on their hoards.
   placeLairs(s, r);
+  raiseMountain(s);
 
   // Each chieftain knows the lands around their hall.
   for (const p of s.players) {
@@ -178,16 +181,15 @@ function landmasses(s: GameState): Int32Array {
 }
 
 /** Player fields added in save version 2 (also used by the v1 → v2 migration). */
-export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked' | 'blessings' | 'stats' | 'quest' | 'victoryPoints' | 'honour'> {
+export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked' | 'blessings' | 'stats' | 'quest' | 'glory'> {
   return {
     sons: 1,
     daughters: 2,
     unlocked: [],
     blessings: [],
-    stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, rivalTowns: 0, daughtersGiven: 0, offerings: 0, lairsCleared: 0 },
+    stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, rivalTowns: 0, monasteries: 0, daughtersGiven: 0, offerings: 0, lairsCleared: 0 },
     quest: { active: null, baseline: {}, completed: [], justCompleted: [] },
-    victoryPoints: 0,
-    honour: 50,
+    glory: GLORY_START,
   };
 }
 

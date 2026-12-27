@@ -39,3 +39,16 @@ To add one: save the scan as `src_img/<number>.jpg` beside the script, add a lin
 | wave | A sea serpent | Aivazovsky, The Ninth Wave |
 | princesses | The tale lost | Vasnetsov, Three Princesses of the Underground Kingdom: [Wiktor Michajlowitsch Wassnezow 001.jpg](https://commons.wikimedia.org/wiki/File:Wiktor_Michajlowitsch_Wassnezow_001.jpg) |
 | carpet | The tale won | Vasnetsov, The Flying Carpet |
+
+## The Tale of Arda
+
+Made by `engrave.py` as well, from the paintings listed in `docs/paintings/README.md` and one more, all free of copyright.
+
+| Picture | Event | Painting |
+|---|---|---|
+| departure | A battle won | Cole, The Departure |
+| abbey | A battle lost | Friedrich, The Abbey in the Oakwood: [Caspar David Friedrich - Abtei im Eichwald - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:Caspar_David_Friedrich_-_Abtei_im_Eichwald_-_Google_Art_Project.jpg) |
+| desolation | A hero slain | Cole, The Course of Empire: Desolation |
+| bard | A quest fulfilled | Martin, The Bard |
+| pandemonium | A monster’s lair | Martin, Pandemonium |
+| vesuvius | The tale won | Wright of Derby, Vesuvius from Portici |

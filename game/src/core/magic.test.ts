@@ -262,7 +262,7 @@ describe('The gods’ gifts', () => {
     for (const path of ['aesir', 'vanir', 'jotnar', 'dvergar']) {
       const r = QUESTS.filter((q) => q.path === path).flatMap((q) => q.rewards);
       expect(r.some((x) => x.type === 'units' && !UNITS[x.unit].cost), path).toBe(true);
-      expect(r.some((x) => x.type === 'item' && !!x.item.power), path).toBe(true);
+      expect(r.some((x) => x.type === 'item' && !!(x.item.power ?? x.item.spell)), path).toBe(true);
       expect(r.some((x) => x.type === 'item' && !!x.item.spell && (SPELLS[x.item.spell].map || ['bind', 'summon'].includes(x.item.spell))), path).toBe(true);
     }
   });

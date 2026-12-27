@@ -9,13 +9,15 @@ export interface Prefs {
   barks: boolean;
   /** The small map in the corner is open (laptops). */
   minimap: boolean;
+  /** The map follows other chieftains' bands when they move in sight. */
+  watch: boolean;
   /** Where the player wants saves kept; unset until asked. */
   saves?: 'cloud' | 'browser';
 }
 
 const load = (): Prefs => {
-  try { return { gore: 'full', barks: true, minimap: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
-  catch { return { gore: 'full', barks: true, minimap: true }; }
+  try { return { gore: 'full', barks: true, minimap: true, watch: true, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; }
+  catch { return { gore: 'full', barks: true, minimap: true, watch: true }; }
 };
 
 export const prefs: Prefs = load();

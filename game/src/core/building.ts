@@ -1,5 +1,6 @@
 // Building: settlement improvements, roads between your settlements, castles in the wild.
 
+import { report } from './news';
 import { extendedRules } from './quests';
 import { onAttack } from './diplomacy';
 import { idx, neighbors } from './grid';
@@ -28,8 +29,6 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
 export const BUILDING_ORDER: BuildingId[] = ['palisade', 'stoneWalls', 'market', 'meadHall'];
 
 export const ROAD_COST_PER_TILE = 20;
-
-const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
 
 /** Why `player` cannot raise `id` in the settlement, or null if they can. */
 export function cannotBuild(s: GameState, player: number, st: Settlement, id: BuildingId): string | null {

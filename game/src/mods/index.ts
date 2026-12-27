@@ -2,6 +2,8 @@
 // page only, so that the rules stay free of it.
 
 import { addMod } from '../core/mods';
+import { ARDA_MOD } from './arda';
 import { SLAVIC } from './slavic';
 
 addMod(SLAVIC);
+addMod(ARDA_MOD);

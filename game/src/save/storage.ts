@@ -153,6 +153,57 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
   }),
   // 0.22: modifications. Every older game is played by the original tables.
   14: (s) => ({ ...s, saveVersion: 15 }),
+  // 0.33: glory and honour are one.
+  15: (s) => ({
+    ...s,
+    saveVersion: 16,
+    players: s.players.map(({ honour, victoryPoints, ...p }: any) => ({ ...p, glory: (honour ?? 50) + (victoryPoints ?? 0), stats: { monasteries: 0, ...p.stats } })),
+  }),
+  // 0.34: a god stands on the same tier in every tree, and so some quests have passed to others.
+  16: (s) => {
+    const passed = QUESTS_PASSED_ON[modOf(s.settings)] ?? {}, ren = (id: string) => passed[id] ?? id;
+    return {
+      ...s,
+      saveVersion: 17,
+      players: s.players.map((p: any) => ({
+        ...p,
+        quest: { ...p.quest, active: p.quest.active ? ren(p.quest.active) : p.quest.active,
+          completed: p.quest.completed.map(ren), justCompleted: (p.quest.justCompleted ?? []).map(ren) },
+      })),
+    };
+  },
+};
+
+/** 0.34: gods who stood on another tier than at home gave their quests to others, game by game. */
+const QUESTS_PASSED_ON: Record<string, Record<string, string>> = {
+  [BASE]: {
+    'aesir.idunn': 'aesir.freyr',
+    'vanir.freya': 'vanir.hnoss',
+    'vanir.ullr': 'vanir.vidar',
+    'jotnar.fjalar': 'jotnar.dvalin',
+    'jotnar.odin': 'jotnar.mimir',
+    'dvergar.volund': 'dvergar.skirnir',
+    'dvergar.idunn': 'dvergar.freyr',
+    'dvergar.odin': 'dvergar.bragi',
+  },
+  slavic: {
+    'aesir.zhiva': 'aesir.belun',
+    'vanir.stribog': 'vanir.herdsman',
+    'vanir.vodyanoy': 'vanir.chernobog',
+    'vanir.yaga': 'vanir.morana',
+    'vanir.perun': 'vanir.dazhbog',
+    'jotnar.poloz': 'jotnar.dubynya',
+    'jotnar.shubin': 'jotnar.divya',
+    'jotnar.volkh': 'jotnar.vseslav',
+    'dvergar.firebird': 'dvergar.ravijojla',
+    'dvergar.perun': 'dvergar.stribog',
+    'dvergar.svetovit': 'dvergar.yarovit',
+    'dvergar.mokosh': 'dvergar.zhiva',
+  },
+  arda: {
+    'aesir.yavanna': 'aesir.este',
+    'vanir.thorondor': 'vanir.elendil',
+  },
 };
 
 const QUEST_RENAMES_V9: Record<string, string> = {

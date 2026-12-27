@@ -23,6 +23,15 @@ S = {
     'bogatyrs': ('bogatyrs', 2200, (0.01, 0.01, 0.99, 0.985), 0.78, 0.85),
     'sirin': ('sirin', 1920, (0.015, 0.03, 0.985, 0.97), 0.95, 0.9),
     'carpet': ('carpet', 1920, (0.01, 0.01, 0.99, 0.99), 0.84, 0.88),
+    # The Tale of Arda
+    'sierra': ('sierra', 1920, (0.005, 0.005, 0.995, 0.995), 0.95, 0.92),
+    'desolation': ('desolation', 1920, (0.01, 0.01, 0.99, 0.99), 0.92, 0.85),
+    'rockies': ('rockies', 1920, (0.005, 0.005, 0.995, 0.995), 0.95, 0.9),
+    'vesuvius': ('vesuvius', 1680, (0.01, 0.01, 0.99, 0.99), 0.95, 0.95),
+    'pandemonium': ('pandemonium', 1920, (0.02, 0.02, 0.98, 0.98), 1.12, 0.92),
+    'departure': ('departure', 1920, (0.01, 0.01, 0.99, 0.99), 0.84, 0.85),
+    'bard': ('bard', 1400, (0.01, 0.01, 0.99, 0.99), 1.0, 0.92),
+    'goblet': ('goblet', 1400, (0.02, 0.02, 0.98, 0.98), 0.95, 0.9),
 }
 # The naked figures of the Wild Hunt are lost in cloud and shadow, so that the title screen suits everyone.
 # Points of a stroke and its radius, in fractions of the finished picture; then how much light is left,

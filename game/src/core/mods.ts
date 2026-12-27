@@ -20,6 +20,8 @@ export interface Mod {
   /** Shown in the chooser, the top bar and the list of saves. */
   name: string;
   blurb: string;
+  /** Whose world it is, if it is somebody's: shown in the chooser. */
+  notice?: string;
   /**
    * What it changes, by table name. An object is merged into the table; a list or a plain value takes its
    * place; a function is given a copy of the original and returns the whole new table.

@@ -166,7 +166,7 @@ describe('quests', () => {
     expect(p.daughters).toBe(1);
     expect(checkQuest(s, 0)?.id).toBe('aesir.volund');
     expect(p.quest.completed).toContain('aesir.volund');
-    expect(p.victoryPoints).toBe(10);
+    expect(p.glory).toBe(60);
     expect(p.quest.justCompleted).toEqual(['aesir.volund']);
     // Next year's check no longer announces it.
     checkQuest(s, 0);
@@ -189,8 +189,8 @@ describe('quests', () => {
     expect(unequipItem(s, sword.id)).toBeNull();
     expect(itemsOnTile(s, cap.x, cap.y)).toContain(sword);
     // The next tier opens only when every god of the first is satisfied.
-    expect(availableQuests(p).map((q) => q.tier)).toEqual([1, 1]);
-    p.quest.completed.push('aesir.tjalfi', 'aesir.ratatosk');
+    expect(availableQuests(p).map((q) => q.tier)).toEqual([1, 1, 1]);
+    p.quest.completed.push('aesir.tjalfi', 'aesir.ratatosk', 'aesir.sif');
     expect(availableQuests(p).map((q) => q.id)).toContain('aesir.groa');
     expect(availableQuests(p).every((q) => q.tier === 2)).toBe(true);
   });
@@ -210,7 +210,7 @@ describe('quests', () => {
   it('offerings take gold up to what the god asks', () => {
     const s = game();
     const p = s.players[0];
-    p.quest.completed.push('aesir.volund', 'aesir.tjalfi', 'aesir.ratatosk');
+    p.quest.completed.push('aesir.volund', 'aesir.tjalfi', 'aesir.ratatosk', 'aesir.sif');
     expect(chooseQuest(s, 0, 'aesir.groa')).toBeNull();
     p.gold = 500;
     expect(makeOffering(s, 0)).toBeNull();
@@ -233,6 +233,14 @@ describe('quests', () => {
     expect(s.winner).toBe(0);
   });
 
+  it('joins glory and honour of a save from before 0.33', () => {
+    const old = JSON.parse(JSON.stringify(game()));
+    old.saveVersion = 15;
+    for (const p of old.players) { delete p.glory; p.honour = 70; p.victoryPoints = 30; delete p.stats.monasteries; }
+    const m = migrate(old);
+    expect([m.players[0].glory, m.players[0].stats.monasteries, m.saveVersion]).toEqual([100, 0, SAVE_VERSION]);
+  });
+
   it('migrates a version 1 save', () => {
     const s = game() as any;
     const v1 = JSON.parse(JSON.stringify(s));
@@ -247,7 +255,7 @@ describe('quests', () => {
     expect(m.settlements[0].built).toEqual([]);
     expect(m.settings.difficulty).toBe('normal');
     expect(m.diplomacy.relations[0][1]).toBe('neutral');
-    expect(m.players[0].honour).toBe(50);
+    expect(m.players[0].glory).toBe(50);
     expect(m.items).toEqual([]);
     expect(m.settings.goal).toBe('saga');
     expect(m.players[0].quest.completed).toEqual([]);
@@ -256,12 +264,13 @@ describe('quests', () => {
 });
 
 describe('armies, peoples and the wider world', () => {
-  it('every Path tree has three gods from each of two neighbouring peoples', async () => {
+  it('every Path tree has three or four gods from each of two neighbouring peoples', async () => {
     const { godHome } = await import('../content/gods');
     for (const path of ['aesir', 'vanir', 'jotnar', 'dvergar'] as const) {
       const outside = QUESTS.filter((q) => q.path === path).map((q) => godHome(q.god, q.path)).filter((h) => h !== path);
       const counts = Object.values(outside.reduce<Record<string, number>>((m, h) => ({ ...m, [h]: (m[h] ?? 0) + 1 }), {}));
-      expect(counts, path).toEqual([3, 3]);
+      expect(counts, path).toHaveLength(2);
+      for (const n of counts) expect([3, 4], path).toContain(n);
     }
   });
 

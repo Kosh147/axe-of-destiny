@@ -1,5 +1,6 @@
 // What a saga is worth when it ends, and the title it earns.
 
+import { GLORY_START } from './glory';
 import { moddable } from './mods';
 import type { Difficulty, GameState } from './types';
 
@@ -29,7 +30,7 @@ export const titleFor = (total: number): string => TITLES.find((t) => total >= t
 export function scoreOf(s: GameState, player: number): Score {
   const p = s.players[player], won = s.winner === player;
   const count = {
-    glory: p.victoryPoints,
+    glory: Math.max(0, p.glory - GLORY_START),
     settlement: s.settlements.filter((t) => t.owner === player).length,
     lair: p.stats.lairsCleared,
     victory: won ? 1 : 0,

@@ -3,11 +3,11 @@
 import type { Graphics } from 'pixi.js';
 import type { UnitType } from '../../core/types';
 import {
-  CREAM, GOLD, INK, IRON, knight, LEATHER, mix, shade, smooth, STEEL, warrior, WOOD,
+  bear, CREAM, GOLD, INK, IRON, knight, LEATHER, mix, shade, smooth, STEEL, warrior, WOOD,
   type HelmetPainter, type Painter, type Race,
 } from '../../render/figures';
 
-import { elemental } from '../../render/giftFigures';
+import { elemental, stone, wings } from '../../render/giftFigures';
 
 const FUR = 0x6a4a30;
 
@@ -243,6 +243,19 @@ export const FIGURES: Partial<Record<UnitType, Painter>> = {
     warrior(g, r * 1.12, dir, color, { helmet: 'none', tunic: shade(color, -0.2), bare: true, weapon: 'club', skin: 0x7a6248, hair: 0x4a3320, beard: 0x4a3320, longHair: true, bulk: 1.45, mantle: 'fur', mantleColor: 0x5a4028 }, 'man');
     eyes(g, (r * 1.12) / 18, dir, 0xffb04a);
   },
+  // Finist the Bright Falcon and his brothers: men in the feathers of birds.
+  valkyrie: (g, r, dir, color) => {
+    wings(g, r, dir, 0xa87c4a, 1.05);
+    warrior(g, r * 0.98, dir, color, { helmet: 'shishak', plate: GOLD, tunic: color, weapon: 'sword', shield: true, drop: true, mail: true, hair: 0xe8c878, longHair: true, trim: GOLD, mantle: 'leaves', mantleColor: 0x8a5f34 }, 'man');
+  },
+  boarRider: (g, r, dir, color) => {
+    bear(g, r * 1.08, dir);
+    g.save();
+    g.translateTransform(-1.5 * (r / 18) * dir, -10 * (r / 18));
+    warrior(g, r * 0.7, dir, color, { helmet: 'wreath', tunic: color, weapon: 'lance', longHair: true, hair: 0x9a7a3a, cloak: 0x3f5a2c, mantle: 'leaves', mantleColor: 0x5c8a3a, trim: GOLD, mounted: true }, 'man');
+    g.restore();
+  },
+  stoneGuard: (g, r, dir, color) => stone(g, r, dir, color, { helmet: 'shishak' }),
   seaWizard: (g, r, dir, color, race) => elemental(g, r, dir, color, race, 'sea', VOLKHV),
   windWizard: (g, r, dir, color, race) => elemental(g, r, dir, color, race, 'wind', VOLKHV),
   fireWizard: (g, r, dir, color, race) => elemental(g, r, dir, color, race, 'fire', VOLKHV),

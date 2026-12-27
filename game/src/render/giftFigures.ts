@@ -158,3 +158,64 @@ export function elemental(g: Graphics, r: number, dir: number, color: number, ra
   }
   g.circle(...P(x, y), 1 * u).fill({ color: mix(e.light, 0xffffff, 0.6), alpha: 0.7 });
 }
+
+/** Two great wings behind the shoulders, the far one darker. */
+export function wings(g: Graphics, r: number, dir: number, light: number, spread = 1): void {
+  const { u, P, blob, ink } = pens(r, dir);
+  for (const [side, c] of [[1, shade(light, -0.28)], [-1, light]] as const) {
+    const X = (x: number) => (side > 0 ? 3 + x * 0.8 : -3 - x) , tips: [number, number][] = [[9, -25], [15, -21], [19, -15], [20, -8], [17, -2], [12, 3]];
+    g.poly(blob([[X(0), -8], [X(4), -17], ...tips.map(([x, y]): [number, number] => [X(x * spread), y]), [X(5), 1]], 1)).fill(c).stroke(ink);
+    g.beginPath();
+    for (const [x, y] of tips) g.moveTo(...P(X(4), -10)).lineTo(...P(X(x * spread * 0.94), y * 0.96));
+    g.stroke({ width: 0.7 * u, color: INK, alpha: 0.45 });
+    g.moveTo(...P(X(1), -9)).quadraticCurveTo(...P(X(5), -17), ...P(X(9 * spread), -23)).stroke({ width: 1.6 * u, color: 0xffffff, alpha: 0.5, cap: 'round' });
+  }
+}
+
+/** A chooser of the slain, come down to choose for you: swan wings, a winged helmet, a spear. */
+export const valkyrie: Painter = (g, r, dir, color) => {
+  wings(g, r, dir, 0xf4efe2);
+  warrior(g, r * 0.98, dir, color, { helmet: 'winged', tunic: color, shield: true, weapon: 'spear', mail: true, plate: 0xd8dde3, longHair: true, hair: 0xe8b75a, trim: GOLD, bulk: 0.94 }, 'man');
+};
+
+/** A golden-bristled boar of Freyr's breed, and an elf who has learned to hold on. */
+export const boarRider: Painter = (g, r, dir, color) => {
+  const { u, P, flat, blob, ink } = pens(r, dir);
+  const hide = 0x7a5530, dark = shade(hide, -0.35), gold = 0xe8bd52;
+  for (const x of [-8, 9]) g.poly(flat([[x - 2.4, 8], [x + 2.4, 8], [x + 1.8, 16.6], [x - 1.6, 16.6]])).fill(dark).stroke(ink);
+  g.moveTo(...P(-15, 2)).quadraticCurveTo(...P(-21, -1), ...P(-19, 4)).stroke({ width: 1.5 * u, color: dark, cap: 'round' });
+  g.poly(blob([[-15, 1], [-11, -5], [-2, -6], [7, -6.6], [13, -4], [18, 0], [23.6, 4], [23.4, 7.6], [17, 8.6], [12, 10.4], [2, 12], [-10, 11.4], [-15, 7.4]])).fill(hide).stroke(ink);
+  // The bristles that shine in the dark.
+  const ridge: [number, number][] = [[-14, 0]];
+  for (let k = 0; k <= 9; k++) ridge.push([-13 + k * 2.9, -6 - (k % 2 ? 0 : 4.4) - (k > 6 ? -1 : 0)]);
+  g.poly(flat([...ridge, [14, -2.4], [4, -3.6], [-8, -2.6]])).fill(gold).stroke({ ...ink, width: 0.7 * u });
+  for (const x of [-11, 5]) g.poly(flat([[x - 2.6, 8], [x + 2.6, 8], [x + 2, 17], [x - 1.4, 17]])).fill(hide).stroke(ink);
+  g.poly(flat([[10, -4], [8.6, -9.6], [14, -5]])).fill(dark).stroke(ink);
+  g.ellipse(...P(23, 5.8), 1.6 * u, 2.4 * u).fill(0xc98f7a).stroke({ ...ink, width: 0.7 * u });
+  g.circle(...P(16, 0.6), 1.2 * u).fill(0xffe27a).stroke({ ...ink, width: 0.5 * u });
+  g.moveTo(...P(19, 8)).quadraticCurveTo(...P(24.6, 6.6), ...P(23.4, 0.6)).stroke({ width: 2.2 * u, color: INK, cap: 'round' });
+  g.moveTo(...P(19, 8)).quadraticCurveTo(...P(24.4, 6.6), ...P(23.4, 1)).stroke({ width: 1.4 * u, color: CREAM, cap: 'round' });
+  // Saddle-cloth in the lord's colour, and the rider's leg over it.
+  g.poly(blob([[-6, -5.6], [5, -6], [6, 5], [0, 7], [-6.4, 5]], 1)).fill(color).stroke(ink);
+  for (const [w, c] of [[4.4, INK], [3.2, LEATHER]]) g.moveTo(...P(0, -3)).lineTo(...P(4, 2)).lineTo(...P(2, 8)).stroke({ width: w * u, color: c, cap: 'round', join: 'round' });
+  g.save();
+  g.translateTransform(...P(-0.6, -9));
+  warrior(g, r * 0.74, dir, color, { helmet: 'antlers', tunic: color, weapon: 'lance', mail: true, plate: 0xcfe0b0, longHair: true, hair: 0xf0dc9c, cloak: 0x3f7a3c, trim: GOLD, mounted: true }, 'elf');
+  g.restore();
+};
+
+/** Hewn from the living rock, with runes that glow where a heart should be. */
+export const stoneGuard: Painter = (g, r, dir, color) => {
+  stone(g, r, dir, color, { helmet: 'nasal' });
+};
+export function stone(g: Graphics, r: number, dir: number, color: number, kit: Partial<Kit>): void {
+  const k = 1.12, { u, P, flat } = pens(r * k, dir), rock = 0x9a9890;
+  warrior(g, r * k, dir, color, { helmet: 'nasal', tunic: 0x7c7a74, weapon: 'maul', skin: rock, beard: 0x86847c, hair: 0x86847c, bulk: 1.45, plate: 0xa9a79e, trim: color, ...kit } as Kit, 'dwarf');
+  // Cracks, moss, and the runes.
+  g.moveTo(...P(-6, -4)).lineTo(...P(-3.4, -1)).lineTo(...P(-5, 3)).moveTo(...P(6, 2)).lineTo(...P(4, 5)).lineTo(...P(5.4, 8)).stroke({ width: 0.9 * u, color: 0x2e2c28, alpha: 0.8 });
+  for (const [x, y, w] of [[-8, -7.4, 3], [6.6, -6.6, 2.4], [-3, 9, 2.2]]) g.ellipse(...P(x, y), w * u, 1.1 * u).fill({ color: 0x6f8f4a, alpha: 0.85 });
+  for (const [w, c, a] of [[3, 0x7fe0ff, 0.3], [1.1, 0xd8f8ff, 1]]) {
+    g.moveTo(...P(0.4, -3)).lineTo(...P(0.4, 4)).moveTo(...P(0.4, -2.6)).lineTo(...P(3, -0.4)).lineTo(...P(0.4, 1.4)).stroke({ width: w * u, color: c, alpha: a, cap: 'round' });
+  }
+  g.poly(flat([[-12, 15.6], [-9, 13.4], [-7, 16.4]])).fill(rock).stroke({ width: 0.6 * u, color: INK });
+}

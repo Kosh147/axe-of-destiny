@@ -51,6 +51,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
   ogre:      { name: 'Ogre', plural: 'Ogres',          short: 'Ogr',  melee: 7, missile: 0, range: 0, hp: 6, move: 11, cost: 0, kin: 'giant' },
   fireGiant: { name: 'Fire Giant', plural: 'Fire Giants', short: 'Fgt', melee: 8, missile: 0, range: 0, hp: 8, move: 11, cost: 0, fastIn: ['hills', 'mountains'], kin: 'giant' },
   frostGiant: { name: 'Frost Giant', plural: 'Frost Giants', short: 'Ice', melee: 8, missile: 0, range: 0, hp: 8, move: 11, cost: 0, fastIn: ['tundra', 'mountains'], kin: 'giant' },
+  valkyrie:  { name: 'Valkyrie', plural: 'Valkyries',  short: 'Val', melee: 6, missile: 0, range: 0, hp: 5, move: 16, cost: 0, flies: true },
+  boarRider: { name: 'Boar-rider', plural: 'Boar-riders', short: 'Boa', melee: 6, missile: 0, range: 0, hp: 6, move: 14, cost: 0, fastIn: ['forest'] },
+  stoneGuard: { name: 'Stone Guardian', plural: 'Stone Guardians', short: 'Stn', melee: 7, missile: 0, range: 0, hp: 9, move: 9, cost: 0, fastIn: ['hills', 'mountains'] },
   // Wizards of the elements: one of each Path's gods sends them.
   seaWizard: { name: 'Sea Wizard', plural: 'Sea Wizards', short: 'Sea', melee: 2, missile: 6, range: 5, hp: 4, move: 11, cost: 0, magic: true, carriesMagic: true, seaCost: 1 },
   windWizard: { name: 'Wind Wizard', plural: 'Wind Wizards', short: 'Wnd', melee: 2, missile: 6, range: 5, hp: 4, move: 15, cost: 0, magic: true, carriesMagic: true },
@@ -78,6 +81,12 @@ export const RECRUITABLE: UnitType[] = ['swordsman', 'archer', 'hero'];
 /** The hero of each Path's people. */
 export const HERO_OF_PATH: Record<PathId, UnitType> = { aesir: 'hero', vanir: 'elfLord', jotnar: 'jotun', dvergar: 'thane' };
 export const isHero = (t: UnitType) => !!UNITS[t].hero;
+/** Who leads a band: heroes first, then those who carry magic, then the mightiest. */
+export const rankOf = (t: UnitType): number => { const u = UNITS[t]; return (u.hero ? 100 : u.carriesMagic ? 50 : 0) + Math.max(u.melee, u.missile) + u.hp; };
+/** The most senior of these warriors. */
+export const seniorOf = <U extends { type: UnitType }>(units: U[]): U | undefined => units.reduce<U | undefined>((a, u) => (!a || rankOf(u.type) > rankOf(a.type) ? u : a), undefined);
+/** One who does his killing from afar. */
+export const isRanged = (t: UnitType) => UNITS[t].missile > UNITS[t].melee;
 /** A Path's own version of a unit: 'hero' means its people's hero. */
 export const ownKind = (path: PathId, t: UnitType): UnitType => (t === 'hero' ? HERO_OF_PATH[path] : t);
 
@@ -85,6 +94,7 @@ export const ownKind = (path: PathId, t: UnitType): UnitType => (t === 'hero' ? 
 export const UNIT_HOME: Partial<Record<UnitType, PathId>> = {
   hero: 'aesir', berserker: 'aesir', elfLord: 'vanir', elfArcher: 'vanir', dwarf: 'dvergar', thane: 'dvergar',
   jotun: 'jotnar', troll: 'jotnar', ogre: 'jotnar', skeleton: 'jotnar', fireGiant: 'jotnar', frostGiant: 'jotnar',
+  valkyrie: 'aesir', boarRider: 'vanir', stoneGuard: 'dvergar',
 };
 const FIGHTER_OF_PATH: Record<PathId, UnitType> = { aesir: 'berserker', vanir: 'elfArcher', jotnar: 'troll', dvergar: 'dwarf' };
 /** What a god gives: warriors of the god's own people, whoever receives them. For the strongest of another
@@ -100,6 +110,7 @@ export let ARMY_MAX = 8;
 
 // What a modification may change (see core/mods.ts).
 moddable('units', UNITS);
+moddable('unitHome', UNIT_HOME);
 moddable('recruitable', RECRUITABLE);
 moddable('heroOfPath', HERO_OF_PATH);
 moddableValue('shipCost', SHIP_COST, (v) => { SHIP_COST = v; });
