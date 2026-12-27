@@ -3,11 +3,12 @@
 
 import { createBattle, type Battle, type Side } from './battle';
 import { resolveBattle, type BattleResult } from './combat';
+import type { Inside } from './field';
 import { idx, neighbors } from './grid';
 import { CASTLE_ARMS, CASTLE_BOUNTY, castleName, castleWall, repairGarrisons, seizeCastle } from './building';
 import { castleSallies } from './castles';
 import { captureShip, joinShips, seizeShipsAt } from './ships';
-import { rollEncounter, type EncounterKind } from './encounters';
+import { meetAt, travellersMove, type EncounterKind } from './encounters';
 import { rollEvent } from './events';
 import { linkedTowns, linkGain } from './links';
 import { gainVolunteers, victoryDraws } from './volunteers';
@@ -25,7 +26,7 @@ import { difficultyOf } from '../data/difficulty';
 import { checkQuest, extendedRules } from './quests';
 import type { PathStep } from './path';
 import { rand } from './rng';
-import { economy, militiaTypeFor, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
+import { economy, militiaTypeFor, monasteryGuard, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
 import type { Army, Castle, GameState, Lair, Player, Settlement, Unit, UnitType } from './types';
 import {
   crossesSea, exhaust, healUnits, needsShip, isOpenWater, woundedBy, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
@@ -46,6 +47,8 @@ export type MoveResult =
   | { kind: 'serpent'; steps: number; armyId: number }
   /** Something in the wild bars the way (see encounters.ts). */
   | { kind: 'encounter'; steps: number; armyId: number; foe: EncounterKind }
+  /** Someone stands on the way and has something to say (see content/meetings.ts). */
+  | { kind: 'meeting'; steps: number; armyId: number; meeting: string }
   | { kind: 'attack'; steps: number; armyId: number; x: number; y: number };
 
 /** Walk along a path as far as movement points allow. Stops before a hostile tile and reports it. */
@@ -70,10 +73,9 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
     if (boarding && !isLast) break;
     const friend = boarding ? shipToBoard(s, a, step.x, step.y) : armiesAt(s, step.x, step.y).filter((o) => o.owner === a.owner)
       .sort((p, q) => Number(q.units.length + a.units.length <= ARMY_MAX) - Number(p.units.length + a.units.length <= ARMY_MAX))[0];
-    // One's own town has room for any number of war bands, side by side.
-    const beside = !!friend && friend.units.length + a.units.length > ARMY_MAX && settlementAt(s, step.x, step.y)?.owner === a.owner;
-    if (friend && isLast && !beside) {
-      if (friend.units.length + a.units.length > ARMY_MAX) break;
+    if (boarding && !friend) break;
+    // Groups too large to be one stand side by side, on any tile of land or sea.
+    if (friend && isLast && friend.units.length + a.units.length <= ARMY_MAX) {
       spendMoves(a, cost);
       takeUnits(friend, a);
       joinShips(s, friend, a);
@@ -95,11 +97,11 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
       if (!a.units.length) return { kind: 'moved', steps, armyId: a.id, arrived: false };
       if (serpent) { a.dest = { x: goal.x, y: goal.y }; return { kind: 'serpent', steps, armyId: a.id }; }
     }
-    const foe = rollEncounter(s, a);
-    if (foe) {
+    const met = meetAt(s, a);
+    if (met) {
       pickUpItems(s, a);
       a.dest = isLast ? undefined : { x: goal.x, y: goal.y };
-      return { kind: 'encounter', steps, armyId: a.id, foe };
+      return met.beast ? { kind: 'encounter', steps, armyId: a.id, foe: met.beast } : { kind: 'meeting', steps, armyId: a.id, meeting: met.meeting! };
     }
   }
   const arrived = a.x === goal.x && a.y === goal.y;
@@ -114,7 +116,7 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
 const canRegroup = (s: GameState, a: Army) => s.terrain[idx(s, a.x, a.y)] !== 'ocean';
 
 /** Move the chosen warriors out into a new army on the same tile; the ship stays with the others. At sea only those
- * who step ashore at once (`ashore`), or who can cross the sea by themselves. Returns its id, or an error. */
+ * who step off at once, ashore or onto another ship (`ashore`), or who can cross the sea by themselves. Returns its id, or an error. */
 export function splitArmy(s: GameState, armyId: number, unitIds: number[], ashore = false, withShip = false): number | string {
   const a = armyById(s, armyId);
   if (!a) return 'No such army.';
@@ -213,8 +215,21 @@ export function joinAll(s: GameState, owner: number, x: number, y: number): numb
 
 // ─── Battles ───────────────────────────────────────────────────────────────
 
+/** Where a line of defenders makes its stand. */
+export type Stand = 'ramparts' | 'outskirts' | 'plaza' | 'hall' | 'keep' | 'gate' | 'cloister' | 'mouth' | 'den' | 'line';
+
+/** No more than this many defenders fight at once: as many as there can be attackers in a group. When they have
+ * fallen, the next ones make their stand further in. */
+export const WAVE = ARMY_MAX;
+
 export interface Defenders {
+  /** Those who fight now. */
   units: Unit[];
+  /** Those who stand further in and will have to be fought after them. */
+  waiting: Unit[];
+  /** How many lines this attacker has already broken here. */
+  stage: number;
+  stand: Stand;
   armies: Army[];
   settlement?: Settlement;
   lair?: Lair;
@@ -230,14 +245,46 @@ export function defendersAt(s: GameState, attacker: number, x: number, y: number
   const lair = lairAt(s, x, y);
   const c = castleAt(s, x, y);
   const castle = c && c.owner !== attacker ? c : undefined;
-  const units = [...(castle?.garrison ?? []), ...armies.flatMap((a) => a.units), ...(settlement?.militia ?? []), ...(lair?.units ?? [])];
-  const wall = Math.max(settlement ? wallFactor(settlement) : 0, castleWall(s, x, y, attacker));
-  return { units, armies, settlement, lair, castle, wall };
+  // Those whose place it is stand in front; the chieftains' armies behind them.
+  const all = [...(castle?.garrison ?? []), ...(settlement?.militia ?? []), ...(lair?.units ?? []), ...armies.flatMap((a) => a.units)];
+  const assault = (castle ?? settlement ?? lair)?.assault;
+  const stage = assault?.by === attacker ? assault.stage ?? 0 : 0;
+  // Whoever has taken the ramparts has no wall before him any more.
+  const wall = stage ? 0 : Math.max(settlement ? wallFactor(settlement) : 0, castleWall(s, x, y, attacker));
+  const stand = standOf({ settlement, lair, castle }, stage, wall);
+  return { units: all.slice(0, WAVE), waiting: all.slice(WAVE), stage, stand, armies, settlement, lair, castle, wall };
 }
+
+function standOf(d: Pick<Defenders, 'settlement' | 'lair' | 'castle'>, stage: number, wall: number): Stand {
+  if (d.settlement?.monastery) return stage ? 'cloister' : 'gate';
+  if (d.settlement) return stage > 1 ? 'hall' : stage ? 'plaza' : wall ? 'ramparts' : 'outskirts';
+  if (d.castle) return stage ? 'keep' : 'ramparts';
+  if (d.lair) return stage ? 'den' : 'mouth';
+  return 'line';
+}
+
+/** What is seen of the battle when it is over: `taken` when this line has fallen and others still stand, `next` where they make their stand. */
+export const STANDS: Record<Stand, { taken: string; next: string }> = {
+  ramparts: { taken: 'The ramparts are taken!', next: 'The defenders are back on the ramparts.' },
+  outskirts: { taken: 'The outer houses are taken!', next: 'The defenders are back among the outer houses.' },
+  plaza: { taken: 'The market square is taken!', next: 'The defenders fall back to the market square.' },
+  hall: { taken: 'The doors of the great hall are broken!', next: 'The last of them bar the doors of the great hall.' },
+  keep: { taken: 'The stairs of the keep are taken!', next: 'The defenders fall back to the inner keep.' },
+  gate: { taken: 'The gate of the monastery is taken!', next: 'The brothers are back at the gate.' },
+  cloister: { taken: 'The cloister is taken!', next: 'The rest stand together in the cloister.' },
+  mouth: { taken: 'The mouth of the den is clear!', next: 'They wait at the mouth of the den.' },
+  den: { taken: 'The first chamber is clear!', next: 'More eyes shine in the dark, deeper in.' },
+  line: { taken: 'Their first line is broken!', next: 'Behind it stands another.' },
+};
+
+/** What the ground looks like where they stand, if it is not open country. */
+const INSIDE: Partial<Record<Stand, Inside>> = { plaza: 'plaza', hall: 'keep', keep: 'keep', cloister: 'cloister', den: 'den' };
 
 export interface AttackOutcome {
   battle: BattleResult;
   won: boolean;
+  /** The line that stood here was broken, but the place has not fallen: so many are left, and there they stand. */
+  broken?: { stand: Stand; next: Stand; left: number };
   /** Set when the attacker won at a settlement and must choose raid/sack/burn/settle. */
   settlementId?: number;
   targetName: string;
@@ -269,6 +316,9 @@ const placeOf = (s: GameState, d: Defenders, x: number, y: number) => ({
   river: !!s.rivers[idx(s, x, y)],
   road: !!s.roads[idx(s, x, y)],
   gateHp: (d.castle ?? d.settlement)?.assault?.gateHp,
+  // Crew against crew at sea: ship lies beside ship.
+  ships: s.terrain[idx(s, x, y)] === 'ocean' && d.armies.length > 0,
+  inside: INSIDE[d.stand],
 });
 
 /** Fight it out without a screen, on the ground where it happens. */
@@ -316,16 +366,16 @@ function reckonAttack(s: GameState, armyId: number, x: number, y: number, battle
   if (d.settlement?.owner != null) onAttack(s, a.owner, d.settlement.owner, 'settlement');
   if (d.castle?.owner != null) onAttack(s, a.owner, d.castle.owner, 'settlement');
   for (const o of new Set(d.armies.map((x) => x.owner))) if (o !== d.settlement?.owner && o !== d.castle?.owner) onAttack(s, a.owner, o, 'army');
-  const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => woundedBy(u, battle));
   const dead = new Set([...a.units, ...d.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
+  const keep = (units: Unit[]) => units.filter((u) => !dead.has(u.id)).map((u) => woundedBy(u, battle));
   // What the fallen carried lies where they fell. Attackers who are beaten off never got further than their own tile.
   const relics = s.items.filter((it) => it.holder !== null && dead.has(it.holder)), at = battle.attackerWon ? { x, y } : { x: a.x, y: a.y };
   dropItemsOfDead(s, new Set(a.units.map((u) => u.id).filter((id) => dead.has(id))), at.x, at.y);
   dropItemsOfDead(s, dead, x, y);
   // A fair fight, or a braver one, is sung of.
-  const lord = d.armies[0]?.owner ?? d.settlement?.owner ?? d.castle?.owner ?? null, ours = a.units.length, theirs = d.units.length;
+  const lord = d.armies[0]?.owner ?? d.settlement?.owner ?? d.castle?.owner ?? null, ours = a.units.length, theirs = d.units.length + d.stage * WAVE;
   if (lord !== null && Math.min(ours, theirs) >= 3) {
-    if (battle.attackerWon && theirs >= ours) changeGlory(s, a.owner, FAIR_FIGHT);
+    if (battle.attackerWon && !d.waiting.length && theirs >= ours) changeGlory(s, a.owner, FAIR_FIGHT);
     else if (!battle.attackerWon && ours >= theirs) changeGlory(s, lord, FAIR_FIGHT);
   }
   const left = () => {
@@ -347,13 +397,16 @@ function reckonAttack(s: GameState, armyId: number, x: number, y: number, battle
   const manned = !!d.castle && (d.castle.garrison.length > 0 || d.armies.some((o) => o.owner === d.castle!.owner));
   if (d.castle) d.castle.garrison = keep(d.castle.garrison);
   // Monsters do not heal between fights.
-  if (d.lair) d.lair.units = d.lair.units.filter((u) => battle.survivors.has(u.id));
+  if (d.lair) d.lair.units = d.lair.units.filter((u) => !dead.has(u.id));
 
   // What was won in one assault is not lost before the next: see `besieged`.
-  for (const p of [d.settlement, d.castle]) if (p) {
-    if (battle.attackerWon) delete p.assault;
-    else p.assault = { by: a.owner, gateHp: battle.gateHp };
+  const others = battle.attackerWon && d.waiting.length > 0;
+  for (const p of [d.settlement, d.castle, d.lair]) if (p) {
+    if (others) p.assault = { by: a.owner, stage: d.stage + 1 };
+    else if (battle.attackerWon) delete p.assault;
+    else p.assault = { by: a.owner, ...(battle.gateHp && { gateHp: battle.gateHp }), ...(d.stage && { stage: d.stage }) };
   }
+  if (others) return breakLine(s, a, d, x, y, battle, targetName, left());
 
   // Tell the defenders' owners.
   const owners = new Set([...d.armies.map((o) => o.owner), d.settlement?.owner, d.castle?.owner].filter((o): o is number => o != null));
@@ -381,7 +434,7 @@ function reckonAttack(s: GameState, armyId: number, x: number, y: number, battle
 
   // Advance into the tile.
   s.players[a.owner].stats.battlesWon++;
-  victoryDraws(s, a.owner, d.units.length);
+  victoryDraws(s, a.owner, d.units.length + d.stage * WAVE);
   a.x = x;
   a.y = y;
   const castle = d.castle && castleName(s, d.castle);
@@ -398,11 +451,25 @@ function reckonAttack(s: GameState, armyId: number, x: number, y: number, battle
   return { battle, won: true, targetName, settlementId: d.settlement?.id, lairCleared: !!d.lair, trophies: manned ? trophies : undefined, relics: left() };
 }
 
+/** The defenders who stood in front are beaten, but there are more behind them. The victors hold what they have
+ * taken as long as they stay near: they, or another group of theirs, can go on at once. */
+function breakLine(s: GameState, a: Army, d: Defenders, x: number, y: number, battle: BattleResult, targetName: string, relics: string[]): AttackOutcome {
+  // Those who ran are out of it, with all their company.
+  for (const o of d.armies) if (o.units.some((u) => battle.survivors.has(u.id))) withdraw(s, o);
+  if (battle.retreated?.[1]) for (const o of new Set(d.armies.map((da) => da.owner))) flight(s, o, { x, y });
+  for (const o of d.armies) if (!o.units.length) captureShip(s, o, a.owner, a);
+  s.armies = s.armies.filter((o) => o.units.length > 0);
+  a.dest = undefined;
+  const now = defendersAt(s, a.owner, x, y), count = now.units.length + now.waiting.length;
+  for (const o of new Set([...d.armies.map((da) => da.owner), d.settlement?.owner, d.castle?.owner].filter((q): q is number => q != null)))
+    report(s, o, `${s.players[a.owner].name} attacked ${targetName}: our first line is broken, and ${count} still fight on.`, { x, y });
+  return { battle, won: false, targetName, relics, broken: { stand: d.stand, next: now.stand, left: count } };
+}
+
 /** A beaten army that got away moves to a free neighbouring tile it could walk or sail to. */
 function withdraw(s: GameState, da: Army): void {
   const spots = [...neighbors(s, da.x, da.y)].filter((n) =>
-    isFinite(stepCost(s, { ...da, moves: 99 }, n.x, n.y)) && !hostileAt(s, da.owner, n.x, n.y)
-    && !armiesAt(s, n.x, n.y).some((o) => o.owner === da.owner && o.units.length + da.units.length > ARMY_MAX));
+    isFinite(stepCost(s, { ...da, moves: 99 }, n.x, n.y)) && !hostileAt(s, da.owner, n.x, n.y));
   const to = spots.sort((p, q) => Number(!!settlementAt(s, q.x, q.y)) - Number(!!settlementAt(s, p.x, p.y)))[0];
   if (!to) {
     report(s, da.owner, `Your warriors who fled the field had nowhere to go and were cut down.`, da);
@@ -415,7 +482,7 @@ function withdraw(s: GameState, da: Army): void {
   da.dest = undefined;
   report(s, da.owner, `Your warriors got away from the field and fell back.`, da);
   // Fall in with friends already there.
-  const friend = armiesAt(s, to.x, to.y).find((o) => o.owner === da.owner && o !== da);
+  const friend = armiesAt(s, to.x, to.y).find((o) => o.owner === da.owner && o !== da && o.units.length + da.units.length <= ARMY_MAX);
   if (friend) { friend.units.push(...da.units); joinShips(s, friend, da); da.units = []; da.ship = da.sky = false; }
 }
 
@@ -446,9 +513,11 @@ function flight(s: GameState, player: number, at: { x: number; y: number }): voi
   if (lost) report(s, player, `Your warriors ran from the field, and it is talked of: glory −${lost}.`, at);
 }
 
+const DID: Record<VictoryChoice, string> = { raid: 'raided', sack: 'sacked', burn: 'burned', settle: 'seized', plunder: 'plundered' };
+
 /** What a chieftain does to a settlement is seen by those whose people are near. The fall of a capital is heard of everywhere. */
 function witness(s: GameState, by: number, st: Settlement, from: number | null, choice: VictoryChoice, capital: boolean): void {
-  const did = { raid: 'raided', sack: 'sacked', burn: 'burned', settle: 'seized' }[choice], who = s.players[by].name;
+  const did = DID[choice], who = s.players[by].name;
   for (const o of s.players) {
     if (!o.alive || o.kind !== 'human' || o.id === by || o.id === from) continue;
     if (capital && choice !== 'raid') report(s, o.id, `${who} ${did} ${st.name}, the seat of ${s.players[from!].name}.`, o.explored[idx(s, st.x, st.y)] ? st : null);
@@ -456,32 +525,43 @@ function witness(s: GameState, by: number, st: Settlement, from: number | null, 
   }
 }
 
-export type VictoryChoice = 'raid' | 'sack' | 'burn' | 'settle';
+export type VictoryChoice = 'raid' | 'sack' | 'burn' | 'settle' | 'plunder';
 
 export const VICTORY_INFO: Record<VictoryChoice, { label: string; loot: number; kill: number; text: string }> = {
   raid:   { label: 'Raid',   loot: 0.35, kill: 0.1, text: 'Grab what you can and go. Light damage, costs only 10% of your movement.' },
-  sack:   { label: 'Sack',   loot: 0.75, kill: 0.3, text: 'Plunder the place. The militia is scattered for a while. Costs half your remaining movement.' },
+  sack:   { label: 'Sack',   loot: 0.75, kill: 0.3, text: 'Plunder the place and scatter its militia. Costs half your remaining movement.' },
   burn:   { label: 'Burn',   loot: 1,    kill: 1,   text: 'Take everything and put it to the torch. The settlement is left empty. Ends this army’s turn.' },
   settle: { label: 'Settle', loot: 1,    kill: 1,   text: 'Drive out the people and plant one of your warriors as a colonist. Ends this army’s turn.' },
+  plunder: { label: 'Plunder', loot: 0.75, kill: 0.3, text: 'Carry off the silver and leave the monks to begin again. Costs half your remaining movement.' },
 };
+
+/** What the victor may do with a place. Monks own no land worth ruling: a monastery is plundered, and that is all. */
+export const victoryChoices = (st: Settlement): VictoryChoice[] => (st.monastery ? ['plunder'] : ['raid', 'sack', 'burn', 'settle']);
+
+/** For how many months the smoke is seen. */
+const BURNS: Record<VictoryChoice, number> = { raid: 2, sack: 3, plunder: 3, burn: 4, settle: 0 };
+/** A plundered monastery always keeps a few brothers who begin again. */
+const LAST_MONKS = 4;
 
 export const canColonize = (a: Army) => a.units.some((u) => UNITS[u.type].colonist);
 
 export function applyVictory(s: GameState, armyId: number, settlementId: number, choice: VictoryChoice, colonistId?: number): string {
   const a = armyById(s, armyId)!;
   const st = settlementById(s, settlementId)!;
-  // Monks own no land worth ruling: a monastery can be plundered or burned, never settled.
-  if (st.monastery && choice === 'settle') choice = 'sack';
+  if (!victoryChoices(st).includes(choice)) choice = st.monastery ? 'plunder' : 'sack';
   const p = s.players[a.owner];
   const info = VICTORY_INFO[choice];
   const prevOwner = st.owner;
   const wasCapital = prevOwner != null && prevOwner !== a.owner && s.players[prevOwner].capitalId === st.id;
   const holy = !!st.monastery, pop0 = st.pop;
   const loot = Math.floor(st.treasury * info.loot);
-  const killed = Math.min(st.pop, Math.ceil(st.pop * info.kill));
+  const killed = Math.max(0, Math.min(st.pop - (holy ? LAST_MONKS : 0), Math.ceil(st.pop * info.kill)));
   st.treasury -= loot;
   st.pop -= killed;
   p.gold += loot;
+
+  st.sacked = BURNS[choice];
+  if (holy) st.peace = 0;
 
   let recruits = 0;
   switch (choice) {
@@ -489,9 +569,8 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
       spendMoves(a, Math.ceil(maxMoves(a) * 0.1));
       break;
     case 'sack':
+    case 'plunder':
       st.militia = [];
-      // Extended: the town is left defenceless for a while. Classic: as in the original, it is never empty.
-      st.sacked = extendedRules(s) ? 2 : 0;
       spendMoves(a, a.moves - Math.floor(a.moves / 2));
       if (rand(s) < 0.4) recruits = 1;
       break;
@@ -500,7 +579,6 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
       st.built = [];
       st.pop = 0;
       st.owner = null;
-      st.monastery = false;
       exhaust(a);
       recruits = rand(s) < 0.7 ? 1 + (rand(s) < 0.3 ? 1 : 0) : 0;
       break;
@@ -515,11 +593,11 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
   }
   if (st.pop <= 0 && st.owner !== a.owner) st.owner = null;
   // Classic: the townsfolk who hid from the fight take up arms again at once, so a second attack meets some of them.
-  if (!extendedRules(s) && st.pop > 0 && (choice === 'raid' || choice === 'sack'))
+  if (!extendedRules(s) && st.pop > 0 && choice !== 'burn' && choice !== 'settle')
     musterMilitia(s, st, Math.ceil(economy(s, st).militiaCap / (choice === 'raid' ? 3 : 4)));
   p.stats.raids++;
   if (choice === 'burn') p.stats.burns++;
-  if (choice === 'sack') p.stats.sacks++;
+  if (choice === 'sack' || choice === 'plunder') p.stats.sacks++;
   if (choice === 'settle' && st.owner === a.owner) p.stats.colonies++;
   if (wasCapital && choice !== 'raid') { p.stats.capitalsTaken++; (p.quest.seats ??= []).push(prevOwner!); }
   if (prevOwner != null && prevOwner !== a.owner && choice !== 'raid') {
@@ -535,7 +613,7 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
   if (recruits) p.volunteers.swordsman = (p.volunteers.swordsman ?? 0) + recruits;
 
   if (prevOwner != null && prevOwner !== a.owner)
-    report(s, prevOwner, `${p.name} ${choice === 'settle' ? 'seized' : choice === 'burn' ? 'burned' : choice === 'sack' ? 'sacked' : 'raided'} ${st.name}!`, st);
+    report(s, prevOwner, `${p.name} ${DID[choice]} ${st.name}!`, st);
   witness(s, a.owner, st, prevOwner, choice, wasCapital);
   fixCapitals(s);
 
@@ -568,7 +646,7 @@ export function colonize(s: GameState, armyId: number, unitId?: number): string 
   if (!st || !(st.owner === a.owner || (st.owner === null && st.pop === 0 && st.militia.length === 0))) return null;
   const isNew = st.owner === null;
   if (!takeColonist(s, a, st, unitId)) return null;
-  if (isNew) { s.players[a.owner].stats.colonies++; witness(s, a.owner, st, null, 'settle', false); }
+  if (isNew) { st.sacked = 0; s.players[a.owner].stats.colonies++; witness(s, a.owner, st, null, 'settle', false); }
   fixCapitals(s);
   return `A warrior beats his sword into a ploughshare: ${st.name} grows to ${st.pop} families.`;
 }
@@ -653,11 +731,19 @@ export function fixCapitals(s: GameState): void {
 /** Up to `n` more townsfolk take up arms, to the settlement's limit. */
 function musterMilitia(s: GameState, st: Settlement, n: number): void {
   const e = economy(s, st);
+  if (st.monastery) {
+    // Those who are missing come back, monks first.
+    const missing = monasteryGuard(st.peace);
+    for (const u of st.militia) { const i = missing.indexOf(u.type); if (i >= 0) missing.splice(i, 1); }
+    for (const t of missing.slice(0, Math.min(n, e.militiaCap - st.militia.length))) st.militia.push(makeUnit(s, t));
+    return;
+  }
   for (let k = 0; k < n && st.militia.length < e.militiaCap; k++)
-    st.militia.push(makeUnit(s, st.monastery ? 'farmer' : militiaTypeFor(st.militia.length, e.size, st)));
+    st.militia.push(makeUnit(s, militiaTypeFor(st.militia.length, e.size, st)));
 }
 
 function growSettlement(s: GameState, st: Settlement): number {
+  if (st.sacked > 0) st.sacked--;
   if (st.pop <= 0) return 0;
   const e = economy(s, st);
   const before = sizeOf(st.pop);
@@ -675,8 +761,9 @@ function growSettlement(s: GameState, st: Settlement): number {
   // Nobody comes to help, and no gate is mended, while the besiegers camp outside.
   if (besieged(s, st)) return taxOf(s, st);
   delete st.assault;
-  if (st.sacked > 0) st.sacked--;
-  else musterMilitia(s, st, Math.max(1, Math.ceil(e2.militiaCap / 4)));
+  if (st.monastery) st.peace = (st.peace ?? 0) + 1;
+  // A struck place has a few defenders again within the month, and more with every month after.
+  musterMilitia(s, st, Math.max(2, Math.ceil(e2.militiaCap / 4)));
   return taxOf(s, st);
 }
 
@@ -773,6 +860,7 @@ export function endTurn(s: GameState): void {
       // Independent towns and the beasts in their lairs lick their wounds once a month.
       for (const l of s.lairs) healUnits(l.units);
       wildReturns(s);
+      travellersMove(s);
       monstersRoam(s);
       repairGarrisons(s, null);
       mendPlaces(s, null);

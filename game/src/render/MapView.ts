@@ -7,6 +7,7 @@ import { idx, inBounds } from '../core/grid';
 import { tileHash } from '../core/rng';
 import { sizeOf, wallFactor } from '../core/settlement';
 import { relation } from '../core/diplomacy';
+import { ENCOUNTERS } from '../core/encounters';
 import { lairName } from '../core/lairs';
 import { ROAMING } from '../core/roaming';
 import { translate } from '../i18n/i18n';
@@ -14,6 +15,7 @@ import type { GameState, Lair, Point, ShipMagic } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
 import { FogArt } from './fogArt';
 import { drawTerrainArt, seaCanvas } from './terrainArt';
+import { drawBlazes, ruins, scorchMark, type Blaze } from './fire';
 import { MapLife } from './mapLife';
 import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
 import { seniorOf } from '../data/units';
@@ -79,6 +81,8 @@ export class MapView {
   private nextCritter = 0;
   private lastWave = 0;
   private siteG = new Graphics();
+  private fireG = new Graphics();
+  private blazes: Blaze[] = [];
   private siteLabels = new Container();
   private armyG = new Graphics();
   private armyLabels = new Container();
@@ -109,7 +113,7 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.seaSprite, this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.life.root, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
+    this.world.addChild(this.seaSprite, this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.life.root, this.fireG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     this.app.ticker.add(() => {
@@ -126,6 +130,9 @@ export class MapView {
     const sc = this.world.scale.x, x0 = -this.world.x / sc, y0 = -this.world.y / sc;
     const armies = [...this.sprites.values()].map((a): [number, number] => [a.root.x, a.root.y]);
     this.life.tick(this.still ? 0 : Math.min(dt, 0.1), { x0, y0, x1: x0 + this.app.screen.width / sc, y1: y0 + this.app.screen.height / sc }, sc, explored, armies);
+    this.fireG.clear();
+    const inView = this.blazes.filter((b) => b.x > x0 - 60 && b.y > y0 - 60 && b.x < x0 + this.app.screen.width / sc + 60 && b.y < y0 + this.app.screen.height / sc + 60);
+    if (inView.length) drawBlazes(this.fireG, inView, this.still ? 1 : performance.now() / 1000);
   }
 
   /** Now and then a fish leaps, and very rarely a sea serpent's coils break the surface. */
@@ -293,6 +300,7 @@ export class MapView {
   private drawSettlements(s: GameState, explored: number[]): void {
     const g = this.siteG;
     g.clear();
+    this.blazes = [];
     for (const st of s.settlements) {
       const seen = !!explored[idx(s, st.x, st.y)];
       const label = this.labelById.get(st.id);
@@ -307,13 +315,17 @@ export class MapView {
       const cx = st.x * TILE + TILE / 2, cy = st.y * TILE + TILE / 2;
       const size = sizeOf(st.pop);
       const ownerColor = st.owner == null ? NEUTRAL : s.players[st.owner].color;
+      const burning = st.sacked > 0;
+      if (burning) this.blazes.push({ x: cx, y: cy, r: 9 + Math.max(2, size) * 2, heat: Math.min(1, st.sacked / 3), seed: st.id });
       if (size === 0) {
+        if (burning) { scorchMark(g, cx, cy, 13); ruins(g, cx, cy); }
         // Rune stone on an empty site.
         g.roundRect(cx - 5, cy - 12, 10, 20, 4).fill(0x8f8c86).stroke({ width: 1.5, color: 0x3a3833 });
         g.moveTo(cx, cy - 8).lineTo(cx, cy + 4).moveTo(cx, cy - 6).lineTo(cx + 3, cy - 3).stroke({ width: 1.5, color: 0x2e5f80 });
         continue;
       }
       const r = 9 + size * 2;
+      if (burning) scorchMark(g, cx, cy, r + 5);
       if (st.monastery) {
         // A walled cloister, square where the towns are round: a garden, a church of pale stone under slate, and a tall gold cross.
         const inkC = 0x2a241c;
@@ -438,6 +450,7 @@ export class MapView {
       drawLongship(g, cx, cy, s.players[sh.owner]?.color ?? NEUTRAL, 0.5, 1);
     }
     if (s.fireMountain && explored[idx(s, s.fireMountain.x, s.fireMountain.y)]) this.drawFireMountain(s.fireMountain);
+    this.drawSights(s, vis);
     for (const [id, label] of this.lairLabels) if (!s.lairs.some((l) => l.id === id)) { label.destroy(); this.lairLabels.delete(id); }
     for (const l of s.lairs) {
       if (!explored[idx(s, l.x, l.y)]) continue;
@@ -478,6 +491,31 @@ export class MapView {
           g.circle(cx - 10, cy + 6, 3).fill(0x9c2a1f);
           break;
       }
+    }
+  }
+
+  /** Those who wait on the way: a beast as it is, travellers by their fire, each with a sign over it. */
+  private drawSights(s: GameState, vis: Uint8Array): void {
+    const g = this.siteG;
+    for (const q of s.sights ?? []) {
+      if (!vis[idx(s, q.x, q.y)]) continue;
+      const cx = q.x * TILE + TILE / 2, cy = q.y * TILE + TILE / 2, beast = q.beast && ENCOUNTERS[q.beast];
+      g.ellipse(cx, cy + 11, 13, 4).fill({ color: 0x000000, alpha: 0.3 });
+      if (q.beast === 'kraken') {
+        // Dark, smooth water, and something under it.
+        g.ellipse(cx, cy, 18, 12).fill({ color: 0x07202e, alpha: 0.55 });
+        for (const [dx, k] of [[-9, 1], [0, 1.35], [9, 0.9]]) g.moveTo(cx + dx, cy + 7).bezierCurveTo(cx + dx - 4 * k, cy, cx + dx + 6 * k, cy - 5 * k, cx + dx, cy - 9 * k).stroke({ width: 3.4, color: 0x5a3550, cap: 'round' });
+      } else if (beast) drawFigure(g, beast.type, 0x6a2620, 11, 1, cx, cy);
+      else {
+        for (const d of [-1, 1]) g.moveTo(cx - 6 * d, cy + 10).lineTo(cx + 6 * d, cy + 6);
+        g.stroke({ width: 3, color: 0x4a3018, cap: 'round' });
+        g.poly([cx - 5, cy + 7, cx - 6, cy, cx - 2, cy + 2, cx, cy - 6, cx + 3, cy + 1, cx + 6, cy - 1, cx + 5, cy + 7]).fill(0xe8762a).stroke({ width: 1, color: 0x7a2c10 });
+        g.poly([cx - 2, cy + 7, cx - 2, cy + 3, cx, cy, cx + 2, cy + 4, cx + 2, cy + 7]).fill(0xffd866);
+      }
+      const bx = cx + 13, by = cy - 14, color = beast ? 0xb3261e : 0x2c5c86;
+      g.circle(bx, by, 7.5).fill(color).stroke({ width: 1.6, color: 0xf4e6c4 });
+      if (beast) g.roundRect(bx - 1.2, by - 4.4, 2.4, 5.4, 1).fill(0xffffff).circle(bx, by + 3.4, 1.3).fill(0xffffff);
+      else g.moveTo(bx - 2.4, by - 2).bezierCurveTo(bx - 2.4, by - 5.4, bx + 3, by - 5, bx + 2.4, by - 1.8).bezierCurveTo(bx + 2, by - 0.4, bx, by - 0.6, bx, by + 1.2).stroke({ width: 1.8, color: 0xffffff, cap: 'round' }).circle(bx, by + 3.8, 1.2).fill(0xffffff);
     }
   }
 

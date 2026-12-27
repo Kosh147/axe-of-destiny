@@ -93,7 +93,7 @@ function rebuild(): void {
   words = WORDING.words[lang].map(([from, to]) => [new RegExp(from, 'gu'), to]);
   reworded = words.length > 0 || Object.keys(WORDING.phrases).length > 0;
   // Each game is known by its name in the others too.
-  const names = allMods().flatMap((m) => [m.name, m.blurb].filter((x) => modDictionaries[m.id]?.[x]).map((x) => [x, modDictionaries[m.id][x]]));
+  const names = allMods().flatMap((m) => [m.name, m.blurb, m.notice ?? ''].filter((x) => modDictionaries[m.id]?.[x]).map((x) => [x, modDictionaries[m.id][x]]));
   setDictionary(lang === 'en' ? WORDING.phrases : { ...dictionary, ...Object.fromEntries(names), ...modDictionaries[activeMod()] });
 }
 const reword = (text: string) => words.reduce((s, [re, to]) => s.replace(re, to), text);

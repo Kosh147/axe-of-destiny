@@ -79,7 +79,7 @@ describe('battles', () => {
   it('attack + burn empties a settlement and pays gold', () => {
     const s = game();
     const a = s.armies[0];
-    const target = s.settlements.find((t) => t.owner === null && t.pop > 0)!;
+    const target = s.settlements.find((t) => t.owner === null && t.pop > 0 && !t.monastery)!;
     target.militia = [makeUnit(s, 'farmer')];
     target.treasury = 100;
     a.moves = 10;
@@ -305,7 +305,7 @@ describe('armies, peoples and the wider world', () => {
     const s = game();
     const m = s.settlements.find((t) => t.monastery)!;
     expect(m).toBeTruthy();
-    expect(m.militia.length).toBeLessThanOrEqual(2);
+    expect(m.militia.slice(0, 6).map((u) => u.type)).toEqual(['monk', 'monk', 'monk', 'monk', 'knight', 'knight']);
   });
 });
 

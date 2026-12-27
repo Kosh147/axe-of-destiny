@@ -1,22 +1,26 @@
-// Chance meetings in the wild: spiders in the woods, giants in the mountains, a kraken in the deep.
-// Extended only. They are rolled as an army marches off the roads, at most once a month for each army. On land the
-// army may slip away, at the price of the rest of its march; from a kraken there is nowhere to go.
+// Meetings on the way: spiders in the woods, giants in the mountains, a kraken in the deep, and all kinds of
+// travellers (content/meetings.ts). Extended only. Nothing springs out of thin air: they stand on the map, where a
+// band that comes near can see them, and can be sought or walked round. From beasts on land the army may slip away,
+// at the price of the rest of its march; from a kraken there is nowhere to go.
 
 import { autoResolve, battleResult, createBattle, type Battle, type BattleResult, type Side } from './battle';
 import { idx } from './grid';
 import { ranAway } from './glory';
 import { report } from './news';
 import { dropItemsOfDead, pickUpItems, raiseFallen, unitStats } from './items';
-import { hoardTreasure } from './lairs';
+import { hoardTreasure, lairName } from './lairs';
 import { extendedRules } from './quests';
 import { rand } from './rng';
 import { victoryDraws } from './volunteers';
-import type { Army, Difficulty, GameState, TerrainId, Unit, UnitType } from './types';
-import { armyById, castleAt, exhaust, isOpenWater, lairAt, makeUnit, maxMoves, newId, settlementAt, spendMoves, woundedBy } from './world';
-import { UNITS } from '../data/units';
+import type { Army, Difficulty, GameState, Sight, TerrainId, Unit, UnitType } from './types';
+import { armyById, castleAt, exhaust, healUnits, isOpenWater, lairAt, makeUnit, maxMoves, newId, settlementAt, spendMoves, woundedBy } from './world';
+import { ARMY_MAX, HERO_OF_PATH, UNITS } from '../data/units';
+import { MEETINGS, type MeetingEffects, type MeetingOption } from '../content/meetings';
+import { changeGlory } from './glory';
+import { disc } from './grid';
 import { moddable } from './mods';
 
-export type EncounterKind = 'spiders' | 'giant' | 'bear' | 'dead' | 'kraken';
+export type EncounterKind = 'spiders' | 'giant' | 'bear' | 'dead' | 'kraken' | 'robbers';
 
 export interface EncounterDef {
   name: string;
@@ -37,29 +41,77 @@ export const ENCOUNTERS: Record<EncounterKind, EncounterDef> = {
   bear: { name: 'Cave bear', text: 'A bear taller than two men blocks the path to its cave, and the cave is full of bones.', terrain: ['forest', 'tundra', 'hills', 'mountains'], type: 'bear', count: [1, 1, 2], gold: [40, 100], treasure: 0.15 },
   dead: { name: 'Wandering dead', text: 'Dead men walk in the mist, still in the mail they were buried in.', terrain: ['tundra', 'hills'], type: 'draugr', count: [1, 2, 4], gold: [65, 150], treasure: 0.3 },
   kraken: { name: 'Kraken', text: 'The sea goes smooth and dark. Then the arms come up on both sides of the ship. There is nowhere to run!', terrain: ['ocean'], type: 'kraken', count: [1, 1, 1], gold: [175, 275], treasure: 0 },
+  // They never stand on the map: some meetings end with them.
+  robbers: { name: 'Robbers', text: 'They were many more than it seemed at first.', terrain: [], type: 'swordsman', count: [2, 4, 7], gold: [80, 160], treasure: 0.2 },
 };
 
-/** Chance for each tile marched, by the land under foot. */
-const CHANCE: Partial<Record<TerrainId, number>> = { forest: 0.04, mountains: 0.06, hills: 0.025, tundra: 0.015, ocean: 0.012 };
-const TEMPER: Record<Difficulty, number> = { easy: 0.6, normal: 1, hard: 1.2, mythic: 1.4 };
+/** Beasts are met less often where life is easy. */
+const TEMPER: Record<Difficulty, number> = { easy: 0.3, normal: 0.45, hard: 0.55, mythic: 0.65 };
+/** Months that someone waits in one place; then they go their way. */
+const STAYS = 9;
 
 const between = (s: GameState, [lo, hi]: [number, number]) => lo + Math.floor(rand(s) * (hi - lo + 1));
+const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 
-/** The army has just stepped onto its tile: does something rise to meet it? */
-export function rollEncounter(s: GameState, a: Army): EncounterKind | null {
+export const sightAt = (s: GameState, x: number, y: number): Sight | undefined => s.sights?.find((q) => q.x === x && q.y === y);
+
+/** Can someone be waiting here? */
+function wildAt(s: GameState, x: number, y: number): boolean {
+  if (x < 0 || y < 0 || x >= s.width || y >= s.height) return false;
+  const here = { x, y };
+  return !lairAt(s, x, y) && !castleAt(s, x, y) && !s.settlements.some((t) => apart(t, here) < 2) && !s.armies.some((a) => apart(a, here) < 2)
+    && !(s.sights ?? []).some((q) => apart(q, here) < 4) && !(s.fireMountain && apart(s.fireMountain, here) < 2)
+    && (s.terrain[idx(s, x, y)] !== 'ocean' || isOpenWater(s, x, y));
+}
+
+function appear(s: GameState, x: number, y: number): Sight | null {
+  const t = s.terrain[idx(s, x, y)], sea = t === 'ocean';
+  const beasts = (Object.keys(ENCOUNTERS) as EncounterKind[]).filter((k) => ENCOUNTERS[k].terrain.includes(t));
+  const tales = Object.keys(MEETINGS).filter((k) => MEETINGS[k].terrain.includes(t) && !(s.sights ?? []).some((q) => q.meeting === k));
+  // Beasts keep off the roads.
+  const beast = beasts.length > 0 && (sea || !tales.length || (!s.roads[idx(s, x, y)] && rand(s) < TEMPER[s.settings.difficulty ?? 'normal']));
+  const pick = <T>(l: T[]) => l[Math.floor(rand(s) * l.length)];
+  if (!beast && !tales.length) return null;
+  const q: Sight = { id: newId(s), x, y, until: s.turn + STAYS, ...(beast ? { beast: pick(beasts) } : { meeting: pick(tales) }) };
+  (s.sights ??= []).push(q);
+  return q;
+}
+
+/** Once a month: those who waited long enough go on, and others turn up, most of them where someone is travelling. */
+export function travellersMove(s: GameState): void {
   // The original game had no such meetings, so Classic has none.
-  if (!extendedRules(s)) return null;
-  const i = idx(s, a.x, a.y), t = s.terrain[i];
-  const chance = CHANCE[t];
-  if (!chance || a.sky || s.roads[i] || a.met === s.turn) return null;
-  // Krakens want ships; nothing bars the way of those on the wing.
-  if (t === 'ocean' && !a.ship) return null;
-  if (!a.ship && a.units.every((u) => UNITS[u.type].flies)) return null;
-  if (t === 'ocean' ? !isOpenWater(s, a.x, a.y) : settlementAt(s, a.x, a.y) || castleAt(s, a.x, a.y) || lairAt(s, a.x, a.y)) return null;
-  if (rand(s) >= chance * TEMPER[s.settings.difficulty ?? 'normal']) return null;
-  const kinds = (Object.keys(ENCOUNTERS) as EncounterKind[]).filter((k) => ENCOUNTERS[k].terrain.includes(t));
-  a.met = s.turn;
-  return kinds[Math.floor(rand(s) * kinds.length)];
+  if (!extendedRules(s)) return;
+  s.sights = (s.sights ?? []).filter((q) => q.until > s.turn && !settlementAt(s, q.x, q.y) && !castleAt(s, q.x, q.y));
+  for (const p of s.players) {
+    if (!p.alive) continue;
+    const out = s.armies.filter((a) => a.owner === p.id && !a.sky && a.units.length > 1 && !settlementAt(s, a.x, a.y));
+    for (const a of out) {
+      const sea = s.terrain[idx(s, a.x, a.y)] === 'ocean';
+      if (rand(s) >= (sea ? 0.05 : 0.3) || s.sights.some((q) => apart(q, a) <= 5)) continue;
+      // Ahead of them, if it is known where they are going.
+      const d = a.dest ? { x: Math.sign(a.dest.x - a.x) * 2, y: Math.sign(a.dest.y - a.y) * 2 } : { x: 0, y: 0 };
+      for (let k = 0; k < 12; k++) {
+        const x = a.x + d.x + between(s, [-3, 3]), y = a.y + d.y + between(s, [-3, 3]);
+        if (!wildAt(s, x, y) || (s.terrain[idx(s, x, y)] === 'ocean') !== sea) continue;
+        const q = appear(s, x, y);
+        if (q && p.kind === 'human') report(s, p.id, `Your warriors have seen something on their way: ${q.beast ? ENCOUNTERS[q.beast].name : MEETINGS[q.meeting!].sign}.`, q);
+        break;
+      }
+    }
+  }
+  // Others are about their own business somewhere in the world.
+  if (s.sights.length < s.width * s.height / 160) for (let k = 0; k < 6; k++) {
+    const x = between(s, [0, s.width - 1]), y = between(s, [0, s.height - 1]);
+    if (s.terrain[idx(s, x, y)] !== 'ocean' && wildAt(s, x, y)) { appear(s, x, y); break; }
+  }
+}
+
+/** The army has just stepped onto its tile: is someone waiting there? They will not be there a second time. */
+export function meetAt(s: GameState, a: Army): Sight | null {
+  const q = sightAt(s, a.x, a.y);
+  if (!q || a.sky || (!a.ship && a.units.every((u) => UNITS[u.type].flies))) return null;
+  s.sights = s.sights!.filter((o) => o !== q);
+  return q;
 }
 
 /** As many beasts as the size of the band calls out. */
@@ -125,9 +177,81 @@ export function settleEncounter(s: GameState, armyId: number, kind: EncounterKin
   return finishEncounter(s, armyId, kind, battleResult(b));
 }
 
+// ─── Travellers and other tales ────────────────────────────────────────────
+
+export const led = (a: Army) => a.units.some((u) => UNITS[u.type].hero);
+
+/** Why this cannot be chosen, if it cannot. */
+export const barred = (s: GameState, a: Army, o: MeetingOption): string | null =>
+  o.hero && !led(a) ? 'Only a hero can do this' : (o.cost ?? 0) > s.players[a.owner].gold ? 'You have not enough gold' : null;
+
+export interface MeetingOutcomeTold { text: string; changes: string[]; fight?: EncounterKind }
+
+/** Carry out the choice. Null if it is not open to them. */
+export function answerMeeting(s: GameState, armyId: number, meeting: string, option: number): MeetingOutcomeTold | null {
+  const a = armyById(s, armyId), o = MEETINGS[meeting]?.options[option];
+  if (!a || !o || barred(s, a, o)) return null;
+  const p = s.players[a.owner], cost = o.cost ?? 0;
+  p.gold -= cost;
+  let roll = rand(s) * o.outcomes.reduce((n, r) => n + (r.weight ?? 1), 0);
+  const out = o.outcomes.find((r) => (roll -= r.weight ?? 1) < 0) ?? o.outcomes[o.outcomes.length - 1];
+  const f = out.effects ?? {};
+  const changes = [...(cost ? [`−${cost} gold`] : []), ...befall(s, a, f)];
+  report(s, a.owner, `On the way: ${MEETINGS[meeting].title}${changes.length ? ` (${changes.join('; ')})` : ''}.`, a);
+  return { text: out.text, changes, fight: f.fight };
+}
+
+function befall(s: GameState, a: Army, f: MeetingEffects): string[] {
+  const p = s.players[a.owner], said: string[] = [];
+  if (f.gold) { p.gold += f.gold; said.push(`+${f.gold} gold`); }
+  if (f.glory) { const d = changeGlory(s, p.id, f.glory); if (d) said.push(`glory ${d > 0 ? '+' : '−'}${Math.abs(d)}`); }
+  if (f.heal && a.units.some((u) => u.wounds)) { healUnits(a.units); said.push('All wounds are healed'); }
+  if (f.hurt) {
+    const u = a.units.find((x) => UNITS[x.type].hero) ?? a.units[0], most = unitStats(s, u).hp - 1 - (u.wounds ?? 0), n = Math.min(f.hurt, most);
+    if (n > 0) { u.wounds = (u.wounds ?? 0) + n; said.push(`${UNITS[u.type].name}: ${n} wounds`); }
+  }
+  if (f.join) {
+    const type = UNITS[f.join[0]].hero ? HERO_OF_PATH[p.path] : f.join[0];
+    const n = f.join[1], room = Math.min(n, ARMY_MAX - a.units.length), who = `${n} ${n === 1 ? UNITS[type].name : UNITS[type].plural}`;
+    for (let k = 0; k < room; k++) { const u = makeUnit(s, type); u.moves = a.moves; a.units.push(u); }
+    if (n > room) p.volunteers[type] = (p.volunteers[type] ?? 0) + n - room;
+    said.push(room === n ? `They march with you now: ${who}` : `Waiting in your hall: ${who}`);
+  }
+  if (f.treasure) {
+    const it = hoardTreasure(() => rand(s));
+    s.items.push({ ...it, id: newId(s), holder: null, x: a.x, y: a.y });
+    pickUpItems(s, a);
+    said.push(`★ ${it.name}`);
+  }
+  if (f.land) { for (const t of disc(s, a.x, a.y, f.land)) p.explored[idx(s, t.x, t.y)] = 1; said.push('You now know the land around'); }
+  if (f.den) {
+    const l = s.lairs.filter((q) => !q.roams && !p.explored[idx(s, q.x, q.y)]).sort((q, r) => apart(q, a) - apart(r, a))[0];
+    if (l) for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
+    said.push(l ? `You now know the way to a den: ${lairName(l)}` : 'There is no den here that you do not know');
+  }
+  if (f.slow === 'all') exhaust(a);
+  else if (f.slow) spendMoves(a, Math.ceil(a.moves / 2));
+  if (f.slow) said.push(f.slow === 'all' ? 'The rest of this month’s march is lost' : 'Half of the march is lost');
+  return said;
+}
+
+/** What a computer chieftain thinks of a turn of events, in gold. */
+const worth = (a: Army, f: MeetingEffects = {}): number => (f.gold ?? 0) + (f.glory ?? 0) * 9 + (f.treasure ? 130 : 0) + (f.join ? f.join[1] * 50 : 0)
+  + (f.heal ? a.units.reduce((n, u) => n + (u.wounds ?? 0), 0) * 8 : 0) - (f.hurt ?? 0) * 12 + (f.land ?? 0) * 3 + (f.den ? 20 : 0)
+  - (f.slow ? 20 : 0) - (f.fight ? 60 : 0);
+
+/** A computer chieftain's band makes up its mind. Returns whether it can go on. */
+export function settleMeeting(s: GameState, armyId: number, meeting: string): boolean {
+  const a = armyById(s, armyId)!, p = s.players[a.owner];
+  const scores = MEETINGS[meeting].options.map((o) => (barred(s, a, o) || (o.cost ?? 0) > p.gold * 0.4 ? -Infinity
+    : o.outcomes.reduce((n, r) => n + worth(a, r.effects) * (r.weight ?? 1), 0) / o.outcomes.reduce((n, r) => n + (r.weight ?? 1), 0) - (o.cost ?? 0)));
+  const out = answerMeeting(s, armyId, meeting, scores.indexOf(Math.max(...scores)));
+  if (out?.fight) settleEncounter(s, armyId, out.fight);
+  return (armyById(s, armyId)?.moves ?? 0) > 0;
+}
+
 /** Every text here, for checking translations. */
 export const encounterTexts = (): string[] => Object.values(ENCOUNTERS).flatMap((e) => [e.name, e.text]);
 
 // What a modification may change (see core/mods.ts).
 moddable('encounters', ENCOUNTERS);
-moddable('encounterChance', CHANCE);

@@ -61,6 +61,7 @@ export const ARDA_MOD: Mod = {
       boarRider: { name: 'Elk-rider', plural: 'Elk-riders', short: 'Elk' },
       stoneGuard: { name: 'Stone Watcher', plural: 'Stone Watchers', short: 'Stn' },
       housecarl: { name: 'Guard of the Citadel', plural: 'Guards of the Citadel', short: 'Twr' },
+      monk: { name: 'Priest', plural: 'Priests', short: 'Prs' },
       knight: { name: 'Rider', plural: 'Riders', short: 'Rdr' },
       draugr: { name: 'Barrow-wight', plural: 'Barrow-wights', short: 'Wgt' },
       wyrm: { name: 'Dragon', plural: 'Dragons', short: 'Drg' },

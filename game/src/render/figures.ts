@@ -1085,6 +1085,7 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
     case 'elfArcher': return warrior(g, r, dir, color, { helmet: 'winged', tunic, weapon: 'elfbow', aiming: true, quiver: true, longHair: true, hair: 0xf4ecce, cloak: 0x3f7a3c, mantle: 'leaves', mantleColor: 0x4f8f45, trim: GOLD }, 'elf');
     case 'dwarf': return warrior(g, r, dir, color, { helmet: 'nasal', tunic, weapon: 'bigaxe', beard: 0xd9803a, bulk: 1.2, mail: true, plate: 0xa9b1bb, trim: GOLD }, 'dwarf');
     case 'farmer': return warrior(g, r, dir, color, { helmet: 'straw', tunic: homespun, weapon: 'fork', beard: 0x8a5a2b }, race);
+    case 'monk': return warrior(g, r, dir, color, { helmet: 'hood', tunic: 0x5a4632, robe: true, weapon: 'staff', beard: 0x9a8a72, trim: 0xd8c89a }, race);
     case 'slinger': return warrior(g, r, dir, color, { helmet: 'none', tunic: homespun, weapon: 'sling', hair: 0x6b4a2b, mantle: 'cape', mantleColor: 0x8a7a58 }, race);
     case 'housecarl': return warrior(g, r, dir, color, { helmet: helm, tunic, shield: true, weapon: 'spear', beard: 0x6b4a2b, mail: true, cloak, mantle: 'fur', mantleColor: 0x4f4338, trim: STEEL }, race);
     case 'knight': return knight(g, r, dir, color, race);

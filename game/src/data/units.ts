@@ -60,11 +60,12 @@ export const UNITS: Record<UnitType, UnitDef> = {
   fireWizard: { name: 'Fire Wizard', plural: 'Fire Wizards', short: 'Fir', melee: 2, missile: 7, range: 5, hp: 4, move: 11, cost: 0, magic: true, carriesMagic: true, fastIn: ['hills', 'mountains'] },
   necromancer: { name: 'Necromancer', plural: 'Necromancers', short: 'Nec', melee: 2, missile: 6, range: 5, hp: 4, move: 12, cost: 0, magic: true, carriesMagic: true, seaCost: 3 },
   farmer:    { name: 'Farmer', plural: 'Farmers',       short: 'Frm',  melee: 2, missile: 0, range: 0, hp: 2, move: 0,  cost: 0, militia: true },
+  monk:      { name: 'Monk', plural: 'Monks',           short: 'Mnk',  melee: 2, missile: 0, range: 0, hp: 2, move: 0,  cost: 0, militia: true },
   slinger:   { name: 'Slinger', plural: 'Slingers',      short: 'Sln',  melee: 1, missile: 3, range: 3, hp: 2, move: 0,  cost: 0, militia: true },
   housecarl: { name: 'Housecarl', plural: 'Housecarls',    short: 'Hsc',  melee: 5, missile: 0, range: 0, hp: 4, move: 0,  cost: 0, militia: true },
   knight:    { name: 'Knight', plural: 'Knights',       short: 'Kn',   melee: 5, missile: 0, range: 0, hp: 5, move: 0,  cost: 0, militia: true },
   // Monsters of the wild. They never leave their lairs.
-  wolf:      { name: 'Wolf', plural: 'Wolves',          short: 'Wlf',  melee: 3, missile: 0, range: 0, hp: 2, move: 0,  cost: 0, militia: true },
+  wolf:      { name: 'Wolf', plural: 'Wolves',          short: 'Wlf',  melee: 3, missile: 0, range: 0, hp: 3, move: 0,  cost: 0, militia: true },
   draugr:    { name: 'Draugr', plural: 'Draugar',       short: 'Drg',  melee: 5, missile: 0, range: 0, hp: 4, move: 0,  cost: 0, militia: true },
   wyrm:      { name: 'Wyrm', plural: 'Wyrms',           short: 'Wyr',  melee: 9, missile: 5, range: 3, hp: 14, move: 0,  cost: 0, militia: true, kin: 'wyrm' },
   serpent:   { name: 'Sea serpent', plural: 'Sea serpents', short: 'Srp', melee: 5, missile: 0, range: 0, hp: 8, move: 0,  cost: 0, militia: true, kin: 'wyrm' },

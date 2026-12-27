@@ -8,7 +8,7 @@ export type { BattleResult } from './battle';
 
 export function resolveBattle(
   s: GameState, attackers: Unit[], defenders: Unit[], wall = 0, terrain: TerrainId = 'grass', mobile?: number[],
-  more: Pick<BattleOptions, 'river' | 'road' | 'gateHp'> = {},
+  more: Pick<BattleOptions, 'river' | 'road' | 'gateHp' | 'ships' | 'inside'> = {},
 ): BattleResult {
   const b = createBattle(s, attackers, defenders, { terrain, wall, humanSide: null, gates: extendedRules(s), mobile, ...more });
   autoResolve(b, s);

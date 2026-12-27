@@ -26,13 +26,15 @@ export interface RoamDef {
   from: number;
   /** How far away a settlement tempts them. */
   reach: number;
+  /** How many go out together; the rest stay and mind the hoard. */
+  band: number;
 }
 
 export const ROAMING: Record<LairKind, RoamDef> = {
-  wolves: { name: 'Wolves on the hunt', omen: 'Hunger has driven the wolves out of their den ({name}). Their tracks lead towards {place}.', pace: 3, from: 10, reach: 10 },
-  barrow: { name: 'The walking dead', omen: 'A grave stands open ({name}). The dead are walking towards {place}, and they do not rest at night.', pace: 2, from: 16, reach: 10 },
-  trollDen: { name: 'Trolls on the march', omen: 'Trolls have left their cave ({name}) with empty sacks. They are making for {place}.', pace: 2, from: 24, reach: 12 },
-  wyrm: { name: 'A wyrm abroad', omen: 'The wyrm has woken ({name}). Smoke drifts over the hills towards {place}.', pace: 3, from: 60, reach: 14 },
+  wolves: { name: 'Wolves on the hunt', omen: 'Hunger has driven the wolves out of their den ({name}). Their tracks lead towards {place}.', pace: 3, from: 10, reach: 10, band: 5 },
+  barrow: { name: 'The walking dead', omen: 'A grave stands open ({name}). The dead are walking towards {place}, and they do not rest at night.', pace: 2, from: 16, reach: 10, band: 4 },
+  trollDen: { name: 'Trolls on the march', omen: 'Trolls have left their cave ({name}) with empty sacks. They are making for {place}.', pace: 2, from: 24, reach: 12, band: 3 },
+  wyrm: { name: 'A wyrm abroad', omen: 'The wyrm has woken ({name}). Smoke drifts over the hills towards {place}.', pace: 3, from: 60, reach: 14, band: 1 },
 };
 
 const CHANCE: Record<Difficulty, number> = { easy: 0.05, normal: 0.1, hard: 0.15, mythic: 0.2 };
@@ -81,6 +83,16 @@ function setOut(s: GameState, l: Lair, goal?: Settlement): void {
   const goals = goal ? [goal] : s.settlements.filter((t) => t.pop > 0 && !t.monastery && way.has(idx(s, t.x, t.y)));
   if (!goals.length) return;
   const st = goals[Math.floor(rand(s) * goals.length)];
+  const stay = l.units.slice(def.band);
+  if (stay.length > 1) {
+    // The den itself stays where it is, with the best of its hoard.
+    const purse = Math.floor(l.gold / 3);
+    s.lairs.push({ ...l, id: newId(s), units: stay, gold: l.gold - purse });
+    l.units = l.units.slice(0, def.band);
+    l.gold = purse;
+    l.treasure = null;
+    delete l.assault;
+  }
   l.roams = { home: { x: l.x, y: l.y }, goal: st.id, since: s.turn };
   if (st.owner !== null) report(s, st.owner, def.omen.replace('{name}', lairName(l)).replace('{place}', st.name), l);
 }
@@ -92,6 +104,14 @@ function walk(s: GameState, l: Lair): void {
     r.goal = null;
   }
   const to = r.goal === null ? r.home : st!;
+  // Back among their own, with what they bring.
+  const den = r.goal === null && far(l, r.home) <= 1 ? s.lairs.find((o) => o !== l && !o.roams && o.x === r.home.x && o.y === r.home.y) : undefined;
+  if (den) {
+    den.units.push(...l.units);
+    den.gold += l.gold;
+    s.lairs = s.lairs.filter((o) => o !== l);
+    return;
+  }
   const d = steps(s, to.x, to.y, 24);
   for (let k = 0; k < ROAMING[l.kind].pace; k++) {
     if (r.goal !== null && far(l, to) === 1) return plunder(s, l, st!);

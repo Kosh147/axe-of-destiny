@@ -5,9 +5,10 @@ import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from 
 import { gloryFor } from './glory';
 import { disc, idx } from './grid';
 import { artefactCount, describeItem } from './items';
-import { newLair } from './lairs';
+import { hoardArtefact, newLair } from './lairs';
 import { report } from './news';
 import { rand } from './rng';
+import { monasteryGuard } from './settlement';
 import type { GameState, PathId, Player, ShipMagic, StatKey, UnitType } from './types';
 import { godHome } from '../content/gods';
 import { armiesAt, makeUnit, newId, reveal, settlementById } from './world';
@@ -64,10 +65,61 @@ function showMonasteries(s: GameState, player: number, count: number): void {
     const quiet = s.settlements.filter((t) => t.owner === null && !t.monastery && t.pop < 25 && !armiesAt(s, t.x, t.y).length).sort((a, b) => a.pop - b.pop).slice(0, 8);
     const site = quiet[Math.floor(rand(s) * quiet.length)];
     if (!site) break;
-    Object.assign(site, { monastery: true, pop: 6 + Math.floor(rand(s) * 7), treasury: Math.max(40, site.treasury), built: [], sacked: 0, militia: [makeUnit(s, 'farmer'), makeUnit(s, 'farmer')] });
+    Object.assign(site, { monastery: true, pop: 6 + Math.floor(rand(s) * 7), treasury: Math.max(40, site.treasury), built: [], sacked: 0, peace: 0, militia: monasteryGuard().map((t) => makeUnit(s, t)) });
     report(s, player, `Monks have raised a house in ${site.name}, and carry their silver there.`, site);
   }
   for (const t of left().slice(0, count)) for (const c of disc(s, t.x, t.y, 1)) p.explored[idx(s, c.x, c.y)] = 1;
+}
+
+/** A god who asks for treasures tells where they lie: in the nearest dens. */
+function showHoards(s: GameState, player: number, count: number): void {
+  const p = s.players[player], home = settlementById(s, p.capitalId);
+  const far = (t: { x: number; y: number }) => (home ? Math.hypot(t.x - home.x, t.y - home.y) : 0);
+  const rich = () => s.lairs.filter((l) => l.treasure?.artefact);
+  for (let k = 0; k < count && rich().length < count; k++) {
+    const poor = s.lairs.filter((l) => !l.treasure?.artefact).sort((a, b) => far(a) - far(b))[0] ?? newLair(s);
+    if (!poor) break;
+    poor.treasure = hoardArtefact(() => rand(s));
+  }
+  for (const l of rich().sort((a, b) => far(a) - far(b)).slice(0, count)) for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
+}
+
+/** What a chieftain has now of the thing a god asks to see; null for deeds, which are counted from the oath. */
+function possessed(s: GameState, player: number, o: Objective): number | null {
+  const p = s.players[player], owned = () => s.settlements.filter((t) => t.owner === player);
+  const units = () => s.armies.filter((a) => a.owner === player).flatMap((a) => a.units);
+  switch (o.type) {
+    case 'settlements': return owned().length;
+    case 'population': return owned().reduce((n, t) => n + t.pop, 0);
+    case 'gold': return p.gold;
+    case 'warriors': return units().length;
+    case 'heroes': return units().filter((u) => isHero(u.type)).length;
+    case 'artefacts': return artefactCount(s, player);
+    case 'explored': return Math.floor((p.explored.reduce((n, v) => n + v, 0) / p.explored.length) * 100);
+    default: return null;
+  }
+}
+
+/** What a god asks of this chieftain. Nobody is thanked for what they had already: those who have as much as the
+ * tale asks, or nearly, are asked for more, and the higher the god the more. */
+export function goalOf(s: GameState, player: number, q: QuestDef): number {
+  const o = q.objective, t = q.tier, have = possessed(s, player, o) ?? 0;
+  // Computer chieftains cannot plan for it as people can: of them a little more than they have is enough.
+  if (s.players[player].kind === 'ai' && possessed(s, player, o) !== null) return Math.min(Math.max(o.type === 'explored' ? o.percent : (o as { count: number }).count, have + 1), o.type === 'explored' ? 100 : Infinity);
+  switch (o.type) {
+    case 'settlements': {
+      // Never more than the last task of all would ask.
+      const world = Math.floor((s.settlements.filter((x) => !x.monastery && (x.pop > 0 || x.owner !== null)).length * 2) / 3);
+      return Math.max(Math.min(o.count, Math.max(have + 1, world)), Math.min(have + 1 + Math.ceil(t / 2), Math.max(have + 1, world)));
+    }
+    case 'population': return Math.max(o.count, Math.ceil((have * (1.1 + t * 0.05)) / 10) * 10);
+    case 'gold': return Math.max(o.count, Math.ceil((have + t * 150) / 50) * 50);
+    case 'warriors': return Math.max(o.count, have + 2 * t);
+    case 'heroes': return Math.max(o.count, have + (t >= 4 ? 2 : 1));
+    case 'artefacts': return Math.max(o.count, have + Math.max(1, t - 2));
+    case 'explored': return Math.max(o.percent, Math.min(have + 5 + 2 * t, Math.ceil(have + (100 - have) / 2)));
+    default: return 'count' in o ? o.count : 0;
+  }
 }
 
 export function chooseQuest(s: GameState, player: number, id: string): string | null {
@@ -78,6 +130,7 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
   if (questStatus(p, q) !== 'available') return 'That god will not speak with you yet.';
   p.quest.active = id;
   p.quest.baseline = { ...p.stats };
+  p.quest.goal = goalOf(s, player, q);
   delete p.quest.struck;
   delete p.quest.seats;
   if (q.final) for (const o of s.players) if (o.id !== player && o.alive)
@@ -92,6 +145,7 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
       for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
   }
   if (q.objective.type === 'stat' && q.objective.stat === 'monasteries') showMonasteries(s, player, q.objective.count);
+  if (q.objective.type === 'artefacts') showHoards(s, player, p.quest.goal! - artefactCount(s, player));
   // And one who asks for a rival's seat shows the nearest.
   if (seeksSeat(q)) showSeat(s, player, q);
   return null;
@@ -113,8 +167,8 @@ export function dominionOf(s: GameState, player: number, [a, b]: [number, number
 /** Current and target values of a quest objective. */
 export function progress(s: GameState, player: number, o: Objective): { value: number; target: number } {
   const p = s.players[player];
-  const owned = s.settlements.filter((t) => t.owner === player);
-  const units = s.armies.filter((a) => a.owner === player).flatMap((a) => a.units);
+  const have = possessed(s, player, o);
+  if (have !== null) return { value: have, target: askedOf(s, player, o) };
   switch (o.type) {
     case 'stat': {
       const done = (k: StatKey) => (p.stats[k] ?? 0) - (p.quest.baseline[k] ?? 0);
@@ -125,22 +179,33 @@ export function progress(s: GameState, player: number, o: Objective): { value: n
       }
       return { value: done(o.stat), target: o.count };
     }
-    case 'settlements': return { value: owned.length, target: o.count };
-    case 'population': return { value: owned.reduce((n, t) => n + t.pop, 0), target: o.count };
-    case 'gold': return { value: p.gold, target: o.count };
-    case 'warriors': return { value: units.length, target: o.count };
-    case 'heroes': return { value: units.filter((u) => isHero(u.type)).length, target: o.count };
-    case 'artefacts': return { value: artefactCount(s, player), target: o.count };
     case 'dominion': {
       const d = dominionOf(s, player, o.share);
       return d.seats >= d.rivals ? { value: d.need, target: d.need } : { value: d.towns, target: d.need };
     }
-    case 'explored': {
-      const pct = Math.floor((p.explored.reduce((n, v) => n + v, 0) / p.explored.length) * 100);
-      return { value: pct, target: o.percent };
-    }
+    default: return { value: 0, target: 1 };
   }
 }
+
+/** How much of it: what was agreed when the quest in hand was taken, or what would be asked now. */
+function askedOf(s: GameState, player: number, o: Objective): number {
+  const p = s.players[player], active = activeQuest(p), base = 'percent' in o ? o.percent : 'count' in o ? o.count : 0;
+  if (active?.objective === o) return p.quest.goal ?? base;
+  const q = QUESTS.find((x) => x.objective === o);
+  return q ? goalOf(s, player, q) : base;
+}
+
+/** The task as this chieftain would have to do it. */
+export function taskOf(s: GameState, player: number, q: QuestDef): string {
+  const o = q.objective;
+  if (possessed(s, player, o) === null) return describeObjective(o);
+  const n = askedOf(s, player, o);
+  return describeObjective((o.type === 'explored' ? { ...o, percent: n } : { ...o, count: n }) as Objective);
+}
+
+/** Has the god asked for more than the tale says, because so much was there already? */
+export const raisedTask = (s: GameState, player: number, q: QuestDef): boolean =>
+  possessed(s, player, q.objective) !== null && askedOf(s, player, q.objective) > ('percent' in q.objective ? q.objective.percent : (q.objective as { count: number }).count);
 
 const STAT_TEXT: Record<StatKey, [string, string]> = {
   raids: ['Raid, sack, burn or seize a settlement', 'times'],
@@ -150,7 +215,7 @@ const STAT_TEXT: Record<StatKey, [string, string]> = {
   colonies: ['Found a new colony (colonise an empty site or settle a conquered one)', 'times'],
   capitalsTaken: ['Take, sack or burn a rival’s capital', 'times'],
   rivalTowns: ['Take, sack or burn a rival’s settlement', 'times'],
-  monasteries: ['Raid, sack or burn a monastery', 'times'],
+  monasteries: ['Plunder a monastery', 'times'],
   daughtersGiven: ['Give a daughter in marriage to the god', ''],
   offerings: ['Offer gold at the god’s altar', 'gold'],
   lairsCleared: ['Clear a monster lair', 'times'],
@@ -161,7 +226,7 @@ export function describeObjective(o: Objective): string {
     case 'stat': {
       const [text, unit] = STAT_TEXT[o.stat];
       if (o.or) return o.or.families ? `${text}, or ${o.or.count} of their settlements with ${o.or.families} families or more` : `${text}, or take, sack or burn ${o.or.count} settlements of rivals`;
-      if (o.stat === 'monasteries') return `Plunder ${o.count} different monasteries (raid, sack or burn)`;
+      if (o.stat === 'monasteries') return `Plunder ${o.count} different monasteries`;
       if (o.stat === 'offerings') return `Offer ${o.count} gold at the god’s altar`;
       if (o.count === 1) return text;
       return `${text} ${o.count} ${unit}`.trim();
@@ -301,6 +366,7 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   }
   p.quest.active = null;
   p.quest.baseline = {};
+  delete p.quest.goal;
   delete p.quest.struck;
   delete p.quest.seats;
   p.quest.completed.push(q.id);

@@ -19,6 +19,8 @@ export interface Field {
   cliffs: number[];
   /** The row where a road crosses the stream on a bridge. */
   bridge?: number;
+  /** Rows where a boarding plank joins two ships. */
+  planks?: number[];
 }
 
 export interface FieldOptions {
@@ -29,14 +31,33 @@ export interface FieldOptions {
   road?: boolean;
   /** Raised ground and cover (Extended rules). */
   footing: boolean;
+  /** Behind the walls: no country, but something built or dug. */
+  inside?: Inside;
 }
+
+/** Where the last defenders of a place make their stand. */
+export type Inside = 'plaza' | 'keep' | 'cloister' | 'den';
 
 /** The two lines draw up in columns 0–1 and 9–11; all the rest lies between. */
 const LEFT = 3, RIGHT = 7;
 const at = (x: number, y: number) => y * BW + x;
 
+/** The column of a ship's rail on the attackers' side; the other ship is its mirror image. */
+export const RAIL = 4;
+
+/** Two longships side by side, a strip of sea between them, and two or three planks thrown across.
+ * Prow and stern are narrower than the deck amidships. */
+export function layShips(rand: () => number): Field {
+  const planks = rand() < 0.6 ? [1, rand() < 0.5 ? 3 : 4, 6] : [rand() < 0.5 ? 1 : 2, rand() < 0.5 ? 5 : 6];
+  const water: number[] = [];
+  for (const y of [0, BH - 1]) for (const x of [0, RAIL, BW - 1 - RAIL, BW - 1]) water.push(at(x, y));
+  for (let y = 0; y < BH; y++) if (!planks.includes(y)) for (let x = RAIL + 1; x < BW - 1 - RAIL; x++) water.push(at(x, y));
+  return { obstacles: [], water, fords: [], high: [], cover: [], cliffs: [], planks };
+}
+
 export function layField(rand: () => number, o: FieldOptions): Field {
   const f: Field = { obstacles: [], water: [], fords: [], high: [], cover: [], cliffs: [] };
+  if (o.inside && o.inside !== 'den') return layInside(rand, o.inside, o.footing);
   if (o.terrain === 'ocean') return f;
   const int = (lo: number, hi: number) => lo + Math.floor(rand() * (hi - lo + 1));
   const right = o.walled ? RIGHT - 1 : RIGHT;
@@ -58,6 +79,12 @@ export function layField(rand: () => number, o: FieldOptions): Field {
     for (const i of p) if (!taken(i)) into.push(i);
   };
 
+  if (o.inside) {
+    scatter(f.obstacles, 6);
+    if (o.footing) patch(f.high, 4);
+    while (!crossable(f)) f.obstacles.pop();
+    return f;
+  }
   if (o.river && !o.walled) {
     // The stream winds from edge to edge; three fords, well apart, lead across.
     let x = int(LEFT + 1, RIGHT - 1);
@@ -105,6 +132,28 @@ export function layField(rand: () => number, o: FieldOptions): Field {
     if (loose >= 0) f.obstacles.splice(loose, 1);
     else if (f.water.length) f.water.pop();
     else break;
+  }
+  return f;
+}
+
+/** A market square with its well and stalls, a pillared hall with a dais, a cloister round its garden. */
+function layInside(rand: () => number, inside: Inside, footing: boolean): Field {
+  const f: Field = { obstacles: [], water: [], fords: [], high: [], cover: [], cliffs: [] };
+  const mid = BH / 2;
+  if (inside === 'plaza') {
+    // The well in the middle, and stalls left standing where they were.
+    f.obstacles.push(at(5, mid - 1));
+    const stalls = [at(4, 0), at(6, 1), at(3, mid + 1), at(6, BH - 2), at(4, BH - 1), at(7, mid + 1)];
+    for (const i of stalls) if (rand() < 0.65) f.obstacles.push(i);
+    // The steps of the hall.
+    if (footing) f.high.push(at(8, mid - 1), at(8, mid));
+  } else if (inside === 'keep') {
+    for (const x of [3, 5, 7]) f.obstacles.push(at(x, 1), at(x, BH - 2));
+    if (footing) for (let y = mid - 2; y < mid + 2; y++) f.high.push(at(8, y));
+  } else {
+    for (const x of [3, 7]) f.obstacles.push(at(x, 1), at(x, BH - 2));
+    f.obstacles.push(at(5, mid - 1));
+    if (footing) for (let y = mid - 2; y < mid + 2; y++) for (const x of [4, 5, 6]) if (!f.obstacles.includes(at(x, y))) f.cover.push(at(x, y));
   }
   return f;
 }

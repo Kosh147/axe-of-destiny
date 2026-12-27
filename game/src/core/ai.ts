@@ -4,9 +4,9 @@
 // and then each war band makes for whatever is worth most to the chieftain's present aims.
 
 import { fightSerpent } from './sea';
-import { settleEncounter } from './encounters';
+import { settleEncounter, settleMeeting } from './encounters';
 import {
-  applyVictory, attack, finishAttack, settleBattle, buyShip, canColonize, canColonizeHere, colonize, defendersAt, incomeOf, moveArmy, recruit, recruitableFor,
+  applyVictory, attack, finishAttack, settleBattle, WAVE, buyShip, canColonize, canColonizeHere, colonize, defendersAt, incomeOf, moveArmy, recruit, recruitableFor,
   joinAll, type AttackOutcome, type VictoryChoice,
 } from './actions';
 import { BUILDINGS, build, buildCastle, buildRoad, cannotBuild, cannotBuildCastle, nextCastleStep, planRoad, roadCost } from './building';
@@ -23,7 +23,7 @@ import { rand } from './rng';
 import { underCastles } from './castles';
 import { beachedAt, leaveShip, takeShip } from './ships';
 import type { Army, BuildingId, GameState, Mind, Point, StatKey, Unit } from './types';
-import { armyById, castleAt, isGreatRiver, hostileAt, isHostileSettlement, maxMoves, needsShip, takeUnits, settlementAt as townAt, settlementById } from './world';
+import { armyById, castleAt, isGreatRiver, hostileAt, isHostileSettlement, maxMoves, needsShip, takeUnits, settlementAt as townAt, settlementById, woundedBy } from './world';
 import { difficultyOf } from '../data/difficulty';
 import { ARMY_MAX, isHero, isRanged, SHIP_COST, UNITS } from '../data/units';
 import { RIVAL_WORDS, TEMPERS, type Occasion } from '../content/rivals';
@@ -46,8 +46,15 @@ function rehearse(s: GameState, a: Army, x: number, y: number, n = 3): number {
     // Other dice than the real ones: this is a guess, not foresight.
     const t: GameState = { ...s, rng: (s.rng ^ (0x9e3779b9 * (k + 1))) | 0, items: structuredClone(s.items) };
     const d = defendersAt(s, a.owner, x, y);
-    const mine = structuredClone(a.units);
-    if (settleBattle(t, mine, { ...d, units: structuredClone(d.units) }, x, y, mine.map((u) => u.id)).attackerWon) won++;
+    let mine = structuredClone(a.units);
+    // One line after another, with whoever is still standing.
+    for (let rest = structuredClone([...d.units, ...d.waiting]), first = true; ; first = false) {
+      const r = settleBattle(t, mine, { ...d, units: rest.slice(0, WAVE), wall: first ? d.wall : 0 }, x, y, mine.map((u) => u.id));
+      if (!r.attackerWon) break;
+      rest = rest.slice(WAVE);
+      if (!rest.length) { won++; break; }
+      mine = mine.filter((u) => r.survivors.has(u.id)).map((u) => woundedBy(u, r));
+    }
   }
   return won / n;
 }
@@ -434,7 +441,9 @@ function building(s: GameState, me: number): void {
 function savings(s: GameState, me: number, base: number): number {
   const o = activeQuest(s.players[me])?.objective;
   // On a thin income it is no use to sit on the chest: first the land, then the hoard.
-  return o?.type === 'gold' && o.count - s.players[me].gold < incomeOf(s, me).total * 7 ? Math.max(base, o.count + 20) : base;
+  if (o?.type !== 'gold') return base;
+  const goal = s.players[me].quest.goal ?? o.count;
+  return goal - s.players[me].gold < incomeOf(s, me).total * 7 ? Math.max(base, goal + 20) : base;
 }
 
 // ─── Armies ────────────────────────────────────────────────────────────────
@@ -466,6 +475,7 @@ function* armyStep(s: GameState, me: number, id: number, c: Campaign): Generator
     fightSerpent(s, r.armyId);
     return false;
   }
+  if (r.kind === 'meeting') return settleMeeting(s, r.armyId, r.meeting);
   if (r.kind === 'encounter') return !!settleEncounter(s, r.armyId, r.foe)?.won && armyById(s, r.armyId)!.moves > 0;
   if (r.kind === 'attack') {
     // Marching past, not meaning to fight: whoever stands there now stays unharmed.
@@ -474,7 +484,10 @@ function* armyStep(s: GameState, me: number, id: number, c: Campaign): Generator
     const out = result ? finishAttack(s, r.armyId, r.x, r.y, result) : attack(s, r.armyId, r.x, r.y);
     yield { t: 'fought', army: r.armyId, x: r.x, y: r.y, out };
     if (out.won && out.settlementId != null) applyVictory(s, r.armyId, out.settlementId, victoryChoice(s, me, r.armyId, out.settlementId));
-    return !!armyById(s, r.armyId) && (armyById(s, r.armyId)!.moves > 0);
+    const b = armyById(s, r.armyId);
+    // The ramparts are taken: a band that can still do it goes on at once, the others leave it to the next.
+    if (b && out.broken && b.moves > 0 && plan.goal === 'attack' && rehearse(s, b, r.x, r.y) < 0.5) return false;
+    return !!b && b.moves > 0;
   }
   return r.steps > 0 && plan.goal !== 'gather';
 }
@@ -483,15 +496,15 @@ function victoryChoice(s: GameState, me: number, armyId: number, sid: number): V
   const p = s.players[me], t = temperOf(s, me);
   const a = armyById(s, armyId)!;
   const st = settlementById(s, sid)!;
+  if (st.monastery) return 'plunder';
   const o = activeQuest(p)?.objective;
   const towns = ownTowns(s, me);
   // A chieftain with next to nothing gives even the last man for a village.
-  const settler = canColonize(a) && a.units.length > (towns.length < 4 ? 0 : 1) && !st.monastery;
+  const settler = canColonize(a) && a.units.length > (towns.length < 4 ? 0 : 1);
   if (o?.type === 'stat') {
     if (o.stat === 'burns') return 'burn';
     if (o.stat === 'sacks' && !st.sacked) return 'sack';
     if (o.stat === 'colonies' && settler) return 'settle';
-    if (o.stat === 'monasteries' && st.monastery) return 'sack';
   }
   if ((o?.type === 'settlements' || o?.type === 'population' || o?.type === 'dominion') && settler) return 'settle';
   const home = settlementById(s, p.capitalId);
@@ -500,8 +513,6 @@ function victoryChoice(s: GameState, me: number, armyId: number, sid: number): V
   if (st.owner !== null && t.taste !== 'burn') return settler && close ? 'settle' : 'burn';
   // Land first, plunder after: how much land depends on the temper and the age of the world.
   if (settler && close && towns.length < landWanted(s, me)) return 'settle';
-  // Monks are left to fill their chests again.
-  if (st.monastery) return 'sack';
   return t.taste === 'settle' ? (settler && towns.length < t.land ? 'settle' : 'sack') : t.taste;
 }
 
@@ -592,7 +603,8 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
     const cost = costTo({ x, y });
     if (!isFinite(cost)) return;
     const d = defendersAt(s, me, x, y);
-    const need = power(s, d.units) * wallWorth(d.wall) * care;
+    // Lines that are met one at a time are easier to break than a host that stands together.
+    const need = (power(s, d.units) * wallWorth(d.wall) + power(s, d.waiting) * 0.7) * care;
     const sent = c.sent.get(idx(s, x, y)) ?? 0;
     // Enough have gone already.
     if (sent > need * 1.5 && sent > 0) value *= 0.25;
@@ -622,8 +634,8 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
     if (isHostileSettlement(st, me)) {
       if (st.owner !== null && relation(s, me, st.owner) !== 'war') continue;
       if (st.monastery && st.treasury < 20 && stat !== 'monasteries') continue;
-      // Nobody goes twice to a house that has just been emptied, unless to stay there.
-      if (st.sacked > 0 && st.treasury < 15 && (st.owner === null || !canColonize(a))) continue;
+      // Nobody goes to a place that still burns, unless to stay there or for the gods.
+      if (st.sacked > 0 && (st.owner === null || !(canColonize(a) || countsForQuest(s, me, st)))) continue;
       let value = 10 + st.treasury + st.pop * 2 + (st.owner !== null ? 70 : 0) + (st.pop > 0 ? 0 : -30);
       if (st.owner !== null && s.players[st.owner].capitalId === st.id) value += wantsSeatOf(s, me, st.owner) ? 600 : wantsTowns(s, me) ? 0 : 90;
       if (st.owner !== null && countsForQuest(s, me, st)) value += 250;
