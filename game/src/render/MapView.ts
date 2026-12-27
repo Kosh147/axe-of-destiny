@@ -15,7 +15,7 @@ import type { GameState, Lair, Point, ShipMagic } from '../core/types';
 import { settlementAt, visibleSet } from '../core/world';
 import { FogArt } from './fogArt';
 import { drawTerrainArt, seaCanvas } from './terrainArt';
-import { drawBlazes, ruins, scorchMark, type Blaze } from './fire';
+import { drawBlazes, scorchMark, type Blaze } from './fire';
 import { MapLife } from './mapLife';
 import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
 import { seniorOf } from '../data/units';
@@ -315,10 +315,9 @@ export class MapView {
       const cx = st.x * TILE + TILE / 2, cy = st.y * TILE + TILE / 2;
       const size = sizeOf(st.pop);
       const ownerColor = st.owner == null ? NEUTRAL : s.players[st.owner].color;
-      const burning = st.sacked > 0;
-      if (burning) this.blazes.push({ x: cx, y: cy, r: 9 + Math.max(2, size) * 2, heat: Math.min(1, st.sacked / 3), seed: st.id });
+      const burning = st.fire !== undefined;
+      if (burning) this.blazes.push({ x: cx, y: cy, r: 9 + Math.max(2, size) * 2, heat: 1, seed: st.id });
       if (size === 0) {
-        if (burning) { scorchMark(g, cx, cy, 13); ruins(g, cx, cy); }
         // Rune stone on an empty site.
         g.roundRect(cx - 5, cy - 12, 10, 20, 4).fill(0x8f8c86).stroke({ width: 1.5, color: 0x3a3833 });
         g.moveTo(cx, cy - 8).lineTo(cx, cy + 4).moveTo(cx, cy - 6).lineTo(cx + 3, cy - 3).stroke({ width: 1.5, color: 0x2e5f80 });

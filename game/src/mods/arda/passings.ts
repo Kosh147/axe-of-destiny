@@ -1,4 +1,4 @@
-// How the heroes of Arda leave the field. A Black Númenórean goes down as the dead of the saga do, and the stone
+// How the heroes of Arna leave the field. A Black Númendorean goes down as the dead of the saga do, and the stone
 // opens for a dwarf lord as it always has; the captain is fetched by an eagle, the elven-lord by a ship.
 
 import { Container, Graphics } from 'pixi.js';

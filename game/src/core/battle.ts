@@ -18,7 +18,7 @@ import { BH, BW } from './battleSize';
 import { layField, layShips, RAIL, type Field, type Inside } from './field';
 import { unitStats, type UnitStats } from './items';
 import { rand } from './rng';
-import type { GameState, SpellKind, TerrainId, Unit, UnitType } from './types';
+import type { GameState, LairKind, SpellKind, TerrainId, Unit, UnitType } from './types';
 import { newId } from './world';
 import { isMapSpell, SPELLS } from '../data/spells';
 import { UNITS } from '../data/units';
@@ -84,6 +84,7 @@ export interface Battle {
   retreat?: [boolean, boolean];
   /** Fought in the market square, a hall, a cloister or a den. */
   inside?: Inside;
+  den?: LairKind;
   /** Units that did not fit on the field. They share their side's fate. */
   reserves: { id: number; side: Side }[];
   round: number;
@@ -159,6 +160,8 @@ export interface BattleOptions {
   ships?: boolean;
   /** Fought inside a place whose walls are already lost. */
   inside?: Inside;
+  /** Whose den it is, for the look of it. */
+  den?: LairKind;
   /** Gates battered in an earlier assault. */
   gateHp?: number[];
 }
@@ -204,7 +207,7 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
   const b: Battle = {
     terrain: o.terrain, wall: o.wall, wallX: o.wall > 0 ? 8 : null,
     gates, gateHp: gates.map((_, i) => Math.min(gateMax, o.gateHp?.[i] ?? gateMax)), gateMax, sally: false, gated, classic: o.gates === false, pelted: 0,
-    ...field, ...(o.inside && { inside: o.inside }), units, reserves,
+    ...field, ...(o.inside && { inside: o.inside }), ...(o.inside === 'den' && o.den && { den: o.den }), units, reserves,
     round: 1, side: 1, activeId: null, humanSide: o.humanSide, over: false, winner: null,
     mobile: o.mobile ?? attackers.map((u) => u.id), retreat: [false, false],
   };

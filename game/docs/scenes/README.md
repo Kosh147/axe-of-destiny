@@ -40,7 +40,7 @@ To add one: save the scan as `src_img/<number>.jpg` beside the script, add a lin
 | princesses | The tale lost | Vasnetsov, Three Princesses of the Underground Kingdom: [Wiktor Michajlowitsch Wassnezow 001.jpg](https://commons.wikimedia.org/wiki/File:Wiktor_Michajlowitsch_Wassnezow_001.jpg) |
 | carpet | The tale won | Vasnetsov, The Flying Carpet |
 
-## The Tale of Arda
+## The Tale of Arna
 
 Made by `engrave.py` as well, from the paintings listed in `docs/paintings/README.md` and one more, all free of copyright.
 

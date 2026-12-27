@@ -27,7 +27,7 @@ export const PAINTINGS: Record<string, { title: string; by: string; year: number
   greywolf: { title: 'Ivan Tsarevich on the Grey Wolf', by: 'Viktor Vasnetsov', year: 1889 },
   sirin: { title: 'Sirin and Alkonost', by: 'Viktor Vasnetsov', year: 1896 },
   carpet: { title: 'The Flying Carpet', by: 'Viktor Vasnetsov', year: 1880 },
-  // The Tale of Arda.
+  // The Tale of Arna.
   sierra: { title: 'Among the Sierra Nevada, California', by: 'Albert Bierstadt', year: 1868 },
   desolation: { title: 'The Course of Empire: Desolation', by: 'Thomas Cole', year: 1836 },
   rockies: { title: 'A Storm in the Rocky Mountains, Mt. Rosalie', by: 'Albert Bierstadt', year: 1866 },

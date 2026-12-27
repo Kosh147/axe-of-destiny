@@ -1,4 +1,4 @@
-// The warriors, beasts and boats of the Tale of Arda, drawn like those of the Northern saga (render/figures.ts).
+// The warriors, beasts and boats of the Tale of Arna, drawn like those of the Northern saga (render/figures.ts).
 
 import type { Graphics } from 'pixi.js';
 import type { UnitType } from '../../core/types';
@@ -64,7 +64,7 @@ const star: HelmetPainter = (g, P, poly, ink, u, k) => {
   g.star(...P(4.6, -13.4), 4, 3 * u, 0.9 * u).fill(0xffffff).stroke(ink(0.35));
 };
 
-/** A Black Númenórean: a closed black helm with a crown of iron thorns, and embers behind the bars. */
+/** A Black Númendorean: a closed black helm with a crown of iron thorns, and embers behind the bars. */
 const ashcrown: HelmetPainter = (g, P, poly, ink, u) => {
   const iron = 0x34343c;
   g.poly(poly([[-6, -4], [-6, -14], [0.6, -17.6], [6.8, -14], [7.4, -9], [6, -3.6], [0, -2.6]])).fill(iron).stroke(ink(0.9));

@@ -65,6 +65,7 @@ export const RULES: Record<string, string> = {
   'town': 'городок',
   'city': 'город',
   'Taxes from your settlements: +{n} gold.': 'Подати с ваших поселений: +{n} золота.',
+  'The keep of your warriors: −{n} gold.': 'Содержание воинов: −{n} золота.',
   'Trade with other chieftains: +{n} gold.': 'Торговля с другими вождями: +{n} золота.',
   'A son is born to your house.': 'В вашем доме родился сын.',
   'A daughter is born to your house.': 'В вашем доме родилась дочь.',

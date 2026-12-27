@@ -54,13 +54,14 @@ export function build(s: GameState, player: number, settlementId: number, id: Bu
 
 // ─── Roads ─────────────────────────────────────────────────────────────────
 
-/** Cheapest land route between two settlements over explored land, avoiding existing road cost. */
+/** The best land route for a road between two settlements over explored land. It makes use of roads that are there,
+ * but not by a long way round: neighbours can be joined directly though both have a road to a third place. */
 export function planRoad(s: GameState, player: number, fromId: number, toId: number): Point[] | null {
   const a = settlementById(s, fromId), b = settlementById(s, toId);
   if (!a || !b) return null;
   const ex = s.players[player].explored;
   const start = idx(s, a.x, a.y), goal = idx(s, b.x, b.y);
-  // Dijkstra over land: existing road tiles cost nothing, new ones cost 1 (mountains 3).
+  // Dijkstra over land: tiles with a road count half, new ones 1 (mountains 3).
   const dist = new Map<number, number>([[start, 0]]);
   const prev = new Map<number, number>();
   const open: [number, number][] = [[0, start]];
@@ -75,7 +76,7 @@ export function planRoad(s: GameState, player: number, fromId: number, toId: num
       const t = s.terrain[ni];
       if (t === 'ocean' || !ex[ni]) continue;
       if (lairAt(s, n.x, n.y)) continue;
-      const step = s.roads[ni] ? 0.01 : t === 'mountains' ? 3 : 1;
+      const step = s.roads[ni] ? 0.5 : t === 'mountains' ? 3 : 1;
       const nd = d + step;
       if (nd < (dist.get(ni) ?? Infinity)) { dist.set(ni, nd); prev.set(ni, cur); open.push([nd, ni]); }
     }

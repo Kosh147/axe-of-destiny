@@ -5,7 +5,7 @@ A browser turn-based strategy game about Viking chieftains and the Norse gods. I
 > **Not affiliated with** *Hammer of the Gods*, New World Computing, Holistic Design or their successors. Axe of Destiny is a fan project: all of its code, art, sound effects and text are original, the music is freely licensed ([credits](public/music/CREDITS.md)), the event pictures are public-domain drawings from 1899 ([sources](docs/scenes/README.md)), the title screen and opening film show public-domain paintings ([sources](docs/paintings/README.md)), the narrator is a computer-made voice from free models ([sources](docs/voice/README.md)), and none of the original game's files are used.
 The design is in [docs/DESIGN.md](docs/DESIGN.md).
 
-The Extended rules can be played as more than one game: the Northern saga, the Slavic tale of Perun, Baba Yaga and Koschei, or the Tale of Arda, an unofficial fan version of Tolkien's Middle-earth. [docs/MODS.md](docs/MODS.md) tells how to make another.
+The Extended rules can be played as more than one game: the Northern saga, the Slavic tale of Perun, Baba Yaga and Koschei, or the Tale of Arna, a high fantasy of elves, dwarves and a growing Shadow. [docs/MODS.md](docs/MODS.md) tells how to make another.
 
 ## Run
 
@@ -44,3 +44,7 @@ On a phone or tablet: tap to select and give orders, press and hold for what a r
 - `src/render/`: PixiJS map view.
 - `src/ui/`: HTML panels and dialogs.
 - `src/save/`: IndexedDB saves, export/import and save-version migrations.
+
+## Licence
+
+© 2026 Kosh147. All rights reserved: the source may be read, but not copied, changed, hosted or reused without written permission ([LICENSE](../LICENSE)). The music, the old pictures, the voice models and the libraries keep the licences of their authors.

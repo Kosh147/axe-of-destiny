@@ -145,7 +145,7 @@ describe('The Slavic tale', () => {
   }, 90000);
 });
 
-describe('The Tale of Arda', () => {
+describe('The Tale of Arna', () => {
   it('asks and gives exactly what the saga does', () => {
     const base = tableOf<QuestDef[]>('quests'), own = tableOf<QuestDef[]>('quests', 'arda'), slavic = tableOf<QuestDef[]>('quests', 'slavic');
     const bones = (q: QuestDef) => ({ path: q.path, tier: q.tier, final: q.final, objective: q.objective, rewards: q.rewards.map((r) => (r.type === 'item' ? { ...r, item: { ...r.item, name: '' } } : r.type === 'blessing' ? { ...r, blessing: { ...r.blessing, name: '' } } : r)) });
@@ -172,7 +172,7 @@ describe('The Tale of Arda', () => {
     for (const mapSize of ['small', 'normal', 'large'] as const) {
       const s = newGame(opts({ mod: 'arda', world: 'europe', mapSize }));
       const seats = PATHS.map((p) => s.settlements.find((t) => t.id === s.players.find((q) => q.path === p.id)!.capitalId)!);
-      expect(seats.map((c) => c.name)).toEqual(['Minas Tirith', 'Caras Galadhon', 'Barad-dûr', 'Erebor']);
+      expect(seats.map((c) => c.name)).toEqual(['Minar Tareth', 'Caras Galdan', 'Barath-gûr', 'Erevor']);
       expect(s.year).toBe(2950);
       const seen = new Set<number>(), next = [[seats[0].x, seats[0].y]];
       while (next.length) {

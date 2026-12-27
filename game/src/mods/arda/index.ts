@@ -1,8 +1,7 @@
-// The Tale of Arda: the Extended game told in Tolkien's Middle-earth, late in the Third Age. It borrows his peoples, lands
-// and powers for a contest of four realms, and not the story of any of his books: there is no Ring to carry here.
+// The Tale of Arna: the Extended game told in a world of high fantasy, the Midrealm, late in the Long Age: a contest of four realms.
 // quests.ts holds the quests, texts.ts the lore and jokes (with their Russian), map.ts the world, looks.ts the drawings.
 //
-// An unofficial work of admirers. The Paths keep the ids they have in the rules: aesir (Men), vanir (Elves), jotnar (the Shadow), dvergar (Dwarves).
+// The Paths keep the ids they have in the rules: aesir (Men), vanir (Elves), jotnar (the Shadow), dvergar (Dwarves).
 
 import type { Mod } from '../../core/mods';
 import type { PathId, UnitType } from '../../core/types';
@@ -14,25 +13,25 @@ const en = (xs: [string, string][]) => xs.map(([e]) => e);
 
 export const ARDA_MOD: Mod = {
   id: 'arda',
-  name: 'The Tale of Arda',
-  blurb: 'Tolkien’s Middle-earth late in the Third Age: Gondor and Rohan, the Elves, Mordor and the Dwarves contend for it, each under the eyes of its own Valar, heroes or Dark Lords.',
-  notice: 'The Tale of Arda is an unofficial, free work of admirers, set in the world of J.R.R. Tolkien. Not affiliated with the Tolkien Estate or Middle-earth Enterprises.',
+  name: 'The Tale of Arna',
+  blurb: 'A world of high fantasy as its long age draws to an end: Gandor and Rohar, the Elves, Mardur and the Dwarves contend for the Midrealm, each under the eyes of its own Vaelar, heroes or Dark Lords.',
+  notice: 'The Tale of Arna is a free tale in the spirit of classic fantasy. It is not affiliated with any author, estate, publisher or film.',
   tables: {
     fireMountain: {
-      on: true, name: 'Orodruin', at: MOUNTAIN,
-      text: 'Men call it Mount Doom. It smokes over the plain of Gorgoroth, and nothing grows where its ash falls.',
+      on: true, name: 'Orodrun', at: MOUNTAIN,
+      text: 'Men call it Mount Dread. It smokes over the plain of Gorvoroth, and nothing grows where its ash falls.',
     },
     worldMap: WORLD,
     europeTowns: () => TOWNS,
     paths: [
-      { id: 'aesir', name: 'Edain', title: 'Path of the White Tree', color: 0x4a7fd0 },
-      { id: 'vanir', name: 'Eldar', title: 'Path of the Stars', color: 0x3fae7a },
+      { id: 'aesir', name: 'Erdain', title: 'Path of the White Tree', color: 0x4a7fd0 },
+      { id: 'vanir', name: 'Eldrin', title: 'Path of the Stars', color: 0x3fae7a },
       { id: 'jotnar', name: 'Shadow', title: 'Path of the Eye', color: 0xb8402a },
-      { id: 'dvergar', name: 'Khazâd', title: 'Path of the Stone', color: 0xd09a3a },
+      { id: 'dvergar', name: 'Kharzûd', title: 'Path of the Stone', color: 0xd09a3a },
     ],
-    chieftains: ['Ecthelion', 'Celeborn', 'Khamûl', 'Dáin'],
+    chieftains: ['Ecthalion', 'Celevorn', 'Khamûr', 'Dálin'],
     startYear: 2950,
-    months: ['Narvinyë', 'Nénimë', 'Súlimë', 'Víressë', 'Lótessë', 'Nárië', 'Cermië', 'Urimë', 'Yavannië', 'Narquelië', 'Hísimë', 'Ringarë'],
+    months: ['Narvilyë', 'Nélimë', 'Súrimë', 'Vírellë', 'Lórellë', 'Nárilë', 'Cervië', 'Urilë', 'Yovennië', 'Narvelië', 'Hírimë', 'Rindarë'],
     monthNotes: [
       'January, when the snow lies up to the sill', 'February, when lamps are hung out for travellers', 'March, when the ice goes out of the rivers', 'April, the month of the plough',
       'May, when the orchards stand white', 'June, when the sun hardly sets', 'July, when the hay is brought in', 'August, when the fields turn gold',
@@ -47,16 +46,16 @@ export const ARDA_MOD: Mod = {
     units: {
       hero: { name: 'Captain', plural: 'Captains', short: 'Cpt' },
       elfLord: { name: 'Elven-lord', plural: 'Elven-lords', short: 'Elf' },
-      jotun: { name: 'Black Númenórean', plural: 'Black Númenóreans', short: 'Num' },
+      jotun: { name: 'Black Númendorean', plural: 'Black Númendoreans', short: 'Num' },
       thane: { name: 'Dwarf Lord', plural: 'Dwarf Lords', short: 'Lrd' },
       berserker: { name: 'Ranger', plural: 'Rangers', short: 'Rgr' },
-      elfArcher: { name: 'Galadhrim Archer', plural: 'Galadhrim Archers', short: 'Gal' },
+      elfArcher: { name: 'Galathrim Archer', plural: 'Galathrim Archers', short: 'Gal' },
       troll: { name: 'Cave-troll', plural: 'Cave-trolls' },
       drake: { name: 'Young Dragon', plural: 'Young Dragons', short: 'Drg' },
       skeleton: { name: 'Dead Man', plural: 'Dead Men' },
-      ogre: { name: 'Olog', plural: 'Olog-hai', short: 'Olg' },
-      fireGiant: { name: 'Balrog', plural: 'Balrogs', short: 'Blr' },
-      frostGiant: { name: 'Ent', plural: 'Ents', short: 'Ent', fastIn: ['forest'], kin: undefined },
+      ogre: { name: 'Grolg', plural: 'Grolgs', short: 'Grl' },
+      fireGiant: { name: 'Varrog', plural: 'Varrogs', short: 'Vrg' },
+      frostGiant: { name: 'Treant', plural: 'Treants', short: 'Treant', fastIn: ['forest'], kin: undefined },
       valkyrie: { name: 'Eagle-rider', plural: 'Eagle-riders', short: 'Egl' },
       boarRider: { name: 'Elk-rider', plural: 'Elk-riders', short: 'Elk' },
       stoneGuard: { name: 'Stone Watcher', plural: 'Stone Watchers', short: 'Stn' },
@@ -67,7 +66,7 @@ export const ARDA_MOD: Mod = {
       wyrm: { name: 'Dragon', plural: 'Dragons', short: 'Drg' },
       giant: { name: 'Stone-giant', plural: 'Stone-giants' },
     },
-    /** Eagles, Ents, statues and Balrogs answer to whoever has earned them. */
+    /** Eagles, Treants, statues and Varrogs answer to whoever has earned them. */
     unitHome: (base: Partial<Record<UnitType, PathId>>) =>
       Object.fromEntries(Object.entries(base).filter(([u]) => !['valkyrie', 'frostGiant', 'stoneGuard', 'fireGiant'].includes(u))),
     buildings: { meadHall: { name: 'Feast-hall', text: 'A long table, a loud fire and somebody’s uncle singing: +3 militia.' } },
@@ -76,8 +75,8 @@ export const ARDA_MOD: Mod = {
     quests: ardaQuests,
     homes: ARDA_HOMES,
     people: {
-      aesir: { kin: 'Edain', plural: 'Men' }, vanir: { kin: 'Eldar', plural: 'Elves' },
-      jotnar: { kin: 'Shadow', plural: 'the Shadow' }, dvergar: { kin: 'Khazâd', plural: 'Dwarves' },
+      aesir: { kin: 'Erdain', plural: 'Men' }, vanir: { kin: 'Eldrin', plural: 'Elves' },
+      jotnar: { kin: 'Shadow', plural: 'the Shadow' }, dvergar: { kin: 'Kharzûd', plural: 'Dwarves' },
     },
     pathLore: texts.LORE,
     lairs: { barrow: { name: 'Barrow', title: 'the wights of the barrow' }, wyrm: { name: 'Dragon’s lair', title: 'the dragon' } },

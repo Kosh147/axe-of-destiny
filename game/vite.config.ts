@@ -12,6 +12,8 @@ const built = new Date().toISOString().slice(0, 10);
 // base: './' so the built game works from any folder or static host (GitHub Pages, Netlify, a USB stick…)
 export default defineConfig({
   base: './',
+  // The notices of the bundled libraries, which their licences ask to be passed on with the game.
+  build: { license: { fileName: 'licenses.md' } },
   // Tests that play whole years need more than the usual five seconds on a busy computer.
   test: { testTimeout: 20000 },
   define: {

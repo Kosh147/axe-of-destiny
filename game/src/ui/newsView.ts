@@ -31,7 +31,7 @@ const KINDS: [RegExp, string, number][] = [
   [/(raided|sacked|burned|seized|plundered) |gone from the saga|declared war|made peace/, 'terrain', 7],
   [/has grown into|families/, 'hut', 8],
 ];
-const MONEY = /^(Taxes from your settlements|Trade with other chieftains): \+(\d+) gold\.$/;
+const MONEY = /^(Taxes from your settlements|Trade with other chieftains|The keep of your warriors): ([+−]\d+) gold\.$/;
 
 const kindOf = (line: string) => KINDS.find(([re]) => re.test(line)) ?? [/./, 'scroll', 5] as const;
 
@@ -58,7 +58,7 @@ export function newsHtml(s: GameState, viewer: number, lines: string[]): string 
   const money: string[] = [], rows: { rank: number; html: string }[] = [];
   for (const line of new Set(lines)) {
     const { text, at } = readReport(line), gold = MONEY.exec(text);
-    if (gold) { money.push(`<span>${gold[1].startsWith('Taxes') ? 'Taxes' : 'Trade'}</span> <b>+${gold[2]}</b>`); continue; }
+    if (gold) { money.push(`<span>${gold[1].startsWith('Taxes') ? 'Taxes' : gold[1].startsWith('Trade') ? 'Trade' : 'Warriors'}</span> <b>${gold[2]}</b>`); continue; }
     const [, sign, rank] = kindOf(text);
     let html = dress(translate(text));
     if (at && known(at) && !html.includes(`data-at="${at.x}:${at.y}"`))

@@ -371,7 +371,7 @@
     #modal .gods-layout .quest-detail .buttons { padding: 6px 0 4px; }
     .title-screen .menu { grid-template-columns: 1fr 1fr 1fr; }
     .title-screen .mode-pair { grid-template-columns: 1fr 1fr; }
-    .title-screen .logo { max-height: 72px; }
+    .title-screen .logo { max-height: 66px; }
     .title-screen { position: relative; }
     .title-screen .langs { position: absolute; top: 0; right: 0; margin: 0; flex-direction: column; }
     #modal .title-screen .langs button { min-height: 32px; }
@@ -488,4 +488,19 @@
     #turn-info .quest-chip:has(.ql) { min-width: 42px; justify-content: center; }
     #turn-info .quest-chip svg.ico { margin: 0; }
   }
+}
+
+/* ─── 0.36: how to play ──────────────── */
+@media (pointer: coarse) {
+  .howto { gap: 6px 14px; }
+  .title-screen .menu .pair { grid-column: 1 / -1; gap: 8px; }
+  .title-screen .menu .pair button { white-space: normal; font-size: 13.5px; line-height: 1.15; }
+  .help-row p { font-size: 12.5px; line-height: 1.28; }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .howto { grid-template-columns: 1fr; }
+}
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 700px) {
+  #modal .title-screen .tagline { display: none; }
+  #modal .title-screen .logo-h svg { max-height: 130px; }
 }

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { applyVictory, backAboard, endTurn, moveArmy, prepareBattle, splitArmy, VICTORY_INFO, victoryChoices, type VictoryChoice } from './actions';
+import { applyVictory, backAboard, endTurn, incomeOf, moveArmy, prepareBattle, splitArmy, VICTORY_INFO, victoryChoices, type VictoryChoice } from './actions';
 import { act, aiStep, autoResolve, createBattle, fighters, legalMoves, type Battle } from './battle';
 import { BH, BW } from './battleSize';
 import { newGame } from './newGame';
 import { findPath } from './path';
-import { monasteryGuard, PEACE_STEP } from './settlement';
+import { buildRoad } from './building';
+import { monasteryGuard, paidOf, PEACE_STEP } from './settlement';
 import type { Army, GameState, UnitType } from './types';
 import { isHostileSettlement, makeUnit, newId, stepCost } from './world';
 import { ROAD_COST, TERRAIN } from '../data/terrain';
@@ -215,5 +216,62 @@ describe('groups on one tile', () => {
       expect(go(s, c, x + 1, y).armyId, terrain).not.toBe(c.id);
       expect(s.armies.map((g) => g.units.length).sort()).toEqual([5, 6]);
     }
+  });
+});
+
+describe('fire and the chieftain’s purse (0.36)', () => {
+  it('a struck place burns until the turn of whoever struck it comes round again', () => {
+    for (const choice of ['raid', 'sack', 'burn'] as VictoryChoice[]) {
+      const s = game(), me = s.current, st = s.settlements.find((t) => t.owner === null && !t.monastery && t.pop > 0)!;
+      const a = band(s, me, st.x, st.y, ['swordsman']);
+      st.militia = [];
+      applyVictory(s, a.id, st.id, choice);
+      expect(st.fire).toBe(me);
+      endTurn(s);
+      if (s.current !== me) expect(st.fire).toBe(me);
+      while (s.current !== me) endTurn(s);
+      expect(st.fire).toBeUndefined();
+    }
+  });
+
+  it('a small realm keeps all its tax, and one more settlement never makes a realm poorer', () => {
+    expect(paidOf([50, 40, 30, 20])).toBe(140);
+    for (let n = 1; n < 25; n++) for (const more of [1, 30, 90]) {
+      const row = Array.from({ length: n }, (_, i) => 10 + ((i * 17) % 60));
+      expect(paidOf([...row, more])).toBeGreaterThanOrEqual(paidOf(row) - 2);
+    }
+    expect(paidOf(Array(20).fill(40))).toBeLessThan(20 * 40 * 0.6);
+  });
+
+  it('the forecast for the month is what comes in', () => {
+    const s = game(), me = s.current, i = incomeOf(s, me);
+    expect(i.total).toBe([...i.taxes, ...i.trade].reduce((n, x) => n + x.amount, 0) - i.keep);
+    const cap = s.settlements.find((t) => t.owner === me)!;
+    band(s, me, cap.x, cap.y, Array(8).fill('swordsman'));
+    band(s, me, cap.x, cap.y, Array(8).fill('swordsman'));
+    band(s, me, cap.x, cap.y, Array(8).fill('swordsman'));
+    expect(incomeOf(s, me).keep).toBeGreaterThan(0);
+  });
+
+  it('neighbours can be joined by a road of their own though a longer way exists', () => {
+    const s = game(), [a, b] = s.settlements.filter((t) => t.pop > 0), me = s.current;
+    // A meadow with two places three squares apart, and an old road that goes far round.
+    const x0 = 6, y0 = 6, W = s.width;
+    for (let y = y0 - 1; y < y0 + 7; y++) for (let x = x0 - 1; x < x0 + 6; x++) { const i = y * W + x; s.terrain[i] = 'grass'; s.roads[i] = 0; s.rivers[i] = 0; s.players[me].explored[i] = 1; }
+    s.lairs = [];
+    Object.assign(a, { x: x0, y: y0, owner: me }); Object.assign(b, { x: x0 + 3, y: y0, owner: me });
+    for (let k = 0; k <= 5; k++) { s.roads[(y0 + k) * W + x0] = 1; s.roads[(y0 + k) * W + x0 + 3] = 1; }
+    for (let k = 0; k <= 3; k++) s.roads[(y0 + 5) * W + x0 + k] = 1;
+    s.players[me].gold = 500;
+    expect(buildRoad(s, me, a.id, b.id)).toBeNull();
+    expect(s.roads[y0 * W + x0 + 1] + s.roads[(y0 + 1) * W + x0 + 1]).toBeGreaterThan(0);
+    expect(buildRoad(s, me, a.id, b.id)).toBe('A road already joins them.');
+  });
+
+  it('a den is fought in the den, and a band on the march in the open', () => {
+    const s = game(), l = s.lairs[0], a = band(s, s.current, l.x, l.y, ['hero']);
+    expect(prepareBattle(s, a.id, l.x, l.y, null)).toMatchObject({ inside: 'den', den: l.kind });
+    l.roams = { home: { x: l.x, y: l.y }, goal: null, since: s.turn };
+    expect(prepareBattle(s, a.id, l.x, l.y, null).inside).toBeUndefined();
   });
 });
