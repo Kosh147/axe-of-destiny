@@ -1,4 +1,4 @@
-// How the Tale of Arda looks and sounds: everything that the rules do not need.
+// How the Tale of Arna looks and sounds: everything that the rules do not need.
 
 import type { FILM } from '../../ui/opening';
 import { FIGURES, HELMETS, lampship, LOOKS } from './figures';
@@ -21,11 +21,11 @@ const film: Partial<typeof FILM> = {
   backdropAt: '50% 35%',
   title: 'the tale begins',
   aria: 'The tale is told over old paintings of mountains, storms and fire',
-  year: 'It is the year {year} of the Third Age of Middle-earth. The Elves are sailing, the kings are gone, and the Shadow is growing.',
-  dream: 'Four rulers dream the same dream: an axe of fire over the Misty Mountains, and all the lands of Middle-earth in the light of it.',
-  thunder: 'Then Mount Doom wakes. In the West the Valar listen, and beyond the Door of Night something laughs.',
+  year: 'It is the year {year} of the Long Age of the Midrealm. The Elves are sailing, the kings are gone, and the Shadow is growing.',
+  dream: 'Four rulers dream the same dream: an axe of fire over the Cloud Mountains, and all the lands of the Midrealm in the light of it.',
+  thunder: 'Then Mount Dread wakes. In the West the Vaelar listen, and beyond the Door of Night something laughs.',
   oath: '{name} of the {people}, {path}, has laid a hand on cold iron and sworn. “{motto}”',
-  quest: 'Raid, trade, build and bargain. Serve the powers of your people, one task at a time, until all of Arda knows your name.',
+  quest: 'Raid, trade, build and bargain. Serve the powers of your people, one task at a time, until all of Arna knows your name.',
   voice: 'arda-',
 };
 
@@ -50,15 +50,15 @@ export const ARDA_LOOKS: Record<string, unknown> = {
   scenes: { victory: 'departure', defeat: 'abbey', slain: 'desolation', quest: 'bard', lair: 'pandemonium', triumph: 'vesuvius' },
   film,
   chart: {
-    title: ['Arda', 'as far as anyone has walked'],
+    title: ['Arna', 'as far as anyone has walked'],
     warning: 'HERE BE DRAGONS',
-    winds: ['Formen', 'Rómen', 'Hyarmen', 'Númen'],
+    winds: ['Forven', 'Rómel', 'Hyarven', 'Númel'],
     quarters: ['f', 'r', 'h', 'n'],
-    towns: ['Gondolin', 'Nargothrond', 'Menegroth', 'Angband', 'Armenelos', 'Utumno', 'Tirion', 'Valmar', 'Alqualondë', 'Vinyamar', 'Nogrod', 'Cuiviénen'],
-    seas: ['BELEGAER', 'Sea of Helcar', 'Bay of Balar', 'Bay of Belfalas', 'Icebay of Forochel'],
-    lands: ['MIDDLE-EARTH', 'Beleriand', 'Harad', 'Rhûn', 'Forodwaith'],
+    towns: ['Gondalin', 'Nargathrond', 'Menagroth', 'Angvand', 'Armenalos', 'Utumbo', 'Tirvion', 'Valdar', 'Alqualandë', 'Vinyador', 'Nogrud', 'Cuiviélen'],
+    seas: ['BELAGAER', 'Sea of Helgar', 'Bay of Balor', 'Bay of Belvalas', 'Icebay of Forothel'],
+    lands: ['MIDREALM', 'Belerand', 'Harrad', 'Rhûl', 'Forodweth'],
     remarks: ['Nobody came back', 'Good mushrooms', 'Mind the spiders', 'Trolls at tea', 'No lamp burns here', 'Turn round'],
-    beasts: { serpent: 'Sea-worm', whale: 'Fastitocalon', kraken: 'The Watcher', maelstrom: 'Wrath of Ossë', mermaid: 'Uinen', giant: 'Stone-giant',
-      dragon: 'Ancalagon', tree: 'Telperion', wolf: 'Carcharoth', troll: 'Cave-troll', ship: 'Vingilot' },
+    beasts: { serpent: 'Sea-worm', whale: 'Aspidochelone', kraken: 'The Watcher', maelstrom: 'Wrath of Orsë', mermaid: 'Uilen', giant: 'Stone-giant',
+      dragon: 'Ankaragon', tree: 'Telverion', wolf: 'Carvaroth', troll: 'Cave-troll', ship: 'Vingelor' },
   },
 };

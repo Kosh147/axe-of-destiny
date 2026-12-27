@@ -35,6 +35,22 @@ export function yields(s: GameState, st: Settlement) {
 /** The part of a settlement's production that its owner takes each month, when the storehouse is full. */
 export const TAX_SHARE = 0.625;
 
+/** So many settlements a chieftain can watch over in person; each one after them sends a tenth less, down to a fifth. */
+export const OWN_EYES = 4;
+const FAR_SHARE = 0.1, FAR_LEAST = 0.2;
+
+/** What part of its tax the settlement in this place of the row (the richest first) sends to its lord. */
+export const sharePaid = (rank: number): number => Math.max(FAR_LEAST, 1 - Math.max(0, rank - OWN_EYES + 1) * FAR_SHARE);
+
+/** What reaches the lord's chest of these taxes: whoever rules the farther places for him keeps a part. */
+export const paidOf = (taxes: number[]): number =>
+  [...taxes].sort((a, b) => b - a).reduce((n, t, i) => n + Math.round(t * sharePaid(i)), 0);
+
+/** So many warriors live on their own land and booty; each one beyond them eats at the chieftain's table. */
+export const FREE_WARRIORS = 20, KEEP = 2;
+export const keepOf = (s: GameState, player: number): number =>
+  KEEP * Math.max(0, s.armies.reduce((n, a) => n + (a.owner === player ? a.units.length : 0), 0) - FREE_WARRIORS);
+
 export interface Economy {
   size: number;
   food: number;

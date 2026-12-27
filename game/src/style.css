@@ -745,3 +745,15 @@ button[data-action="end"].ready {
 .shippic { width: 58px; height: 40px; flex: none; }
 .shippic.xs { width: 30px; height: 21px; }
 .game-notice { margin: 8px 0 0; }
+
+/* ─── 0.36: loading, and how to play ──────────────── */
+#loading { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: #0a0f15; color: #c9a24a; font: 64px Georgia, serif; animation: loading 1.6s ease-in-out infinite alternate; }
+#loading.failed { font-size: 18px; line-height: 1.5; padding: 12vw; text-align: center; animation: none; }
+@keyframes loading { from { opacity: 0.35; } to { opacity: 1; } }
+.howto { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 22px; max-width: 720px; }
+.help-row { display: flex; gap: 10px; align-items: flex-start; }
+.help-row > :first-child { flex: none; width: 24px; height: 24px; margin-top: 2px; }
+.help-row b { color: #6a1a10; }
+.help-row p { margin: 1px 0 0; font-size: 13.5px; line-height: 1.35; }
+.title-screen .menu .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.title-screen .menu .pair button { padding-left: 4px; padding-right: 4px; white-space: nowrap; }

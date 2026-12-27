@@ -1,4 +1,4 @@
-// Settlements that were struck burn on the map for a few months: flames among the roofs and smoke on the wind.
+// Settlements that were struck burn on the map for one turn: flames among the roofs and smoke on the wind.
 
 import type { Graphics } from 'pixi.js';
 import { tileHash } from '../core/rng';
@@ -13,13 +13,6 @@ export function scorchMark(g: Graphics, cx: number, cy: number, r: number): void
     const a = k * 0.9 + 0.4;
     g.circle(cx + Math.cos(a) * r * 0.95, cy + Math.sin(a) * r * 0.85, r * (0.2 + (k % 3) * 0.08)).fill({ color: 0x1c1410, alpha: 0.35 });
   }
-}
-
-/** Nothing left but charred posts. */
-export function ruins(g: Graphics, cx: number, cy: number): void {
-  for (const [dx, dy, h, lean] of [[-13, 7, 11, 2], [-7, 9, 6, -1], [9, 8, 12, -3], [14, 5, 7, 1], [-11, -4, 8, 2], [11, -5, 6, 0]])
-    g.moveTo(cx + dx, cy + dy).lineTo(cx + dx + lean, cy + dy - h).stroke({ width: 2.6, color: 0x1e1510, cap: 'round' });
-  g.moveTo(cx - 13, cy + 1).lineTo(cx - 5, cy + 8).moveTo(cx + 7, cy + 1).lineTo(cx + 15, cy + 7).stroke({ width: 2.2, color: 0x2c1e14, cap: 'round' });
 }
 
 function flame(g: Graphics, x: number, y: number, h: number, sway: number): void {

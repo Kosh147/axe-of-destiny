@@ -8,7 +8,7 @@ import { tileHash } from '../core/rng';
 import { TERRAIN } from '../data/terrain';
 import { drawFigure, type Race } from './figures';
 import { drawLie, drawObstacles } from './fieldArt';
-import { drawInside, furnish, roofed } from './insideArt';
+import { drawInside, drips, furnish, roofed } from './insideArt';
 import { drawBoarding } from './shipDeck';
 import { UNITS } from '../data/units';
 import { ELBOWROOM, HEADROOM, PASSING_OF, passing } from './passings';
@@ -428,6 +428,7 @@ export class BattleView {
 
     const a = this.ambient;
     a.clear();
+    if (b.inside === 'den') drips(a, c, now);
     if (roofed(b)) return;
     const W = BW * c, H = BH * c;
     // Cloud shadows.

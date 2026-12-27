@@ -1,0 +1,29 @@
+Axe of Destiny
+Copyright (c) 2026 Kosh147. All rights reserved.
+
+This is not an open-source licence. The source code is published so that it can be read, and nothing more.
+
+1. What you may do
+   You may play the game, free of charge and for your own enjoyment, at the address where the copyright holder publishes it.
+   You may read the source code here. GitHub's Terms of Service also let its users view and fork a public repository within
+   GitHub; that gives no further rights.
+
+2. What you may not do without written permission from the copyright holder
+   You may not copy, change, publish, distribute, host, sell, rent or sublicense the game or any part of it, make other works
+   from it, or use any part of it in another work, commercial or not. This covers the code, texts, translations, rules, maps,
+   names, drawings, sound effects and the design of the game,
+   as far as the law protects them.
+
+3. The work of others
+   Some parts belong to other people, or to nobody, and are not covered by the terms above. They keep their own licences,
+   and nothing here limits what those licences allow:
+   - the music: game/public/music/CREDITS.md (CC BY 4.0 and CC0);
+   - the old pictures and paintings, in the public domain: game/docs/scenes/README.md and game/docs/paintings/README.md;
+   - the models of the narrator's voice: game/docs/voice/README.md;
+   - the software libraries, under the licences that come with them (licenses.md in the published game).
+
+4. No warranty
+   The game is provided "as is", without warranty of any kind, express or implied. As far as the law allows, the copyright
+   holder is not liable for any claim, damage or other liability that comes from the game or from its use.
+
+The copyright holder may offer the game, or later versions of it, on other terms.

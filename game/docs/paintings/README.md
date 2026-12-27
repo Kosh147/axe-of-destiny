@@ -28,7 +28,7 @@ Saved under their own names in the folder of scans; the shots are in `src/mods/s
 | sirin | The favour of the gods | Viktor Vasnetsov | [Vasnetsov Sirin Alkonost.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_Sirin_Alkonost.jpg) |
 | carpet | The film's title | Viktor Vasnetsov | [Vasnetsov samolet.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_samolet.jpg) |
 
-## The Tale of Arda
+## The Tale of Arna
 
 Saved under their own names in the folder of scans; the shots are in `src/mods/arda/looks.ts`. The Departure is CC0, the others are in the public domain.
 

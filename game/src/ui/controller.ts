@@ -64,10 +64,10 @@ import {
 import { idx, inBounds, neighbors } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
 import { findPath, type PathStep } from '../core/path';
-import { economy, SIZE_NAMES, wallFactor } from '../core/settlement';
+import { economy, FREE_WARRIORS, SIZE_NAMES, wallFactor } from '../core/settlement';
 import { bearers, unitStats } from '../core/items';
 import { castOnMap, mapCharms, spellTargets } from '../core/magic';
-import { castleTrophies, taxOf } from '../core/actions';
+import { castleTrophies } from '../core/actions';
 import { allWaiting, drawOf, familiesOf, hallRoom } from '../core/volunteers';
 import { linkedTowns } from '../core/links';
 import { POWERS } from '../data/powers';
@@ -970,12 +970,14 @@ export class Controller {
 
   /** Where the gold comes from: the richest settlements by name, the rest together, and each trading partner. */
   private incomeTip(): string {
-    const { taxes, trade, total, roads, joined } = incomeOf(this.game, this.me.id);
+    const { taxes, trade, total, roads, joined, keep, left } = incomeOf(this.game, this.me.id);
     const top = taxes.slice(0, taxes.length > 9 ? 8 : 9), rest = taxes.slice(top.length);
-    return ['Treasury', `Next month: +${total} gold`,
+    return ['Treasury', `Next month: ${total < 0 ? '−' : '+'}${Math.abs(total)} gold`,
       ...top.map((x) => `${x.name}: +${x.amount}`),
       ...(rest.length ? [`${rest.length} more settlements: +${rest.reduce((n, x) => n + x.amount, 0)}`] : []),
       ...trade.map((x) => `Trade with ${x.name}: +${x.amount}`),
+      ...(keep ? [`The keep of your warriors beyond the first ${FREE_WARRIORS}: −${keep}`] : []),
+      ...(left ? [`Kept by those who rule your farther settlements: ${left}`] : []),
       ...(joined ? [`Of the taxes, roads and rivers bring: +${roads}`] : []),
       'Bigger settlements, markets and trade treaties bring more; raids bring gold at once'].join('|');
   }
@@ -1347,7 +1349,7 @@ export class Controller {
     const foreign = visible ? armiesAt(s, p.x, p.y).filter((a) => a.owner !== s.current) : [];
     let html = '';
     if (st) {
-      const e = economy(s, st);
+      const e = economy(s, st), paid = st.owner === s.current ? incomeOf(s, s.current).taxes.find((t) => t.id === st.id) ?? { amount: 0, full: 0 } : null;
       const owner = st.owner == null ? null : s.players[st.owner];
       const mine = st.owner === s.current;
       const wall = wallFactor(st), siege = besieged(s, st);
@@ -1364,11 +1366,11 @@ export class Controller {
           ${chip('food', String(e.food), 'Food|From the land around; feeds growth')}
           ${chip('goods', String(e.goods), 'Goods|Crafts and trade; become taxes')}
           ${chip('chest', `${st.treasury}/${e.storeCap}`, 'Storehouse|What raiders can carry off', 'gold')}
-          ${mine ? chip('gold', `+${taxOf(s, st)}`, `Taxes|Paid to you each month${linkedTowns(s, st.owner!).has(st.id) ? '|Joined to your capital by road or river: a quarter more' : ''}`, 'gold') : ''}
+          ${mine ? chip('gold', `+${paid!.amount}`, `Taxes|Paid to you each month${paid!.amount < paid!.full ? `|You cannot watch over every place: whoever rules this one for you keeps ${paid!.full - paid!.amount}` : ''}${linkedTowns(s, st.owner!).has(st.id) ? '|Joined to your capital by road or river: a quarter more' : ''}`, 'gold') : ''}
           ${siege ? chip('sword', 'under siege', 'Under siege|Its defenders do not heal, nobody joins them, and broken gates stay open while the attackers camp beside it', 'bad') : ''}
           ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : st.breached ? 'No walls|Magic brought them down; the people are raising them again' : 'No walls')}
         </div>
-        <div class="sect">${icon('shield')}<span>Militia</span>${st.sacked ? `<span class="chip bad" ${tip(`Burning|It was struck, and will burn for ${st.sacked} more month${st.sacked === 1 ? '' : 's'}|Its defenders come back a few at a time, month by month`)}>${icon('flame', 'mi')}${st.sacked}</span>` : ''}${st.monastery && st.peace ? `<span class="chip" ${tip(`Left in peace for ${st.peace} month${st.peace === 1 ? '' : 's'}|The longer the peace, the more men guard the silver`)}>${icon('hourglass', 'mi')}${st.peace}</span>` : ''}</div>
+        <div class="sect">${icon('shield')}<span>Militia</span>${st.fire !== undefined ? `<span class="chip bad" ${tip('Burning|It was struck this month|Its defenders come back a few at a time, month by month')}>${icon('flame', 'mi')}</span>` : ''}${st.monastery && st.peace ? `<span class="chip" ${tip(`Left in peace for ${st.peace} month${st.peace === 1 ? '' : 's'}|The longer the peace, the more men guard the silver`)}>${icon('hourglass', 'mi')}${st.peace}</span>` : ''}</div>
         ${visible || mine ? this.figureRow(st.militia, owner ? owner.color : INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
       if (e.size === 0) html += `<div class="chips"><span class="chip" ${tip('Empty site|Bring a swordsman or archer here to colonise it')}>${icon('flag', 'mi')} Rune-stone site</span></div>`;
       if (st.built.length || (mine && e.size > 0)) html += this.buildPanel(st, mine && e.size > 0 && extendedRules(s), mine && e.size > 0);
@@ -1656,11 +1658,14 @@ export class Controller {
           <button data-t="import">${icon('save')}Import save file…</button>
           <button data-t="hall">${icon('glory')}Hall of fame</button>
           ${cloud.on ? `<button data-t="cloud">${icon('chest')}<span>Cloud saves</span><small class="${cloud.user ? '' : 'hidden'}">on</small></button>` : ''}
-          <button data-t="sound">${icon('sound')}Sound &amp; battle…</button>
+          <div class="pair">
+            <button data-t="help">${icon('help')}How to play</button>
+            <button data-t="sound">${icon('sound')}Sound &amp; battle…</button>
+          </div>
         </div>
         <div class="langs" data-raw>${LANGS.map((l) => `<button type="button" data-lang="${l.id}" class="${l.id === lang ? 'on' : ''}">${l.name}</button>`).join('')}</div>
         <div class="disclaimer">Inspired by <i>Hammer of the Gods</i> (1994) · Not affiliated with it or its makers</div>
-        <div class="disclaimer copyright"><span data-raw>© 2026 Kosh147</span> · Music, pictures and voices belong to their authors (see Sound &amp; battle)</div>
+        <div class="disclaimer copyright"><span data-raw>© 2026 Kosh147</span> · All rights reserved. Credits: see Sound &amp; battle</div>
         <div class="version muted" data-raw>${__APP_VERSION__}</div>
       </div>`, [], { opaque: !inGame, look: inGame ? undefined : 'start' });
     const on = (t: string, fn: () => void) => box.querySelector(`[data-t="${t}"]`)?.addEventListener('click', fn);
@@ -1689,8 +1694,27 @@ export class Controller {
     on('import', () => $<HTMLInputElement>('import-file').click());
     on('hall', () => this.showHall());
     on('cloud', () => this.showCloud());
+    on('help', () => this.showHelp());
     on('sound', () => this.showSoundSettings());
     if (!inGame) { sound.setMood('title'); applyTheme('neutral'); }
+  }
+
+  /** The game in one page, for those who have never seen it. */
+  private showHelp(): void {
+    const part = (sign: string, title: string, text: string) => `<div class="help-row">${icon(sign)}<div><b>${title}</b><p>${text}</p></div></div>`;
+    this.modal(`
+      <h2>How to play</h2>
+      <div class="howto">
+        ${part('quest', 'The goal', 'Serve your gods. Each quest fulfilled opens the next tier of the tree, and whoever fulfils the last quest first wins the saga.')}
+        ${part('go', 'March', isTouch() ? 'Tap an army, then tap a tile to see the way, and tap it again to go. Press and hold anything to read about it.' : 'Click an army, then click a tile to see the way, and click it again to go. Arrow keys take single steps. Point at anything to read about it.')}
+        ${part('sword', 'Fight', 'Walk into an enemy to attack. Move your warriors yourself, or let the battle resolve itself. No more than eight fight in a group, and strong places are held line behind line.')}
+        ${part('gold', 'Gold', 'Settlements pay taxes every month; raids and monster dens pay at once. Roads and trade treaties bring more. From your fifth settlement on, and with more than twenty warriors, a part of it stays on the way.')}
+        ${part('recruit', 'Warriors', 'Volunteers gather in your capital. More families and more glory bring more of them.')}
+        ${part('flag', 'Land', 'A swordsman or an archer can settle at an empty rune stone, or in a place you have taken.')}
+        ${part('ship', 'Ships', 'Buy a longship in the capital. Keep near the shore: far out there are storms, and worse.')}
+      </div>
+      ${isTouch() ? '' : '<p class="muted small"><b>N</b> next army · <b>A</b> move all · <b>G</b> gods · <b>R</b> recruit · <b>D</b> diplomacy · <b>E</b> news · <b>Enter</b> end turn</p>'}`,
+    [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }]);
   }
 
   private showSoundSettings(): void {
@@ -1719,7 +1743,7 @@ export class Controller {
         <p class="muted">The title screens and the opening films show old paintings, also in the public domain.</p>
         <ul data-raw>${Object.values(PAINTINGS).map((q) => `<li><i>${esc(q.title)}</i>${q.year ? `, ${q.year}` : ''} — ${esc(q.by)}</li>`).join('')}</ul>
         <p class="muted">The event pictures of the Slavic tale were engraved for the game from paintings by Vasnetsov and Aivazovsky.</p>
-        <p class="muted">The event pictures of the Tale of Arda were engraved for the game from paintings by Cole, Martin, Friedrich and Wright of Derby.</p>
+        <p class="muted">The event pictures of the Tale of Arna were engraved for the game from paintings by Cole, Martin, Friedrich and Wright of Derby.</p>
         <p data-raw>Halfdan Egedius · Christian Krohg · Gerhard Munthe · Erik Werenskiold · Wilhelm Wetlesen</p>
       </details>`,
     [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }]);
@@ -2722,10 +2746,11 @@ export class Controller {
     const s = this.game, p = this.me;
     const towns = s.settlements.filter((t) => t.owner === p.id).sort((a, b) => Number(b.id === p.capitalId) - Number(a.id === p.capitalId) || b.pop - a.pop);
     if (!towns.length) return '<p class="muted">You rule no settlements.</p>';
+    const due = new Map(incomeOf(s, p.id).taxes.map((t) => [t.id, t.amount]));
     return `<table class="realm-list"><thead><tr><th>Settlement</th><th>Families</th><th>Defenders</th><th>Tax</th></tr></thead><tbody>${towns.map((t) => {
       const e = economy(s, t), men = t.militia.length + armiesAt(s, t.x, t.y).filter((a) => a.owner === p.id).reduce((n, a) => n + a.units.length, 0);
       return `<tr data-at="${t.x}:${t.y}"><td><button class="link">${t.id === p.capitalId ? icon('crown', 'mi') : ''}${esc(t.name)}</button><div class="small muted">${SIZE_NAMES[e.size]}</div></td>
-        <td>${t.pop} / ${e.popCap}</td><td>${men}</td><td class="gold">+${taxOf(s, t)}</td></tr>`;
+        <td>${t.pop} / ${e.popCap}</td><td>${men}</td><td class="gold">+${due.get(t.id) ?? 0}</td></tr>`;
     }).join('')}</tbody></table>`;
   }
 

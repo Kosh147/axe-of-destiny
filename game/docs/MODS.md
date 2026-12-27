@@ -45,19 +45,19 @@ What is worked out from the tables (such as the index of quests) is rebuilt in `
 
 The ids of the four Paths (`aesir`, `vanir`, `jotnar`, `dvergar`) and of the warriors are only slots: they stay the same whatever they are called.
 
-## The Tale of Arda
+## The Tale of Arna
 
-`src/mods/arda`, set in J.R.R. Tolkien's Middle-earth in the year 2950 of the Third Age. It takes his peoples, lands and powers for a contest of four realms, and leaves the plot of his books alone: there is no Ring to find or carry. The wording, the pictures and the voices are this game's own; no text of his is quoted, and no picture or music from a film or a game is used. The chooser says that it is unofficial (`notice`).
+`src/mods/arda`, set in the Midrealm, a world of high fantasy, in the year 2950 of the Long Age: a contest of four realms. The names are this game's own, and so are the wording, the pictures and the voices; no text, picture or music from any book, film or game is used. The ids of the mod and its quests (`arda`, and those that name the voice files) are older than the present names and stay as they are, so that saved games go on working.
 
 | Path | People | Their powers | Final quest | Hero |
 |---|---|---|---|---|
-| The White Tree | Edain: Gondor, Rohan, the Rangers | Valar who pitied Men, heroes of the three houses, Thorondor | Manwë | Captain, fetched by an eagle |
-| The Stars | Eldar: Lórien, Rivendell, Mirkwood | Varda's friends among the Valar, Lúthien, Fëanor, Treebeard | Varda | Elven-lord, who sails into the West |
-| The Eye | Shadow: Orcs, trolls, wraiths | Sauron, Balrogs, dragons, Ungoliant and Shelob, orc chieftains | Morgoth | Black Númenórean |
-| The Stone | Khazâd: Erebor and the Iron Hills | Durin, Telchar, Thorin and other kings and smiths | Aulë | Dwarf-lord |
+| The White Tree | Erdain: Gandor, Rohar, the Rangers | Vaelar who pitied Men, heroes of the three houses, Thorandor | Menvë | Captain, fetched by an eagle |
+| The Stars | Eldrin: Lóriven, Ravendell, Murkwood | Vaerda's friends among the Vaelar, Lúvien, Faënor, Mossbeard | Vaerda | Elven-lord, who sails into the West |
+| The Eye | Shadow: Orcs, trolls, wraiths | Saurvan, Varrogs, dragons, Ungoriath and Skelob, orc chieftains | Morhoth | Black Númendorean |
+| The Stone | Kharzûd: Erevor and the Iron Hills | Durvin, Telvar, Thorvin and other kings and smiths | Auvë | Dwarf-lord |
 
-- The world is `map.ts`: Middle-earth from the Grey Havens to Rhûn. The seats are Minas Tirith, Caras Galadhon, Barad-dûr and Erebor.
-- The table `fireMountain` (`src/core/fireMountain.ts`, off in every other game) sets Orodruin on the map. It is a landmark: the land about it is drawn burnt, and nothing else depends on it.
+- The world is `map.ts`: Midrealm from the Pale Havens to Rhûl. The seats are Minar Tareth, Caras Galdan, Barath-gûr and Erevor.
+- The table `fireMountain` (`src/core/fireMountain.ts`, off in every other game) sets Orodrun on the map. It is a landmark: the land about it is drawn burnt, and nothing else depends on it.
 - The raiders' "monasteries" are temples of the dark cults.
 
 ## The Slavic tale

@@ -19,14 +19,14 @@ import { openSeaPeril, storm, stormproof } from './sea';
 import { yearOf } from './calendar';
 import { changeGlory, FAIR_FIGHT, ranAway } from './glory';
 import { report } from './news';
-import { onAttack, tradeIncome, tradeSources, yearlyDiplomacy } from './diplomacy';
+import { onAttack, tradeSources, yearlyDiplomacy } from './diplomacy';
 import { lairName, wildReturns } from './lairs';
 import { dropItemsOfDead, groupPower, pickUpItems, raiseFallen, realmPower } from './items';
 import { difficultyOf } from '../data/difficulty';
 import { checkQuest, extendedRules } from './quests';
 import type { PathStep } from './path';
 import { rand } from './rng';
-import { economy, militiaTypeFor, monasteryGuard, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
+import { economy, keepOf, militiaTypeFor, monasteryGuard, paidOf, sharePaid, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
 import type { Army, Castle, GameState, Lair, Player, Settlement, Unit, UnitType } from './types';
 import {
   crossesSea, exhaust, healUnits, needsShip, isOpenWater, woundedBy, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
@@ -259,7 +259,8 @@ function standOf(d: Pick<Defenders, 'settlement' | 'lair' | 'castle'>, stage: nu
   if (d.settlement?.monastery) return stage ? 'cloister' : 'gate';
   if (d.settlement) return stage > 1 ? 'hall' : stage ? 'plaza' : wall ? 'ramparts' : 'outskirts';
   if (d.castle) return stage ? 'keep' : 'ramparts';
-  if (d.lair) return stage ? 'den' : 'mouth';
+  // A band on the march is met in the open.
+  if (d.lair) return d.lair.roams ? 'line' : stage ? 'den' : 'mouth';
   return 'line';
 }
 
@@ -278,7 +279,7 @@ export const STANDS: Record<Stand, { taken: string; next: string }> = {
 };
 
 /** What the ground looks like where they stand, if it is not open country. */
-const INSIDE: Partial<Record<Stand, Inside>> = { plaza: 'plaza', hall: 'keep', keep: 'keep', cloister: 'cloister', den: 'den' };
+const INSIDE: Partial<Record<Stand, Inside>> = { plaza: 'plaza', hall: 'keep', keep: 'keep', cloister: 'cloister', mouth: 'den', den: 'den' };
 
 export interface AttackOutcome {
   battle: BattleResult;
@@ -319,6 +320,7 @@ const placeOf = (s: GameState, d: Defenders, x: number, y: number) => ({
   // Crew against crew at sea: ship lies beside ship.
   ships: s.terrain[idx(s, x, y)] === 'ocean' && d.armies.length > 0,
   inside: INSIDE[d.stand],
+  den: d.lair?.kind,
 });
 
 /** Fight it out without a screen, on the ground where it happens. */
@@ -538,8 +540,8 @@ export const VICTORY_INFO: Record<VictoryChoice, { label: string; loot: number; 
 /** What the victor may do with a place. Monks own no land worth ruling: a monastery is plundered, and that is all. */
 export const victoryChoices = (st: Settlement): VictoryChoice[] => (st.monastery ? ['plunder'] : ['raid', 'sack', 'burn', 'settle']);
 
-/** For how many months the smoke is seen. */
-const BURNS: Record<VictoryChoice, number> = { raid: 2, sack: 3, plunder: 3, burn: 4, settle: 0 };
+/** For how many months the place is still picking itself up; the fire itself is seen for one turn (`Settlement.fire`). */
+const STRUCK: Record<VictoryChoice, number> = { raid: 2, sack: 3, plunder: 3, burn: 4, settle: 0 };
 /** A plundered monastery always keeps a few brothers who begin again. */
 const LAST_MONKS = 4;
 
@@ -560,7 +562,9 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
   st.pop -= killed;
   p.gold += loot;
 
-  st.sacked = BURNS[choice];
+  st.sacked = STRUCK[choice];
+  if (choice === 'settle') delete st.fire;
+  else st.fire = a.owner;
   if (holy) st.peace = 0;
 
   let recruits = 0;
@@ -646,7 +650,7 @@ export function colonize(s: GameState, armyId: number, unitId?: number): string 
   if (!st || !(st.owner === a.owner || (st.owner === null && st.pop === 0 && st.militia.length === 0))) return null;
   const isNew = st.owner === null;
   if (!takeColonist(s, a, st, unitId)) return null;
-  if (isNew) { st.sacked = 0; s.players[a.owner].stats.colonies++; witness(s, a.owner, st, null, 'settle', false); }
+  if (isNew) { st.sacked = 0; delete st.fire; s.players[a.owner].stats.colonies++; witness(s, a.owner, st, null, 'settle', false); }
   fixCapitals(s);
   return `A warrior beats his sword into a ploughshare: ${st.name} grows to ${st.pop} families.`;
 }
@@ -669,12 +673,15 @@ export function taxOf(s: GameState, t: Settlement, linked?: Set<number>): number
 export function incomeOf(s: GameState, player: number) {
   const linked = linkedTowns(s, player), none = new Set<number>();
   const mine = s.settlements.filter((t) => t.owner === player && t.pop > 0);
-  const taxes = mine.map((t) => ({ name: t.name, amount: taxOf(s, t, linked) })).sort((a, b) => b.amount - a.amount);
+  const full = mine.map((t) => ({ id: t.id, name: t.name, full: taxOf(s, t, linked) })).sort((a, b) => b.full - a.full);
+  const taxes = full.map((t, i) => ({ ...t, amount: Math.round(t.full * sharePaid(i)) }));
   const trade = tradeSources(s, player);
-  const total = [...taxes, ...trade].reduce((n, x) => n + x.amount, 0);
+  /** What the warriors eat, and what is left on the way by those who rule the farther settlements. */
+  const keep = keepOf(s, player), left = taxes.reduce((n, t) => n + t.full - t.amount, 0);
+  const total = [...taxes, ...trade].reduce((n, x) => n + x.amount, 0) - keep;
   /** What roads and rivers add; it is part of the taxes above. */
-  const roads = mine.reduce((n, t) => n + taxOf(s, t, linked) - taxOf(s, t, none), 0);
-  return { taxes, trade, total, roads, joined: linked.size };
+  const roads = taxes.reduce((n, t) => n + t.amount, 0) - paidOf(mine.map((t) => taxOf(s, t, none)));
+  return { taxes, trade, total, roads, joined: linked.size, keep, left };
 }
 
 export function recruit(s: GameState, player: number, type: UnitType): string | null {
@@ -742,9 +749,9 @@ function musterMilitia(s: GameState, st: Settlement, n: number): void {
     st.militia.push(makeUnit(s, militiaTypeFor(st.militia.length, e.size, st)));
 }
 
-function growSettlement(s: GameState, st: Settlement): number {
+function growSettlement(s: GameState, st: Settlement): void {
   if (st.sacked > 0) st.sacked--;
-  if (st.pop <= 0) return 0;
+  if (st.pop <= 0) return;
   const e = economy(s, st);
   const before = sizeOf(st.pop);
   if (st.pop < e.popCap) {
@@ -759,12 +766,11 @@ function growSettlement(s: GameState, st: Settlement): number {
   st.treasury = Math.min(e2.storeCap, st.treasury + e2.production);
   if (st.breached && --st.breached <= 0) delete st.breached;
   // Nobody comes to help, and no gate is mended, while the besiegers camp outside.
-  if (besieged(s, st)) return taxOf(s, st);
+  if (besieged(s, st)) return;
   delete st.assault;
   if (st.monastery) st.peace = (st.peace ?? 0) + 1;
   // A struck place has a few defenders again within the month, and more with every month after.
   musterMilitia(s, st, Math.max(2, Math.ceil(e2.militiaCap / 4)));
-  return taxOf(s, st);
 }
 
 /** The wounds of those who hold settlements and castles close, except where they are under siege. */
@@ -779,8 +785,13 @@ function mendPlaces(s: GameState, owner: number | null): void {
 /** Begin `player`'s turn: economy, volunteers, refreshed movement. */
 export function startTurn(s: GameState, player: number): void {
   const p = s.players[player];
-  let income = 0;
-  for (const st of s.settlements) if (st.owner === player) income += growSettlement(s, st);
+  for (const st of s.settlements) {
+    // The fires that this chieftain lit a turn ago have burnt out.
+    if (st.fire === player) delete st.fire;
+    if (st.owner === player) growSettlement(s, st);
+  }
+  const due = incomeOf(s, player);
+  let income = due.taxes.reduce((n, t) => n + t.amount, 0);
   repairGarrisons(s, player);
   // The wounds of last turn's battles have closed.
   for (const a of s.armies) if (a.owner === player) healUnits(a.units);
@@ -788,10 +799,15 @@ export function startTurn(s: GameState, player: number): void {
   if (p.kind === 'ai') income = Math.round(income * (1 + difficultyOf(s).aiIncome));
   p.gold += income;
   if (income) report(s, player, `Taxes from your settlements: +${income} gold.`);
-  const trade = tradeIncome(s, player);
+  const trade = due.trade.reduce((n, t) => n + t.amount, 0);
   if (trade) {
     p.gold += trade;
     report(s, player, `Trade with other chieftains: +${trade} gold.`);
+  }
+  if (due.keep && p.gold > 0) {
+    const paid = Math.min(p.gold, due.keep);
+    p.gold -= paid;
+    report(s, player, `The keep of your warriors: −${paid} gold.`);
   }
   yearlyDiplomacy(s, player);
   gainVolunteers(s, player);
@@ -865,7 +881,10 @@ export function endTurn(s: GameState): void {
       repairGarrisons(s, null);
       mendPlaces(s, null);
       // Neutral settlements grow every month.
-      for (const st of s.settlements) if (st.owner === null) growSettlement(s, st);
+      for (const st of s.settlements) {
+        if (st.owner === null) growSettlement(s, st);
+        if (st.fire !== undefined && !s.players[st.fire].alive) delete st.fire;
+      }
     }
   } while (!s.players[next].alive);
   s.current = next;

@@ -47,4 +47,10 @@ async function boot() {
   (window as any).i18nTranslate = translate;
 }
 
-boot();
+boot().then(() => document.getElementById('loading')?.remove()).catch((err) => {
+  console.error(err);
+  const el = document.getElementById('loading');
+  if (!el) return;
+  el.className = 'failed';
+  el.textContent = translate('This browser could not start the game. It needs WebGL: try a newer browser, or turn on hardware acceleration in its settings.');
+});

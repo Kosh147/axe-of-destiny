@@ -122,19 +122,19 @@ describe('The Slavic tale', () => {
   });
 });
 
-describe('The Tale of Arda', () => {
+describe('The Tale of Arna', () => {
   const inTale = async (l: 'en' | 'ru', fn: () => void) => { await i18n.setLang(l); useMod('arda'); try { fn(); } finally { useMod(BASE); await i18n.setLang('en'); } };
   const texts = () => [...new Set([...allTexts(), ...EUROPE_TOWNS.map((x) => x.name), ...DEFAULT_NAMES, FILM.title, FILM.aria, FILM.year.replace('{year}', '2950'), FILM.dream, FILM.thunder, FILM.quest])];
 
   it('has every text in Russian', () => inTale('ru', () => {
     expect(texts().filter((x) => /[A-Za-z]{2}/.test(translate(x).replace(/\{\w+\}/g, '')))).toEqual([]);
-    expect(translate('Ecthelion of the Edain, path of the white tree, has laid a hand on cold iron and sworn. “The beacons are lit; saddle the horses.”'))
-      .toBe('Эктелион из рода эдайн, путь Белого Древа, кладёт руку на холодное железо и клянётся. «Маяки горят, седлайте коней.»');
+    expect(translate('Ecthalion of the Erdain, path of the white tree, has laid a hand on cold iron and sworn. “The beacons are lit; saddle the horses.”'))
+      .toBe('Экталион из рода эрдайн, путь Белого Древа, кладёт руку на холодное железо и клянётся. «Маяки горят, седлайте коней.»');
     expect(translate('5 Eagle-riders')).toBe('5 орлиных всадников');
     expect(translate('Your captain attacks their cave-troll.')).toBe('Ваш полководец атакует их пещерного тролля.');
     expect(translate('You need a longship to cross the sea.')).toBe('Чтобы пересечь море, нужен корабль.');
     expect(translate('Plunder 3 different monasteries')).toBe('Разграбить 3 разных храма');
-    expect(translate('The skalds say Dáin has won the favour of Aulë.')).toContain('Менестрели');
+    expect(translate('The skalds say Dálin has won the favour of Auvë.')).toContain('Менестрели');
   }));
   it('is told without the gods and words of the North, and without the plot of the books', async () => {
     const north = /\b(Odin|Thor|Freya|Freyr|Loki|Hel|Asgard|Midgard|Valhalla|Valkyr\w*|Norns?|jarls?|skalds?|longships?|runes?|Vikings?|sagas?|jotuns?|J\u00f6tnar|\u00c6sir|Vanir|Dvergar|draugr|berserkers?)\b/i;

@@ -70,8 +70,10 @@ export interface Settlement {
   /** Storehouse contents; drives tax income and raid loot. */
   treasury: number;
   militia: Unit[];
-  /** Months the place still burns after it was struck. */
+  /** Months until the place has picked itself up after it was struck. */
   sacked: number;
+  /** Still in flames: set to the chieftain who struck it, and put out when that chieftain's next turn begins. */
+  fire?: number;
   /** Buildings raised here by the owner. Burned settlements lose them all. */
   built: BuildingId[];
   /** Months until walls brought down by magic stand again. */
