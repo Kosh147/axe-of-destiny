@@ -7,7 +7,7 @@ import { idx, inBounds } from '../core/grid';
 import { tileHash } from '../core/rng';
 import { sizeOf } from '../core/settlement';
 import type { GameState, TerrainId } from '../core/types';
-import { farmland, pasture, TILE, type Ground } from './terrainArt';
+import { farmland, pasture, scorch, TILE, type Ground } from './terrainArt';
 
 type Kind = 'sheep' | 'cow' | 'horse' | 'goat' | 'deer' | 'hare' | 'fox' | 'boar' | 'reindeer' | 'man' | 'woman' | 'child' | 'monk' | 'cart' | 'boat' | 'gull' | 'crow' | 'eagle' | 'goose';
 type Spot = [number, number];
@@ -191,7 +191,10 @@ export class MapLife {
         if (this.dryLand(px, py)) this.add(kind, px, py, h(k + 23));
       }
     };
-    if (t === 'grass' || t === 'hills') {
+    if (scorch(this.state!, x, y) > 0.4) {
+      // Nothing grazes in the Shadow's land.
+      if (t !== 'ocean' && t !== 'mountains' && r < 0.05) for (let k = 0; k < 3; k++) this.add('crow', cx, cy, h(k + 23));
+    } else if (t === 'grass' || t === 'hills') {
       if (pasture(x, y, farmed)) herd(r < 0.68 ? 'sheep' : t === 'hills' ? 'goat' : 'cow', 3 + Math.floor(h(1) * 3));
       else if (farmed) return;
       else if (r < 0.03) herd('horse', 2 + Math.floor(h(1) * 2));

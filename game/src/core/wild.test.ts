@@ -57,10 +57,10 @@ describe('a god who asks for a rival’s capital', () => {
   });
 });
 
-it('every quest for a rival’s capital may be fulfilled with three lesser settlements, whatever the people', () => {
+it('every quest for a rival’s capital may be fulfilled with four greater settlements, whatever the people', () => {
   const seats = QUESTS.filter((o) => o.objective.type === 'stat' && o.objective.stat === 'capitalsTaken');
   expect(seats.map((q) => q.path).sort()).toEqual(['aesir', 'jotnar']);
-  for (const q of seats) expect(q.objective, q.id).toMatchObject({ count: 1, or: { stat: 'rivalTowns', count: 3 } });
+  for (const q of seats) expect(q.objective, q.id).toMatchObject({ count: 1, or: { stat: 'rivalTowns', count: 4, families: 25 } });
 });
 
 describe('land under a castle', () => {

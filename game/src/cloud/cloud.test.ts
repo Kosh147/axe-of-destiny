@@ -124,7 +124,7 @@ describe('the worth of a saga', () => {
   const s = () => newGame({ mapSize: 'small', humans: 1, seed: 4, names: ['A', 'B', 'C', 'D'], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'extended' });
   it('adds up, and is worth more on a harder game', () => {
     const g = s();
-    g.players[0].victoryPoints = 600; g.players[0].stats.lairsCleared = 4; g.turn = 100;
+    g.players[0].glory = 650; g.players[0].stats.lairsCleared = 4; g.turn = 100;
     const lost = scoreOf(g, 0);
     g.winner = 0;
     const won = scoreOf(g, 0);

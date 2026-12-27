@@ -13,6 +13,8 @@ export interface HallEntry {
   name: string; path: PathId; color: number;
   rules: Rules; mod: string; difficulty: Difficulty;
   score: number; title: string; won: boolean; year: number; turn: number; at: number;
+  /** Seconds at the table, for sagas begun since 0.33. */
+  played?: number;
 }
 
 /** Every table has its own kind of game. */
@@ -27,7 +29,7 @@ export function entriesOf(s: GameState, at: number): HallEntry[] {
     const score = scoreOf(s, p.id);
     return {
       id: `${s.gameId ?? s.settings.seed}:${p.id}`, name: p.name, path: p.path, color: p.color, rules: s.settings.rules, mod: modOf(s.settings),
-      difficulty: s.settings.difficulty ?? 'normal', score: score.total, title: score.title, won: s.winner === p.id, year: s.year, turn: s.turn, at,
+      difficulty: s.settings.difficulty ?? 'normal', score: score.total, title: score.title, won: s.winner === p.id, year: s.year, turn: s.turn, at, played: s.played,
     };
   });
 }

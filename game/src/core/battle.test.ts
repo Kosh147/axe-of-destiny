@@ -107,7 +107,7 @@ describe('tactical battle', () => {
 });
 
 describe('walls and gates', () => {
-  it('Extended: gates are shut to the attackers until broken, defenders pass their own, warriors may climb', () => {
+  it('Extended: gates are shut to the attackers until broken, defenders pass their own, and nobody climbs', () => {
     const s = game();
     const b = open(s, ['swordsman'], ['farmer'], 0.3);
     expect(b.gates).toHaveLength(2);
@@ -122,23 +122,11 @@ describe('walls and gates', () => {
     const d = b.units.find((x) => x.side === 1)!;
     d.x = 9; d.y = b.gates[1];
     expect(legalMoves(b, d).some((m) => m.x === 8 && m.y === b.gates[1])).toBe(true);
-    // Elsewhere the wall is scaled by ladder, and the climber may be thrown down.
-    u.y = 0;
-    expect(legalMoves(b, u).some((m) => m.x === 8 && m.y === 0)).toBe(true);
-    const climbs: boolean[] = [];
-    for (let k = 0; k < 40; k++) {
-      const c = createBattle(s, units(s, ['swordsman']), units(s, ['farmer']), { terrain: 'grass', wall: 0.3, humanSide: 0 });
-      const cu = c.units.find((x) => x.side === 0)!;
-      cu.x = 7; cu.y = 0;
-      c.side = 0; c.activeId = cu.id;
-      const ev = act(c, s, { kind: 'move', x: 8, y: 0 }) ?? [];
-      const e = ev.find((x) => x.t === 'climb') as { ok: boolean } | undefined;
-      expect(e).toBeDefined();
-      climbs.push(e!.ok);
-      expect(cu.x).toBe(e!.ok ? 8 : 7);
+    // Elsewhere the wall is shut to them.
+    for (let y = 0; y < 8; y++) {
+      u.y = y;
+      expect(legalMoves(b, u).some((m) => m.x === 8), `row ${y}`).toBe(y === b.gates[0]);
     }
-    expect(climbs).toContain(true);
-    expect(climbs).toContain(false);
   });
 
   it('Classic: the gateways are open gaps, with nothing to batter and no climbing', () => {
@@ -183,7 +171,7 @@ describe('walls and gates', () => {
         for (const e of ev) if (e.t === 'move') {
           const p = was.get(e.id)!;
           if (p && (p.x === b.wallX || e.x === b.wallX)) expect(e.y).toBe(p.y);
-          if (e.x === b.wallX && !b.gates.includes(e.y)) expect(ev.some((q) => q.t === 'climb') || b.ladders?.includes(e.y)).toBe(true);
+          if (e.x === b.wallX && !b.gates.includes(e.y)) expect(b.ladders?.includes(e.y)).toBe(true);
           was.set(e.id, { x: e.x, y: e.y });
         }
       }

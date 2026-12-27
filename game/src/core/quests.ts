@@ -2,9 +2,11 @@
 // The quests themselves are data in content/quests.ts.
 
 import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from '../content/quests';
+import { gloryFor } from './glory';
 import { disc, idx } from './grid';
 import { artefactCount, describeItem } from './items';
 import { newLair } from './lairs';
+import { report } from './news';
 import { rand } from './rng';
 import type { GameState, PathId, Player, ShipMagic, StatKey, UnitType } from './types';
 import { godHome } from '../content/gods';
@@ -27,15 +29,18 @@ export function questStatus(p: Player, q: QuestDef): QuestStatus {
   return missingFor(p, q).length ? 'locked' : 'available';
 }
 
-/** The gods still to be satisfied before this one will speak: everyone on the tiers below. */
+/** A god of another people: may be served for the gifts, but never has to be. */
+export const optionalQuest = (q: QuestDef) => godHome(q.god, q.path) !== q.path;
+
+/** The gods still to be satisfied before this one will speak: all of the Path's own people on the tiers below. */
 export const missingFor = (p: Player, q: QuestDef): QuestDef[] =>
-  QUESTS.filter((o) => o.path === q.path && o.tier < q.tier && !p.quest.completed.includes(o.id));
+  QUESTS.filter((o) => o.path === q.path && o.tier < q.tier && !optionalQuest(o) && !p.quest.completed.includes(o.id));
 
 export const availableQuests = (p: Player, s?: GameState) => questsForPath(p, s).filter((q) => questStatus(p, q) === 'available');
 
-const seeksSeat = (q: QuestDef) => q.objective.type === 'stat' && q.objective.stat === 'capitalsTaken';
+const seeksSeat = (q: QuestDef) => q.objective.type === 'dominion' || (q.objective.type === 'stat' && q.objective.stat === 'capitalsTaken');
 const rivalSeats = (s: GameState, player: number) =>
-  s.players.filter((o) => o.id !== player && o.alive).map((o) => settlementById(s, o.capitalId)).filter((t) => !!t);
+  s.players.filter((o) => o.id !== player && o.alive && !s.players[player].quest.seats?.includes(o.id)).map((o) => settlementById(s, o.capitalId)).filter((t) => !!t);
 
 /** The god shows where the nearest rival has his seat. */
 function showSeat(s: GameState, player: number, q: QuestDef): void {
@@ -44,7 +49,25 @@ function showSeat(s: GameState, player: number, q: QuestDef): void {
   const seat = rivalSeats(s, player).sort((a, b) => far(a) - far(b))[0];
   if (!seat) return;
   for (const t of disc(s, seat.x, seat.y, 2)) p.explored[idx(s, t.x, t.y)] = 1;
-  (s.reports[player] ??= []).push(`${q.god} shows you the nearest of your rivals’ capitals: ${seat.name}.`);
+  report(s, player, `${q.god} shows you the nearest of your rivals’ capitals: ${seat.name}.`, seat);
+}
+
+const plundered = (p: Player, id: number) => !!p.quest.struck?.some((k) => k.holy && k.id === id);
+
+/** A god who asks for monasteries points them out. When too few are left in the world, monks raise a new house in some
+ * quiet place that nobody rules. */
+function showMonasteries(s: GameState, player: number, count: number): void {
+  const p = s.players[player], home = settlementById(s, p.capitalId);
+  const far = (t: { x: number; y: number }) => (home ? Math.hypot(t.x - home.x, t.y - home.y) : 0);
+  const left = () => s.settlements.filter((t) => t.monastery && !plundered(p, t.id)).sort((a, b) => far(a) - far(b));
+  while (left().length < count) {
+    const quiet = s.settlements.filter((t) => t.owner === null && !t.monastery && t.pop < 25 && !armiesAt(s, t.x, t.y).length).sort((a, b) => a.pop - b.pop).slice(0, 8);
+    const site = quiet[Math.floor(rand(s) * quiet.length)];
+    if (!site) break;
+    Object.assign(site, { monastery: true, pop: 6 + Math.floor(rand(s) * 7), treasury: Math.max(40, site.treasury), built: [], sacked: 0, militia: [makeUnit(s, 'farmer'), makeUnit(s, 'farmer')] });
+    report(s, player, `Monks have raised a house in ${site.name}, and carry their silver there.`, site);
+  }
+  for (const t of left().slice(0, count)) for (const c of disc(s, t.x, t.y, 1)) p.explored[idx(s, c.x, c.y)] = 1;
 }
 
 export function chooseQuest(s: GameState, player: number, id: string): string | null {
@@ -55,6 +78,8 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
   if (questStatus(p, q) !== 'available') return 'That god will not speak with you yet.';
   p.quest.active = id;
   p.quest.baseline = { ...p.stats };
+  delete p.quest.struck;
+  delete p.quest.seats;
   if (q.final) for (const o of s.players) if (o.id !== player && o.alive)
     (s.reports[o.id] ??= []).push(`${q.god} has set ${p.name} the last task of all: \u201c${describeObjective(q.objective)}\u201d. Once it is done, the saga is theirs.`);
   // A god who asks for monsters slain sees to it that there are some, and shows where they lair.
@@ -66,12 +91,24 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
     if (home) for (const l of [...s.lairs].sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y)).slice(0, q.objective.count + 1))
       for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
   }
+  if (q.objective.type === 'stat' && q.objective.stat === 'monasteries') showMonasteries(s, player, q.objective.count);
   // And one who asks for a rival's seat shows the nearest.
   if (seeksSeat(q)) showSeat(s, player, q);
   return null;
 }
 
 export const activeQuest = (p: Player) => (p.quest.active ? QUEST_BY_ID.get(p.quest.active) : undefined);
+
+/** How near a chieftain is to the mastery of the world: settlements ruled and needed, rivals brought down and living. */
+export function dominionOf(s: GameState, player: number, [a, b]: [number, number]): { towns: number; need: number; seats: number; rivals: number } {
+  const p = s.players[player], living = s.players.filter((o) => o.id !== player && o.alive);
+  // Monasteries cannot be ruled, so they do not count.
+  const peopled = s.settlements.filter((t) => !t.monastery && (t.pop > 0 || t.owner !== null));
+  return {
+    towns: peopled.filter((t) => t.owner === player).length, need: Math.max(1, Math.ceil((peopled.length * a) / b)),
+    seats: living.filter((o) => p.quest.seats?.includes(o.id)).length, rivals: living.length,
+  };
+}
 
 /** Current and target values of a quest objective. */
 export function progress(s: GameState, player: number, o: Objective): { value: number; target: number } {
@@ -82,7 +119,10 @@ export function progress(s: GameState, player: number, o: Objective): { value: n
     case 'stat': {
       const done = (k: StatKey) => (p.stats[k] ?? 0) - (p.quest.baseline[k] ?? 0);
       // Either will do: the lesser deeds are counted until the great one is done.
-      if (o.or && done(o.stat) < o.count) return { value: done(o.or.stat), target: o.or.count };
+      if (o.or && done(o.stat) < o.count) {
+        const { families, count } = o.or;
+        return { value: families ? (p.quest.struck ?? []).filter((k) => !k.holy && k.pop >= families).length : done(o.or.stat), target: count };
+      }
       return { value: done(o.stat), target: o.count };
     }
     case 'settlements': return { value: owned.length, target: o.count };
@@ -91,6 +131,10 @@ export function progress(s: GameState, player: number, o: Objective): { value: n
     case 'warriors': return { value: units.length, target: o.count };
     case 'heroes': return { value: units.filter((u) => isHero(u.type)).length, target: o.count };
     case 'artefacts': return { value: artefactCount(s, player), target: o.count };
+    case 'dominion': {
+      const d = dominionOf(s, player, o.share);
+      return d.seats >= d.rivals ? { value: d.need, target: d.need } : { value: d.towns, target: d.need };
+    }
     case 'explored': {
       const pct = Math.floor((p.explored.reduce((n, v) => n + v, 0) / p.explored.length) * 100);
       return { value: pct, target: o.percent };
@@ -106,6 +150,7 @@ const STAT_TEXT: Record<StatKey, [string, string]> = {
   colonies: ['Found a new colony (colonise an empty site or settle a conquered one)', 'times'],
   capitalsTaken: ['Take, sack or burn a rival’s capital', 'times'],
   rivalTowns: ['Take, sack or burn a rival’s settlement', 'times'],
+  monasteries: ['Raid, sack or burn a monastery', 'times'],
   daughtersGiven: ['Give a daughter in marriage to the god', ''],
   offerings: ['Offer gold at the god’s altar', 'gold'],
   lairsCleared: ['Clear a monster lair', 'times'],
@@ -115,7 +160,8 @@ export function describeObjective(o: Objective): string {
   switch (o.type) {
     case 'stat': {
       const [text, unit] = STAT_TEXT[o.stat];
-      if (o.or) return `${text}, or take, sack or burn ${o.or.count} settlements of rivals`;
+      if (o.or) return o.or.families ? `${text}, or ${o.or.count} of their settlements with ${o.or.families} families or more` : `${text}, or take, sack or burn ${o.or.count} settlements of rivals`;
+      if (o.stat === 'monasteries') return `Plunder ${o.count} different monasteries (raid, sack or burn)`;
       if (o.stat === 'offerings') return `Offer ${o.count} gold at the god’s altar`;
       if (o.count === 1) return text;
       return `${text} ${o.count} ${unit}`.trim();
@@ -126,6 +172,7 @@ export function describeObjective(o: Objective): string {
     case 'warriors': return `Command ${o.count} warriors`;
     case 'heroes': return `Lead ${o.count} heroes`;
     case 'artefacts': return `Hold ${o.count} artefacts at once`;
+    case 'dominion': return 'Rule two thirds of all settlements where people live, or take, sack or burn the capital of every living rival';
     case 'explored': return `Explore ${o.percent}% of the world`;
   }
 }
@@ -147,8 +194,6 @@ export function describeReward(r: Reward, giver?: PathId): string {
     case 'reveal': return 'Knowledge of distant lands';
   }
 }
-
-export const victoryPointsFor = (q: QuestDef) => (q.final ? 100 : q.tier * 10);
 
 /** Quest actions the player performs directly (gifts to the god). */
 export function giveDaughter(s: GameState, player: number): string | null {
@@ -196,9 +241,9 @@ function grant(s: GameState, player: number, r: Reward, giver: PathId): void {
       const place = hall ?? s.armies.find((a) => a.owner === player);
       if (!place) break;
       s.items.push({ ...r.item, id: newId(s), holder: null, x: place.x, y: place.y });
-      (s.reports[player] ??= []).push(hall
+      report(s, player, hall
         ? `${r.item.name} has been laid in your hall at ${hall.name}. Bring a hero there and open his gear to take it up.`
-        : `${r.item.name} lies with your army. Open a hero's gear to take it up.`);
+        : `${r.item.name} lies with your army. Open a hero's gear to take it up.`, place);
       break;
     }
     case 'units': {
@@ -249,15 +294,18 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   if (!q) return null;
   const { value, target } = progress(s, player, q.objective);
   if (value < target) {
+    if (q.objective.type === 'stat' && q.objective.stat === 'monasteries') showMonasteries(s, player, target - value);
     // Seats fall and are moved: when no known place is a rival's capital any more, the god shows another.
     if (seeksSeat(q) && !rivalSeats(s, player).some((t) => p.explored[idx(s, t.x, t.y)])) showSeat(s, player, q);
     return null;
   }
   p.quest.active = null;
   p.quest.baseline = {};
+  delete p.quest.struck;
+  delete p.quest.seats;
   p.quest.completed.push(q.id);
   p.quest.justCompleted.push(q.id);
-  p.victoryPoints += victoryPointsFor(q);
+  p.glory += gloryFor(q);
   const giver = godHome(q.god, q.path);
   for (const r of q.rewards) grant(s, player, r, giver);
   reveal(s, player);

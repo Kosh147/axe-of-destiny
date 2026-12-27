@@ -1,14 +1,14 @@
 // Core game state. Everything here must stay plain JSON-serialisable data:
 // the whole GameState is what gets saved.
 
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 17;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
 export type UnitType =
   | 'hero' | 'elfLord' | 'jotun' | 'thane' | 'swordsman' | 'archer' | 'wizard'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
-  | 'drake' | 'skeleton' | 'ogre' | 'fireGiant' | 'frostGiant' | 'seaWizard' | 'windWizard' | 'fireWizard' | 'necromancer'
+  | 'drake' | 'skeleton' | 'ogre' | 'fireGiant' | 'frostGiant' | 'valkyrie' | 'boarRider' | 'stoneGuard' | 'seaWizard' | 'windWizard' | 'fireWizard' | 'necromancer'
   | 'farmer' | 'slinger' | 'housecarl' | 'knight'
   | 'wolf' | 'draugr' | 'wyrm' | 'serpent' | 'spider' | 'bear' | 'giant' | 'kraken';
 
@@ -176,6 +176,8 @@ export type StatKey =
   | 'raids' | 'burns' | 'sacks' | 'battlesWon' | 'colonies' | 'capitalsTaken'
   /** Settlements of other chieftains taken, sacked or burned. */
   | 'rivalTowns'
+  /** Houses of monks raided, sacked or burned: each counts once for a quest. */
+  | 'monasteries'
   | 'daughtersGiven' | 'offerings' | 'lairsCleared';
 
 export interface QuestState {
@@ -183,6 +185,10 @@ export interface QuestState {
   /** Stat values when the active quest was accepted. */
   baseline: Partial<Record<StatKey, number>>;
   completed: string[];
+  /** Places struck since the active quest was accepted: rivals' settlements with the families that lived there, and monasteries. */
+  struck?: { id: number; pop: number; holy?: boolean }[];
+  /** Rivals whose seat has fallen to this one since then. */
+  seats?: number[];
   /** Quests completed this turn, announced at the start of the next. */
   justCompleted: string[];
 }
@@ -271,11 +277,10 @@ export interface Player {
   blessings: Blessing[];
   stats: Record<StatKey, number>;
   quest: QuestState;
-  victoryPoints: number;
+  /** From 0: deeds for the gods and kept faith raise it, shameful deeds lower it (core/glory.ts). */
+  glory: number;
   /** The news of the last months, newest first, to be read again. Kept for people only. */
   news?: { turn: number; lines: string[] }[];
-  /** 0–100. Falls when treaties are broken; rises while they are kept. */
-  honour: number;
   /** Extended: the event that waits for an answer, when the last one came, and the last few, so that none returns too soon. */
   event?: PendingEvent;
   eventAt?: number;
@@ -330,6 +335,8 @@ export interface GameState {
   /** Ships left on land, waiting for their owners' groups. */
   beached: BeachedShip[];
   lairs: Lair[];
+  /** Where the mountain of fire stands, in a world that has one (core/fireMountain.ts). */
+  fireMountain?: { x: number; y: number };
   armies: Army[];
   players: Player[];
   current: number;
@@ -337,6 +344,8 @@ export interface GameState {
   turn: number;
   nextId: number;
   /** Messages waiting to be shown to each player at the start of their turn. */
+  /** Seconds this saga has been played, for the hall of fame. */
+  played?: number;
   reports: Record<number, string[]>;
   items: Item[];
   diplomacy: Diplomacy;

@@ -6,8 +6,8 @@
 import { fightSerpent } from './sea';
 import { settleEncounter } from './encounters';
 import {
-  applyVictory, attack, settleBattle, buyShip, canColonize, canColonizeHere, colonize, defendersAt, incomeOf, moveArmy, recruit, recruitableFor,
-  joinAll, type VictoryChoice,
+  applyVictory, attack, finishAttack, settleBattle, buyShip, canColonize, canColonizeHere, colonize, defendersAt, incomeOf, moveArmy, recruit, recruitableFor,
+  joinAll, type AttackOutcome, type VictoryChoice,
 } from './actions';
 import { BUILDINGS, build, buildCastle, buildRoad, cannotBuild, cannotBuildCastle, nextCastleStep, planRoad, roadCost } from './building';
 import { answerDeal, dealIdea, dealScore, sendDeal } from './deals';
@@ -15,15 +15,17 @@ import { answerProposal, aiAccepts, declareWar, demandTribute, propose, relation
 import { idx, neighbors } from './grid';
 import { takeFromHall, unitStats } from './items';
 import { reachOf, type PathStep, type Reach } from './path';
-import { activeQuest, availableQuests, chooseQuest, giveDaughter, makeOffering, progress } from './quests';
+import { activeQuest, availableQuests, chooseQuest, giveDaughter, makeOffering, optionalQuest, progress } from './quests';
+import type { BattleResult } from './battle';
+import { GLORY_START } from './glory';
 import { castAsRival } from './magic';
 import { rand } from './rng';
 import { underCastles } from './castles';
 import { beachedAt, leaveShip, takeShip } from './ships';
-import type { Army, BuildingId, GameState, Mind, StatKey, Unit } from './types';
-import { armyById, castleAt, hostileAt, isHostileSettlement, maxMoves, needsShip, settlementAt as townAt, settlementById } from './world';
+import type { Army, BuildingId, GameState, Mind, Point, StatKey, Unit } from './types';
+import { armyById, castleAt, isGreatRiver, hostileAt, isHostileSettlement, maxMoves, needsShip, takeUnits, settlementAt as townAt, settlementById } from './world';
 import { difficultyOf } from '../data/difficulty';
-import { ARMY_MAX, isHero, SHIP_COST, UNITS } from '../data/units';
+import { ARMY_MAX, isHero, isRanged, SHIP_COST, UNITS } from '../data/units';
 import { RIVAL_WORDS, TEMPERS, type Occasion } from '../content/rivals';
 import type { QuestDef } from '../content/quests';
 
@@ -71,7 +73,23 @@ interface Campaign {
   unmet: boolean;
 }
 
+/** What a watching player may see of a computer chieftain's turn, as it happens. */
+export type AiBeat =
+  /** A band has walked this way (its first point is where it stood). */
+  | { t: 'move'; army: number; route: Point[] }
+  /** Battle is about to be joined. Whoever listens may fight it out and hand back the result; otherwise it is reckoned. */
+  | { t: 'attack'; army: number; x: number; y: number }
+  /** The battle is over, and the world has taken note. */
+  | { t: 'fought'; army: number; x: number; y: number; out: AttackOutcome };
+
+/** Play the turn out at once, with nobody watching. */
 export function playAiTurn(s: GameState): void {
+  const turn = aiTurn(s);
+  while (!turn.next().done);
+}
+
+/** The turn, beat by beat. */
+export function* aiTurn(s: GameState): Generator<AiBeat, void, BattleResult | undefined> {
   const me = s.current;
   if (s.players[me].kind !== 'ai' || !s.players[me].alive) return;
   const mind = mindOf(s, me);
@@ -85,6 +103,7 @@ export function playAiTurn(s: GameState): void {
     handOverShip(s, me, hall);
   }
   recruiting(s, me);
+  evenOut(s, me);
   building(s, me);
   const c: Campaign = { sent: new Map(), scouted: [], raised: false, idle: 0, left: 0, unmet: hasUnmet(s, me) };
   mind.wantShip = false;
@@ -96,7 +115,7 @@ export function playAiTurn(s: GameState): void {
     if (!s.armies.includes(a)) continue;
     c.left = bands.length - 1 - i;
     takeFromHall(s, a);
-    for (let k = 0; k < 5 && !s.over; k++) if (!armyStep(s, me, a.id, c)) break;
+    for (let k = 0; k < 5 && !s.over; k++) if (!(yield* armyStep(s, me, a.id, c))) break;
     if (s.armies.includes(a)) takeFromHall(s, a);
   }
   mind.idle = c.idle;
@@ -125,8 +144,9 @@ const say = (s: GameState, me: number, to: number, what: Occasion) =>
 
 /** Is this one's glory far above everyone else's? */
 export function isLeader(s: GameState, p: number): boolean {
-  const vp = s.players[p].victoryPoints;
-  const rest = s.players.filter((o) => o.alive && o.id !== p).map((o) => o.victoryPoints);
+  const above = (o: { glory: number }) => o.glory - GLORY_START;
+  const vp = above(s.players[p]);
+  const rest = s.players.filter((o) => o.alive && o.id !== p).map(above);
   return vp >= 60 && vp > 1.35 * Math.max(...rest);
 }
 
@@ -249,12 +269,24 @@ const statOf = (s: GameState, me: number): StatKey | null => {
   const o = activeQuest(s.players[me])?.objective;
   return o?.type === 'stat' ? o.stat : null;
 };
-const wantsCapital = (s: GameState, me: number) => statOf(s, me) === 'capitalsTaken';
+const wantsWorld = (s: GameState, me: number) => activeQuest(s.players[me])?.objective.type === 'dominion';
+const wantsCapital = (s: GameState, me: number) => statOf(s, me) === 'capitalsTaken' || wantsWorld(s, me);
+/** Is the fall of this one's seat still wanted by the gods? */
+const wantsSeatOf = (s: GameState, me: number, o: number) => wantsCapital(s, me) && !s.players[me].quest.seats?.includes(o);
 /** Any settlement of a rival counts towards the quest as well. */
 const wantsTowns = (s: GameState, me: number) => {
   const o = activeQuest(s.players[me])?.objective;
-  return o?.type === 'stat' && o.or?.stat === 'rivalTowns';
+  return o?.type === 'dominion' || (o?.type === 'stat' && o.or?.stat === 'rivalTowns');
 };
+/** Would taking this settlement of a rival bring the quest forward? */
+function countsForQuest(s: GameState, me: number, st: { id: number; pop: number }): boolean {
+  const p = s.players[me], o = activeQuest(p)?.objective;
+  if (o?.type === 'dominion') return true;
+  return o?.type === 'stat' && o.or?.stat === 'rivalTowns' && st.pop >= (o.or.families ?? 0) && !(o.or.families && p.quest.struck?.some((k) => !k.holy && k.id === st.id));
+}
+/** How many settlements are enough for now: as many as the temper asks, sooner or later; all of them for the last task. */
+const landWanted = (s: GameState, me: number) => (wantsWorld(s, me) ? Infinity : Math.min(temperOf(s, me).land, 4 + s.turn / 4));
+
 const questNeedsFighting = (s: GameState, me: number) => ['raids', 'sacks', 'burns', 'battlesWon', 'capitalsTaken'].includes(statOf(s, me) ?? '');
 
 function noNeutralTargets(s: GameState, me: number): boolean {
@@ -279,6 +311,7 @@ function monthsFor(s: GameState, me: number, q: QuestDef): number {
     case 'daughtersGiven': return p.daughters >= target ? 0 : 14 * target;
     case 'offerings': return p.gold >= target ? 1 : (target - p.gold) / Math.max(5, incomeOf(s, me).total);
     case 'lairsCleared': return target * 5;
+    case 'monasteries': return target * 5;
     case 'colonies': return target * 4;
     case 'burns': return target * 3;
     case 'capitalsTaken': return o.or ? 15 : 30 * target;
@@ -290,7 +323,12 @@ function monthsFor(s: GameState, me: number, q: QuestDef): number {
 function quests(s: GameState, me: number): void {
   const p = s.players[me];
   if (!activeQuest(p)) {
-    const options = availableQuests(p, s).map((q) => ({ q, t: monthsFor(s, me, q) })).sort((a, b) => a.t - b.t);
+    // Their own gods first; those of other peoples only for a quick gift. The last quest waits for the quick ones, no longer.
+    const rank = (q: QuestDef) => {
+      const t = monthsFor(s, me, q);
+      return s.settings.goal === 'short' ? t : q.final ? 40 : optionalQuest(q) ? 10 + 2 * t : t;
+    };
+    const options = availableQuests(p, s).map((q) => ({ q, t: rank(q) })).sort((a, b) => a.t - b.t);
     if (options[0]) chooseQuest(s, me, options[0].q.id);
   }
   const q = activeQuest(p);
@@ -298,6 +336,19 @@ function quests(s: GameState, me: number): void {
     if (q.objective.stat === 'daughtersGiven') giveDaughter(s, me);
     if (q.objective.stat === 'offerings' && p.gold > 150) makeOffering(s, me);
   }
+}
+
+/** Is there water to sail on near the capital? A ship bought far inland would only be a load to carry. */
+function nearWater(s: GameState, me: number): boolean {
+  const cap = settlementById(s, s.players[me].capitalId);
+  if (!cap) return false;
+  for (let y = Math.max(0, cap.y - 3); y <= Math.min(s.height - 1, cap.y + 3); y++) {
+    for (let x = Math.max(0, cap.x - 3); x <= Math.min(s.width - 1, cap.x + 3); x++) {
+      const i = idx(s, x, y);
+      if (s.terrain[i] === 'ocean' || (s.rivers[i] && isGreatRiver(s, i))) return true;
+    }
+  }
+  return false;
 }
 
 /** Fewer than this never leave home by themselves: they would only die one by one. */
@@ -309,21 +360,50 @@ function recruiting(s: GameState, me: number): void {
   const force = s.armies.filter((a) => a.owner === me).reduce((n, a) => n + a.units.length, 0);
   // A band that has run out of land needs a ship before it needs more men.
   const ships = s.armies.filter((a) => a.owner === me && (a.ship || a.sky)).length;
-  const wantShip = ships ? mind.idle > 0 && ships < 6 : mind.wantShip || (s.turn > 18 && hasUnmet(s, me));
+  const wantShip = (ships ? mind.idle > 0 && ships < 6 : mind.wantShip || (s.turn > 18 && hasUnmet(s, me))) && nearWater(s, me);
   if (wantShip && force >= WAR_BAND && p.gold >= SHIP_COST + 40) buyShip(s, me);
   // Saving for a gold quest: only hire when there is plenty to spare.
   let reserve = savings(s, me, 60) > 60 ? savings(s, me, 60) * 0.8 : 60;
   if (wantShip && force >= (mind.idle ? 5 : 14)) reserve = Math.max(reserve, SHIP_COST + 40);
   // Beaten to the ground: every coin goes to a new band.
   if (force < WAR_BAND) reserve = 0;
+  // A hero who waits in the hall is worth saving for, once there is a band for him to lead.
+  const all0 = s.armies.filter((a) => a.owner === me).flatMap((a) => a.units);
+  const waits = recruitableFor(s, me).find((u) => isHero(u) && (p.volunteers[u] ?? 0) > 0);
+  const forHero = waits && force >= WAR_BAND && !all0.some((u) => isHero(u.type)) ? UNITS[waits].cost : 0;
   const might = (u: (typeof prefs)[number]) => UNITS[u].melee + UNITS[u].missile + (o?.type === 'heroes' && isHero(u) ? 20 : 0);
   const prefs = [...recruitableFor(s, me)];
   prefs.sort((a, b) => (o?.type === 'warriors' ? UNITS[a].cost - UNITS[b].cost : might(b) - might(a)));
   // With men enough, a chieftain keeps silver for the best: heroes and picked warriors.
   const picky = o?.type !== 'warriors' && p.gold < reserve + 400 && force >= 12 + s.turn / 6;
+  // Bows and blades in measure: whoever is lacking is hired first. A few common warriors are always
+  // needed as well, for only they can settle new land.
+  const want = TEMPERS[p.path].bows, settlers = () => s.armies.filter((a) => a.owner === me).flatMap((a) => a.units).filter((u) => UNITS[u.type].colonist).length;
   for (let guard = 0; guard < 12; guard++) {
-    const t = prefs.find((u) => (!picky || might(u) > 5) && (p.volunteers[u] ?? 0) > 0 && p.gold - UNITS[u].cost >= reserve);
+    const all = s.armies.filter((a) => a.owner === me).flatMap((a) => a.units), bows = all.filter((u) => isRanged(u.type)).length;
+    const lackBows = bows < want * all.length;
+    if (o?.type !== 'warriors' && o?.type !== 'heroes') prefs.sort((a, b) => Number(isRanged(b) === lackBows) - Number(isRanged(a) === lackBows) || might(b) - might(a));
+    const land = ownTowns(s, me).length < landWanted(s, me) && settlers() < 2 + all.length / 6;
+    const t = prefs.find((u) => (!picky || might(u) > 5 || (land && UNITS[u].colonist)) && (p.volunteers[u] ?? 0) > 0 && p.gold - UNITS[u].cost >= reserve + (isHero(u) ? 0 : forHero));
     if (!t || recruit(s, me, t)) break;
+  }
+}
+
+/** Bands that stand together exchange warriors, so that each has both bows to soften the foe and blades to stand before them. */
+function evenOut(s: GameState, me: number): void {
+  const bows = (a: Army) => a.units.filter((u) => isRanged(u.type)), share = (a: Army) => bows(a).length / a.units.length;
+  const mine = s.armies.filter((a) => a.owner === me && a.units.length >= 3 && s.terrain[idx(s, a.x, a.y)] !== 'ocean');
+  for (const [i, a] of mine.entries()) for (const b of mine.slice(i + 1)) {
+    if (a.x !== b.x || a.y !== b.y) continue;
+    for (let k = 0; k < 4; k++) {
+      const [much, few] = share(a) > share(b) ? [a, b] : [b, a];
+      const bow = bows(much).pop(), blade = few.units.filter((u) => !isRanged(u.type) && !isHero(u.type)).pop();
+      if (!bow || !blade || share(much) - share(few) < 0.25) break;
+      much.units = much.units.filter((u) => u !== bow);
+      few.units = few.units.filter((u) => u !== blade);
+      takeUnits(few, much, [bow]);
+      takeUnits(much, few, [blade]);
+    }
   }
 }
 
@@ -353,7 +433,8 @@ function building(s: GameState, me: number): void {
 /** Gold to keep in the chest: more when the gods ask for a hoard. */
 function savings(s: GameState, me: number, base: number): number {
   const o = activeQuest(s.players[me])?.objective;
-  return o?.type === 'gold' ? Math.max(base, o.count + 20) : base;
+  // On a thin income it is no use to sit on the chest: first the land, then the hoard.
+  return o?.type === 'gold' && o.count - s.players[me].gold < incomeOf(s, me).total * 7 ? Math.max(base, o.count + 20) : base;
 }
 
 // ─── Armies ────────────────────────────────────────────────────────────────
@@ -361,14 +442,16 @@ function savings(s: GameState, me: number, base: number): number {
 interface Plan { path: PathStep[]; goal: 'attack' | 'storm' | 'gather' | 'colonize' | 'explore' | 'home' | 'castle' }
 
 /** One decision for one army. Returns false when the army is finished for the turn. */
-function armyStep(s: GameState, me: number, id: number, c: Campaign): boolean {
+function* armyStep(s: GameState, me: number, id: number, c: Campaign): Generator<AiBeat, boolean, BattleResult | undefined> {
   const a = armyById(s, id);
   if (!a || a.moves <= 0 || !a.units.length) return false;
 
-  if (canColonizeHere(s, a) && townAt(s, a.x, a.y)?.owner === null && a.units.length >= 3) {
+  if (canColonizeHere(s, a) && townAt(s, a.x, a.y)?.owner === null && a.units.length >= 2) {
     colonize(s, a.id);
     return true;
   }
+  // A ship won or left here is taken when one is needed.
+  if (needsShip(a) && a.units.length >= 4 && (mindOf(s, me).wantShip || c.unmet) && beachedAt(s, a.x, a.y, me).length) takeShip(s, a.id);
   castAsRival(s, a, (o) => relation(s, me, o) === 'war');
   if (raiseCastle(s, me, a, c)) return false;
   // Near land when it can; across the open sea when there is no other way.
@@ -376,7 +459,9 @@ function armyStep(s: GameState, me: number, id: number, c: Campaign): boolean {
   let plan = choosePlan(s, me, a, c);
   if (!plan && a.ship && a.sail !== 'open') { a.sail = 'open'; plan = choosePlan(s, me, a, c); }
   if (!plan || !plan.path.length) return false;
+  const from = { x: a.x, y: a.y };
   const r = moveArmy(s, a.id, plan.path);
+  if (r.steps) yield { t: 'move', army: a.id, route: [from, ...plan.path.slice(0, r.steps).map(({ x, y }) => ({ x, y }))] };
   if (r.kind === 'serpent') {
     fightSerpent(s, r.armyId);
     return false;
@@ -385,7 +470,9 @@ function armyStep(s: GameState, me: number, id: number, c: Campaign): boolean {
   if (r.kind === 'attack') {
     // Marching past, not meaning to fight: whoever stands there now stays unharmed.
     if (plan.goal !== 'attack' && plan.goal !== 'storm') return false;
-    const out = attack(s, r.armyId, r.x, r.y);
+    const result = yield { t: 'attack', army: r.armyId, x: r.x, y: r.y };
+    const out = result ? finishAttack(s, r.armyId, r.x, r.y, result) : attack(s, r.armyId, r.x, r.y);
+    yield { t: 'fought', army: r.armyId, x: r.x, y: r.y, out };
     if (out.won && out.settlementId != null) applyVictory(s, r.armyId, out.settlementId, victoryChoice(s, me, r.armyId, out.settlementId));
     return !!armyById(s, r.armyId) && (armyById(s, r.armyId)!.moves > 0);
   }
@@ -397,21 +484,25 @@ function victoryChoice(s: GameState, me: number, armyId: number, sid: number): V
   const a = armyById(s, armyId)!;
   const st = settlementById(s, sid)!;
   const o = activeQuest(p)?.objective;
-  const settler = canColonize(a) && a.units.length > 2 && !st.monastery;
+  const towns = ownTowns(s, me);
+  // A chieftain with next to nothing gives even the last man for a village.
+  const settler = canColonize(a) && a.units.length > (towns.length < 4 ? 0 : 1) && !st.monastery;
   if (o?.type === 'stat') {
     if (o.stat === 'burns') return 'burn';
     if (o.stat === 'sacks' && !st.sacked) return 'sack';
     if (o.stat === 'colonies' && settler) return 'settle';
+    if (o.stat === 'monasteries' && st.monastery) return 'sack';
   }
-  if ((o?.type === 'settlements' || o?.type === 'population') && settler) return 'settle';
+  if ((o?.type === 'settlements' || o?.type === 'population' || o?.type === 'dominion') && settler) return 'settle';
   const home = settlementById(s, p.capitalId);
-  const close = !home || far(home, st) <= 16;
+  const close = !home || towns.some((t) => far(t, st) <= 14);
   // A rival's town is worth more as one's own, if it can be held; otherwise it must not be left to them.
   if (st.owner !== null && t.taste !== 'burn') return settler && close ? 'settle' : 'burn';
   // Land first, plunder after: how much land depends on the temper and the age of the world.
-  const enough = Math.min(t.land, 4 + s.turn / 6);
-  if (settler && close && ownTowns(s, me).length < enough && a.units.length >= 4) return 'settle';
-  return t.taste === 'settle' ? (settler && ownTowns(s, me).length < t.land ? 'settle' : 'sack') : t.taste;
+  if (settler && close && towns.length < landWanted(s, me)) return 'settle';
+  // Monks are left to fill their chests again.
+  if (st.monastery) return 'sack';
+  return t.taste === 'settle' ? (settler && towns.length < t.land ? 'settle' : 'sack') : t.taste;
 }
 
 /** Castles stand beside the larger towns, a step each month. The band that is there does the work. */
@@ -449,7 +540,7 @@ const shortOf = (path: PathStep[], left: number) => {
 interface Candidate { x: number; y: number; score: number; goal: Plan['goal']; need?: number }
 
 function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null {
-  const p = s.players[me], ex = p.explored, dif = difficultyOf(s), t = temperOf(s, me);
+  const p = s.players[me], ex = p.explored, dif = difficultyOf(s);
   const cap = settlementById(s, p.capitalId);
   const atHome = !!cap && a.x === cap.x && a.y === cap.y;
   const myPower = power(s, a.units);
@@ -530,18 +621,21 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
     if (!ex[idx(s, st.x, st.y)] || (st.x === a.x && st.y === a.y)) continue;
     if (isHostileSettlement(st, me)) {
       if (st.owner !== null && relation(s, me, st.owner) !== 'war') continue;
+      if (st.monastery && st.treasury < 20 && stat !== 'monasteries') continue;
       // Nobody goes twice to a house that has just been emptied, unless to stay there.
       if (st.sacked > 0 && st.treasury < 15 && (st.owner === null || !canColonize(a))) continue;
       let value = 10 + st.treasury + st.pop * 2 + (st.owner !== null ? 70 : 0) + (st.pop > 0 ? 0 : -30);
-      if (st.owner !== null && s.players[st.owner].capitalId === st.id) value += stat === 'capitalsTaken' ? 600 : wantsTowns(s, me) ? 0 : 90;
-      if (st.owner !== null && wantsTowns(s, me)) value += 250;
+      if (st.owner !== null && s.players[st.owner].capitalId === st.id) value += wantsSeatOf(s, me, st.owner) ? 600 : wantsTowns(s, me) ? 0 : 90;
+      if (st.owner !== null && countsForQuest(s, me, st)) value += 250;
+      if (stat === 'monasteries' && st.monastery && !p.quest.struck?.some((k) => k.holy && k.id === st.id)) value += 300;
       if (['raids', 'sacks', 'burns', 'battlesWon'].includes(stat ?? '')) value += 80;
-      if (towns.length < Math.min(t.land, 4 + s.turn / 6) && nearTown(st, 14)) value += 40;
+      // Good land close to home, and someone in the band who can plough: worth more than any chest.
+      if (!st.monastery && st.owner === null && towns.length < landWanted(s, me) && nearTown(st, 14)) value += canColonize(a) && a.units.length > 2 ? 110 : 30;
       // When the gods ask for a rival's seat, nobody waits for perfect odds.
-      const prize = stat === 'capitalsTaken' && st.owner !== null && s.players[st.owner].capitalId === st.id;
+      const prize = st.owner !== null && wantsSeatOf(s, me, st.owner) && s.players[st.owner].capitalId === st.id;
       weigh(st.x, st.y, value, care * (prize ? 0.8 : 1), prize);
-    } else if (st.owner === null && canColonize(a) && a.units.length >= 4) {
-      const land = stat === 'colonies' || o?.type === 'settlements' || o?.type === 'population' ? 160 : towns.length < t.land ? 70 : 25;
+    } else if (st.owner === null && canColonize(a) && a.units.length >= 3) {
+      const land = stat === 'colonies' || o?.type === 'settlements' || o?.type === 'population' || o?.type === 'dominion' ? 160 : towns.length < landWanted(s, me) ? 110 : 25;
       if (isFinite(costTo(st)) && !c.sent.has(idx(s, st.x, st.y))) list.push({ x: st.x, y: st.y, score: land / (6 + costTo(st)), goal: 'colonize' });
     }
   }
@@ -582,8 +676,12 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
     if (path) {
       if (unsafe(best.goal === 'gather' ? shortOf(path, 5) : path, best.goal !== 'gather')) continue;
       // At the gates, think the fight through before the horn is blown.
-      if (best.goal === 'attack' && dif.aiCaution < 1.5 && costTo(best) <= a.moves && best.need! > myPower * 0.45 && rehearse(s, a, best.x, best.y) < 0.6) continue;
-      if (best.goal === 'gather') mindOf(s, me).siege ??= { x: best.x, y: best.y, until: s.turn + (stat === 'capitalsTaken' ? 24 : 9) };
+      if (best.goal === 'attack' && dif.aiCaution < 1.5 && costTo(best) <= a.moves && best.need! > myPower * 0.45) {
+        // Those who have no other band to lose want to be surer.
+        const only = !others.some((f) => f.units.length >= WAR_BAND);
+        if (rehearse(s, a, best.x, best.y, only ? 6 : 3) < (only ? 0.8 : 0.6)) continue;
+      }
+      if (best.goal === 'gather') mindOf(s, me).siege ??= { x: best.x, y: best.y, until: s.turn + (wantsCapital(s, me) ? 24 : 9) };
       const i = idx(s, best.x, best.y);
       c.sent.set(i, (c.sent.get(i) ?? 0) + myPower);
       return best.goal === 'gather' ? { path: shortOf(path, 5), goal: 'gather' } : { path, goal: best.goal };

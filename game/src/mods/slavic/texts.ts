@@ -121,6 +121,9 @@ export const BARKS_BY_TYPE = {
   draugr: { start: ['Join… us…', 'Ssso cold…'], kill: ['One more under the mound…'] },
   wyrm: { start: ['*three heads hiss*', 'I take the left one! No, I do!'], kill: ['*burp* *burp* *burp*'] },
   giant: { start: ['Foo, foo! I smell living men!', 'Who has been ploughing on my back?'], kill: ['Hm. Crunchy.'], hurt: ['Was that a gnat?'] },
+  valkyrie: { start: ['One feather on the sill, and here I am.', 'Look up.'], kill: ['He never saw me.', 'Back to the clouds.'], hurt: ['My feathers!'] },
+  boarRider: { start: ['He only looks sleepy.', 'Do not run. He likes it when they run.'], kill: ['Good bear!', 'No honey for you.'], hurt: ['Now he is awake.'] },
+  stoneGuard: { start: ['*stone grinds on stone*'], kill: ['*crunch*'], hurt: ['*a pebble falls*'] },
   kraken: { start: ['*a whiskered mouth opens*'], kill: ['*gulp*'], hurt: ['*the water boils*'] },
 };
 

@@ -1,9 +1,11 @@
-// Diplomacy and honour: relations, trade, hostages, gifts and proposals.
+// Diplomacy: relations, trade, hostages, gifts and proposals.
 //
 // Relations start neutral. Attacking another chieftain's settlement means war (and costs
-// honour unless war was declared beforehand). Attacking the armies of a neutral chieftain
-// does not break neutrality. Peace must be offered and accepted; breaking it is shameful.
+// glory unless war was declared beforehand). Attacking the armies of a neutral chieftain
+// does not break neutrality, but it is shameful too. Peace must be offered and accepted; breaking it is worst of all.
 
+import { report } from './news';
+import { changeGlory, mending, SHAME, shameOf, standingOf } from './glory';
 import { economy } from './settlement';
 import type { Diplomacy, GameState, Relation } from './types';
 import { newId } from './world';
@@ -16,7 +18,6 @@ export const TRADE_NAMES = ['None', 'Limited', 'Partial', 'Full'] as const;
 /** Share of the two partners' combined tax income that each of them earns from trade. */
 export const TRADE_MULT = [0, 0.05, 0.1, 0.2];
 
-const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 export function newDiplomacy(n: number): Diplomacy {
@@ -48,10 +49,6 @@ function setRelation(s: GameState, a: number, b: number, r: Relation): void {
   if (r !== 'war') d.declaredWar[a][b] = d.declaredWar[b][a] = -1;
 }
 
-export function changeHonour(s: GameState, p: number, delta: number): void {
-  s.players[p].honour = clamp(s.players[p].honour + delta, 0, 100);
-}
-
 export function changeAttitude(s: GameState, ai: number, toward: number, delta: number): void {
   if (ai === toward) return;
   s.diplomacy.attitude[ai][toward] = clamp(s.diplomacy.attitude[ai][toward] + delta, -100, 100);
@@ -63,9 +60,9 @@ export function declareWar(s: GameState, a: number, b: number): string | null {
   const r = relation(s, a, b);
   if (r === 'war') return 'You are already at war.';
   const pa = s.players[a], pb = s.players[b];
-  if (r === 'peace') changeHonour(s, a, -15);
+  if (r === 'peace') changeGlory(s, a, -SHAME.endPeace);
   // Declaring war on the one who holds your son shames you both.
-  if (holdsHostage(s, b, a)) { changeHonour(s, a, -10); changeHonour(s, b, -5); }
+  if (holdsHostage(s, b, a)) { changeGlory(s, a, -SHAME.kinWar); changeGlory(s, b, -5); }
   setRelation(s, a, b, 'war');
   s.diplomacy.declaredWar[a][b] = s.turn;
   changeAttitude(s, b, a, -40);
@@ -78,9 +75,10 @@ export function declareWar(s: GameState, a: number, b: number): string | null {
 export function attackWarning(s: GameState, attacker: number, owner: number | null, kind: 'settlement' | 'army'): string | null {
   if (owner == null || owner === attacker) return null;
   const r = relation(s, attacker, owner);
-  const name = s.players[owner].name;
-  if (r === 'peace') return `You are at peace with ${name}. Attacking breaks the treaty (honour −25) and means war.`;
-  if (r === 'neutral' && kind === 'settlement') return `Attacking ${name}’s settlement without declaring war first is treachery (honour −15) and means war.`;
+  const name = s.players[owner].name, cost = (n: number) => shameOf(s.players[attacker], n);
+  if (r === 'peace') return `You are at peace with ${name}. Attacking breaks the treaty (glory −${cost(SHAME.oathbreaking)}) and means war.`;
+  if (r === 'neutral' && kind === 'settlement') return `Attacking ${name}’s settlement without declaring war first is treachery (glory −${cost(SHAME.treachery)}) and means war.`;
+  if (r === 'neutral') return `You are not at war with ${name}. Falling upon their warriors unannounced is shameful (glory −${cost(SHAME.ambush)}). Declare war first.`;
   return null;
 }
 
@@ -90,20 +88,23 @@ export function onAttack(s: GameState, attacker: number, owner: number | null, k
   const r = relation(s, attacker, owner);
   const pa = s.players[attacker];
   if (r === 'peace') {
-    changeHonour(s, attacker, -25);
+    changeGlory(s, attacker, -SHAME.oathbreaking);
     setRelation(s, attacker, owner, 'war');
     s.diplomacy.declaredWar[attacker][owner] = s.turn;
     changeAttitude(s, owner, attacker, -60);
     for (const o of s.players) if (o.alive && o.id !== attacker) changeAttitude(s, o.id, attacker, -10);
     report(s, owner, `${pa.name} has broken the peace and attacked you!`);
   } else if (r === 'neutral' && kind === 'settlement') {
-    changeHonour(s, attacker, -15);
+    changeGlory(s, attacker, -SHAME.treachery);
     setRelation(s, attacker, owner, 'war');
     s.diplomacy.declaredWar[attacker][owner] = s.turn;
     changeAttitude(s, owner, attacker, -45);
     report(s, owner, `${pa.name} has attacked you without warning. It is war!`);
+  } else if (r === 'neutral') {
+    changeGlory(s, attacker, -SHAME.ambush);
+    changeAttitude(s, owner, attacker, -25);
   } else {
-    changeAttitude(s, owner, attacker, r === 'war' ? -5 : -15);
+    changeAttitude(s, owner, attacker, -5);
   }
 }
 
@@ -146,7 +147,7 @@ export function lowerTrade(s: GameState, from: number, to: number): string | nul
   const d = s.diplomacy;
   if (d.trade[from][to] <= 0) return 'There is no trade to lower.';
   d.trade[from][to] = d.trade[to][from] = d.trade[from][to] - 1;
-  changeHonour(s, from, -2);
+  changeGlory(s, from, -SHAME.lessTrade);
   changeAttitude(s, to, from, -8);
   report(s, to, `${s.players[from].name} has cut down the trade with you.`);
   return null;
@@ -161,7 +162,7 @@ export function strength(s: GameState, p: number): number {
 /** Would computer player `ai` accept this offer from `from`? */
 export function aiAccepts(s: GameState, ai: number, from: number, kind: 'peace' | 'trade' | 'tribute', hostage: boolean): boolean {
   if (kind === 'tribute') return s.players[ai].gold > 60 && strength(s, from) > strength(s, ai) * 1.6;
-  let score = attitude(s, ai, from) + (s.players[from].honour - 50) / 2;
+  let score = attitude(s, ai, from) + standingOf(s.players[from]) / 2;
   if (kind === 'peace') {
     if (hostage) score += 25;
     if (strength(s, ai) < strength(s, from)) score += 15;
@@ -232,7 +233,7 @@ function answerTribute(s: GameState, from: number, to: number, amount: number, a
     report(s, from, `${pt.name} paid you a tribute of ${amount} gold.`);
   } else {
     changeAttitude(s, from, to, -15);
-    changeHonour(s, to, 1);
+    changeGlory(s, to, 1);
     if (pf.mind) pf.mind.refused[to] = s.turn;
     report(s, from, `${pt.name} refused to pay you tribute.`);
   }
@@ -275,7 +276,7 @@ export function giftDaughter(s: GameState, from: number, to: number): string | n
   const dowry = Math.floor(pf.gold * 0.1);
   s.players[to].gold += dowry;
   changeAttitude(s, to, from, 20);
-  changeHonour(s, from, 2);
+  changeGlory(s, from, 2);
   report(s, to, `${pf.name} gives you a daughter in marriage, with a dowry of ${dowry} gold.`);
   return null;
 }
@@ -296,7 +297,7 @@ export function executeHostage(s: GameState, holder: number, of: number): string
   s.diplomacy.hostages.splice(i, 1);
   // Justified only if the hostage's father started a war against you.
   const theyBrokeFaith = relation(s, holder, of) === 'war' && s.diplomacy.declaredWar[of][holder] >= 0;
-  if (!theyBrokeFaith) changeHonour(s, holder, -20);
+  if (!theyBrokeFaith) changeGlory(s, holder, -SHAME.hostage);
   changeAttitude(s, of, holder, -60);
   for (const o of s.players) if (o.alive && o.id !== holder && o.id !== of && !theyBrokeFaith) changeAttitude(s, o.id, holder, -10);
   report(s, of, `${s.players[holder].name} has put your son to death!`);
@@ -315,7 +316,7 @@ export function tradeSources(s: GameState, p: number): { name: string; amount: n
 export const tradeIncome = (s: GameState, p: number): number => tradeSources(s, p).reduce((n, t) => n + t.amount, 0);
 
 /**
- * Honour grows by 1 a year while you keep at least one peace treaty, up to 60 plus 10 for
+ * Glory grows by 1 a month while you keep at least one peace treaty, up to 60 above your deeds and 10 more for
  * each peace you keep. Trade alone does not make a chieftain honourable. Grudges fade slowly.
  */
 export function yearlyDiplomacy(s: GameState, p: number): void {
@@ -326,5 +327,5 @@ export function yearlyDiplomacy(s: GameState, p: number): void {
     const att = s.diplomacy.attitude[p][o.id];
     if (att !== 0) s.diplomacy.attitude[p][o.id] = att - Math.sign(att);
   }
-  if (peaces && s.players[p].honour < 60 + 10 * peaces) changeHonour(s, p, 1);
+  if (mending(s.players[p], peaces)) changeGlory(s, p, 1);
 }

@@ -236,7 +236,7 @@ describe('after a sack', () => {
 });
 
 describe('ships left on land', () => {
-  it('a group leaves its ship, walks on faster, and a group of its people takes it up again; a foe burns one left alone', async () => {
+  it('a group leaves its ship, walks on faster, and a group of its people takes it up again; a foe takes one left alone', async () => {
     const { newGame } = await import('./newGame');
     const { leaveShip, takeShip, beachedAt } = await import('./ships');
     const { moveArmy, splitArmy } = await import('./actions');
@@ -267,8 +267,9 @@ describe('ships left on land', () => {
     s.armies.push(foe);
     s.players[1].explored.fill(1);
     moveArmy(s, foe.id, [{ x: 20, y: 20, cost: 2 } as never]);
-    expect(beachedAt(s, 20, 20)).toHaveLength(0);
-    expect(s.reports[0].join(' ')).toMatch(/burned a ship/);
+    expect(beachedAt(s, 20, 20, 0)).toHaveLength(0);
+    expect(beachedAt(s, 20, 20, 1)).toHaveLength(1);
+    expect(s.reports[0].join(' ')).toMatch(/took a ship of yours/);
   });
 
   it('two groups with ships joining on land keep one and leave the other on the shore', async () => {

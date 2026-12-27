@@ -2,17 +2,17 @@
 
 export const RU_EVENTS: Record<string, string> = {
   // ─── Short words for what a choice brings ───
-  'honour': 'честь', 'nothing': 'ничего', 'gold': 'золото', 'who knows': 'как знать', 'warriors': 'воины', 'more people': 'больше людей', 'a treasure': 'сокровище', 'goodwill': 'расположение',
+  'glory': 'слава', 'nothing': 'ничего', 'gold': 'золото', 'who knows': 'как знать', 'warriors': 'воины', 'more people': 'больше людей', 'a treasure': 'сокровище', 'goodwill': 'расположение',
   'some will leave': 'кто-то уйдёт', 'some will die': 'кто-то умрёт', 'most will live': 'большинство выживет', 'nobody leaves': 'никто не уйдёт',
-  'gold, at the price of honour': 'золото ценой чести', 'honour, and perhaps a warrior': 'честь и, может быть, воин',
+  'gold, at the price of glory': 'золото ценой славы', 'glory, and perhaps a warrior': 'слава и, может быть, воин',
   'laughter, and an offended neighbour': 'смех и обиженный сосед', 'he will tell of it': 'он об этом расскажет',
   'a treasure, or worse': 'сокровище или что похуже', 'he may be back in half a year with twice as much': 'может вернуться через полгода с двойной прибылью',
-  'honour and a volunteer': 'честь и доброволец', 'honour, and an angry neighbour': 'честь и рассерженный сосед', 'a grateful neighbour, at the price of honour': 'благодарный сосед ценой чести',
-  'what lies around the hall of {rival}': 'что лежит вокруг чертога ({rival})', 'a hero may join': 'может прийти герой', 'honour, one way or the other': 'честь: прибудет или убудет',
-  'pelts, with luck': 'шкуры, если повезёт', 'a hungry spring': 'голодная весна', 'goodwill and honour': 'расположение и честь', 'a small offence': 'небольшая обида',
+  'glory and a volunteer': 'слава и доброволец', 'glory, and an angry neighbour': 'слава и рассерженный сосед', 'a grateful neighbour, at the price of glory': 'благодарный сосед ценой славы',
+  'what lies around the hall of {rival}': 'что лежит вокруг чертога ({rival})', 'a hero may join': 'может прийти герой', 'glory, one way or the other': 'слава: прибудет или убудет',
+  'pelts, with luck': 'шкуры, если повезёт', 'a hungry spring': 'голодная весна', 'goodwill and glory': 'расположение и слава', 'a small offence': 'небольшая обида',
 
   // ─── What came of it ───
-  'honour {n}': 'честь {n}',
+  'glory {n}': 'слава {n}',
   '{n} families come to {place}': 'В поселение {place} {n|приходит|приходят|приходят} {n} {n|семья|семьи|семей}',
   '{place} loses {n} families': 'Поселение {place} теряет {n} {n|семью|семьи|семей}',
   '{n} gold gone from the storehouse': 'Из кладовой пропало {n} золота',
@@ -176,6 +176,6 @@ export const RU_EVENTS: Record<string, string> = {
   'Monsters ({name}) broke into {place}: {n1} families are dead and {n2} gold is gone. Whoever finds their den will find it there.': 'Чудовища ({name}) ворвались в поселение {place}. Погибло семей: {n1}, пропало золота: {n2}. Кто найдёт их логово, найдёт и золото.',
   '{place} stood fast against the monsters ({name}) and killed them all: +{n} gold from their hoard.': 'Поселение {place} выстояло против чудовищ ({name}) и перебило их всех: +{n} золота из их клада.',
   '{place} stood fast against the monsters ({name}), and they slunk away.': 'Поселение {place} выстояло против чудовищ ({name}), и они убрались прочь.',
-  'They are abroad, and take what they find. Stopping them brings honour': 'Они вышли на охоту и берут всё, что найдут. Остановить их — дело чести',
+  'They are abroad, and take what they find. Stopping them brings glory': 'Они вышли на охоту и берут всё, что найдут. Кто их остановит, добудет славу',
   'Now and then hunger drives them out of their lair': 'Порой голод гонит их из логова',
 };

@@ -13,15 +13,16 @@ import { lairTexts } from '../core/lairs';
 import { encounterTexts } from '../core/encounters';
 import { roamingTexts } from '../core/roaming';
 import { eventTexts } from '../content/events';
+import { EUROPE_TOWNS } from '../core/europe';
 import { MONTH_NOTES, MONTHS } from '../core/calendar';
 import { UNITS } from '../data/units';
 import { TERRAIN } from '../data/terrain';
 import { BUILDINGS } from '../core/building';
+import { DEFAULT_NAMES, PATHS } from '../core/newGame';
 import { DIFFICULTIES } from '../data/difficulty';
 import { SPELLS } from '../data/spells';
 import { POWERS } from '../data/powers';
 import { SIZE_NAMES } from '../core/settlement';
-import { DEFAULT_NAMES, PATHS } from '../core/newGame';
 import { VICTORY_INFO } from '../core/actions';
 import { TITLES } from '../core/score';
 import { RIVAL_WORDS, TEMPERS } from '../content/rivals';
@@ -105,7 +106,7 @@ describe('The Slavic tale', () => {
   it('is told without the gods and words of the North', async () => {
     const north = /\b(Odin|Thor|Freya|Freyr|Loki|Hel|Asgard|Midgard|Valhalla|Valkyr\w*|Norns?|jarls?|skalds?|longships?|runes?|Vikings?|sagas?|elf|elves|jotuns?|J\u00f6tnar|\u00c6sir|Vanir|Dvergar|trolls?|draugr|berserkers?|Ragnar\u00f6k|Yggdrasil|dwar(f|ves))\b/i;
     await inTale('en', () => expect(texts().map((x) => translate(x)).filter((x) => north.test(x))).toEqual([]));
-    const polnoch = /(?<!\p{L})(Один(а|у|ом)(?!\p{L})|Тор(?!\p{L})|Фрей|Локи|Асгард|Вальхалл|валькири|норн|ярл|скальд|драккар|рун(а|ы|ный)|викинг|саг(а|и|у)|альв|ётун|цверг|тролл|драуг|берсерк)/iu;
+    const polnoch = /(?<!\p{L})(Один(а|у|ом)(?!\p{L})|Тор(?!\p{L})|Фрей|Локи|Асгард|Вальхалл|валькири|норн|ярл|скальд|драккар|рун(а|ы|ный)|викинг|саг(а|и|у)|альв|ётун|цверг|тролл|драуг(?!л)|берсерк)/iu;
     await inTale('ru', () => expect(texts().map((x) => translate(x)).filter((x) => polnoch.test(x))).toEqual([]));
   });
 
@@ -116,5 +117,32 @@ describe('The Slavic tale', () => {
     expect(translate('Slavic tale')).toBe('Славянская быль');
     await i18n.setLang('en');
     expect(translate('The skalds will sing of Bjorn.')).toBe('The skalds will sing of Bjorn.');
+  });
+});
+
+describe('The Tale of Arda', () => {
+  const inTale = async (l: 'en' | 'ru', fn: () => void) => { await i18n.setLang(l); useMod('arda'); try { fn(); } finally { useMod(BASE); await i18n.setLang('en'); } };
+  const texts = () => [...new Set([...allTexts(), ...EUROPE_TOWNS.map((x) => x.name), ...DEFAULT_NAMES, FILM.title, FILM.aria, FILM.year.replace('{year}', '2950'), FILM.dream, FILM.thunder, FILM.quest])];
+
+  it('has every text in Russian', () => inTale('ru', () => {
+    expect(texts().filter((x) => /[A-Za-z]{2}/.test(translate(x).replace(/\{\w+\}/g, '')))).toEqual([]);
+    expect(translate('Ecthelion of the Edain, path of the white tree, has laid a hand on cold iron and sworn. “The beacons are lit; saddle the horses.”'))
+      .toBe('Эктелион из рода эдайн, путь Белого Древа, кладёт руку на холодное железо и клянётся. «Маяки горят, седлайте коней.»');
+    expect(translate('5 Eagle-riders')).toBe('5 орлиных всадников');
+    expect(translate('Your captain attacks their cave-troll.')).toBe('Ваш полководец атакует их пещерного тролля.');
+    expect(translate('You need a longship to cross the sea.')).toBe('Чтобы пересечь море, нужен корабль.');
+    expect(translate('Plunder 3 different monasteries (raid, sack or burn)')).toBe('Разграбить 3 разных храма (набег, разорение или огонь)');
+    expect(translate('The skalds say Dáin has won the favour of Aulë.')).toContain('Менестрели');
+  }));
+  it('is told without the gods and words of the North, and without the plot of the books', async () => {
+    const north = /\b(Odin|Thor|Freya|Freyr|Loki|Hel|Asgard|Midgard|Valhalla|Valkyr\w*|Norns?|jarls?|skalds?|longships?|runes?|Vikings?|sagas?|jotuns?|J\u00f6tnar|\u00c6sir|Vanir|Dvergar|draugr|berserkers?)\b/i;
+    const plot = /\b(Frodo|Bilbo|Aragorn|Strider|Legolas|Gimli|Gollum|the Ring|One Ring|Ring-bearer|Fellowship)\b/;
+    await inTale('en', () => {
+      const all = texts().map((x) => translate(x));
+      expect(all.filter((x) => north.test(x))).toEqual([]);
+      expect(all.filter((x) => plot.test(x))).toEqual([]);
+    });
+    const sever = /(?<!\p{L})(Один(а|у|ом)(?!\p{L})|Тор(?!\p{L})|Фрей|Локи|Асгард|Вальхалл|валькири|норн|ярл|скальд|драккар|рун(а|ы|ный)|викинг|саг(а|и|у)|альв|ётун|цверг|драуг(?!л)|берсерк)/iu;
+    await inTale('ru', () => expect(texts().map((x) => translate(x)).filter((x) => sever.test(x))).toEqual([]));
   });
 });

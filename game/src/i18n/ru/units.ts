@@ -1,6 +1,6 @@
 // Warriors and monsters in Russian, with the forms the sentences need:
 // [one, of one / two to four (genitive singular), five or more (genitive plural), many (nominative plural)].
-// Every unit here is a masculine living being, so its accusative is its genitive.
+// Every unit here but the valkyrie is a masculine living being, so its accusative is its genitive.
 
 import '../../data/units';
 import type { UnitDef } from '../../data/units';
@@ -27,6 +27,9 @@ const FORMS: Record<UnitType, Forms> = {
   ogre: ['огр', 'огра', 'огров', 'огры'],
   fireGiant: ['огненный великан', 'огненного великана', 'огненных великанов', 'огненные великаны'],
   frostGiant: ['инеистый великан', 'инеистого великана', 'инеистых великанов', 'инеистые великаны'],
+  valkyrie: ['валькирия', 'валькирии', 'валькирий', 'валькирии'],
+  boarRider: ['наездник на вепре', 'наездника на вепре', 'наездников на вепрях', 'наездники на вепрях'],
+  stoneGuard: ['каменный страж', 'каменного стража', 'каменных стражей', 'каменные стражи'],
   seaWizard: ['морской колдун', 'морского колдуна', 'морских колдунов', 'морские колдуны'],
   windWizard: ['колдун ветров', 'колдуна ветров', 'колдунов ветров', 'колдуны ветров'],
   fireWizard: ['колдун огня', 'колдуна огня', 'колдунов огня', 'колдуны огня'],
@@ -78,5 +81,9 @@ export function unitEntries(mod?: string, own: Partial<Record<UnitType, Forms>> 
     d[`Give to the ${u.name}`] = `Отдать: ${one}`;
     d[`The ${u.name} takes it up`] = `Берёт: ${one}`;
   }
+  // The one woman among them has forms of her own.
+  if (own.valkyrie?.[0] === 'валькирия') Object.assign(d, {
+    'your valkyrie': 'ваша валькирия', 'acc:your valkyrie': 'вашу валькирию', 'acc:their valkyrie': 'их валькирию', 'acc:valkyrie': 'валькирию',
+  });
   return d;
 }

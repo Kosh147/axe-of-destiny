@@ -2,8 +2,10 @@
 // what follows from each choice are in content/events.ts. A human is asked at the start of the month; a computer
 // chieftain decides at once.
 
+import { report } from './news';
 import { EVENTS, type Effects, type EventDef, type Outcome } from '../content/events';
-import { changeAttitude, changeHonour } from './diplomacy';
+import { changeAttitude } from './diplomacy';
+import { changeGlory } from './glory';
 import { disc, idx, neighbors } from './grid';
 import { hoardTreasure } from './lairs';
 import { extendedRules } from './quests';
@@ -15,8 +17,6 @@ import { HERO_OF_PATH, UNITS } from '../data/units';
 
 /** Months of quiet after an event, and the chance of the next in each month after that. */
 const REST = 4, CHANCE = 0.2, FROM_TURN = 5;
-
-const report = (s: GameState, p: number, msg: string) => (s.reports[p] ??= []).push(msg);
 
 /** Sums grow with the realm, so that they still matter to the mighty. */
 export function eventGold(s: GameState, player: number, n: number): number {
@@ -59,7 +59,7 @@ export const eventText = (s: GameState, e: PendingEvent, text: string): string =
   text.replaceAll('{place}', settlementById(s, e.place)?.name ?? '').replaceAll('{rival}', s.players[e.rival].name);
 
 /** What the computer thinks a turn of events is worth, in gold. */
-const worth = (e: Effects = {}): number => (e.gold ?? 0) + (e.honour ?? 0) * 9 + (e.pop ?? 0) * 500 - (e.store ?? 0) * 60 + (e.treasure ? 130 : 0)
+const worth = (e: Effects = {}): number => (e.gold ?? 0) + (e.glory ?? 0) * 9 + (e.pop ?? 0) * 500 - (e.store ?? 0) * 60 + (e.treasure ? 130 : 0)
   + (e.goodwill ?? 0) * 1.5 + (e.join ? e.join[1] * (UNITS[e.join[0]].hero ? 160 : 35) : 0) + (e.land ? 25 : 0) - (e.wakes ? 90 : 0) - (e.daughter ? 40 : 0)
   + (e.venture ? e.venture.gold * e.venture.chance : 0);
 
@@ -90,7 +90,7 @@ function apply(s: GameState, p: Player, e: PendingEvent, f: Effects, cost: numbe
   const st = settlementById(s, e.place), said: string[] = [];
   if (cost) said.push(`−${cost} gold`);
   if (f.gold) { const n = eventGold(s, p.id, f.gold); p.gold += n; said.push(`+${n} gold`); }
-  if (f.honour) { changeHonour(s, p.id, f.honour); said.push(`honour ${f.honour > 0 ? '+' : '−'}${Math.abs(f.honour)}`); }
+  if (f.glory) { changeGlory(s, p.id, f.glory); said.push(`glory ${f.glory > 0 ? '+' : '−'}${Math.abs(f.glory)}`); }
   if (f.pop && st) {
     const n = Math.max(1, Math.round(st.pop * Math.abs(f.pop)));
     st.pop = Math.max(1, st.pop + (f.pop > 0 ? n : -n));

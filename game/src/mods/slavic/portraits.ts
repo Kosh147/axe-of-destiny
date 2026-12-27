@@ -98,6 +98,18 @@ export const BEASTS = { firebird, gamayun, zmey: zmey('#3f7a3a', '#d9c060'), yud
 // ─── The gods ──────────────────────────────────────────────────────────────
 
 export const PORTRAITS: Record<string, Spec> = {
+  'Lybed': { f: true, young: true, hair: 'blond', style: 'braids', head: 'kokoshnik', cloak: '#dfe8ee', robe: '#2a6a8a', hold: 'wave', scene: 'sea' },
+  'Alyosha': { young: true, hair: 'blond', beard: 'none', head: 'shishak', mail: true, robe: '#a8322a', cloak: '#2a5a7a', hold: 'gusli', scene: 'war' },
+  'Vseslav': { hair: 'black', style: 'long', beard: 'fork', eye: 'glow', head: 'furcap', cloak: '#4a4a56', robe: '#3a1f3a', hold: 'moon', extra: 'wolves', scene: 'night' },
+  'Berehynia': { f: true, hair: 'brown', style: 'braids', head: 'kokoshnik', cloak: '#f0e8dc', robe: '#b8322a', hold: 'tree', scene: 'meadow' },
+  'Lel': { young: true, hair: 'gold', style: 'long', beard: 'none', head: 'garland', robe: '#f0ead8', cloak: '#6a9a4a', hold: 'horn', scene: 'meadow' },
+  'Lada': { f: true, young: true, hair: 'gold', style: 'braids', head: 'garland', cloak: '#e8a0b0', robe: '#c83a4a', hold: 'bird', scene: 'sun' },
+  'Kikimora': { f: true, old: true, skin: 'moss', hair: 'grey', style: 'wild', eye: 'glow', head: 'hood', cloak: '#3a3a30', robe: '#5a5240', hold: 'distaff', scene: 'hel' },
+  'Poludnitsa': { f: true, young: true, skin: 'pale', hair: 'white', style: 'long', eye: 'glow', head: 'garland', robe: '#f6f2e4', cloak: '#e8d8a0', hold: 'wheat', scene: 'sun' },
+  'Idolishche': { skin: 'moss', hair: 'black', style: 'none', beard: 'fork', head: 'crown', robe: '#7a4a1a', cloak: '#5a2a1a', hold: 'cup', scene: 'fire' },
+  'Volot': { race: 'giant', old: true, skin: 'stone', hair: 'grey', style: 'long', beard: 'long', eye: undefined, head: 'none', robe: '#5a5a44', hold: 'staff', scene: 'cave' },
+  'Kitovras': { hair: 'brown', style: 'wild', beard: 'long', head: 'crown', robe: '#6a4a2a', cloak: '#a8322a', hold: 'hammer', scene: 'forge' },
+  'Indrik': { old: true, skin: 'deep', hair: 'white', style: 'long', beard: 'long', eye: 'glow', head: 'horns', robe: '#2a4a5a', cloak: '#8fb0bc', hold: 'wave', scene: 'cave' },
   // Men
   'Kiy': { hair: 'brown', beard: 'long', head: 'crown', robe: '#8a2a22', cloak: '#3a4a7a', hold: 'sword', scene: 'sun' },
   'Grey Wolf': { beast: 'wolf', scene: 'night' },

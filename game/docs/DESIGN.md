@@ -13,7 +13,7 @@
 1. **The gods are the win condition, not the empire.** You win by completing quests for the gods. Conquest is only one tool.
 2. **Raid, don't hold.** Early on you hit coastal villages from a longship and leave before the militia recovers. Holding land comes later.
 3. **Four paths to glory.** Each player follows a *Path* (family of gods) with its own quests, rewards, special troops and final goal.
-4. **Honour matters.** Treaties, hostages, daughters given in marriage and oaths broken all shape diplomacy and quest difficulty.
+4. **Glory matters.** Treaties, hostages, daughters given in marriage and oaths broken all shape diplomacy and quest difficulty.
 5. **Easy to start, rich over time.** Version 0.1 is small. All content is data-driven so that lore, quests and features can be added without touching the core rules.
 
 ## 2. Core loop
@@ -186,9 +186,13 @@ Only Viking **swordsmen** and **archers** can become colonists. Each one becomes
 A group crosses the sea without a ship only if everyone in it can. Krakens and storms trouble only ships.
 
 ### Recruiting
-- Volunteers gather in your **capital** (0.32, `src/core/volunteers.ts`, both rulesets, as the original's manual has it: "heroes are scarce"). At most 3 + families/40 wait, wizards and heroes apart. Each month 0.35 + families/200 come, times honour and glory (at most 2.5). A battle won against two foes or more brings one more half of the time; raids and burnings as before.
-- **Heroes:** one comes the month after a hero of yours has fallen, or rarely (15% a month with none, 6% and falling with some). Never more than one waits.
+- Volunteers gather in your **capital** (0.32, `src/core/volunteers.ts`, both rulesets, as the original's manual has it: "heroes are scarce"). At most 3 + families/40 wait, wizards and heroes apart. Each month 0.35 + families/200 come, times glory (0.6 for the shamed to 1.8). A battle won against two foes or more brings one more half of the time; raids and burnings as before.
+- **Heroes:** one comes the month after a hero of yours has fallen, 35% a month when there is none, and 20% / (1 + heroes alive) otherwise (0.34; 15% and 6% before). Never more than one waits.
 - The top bar shows families in all settlements and volunteers waiting; the Next army button counts the groups that can still move, and **Move all** (A) those with marching orders. It sends them on one after another, and stops where one meets a foe, a wild encounter or an empty site.
+- **News (0.33, `src/core/news.ts`, `src/ui/newsView.ts`):** a line may carry its place. Names of known places and of treasures on the ground can be clicked; other chieftains show colour and people. The News button (E) shows the month's news again.
+- **Rivals' turns (0.33):** `aiTurn` is a generator of moves and attacks. The map follows bands in sight (a setting; a click skips), and an attacked player may defend on the battlefield.
+- **Captured ships (0.33):** a ship whose crew falls, or that lies unguarded, goes to the winner.
+- **The last quest (0.33):** for every Path, two thirds of all settlements that can be ruled, or the capital of every living rival. "Bring down a rival" asks for a capital or 4 settlements of 25 families or more. Four quests ask for monasteries, each house counted once; new ones are founded if too few stand. Quests give fewer items and more warriors: Valkyrie, Boar-rider and Stone Guardian come only from the gods.
 - **Relics (0.32):** what the fallen carried lies where they died: on the tile they attacked from if they were beaten off. The report and the outcome window name it, and a chest marks it on the map.
 - **Music of the peoples (0.32):** `CUES` in `src/audio/music.ts` may hold `<event>.<path>`, such as `victory.vanir`; `cueFor` falls back on the common cue.
 - You pay gold to hire them. New troops gather in the capital in a group of their own with no movement until next month (0.21), so warriors already waiting there are not held back.
@@ -201,14 +205,14 @@ Battles are fought on a tactical screen (`src/core/battle.ts` for the rules, `sr
 - **Deployment:** attackers start on the left, with melee units in the front line and shooters behind. Defenders start on the right and are drawn up the same way.
 - **Turn order:** defenders act first. Each round, every unit does one thing: moves one square (8 ways), strikes an adjacent enemy, shoots, uses a charm, waits, or flees.
 - **Melee:** the attacker strikes 3 times and the defender twice, alternating until one falls. Magic weapons can add strikes.
-- **Classic walls (open gateways):** in Classic the wall has the same gateways (one in a palisade, two in stone walls), but they are open gaps: there are no gates to batter and no climbing. The defenders' warriors hold the gateways and their archers shoot over the wall. Defenders never sit still to be shot: after a few volleys from archers they cannot match, or about eight volleys of any kind, they **march out and charge** if they are strong enough to close (both rulesets).
-- **Ladders (Extended):** an attacking warrior next to the wall may also try to scale it. The climb fails, losing the turn, with chance 0.35 + the wall's cover (50% up a palisade, 65% up stone). The computer weighs a climb against battering a gate.
+- **Classic walls (open gateways):** in Classic the wall has the same gateways (one in a palisade, two in stone walls), but they are open gaps: there are no gates to batter. The defenders' warriors hold the gateways and their archers shoot over the wall. Defenders never sit still to be shot: after a few volleys from archers they cannot match, or about eight volleys of any kind, they **march out and charge** if they are strong enough to close (both rulesets).
+- **No ladders for the attackers (0.34):** until 0.33 they could scale the wall in Extended, which looked like walking through it. Now a wall is entered only by a broken gate. (Defenders who march out in Classic may still leave a ladder of their own behind.)
 - **Walls and gates (Extended):** a settlement's wall stands between columns 8 and 9. It can only be crossed straight through a **gate**: a palisade has one gate (the middle row), stone walls have two. Warriors can still strike across the wall, and shooters fire over it. The battle AI finds its way to the gates.
 - **Battlefields (0.29, `src/core/field.ts`, drawn in `src/render/fieldArt.ts`):** the land decides the field. Meadow: open, with a few bushes and a patch of tall grass. Forest: many trees and undergrowth. Hills: ridges. Mountains: a pass between cliffs. Tundra: pools of thin ice and snowdrifts. Where a river runs, a stream crosses the field with three fords, one of them a bridge if a road is there; not before walls. Nobody enters trees, rocks or water, but arrows fly over them. Every field can be crossed.
   - **Footing (Extended only):** from high ground +1 to blows and shots against those below; in cover, arrows from afar hit 25% less often (sorcery does not care).
 - **Sieges (0.29, both rulesets):** a strong place can be taken by one group after another. After an assault that is beaten off, the defenders' wounds stay open, nobody joins them and broken gates stay broken for as long as any army of the attacker stands beside the place (`besieged` in `world.ts`). Once they are gone, it mends as usual. After a lost assault the game offers to send in the next group at once.
 - **Castle trophies (0.29):** whoever beats a manned castle carries off 75 gold for each level and 12 for each man (60 and 10 before 0.32) of its garrison.
-- **Walls are crossed straight (0.29, both rulesets):** no diagonal step leads into, out of or along the wall, so nobody cuts the corner beside a gateway. A climber goes up his ladder and leaps onto the wall. A retreating warrior looks for the way out through the gateways.
+- **Walls are crossed straight (0.29, both rulesets):** no diagonal step leads into, out of or along the wall, so nobody cuts the corner beside a gateway. A retreating warrior looks for the way out through the gateways.
 - **Range display:** selecting or hovering a shooter shades the squares it can reach.
 - **Ranged:** range comes from the unit type. A shot needs line of sight, and any unit standing in between blocks it. **Wooden walls** reduce the chance to hit defenders by 15% and **stone walls** by 30%.
 - **Flee:** attacking units standing on the left edge can flee and survive. Defenders cannot flee.
@@ -255,12 +259,14 @@ Implemented in `src/core/building.ts`.
 | Vanir | Njörd | Rule 12 settlements |
 | Jotnar | Surt | Burn 10 settlements (Ragnarök) |
 | Dvergar | Mótsognir | Hold 4,000 gold |
-- A tier opens only when **every god of the tiers below** is satisfied (0.21). Where a kind of task comes back higher up the tree it always asks for more; a test checks this. Each quest is worth **victory points** according to its tier.
+- A tier opens only when **every god of the Path's own people on the tiers below** is satisfied (0.34; every god from 0.21 to 0.33). The gods of other peoples at the sides are optional: they give gifts and glory, and nothing waits for them (`optionalQuest`). Where a kind of task comes back higher up the tree it always asks for more; a test checks this. Each quest is worth **victory points** according to its tier.
 - You have **one active quest at a time**. You pick it at the start of a turn, and it is checked at the end of the turn.
 - Some gods appear in several Paths (e.g. Tyr, Thor, Frigg, Hermod) but give Path-specific rewards.
 - **Rewards follow the original's table:** a god gives the Path's own warriors (berserkers for Men, elf archers for Elves, trolls for Giants, dwarves for Dwarves) and heroes, never common troops.
 - **Wizards are rare:** only a tier-5 quest from a neighbouring people's god unlocks them, as Saga did in the original (Men: Freya, who taught seidr to the Aesir; Elves: Mímir; Giants: Odin the Wanderer; Dwarves: Freya of the Brisingamen).
-- Each tree has three gods from each of its two neighbouring peoples (0.16 added Skadi to the Men's, Gymir to the Elves', Fjalar to the Giants' and Odin to the Dwarves').
+- **One god, one tier (0.34):** a god stands on the same tier in every tree, and the god of a last quest appears in no other. A test checks all three games. Quests whose god stood too high or too low passed to another of the same people (Odin's for the Dwarves to Bragi, for the Giants to Mímir), and old saves are renamed (`QUESTS_PASSED_ON`).
+- **25 quests for Men, 21 for the others (0.34; 22 and 18 before):** the new ones ask among other things for three heroes to lead, and seven of the twelve send heroes. Every tree now gives at least five.
+- Each tree has three or four gods from each of its two neighbouring peoples (0.16 added Skadi to the Men's, Gymir to the Elves', Fjalar to the Giants' and Odin to the Dwarves').
 
 ### Quest data model
 Quests are **data, not code**: typed entries in `src/content/quests.ts`, which `src/core/quests.ts` evaluates.
@@ -303,30 +309,30 @@ do: showSaga(text) | grant(reward) | spawn(units, at) | setFlag | startQuest
 ```
 Future lore campaigns (sagas) are bundles of events plus dialogue. **They are content packs that need no engine changes.**
 
-## 10. Diplomacy and honour
+## 10. Diplomacy and glory
 Implemented in `src/core/diplomacy.ts`; open the screen with **D** or the Diplomacy button.
 
 - **Relations:** each pair of chieftains is at *war*, *neutral* (the default) or *peace*.
 - **Attacks:**
-  - Attacking a neutral chieftain's **settlement** starts a war. Without a declaration first, it is treachery: honour −15.
+  - Attacking a neutral chieftain's **settlement** starts a war. Without a declaration first, it is treachery: glory −15.
   - Attacking only their **armies** does not start a war, but makes them angry.
-  - Breaking a **peace** treaty costs honour −25, and every other chieftain thinks less of you.
+  - Breaking a **peace** treaty costs glory −25, and every other chieftain thinks less of you.
   - The attack dialog warns you before any of these.
 - **Peace:** must be offered and accepted. You can offer one of your sons as a **hostage** to guarantee it.
 - **Trade:** None, Limited, Partial or Full. Each level earns both partners 5%, 10% or 20% of their combined taxes every year. Trade without a peace treaty stops at Partial, and war ends it.
-- **Gifts:** gold, or a daughter in marriage (her dowry is 10% of your gold, and you gain honour +2).
+- **Gifts:** gold, or a daughter in marriage (her dowry is 10% of your gold, and you gain glory +2).
 - **Barter and gifts (0.30, `src/core/deals.ts`, both rulesets, as in the original):** gold, a treasure, maps of the known lands, a daughter, a declaration of war on a third chieftain, peace and a step more trade, in any mixture on either side. If nothing is asked, it is a gift. The window foretells how a computer chieftain will answer (`dealScore`, in gold). Whoever is asked for magic chooses which piece to part with. Nobody can be paid to attack someone far stronger or to break a sworn truce.
 - **Ultimatums (0.30):** the same demands under threat of less trade, war, or a hostage's death. A refusal carries the threat out at once. One a year to each rival.
 - **Events (0.31, `src/content/events.ts`, `src/core/events.ts`, Extended only):** from the fifth month on, and never sooner than four months after the last, something may happen in a settlement of yours (one chance in five each month) and ask for a decision: a thin harvest, a wreck, a wandering smith, a suitor. Each choice names its price and what may come of it; at least one costs nothing. Sums grow with the realm. None of the last nine returns. Computer chieftains get the same events and choose at once.
-- **Roaming monsters (0.31, `src/core/roaming.ts`, Extended only):** now and then a den empties (5–20% a month by difficulty; one band at a time, more in a world with many dens). The band walks to a settlement within reach, whose chieftain is warned, falls upon weak armies on its way, plunders, and carries the loot home, where it can be won back. It is seen only where you have eyes. It counts as a lair when it is beaten in the field, which brings 2 honour besides. Wolves roam from month 10, the dead from 16, trolls from 24, wyrms from 60.
-- **Lowering trade (0.30):** a step at a time, by one side's will: honour −2 and some goodwill.
+- **Roaming monsters (0.31, `src/core/roaming.ts`, Extended only):** now and then a den empties (5–20% a month by difficulty; one band at a time, more in a world with many dens). The band walks to a settlement within reach, whose chieftain is warned, falls upon weak armies on its way, plunders, and carries the loot home, where it can be won back. It is seen only where you have eyes. It counts as a lair when it is beaten in the field, which brings 2 glory besides. Wolves roam from month 10, the dead from 16, trolls from 24, wyrms from 60.
+- **Lowering trade (0.30):** a step at a time, by one side's will: glory −2 and some goodwill.
 - **Offers from the computer (0.30):** now and then a neighbour who is not hostile offers a human gold to join a war, or an exchange of maps.
-- **Hostages:** a held son can be sent home (they like you more) or executed. An execution is shameful (honour −20) unless his father started a war against you.
-- **Honour** runs from 0 to 100 and starts at 50:
-  - It grows by up to +3 a year for treaties kept.
-  - It scales how many volunteers come to your hall (from ×0.6 at 0 to ×1.4 at 100).
-  - Computer chieftains weigh it when they answer your offers.
-- **Answers:** computer chieftains answer at once, based on how they feel about you, your honour and the balance of strength. Human players get a messenger at the start of their next turn.
+- **Hostages:** a held son can be sent home (they like you more) or executed. An execution is shameful (glory −20) unless his father started a war against you.
+- **Glory (0.33, `src/core/glory.ts`)** is the one measure of a chieftain's name; glory and quest glory were merged. It starts at 50 and has no upper end.
+  - Up: quests (tier × 10, the last 100), a monster band or sea serpent slain, a battle won against as many warriors or more (+2), a daughter given, and 1 a month while a peace treaty is kept.
+  - Down (`SHAME`): broken peace −25, an undeclared attack on a settlement −15 or on an army −10, peace ended by declaration −15, running from battle −5, a hostage killed −20. The first weigh as many hundredths of a great name.
+  - It draws volunteers (`gloryDraw`), weighs in every offer (`standingOf`, which counts good faith above deeds) and ranks the chieftains.
+- **Answers:** computer chieftains answer at once, based on how they feel about you, your glory and the balance of strength. Human players get a messenger at the start of their next turn.
 
 ### Score (0.24, `src/core/score.ts`)
 
@@ -360,7 +366,7 @@ They see only what they have explored and play by the same rules.
 
 ## 10b. Rulesets
 - **Classic** (`'core'` in saves): kept as close as we can to the 1994 game's features, as its manual describes them. That means exploring, raiding, settling, diplomacy, quests to Odin, a hero for each people, wizards, flying ships and the map of Europe; roads, castles, and monster dens with their hoards (the original's dragons lie on their gold); walls by settlement size (wooden around villages, stone around larger places). Walls have open gateways: no gates to batter and no attackers' ladders. Defenders who have marched out may climb over their own wall anywhere, but each such climb leaves a ladder standing, and from then on either side may cross the wall there; so they use the gateways when those are as near. Settlements cannot be built up (no palisades, markets or mead-halls), and independent towns have no extra walls.
-- **Extended** (default): everything in Classic, plus our own additions: settlement buildings, shut gates and ladders at walls, extra walls and mead-halls in independent towns.
+- **Extended** (default): everything in Classic, plus our own additions: settlement buildings, shut gates in walls, extra walls and mead-halls in independent towns.
 - **Castles (both rulesets, from the original):** built in steps, one a turn: road and small castle (wooden walls, garrison 3, rides out 2 tiles), medium (stone, 5, 4 tiles), large (stone, 8, 6 tiles). After a chieftain moves, other chieftains' garrisons strike that chieftain's groups within reach over land unless at peace, and at war also their villages; they leave lone warriors alone and attack only foes they can beat. A garrison regains one warrior a turn. Beating a manned castle pays 40 gold a level; an empty one is taken by walking in. Computer chieftains do not build castles yet.
 - **Classic melee:** the attacker swings three times, then a surviving defender strikes back once, with two blows (the manual's 3 and 2). Extended keeps alternating blows.
 - **After a sack (Classic):** the town is never left empty: a quarter of its defenders (a third after a raid) take up arms again at once. In both rulesets defenders come back a quarter of the full muster a year; Extended leaves a sacked town without defenders for two years.
@@ -456,7 +462,7 @@ Difficulty is chosen in the new-game form (`src/data/difficulty.ts`).
   | Dwarf Thane | The gate of the ancestors, opening on the forge-light | A runestone |
 
 - **Gore (0.11):** heavy blows throw gobbets that stay on the ground. A killing blade blow may take the head (about one in three when gore is full; never beasts, knights or wizards): the head spins away trailing blood and rolls to a stop, the neck fountains three times, and the body falls with a stump. **Sound & battle** settings switch gore between *Full saga* and *Mild* (a little red, nothing severed), stored in the browser.
-- **Humour (0.11):** warriors speak up in speech bubbles: a word from each side at the start, boasts after a kill, yelps when hurt, taunts after a miss, last words, excuses when fleeing, cries from the ladders, and a shout when the garrison sallies. Lines depend on the unit (farmers worry about their pigs, berserkers have eaten the mushrooms) and its people (dwarves defend their beards, elves their cloaks, giants are hungry). The battle log varies its epitaphs; outcome and raid/sack/burn/settle dialogs end with a wry aside; a skald offers a saying at the start of some years; refusals have dry variants. Speech can be turned off in the settings. All lines are original (`src/content/humor.ts`).
+- **Humour (0.11):** warriors speak up in speech bubbles: a word from each side at the start, boasts after a kill, yelps when hurt, taunts after a miss, last words, excuses when fleeing, and a shout when the garrison sallies. Lines depend on the unit (farmers worry about their pigs, berserkers have eaten the mushrooms) and its people (dwarves defend their beards, elves their cloaks, giants are hungry). The battle log varies its epitaphs; outcome and raid/sack/burn/settle dialogs end with a wry aside; a skald offers a saying at the start of some years; refusals have dry variants. Speech can be turned off in the settings. All lines are original (`src/content/humor.ts`).
 - **Armies on the map (0.11):** an army faces the way it marches (ships too), its leader is followed by a couple of its war band, it kicks up dust as it walks and breathes at rest.
 - **Icons (0.10):** two-tone icons with a tinted body, solid accents and fine inner lines.
 - **Shared high gods (0.10):** each Path keeps its own lesser gods, but the great ones overlap as they did between peoples: Tyr and Thor are honoured by Aesir, Vanir and Dvergar; Loki and Hermod by Aesir and Jotnar; Ullr by Aesir and Vanir; Idunn by Vanir and Dvergar. Each Path gets its own task from them. Save v7 renames the old quest ids. Odin has his hat, eye-patch and ravens, Tyr has lost a hand, Hel is half dead, Fenrir is bound, Fáfnir lies on his hoard.
@@ -574,6 +580,8 @@ src/
 | **0.29 The lie of the land** ✅ | Meetings in the wild belong to Extended only: the original had none. A god who asks for a rival's capital shows another when none is known any more; computer chieftains on that quest go to war only where they know the capital, and do not tire of that war. Loki (Likho) is content with three lesser settlements of rivals instead (so is Jörmungand, Chudo-Yudo, since 0.30: every quest for a capital has the same terms). Battlefields differ by the land; strong places can be worn down by several groups; castles pay trophies |
 | **0.30 The bargaining table** ✅ | Barter, ultimatums, gifts of maps and magic, lowering trade, bargains offered by computer chieftains. Every quest for a capital may be fulfilled with three lesser settlements. |
 | **0.32 Few and willing** ✅ | Move all; a ship in plain sight; a question at every rune stone; Township, Town and City in place of Fort, Stronghold and Town, each with its own look; cloistered monasteries; castles in their lord's colours; event music for each people; relics lie where the bearer fell; a battle picture that cannot freeze. A quarter more gold from taxes, lairs, beasts and the sea serpent, and richer raids; Volunteers by families and victories, rare heroes, roads and rivers that pay, streams as roads, easier ships, counts in the bars |
+| **0.33 A name to keep** ✅ | One glory instead of glory and honour; news with places to click; rivals' marches seen and their attacks fought as the defender; a new diplomacy screen with treaties and foretold answers; ships captured; harder last quest and Loki, monastery quests, warriors in place of items with three new kinds; rivals who settle more and mix bows with blades; time in the hall of fame |
+| **0.34 The Tale of Arda** ✅ | A third game in the chooser: Tolkien's Middle-earth with its peoples, Valar, heroes and Dark Lords as four Paths (88 quests, portraits, voices, warriors, a film and a map of its own), without the plot of the books ([MODS.md](MODS.md)). Attackers no longer scale walls; the gods of other peoples became optional. Twelve more quests in each game, every god on one tier, more heroes |
 | **0.31.1 Hands on the tiller** (with 0.31) ✅ | Groups on one tile are listed in the panel, each with its own Join button (or Send, for chosen warriors), and a gold coin on the map counts them. Chosen warriors go ashore from a ship at sea while it waits with the others; those who do not get ashore climb back. Gods of another people give warriors and gifts of their own people (`giftKind` in `src/data/units.ts`), in both rulesets |
 | **0.31 Living lands** ✅ | Extended: sixteen events that ask for a decision, and monsters that leave their dens. The story campaign waits |
 | **0.17 Wounds and bows** ✅ | Wounds last until the owner's next turn; elf-lords and wizards shoot one tile farther than archers (5); the elf-lord carries a bow |

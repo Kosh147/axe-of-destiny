@@ -1,6 +1,6 @@
 import { execSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // The version shown on the title screen: package version, commit and build date, so a player can tell
 // at a glance whether the page they see is the newest build.
@@ -12,6 +12,8 @@ const built = new Date().toISOString().slice(0, 10);
 // base: './' so the built game works from any folder or static host (GitHub Pages, Netlify, a USB stick…)
 export default defineConfig({
   base: './',
+  // Tests that play whole years need more than the usual five seconds on a busy computer.
+  test: { testTimeout: 20000 },
   define: {
     __APP_VERSION__: JSON.stringify(`v${pkg.version}${commit ? ` · ${commit}` : ''} · ${built}`),
   },

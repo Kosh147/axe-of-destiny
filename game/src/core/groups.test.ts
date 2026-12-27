@@ -64,7 +64,7 @@ describe('groups on one tile', () => {
 
 describe('gifts of the gods', () => {
   it('are warriors of the giver’s own people, in every game', () => {
-    for (const mod of [BASE, 'slavic']) {
+    for (const mod of [BASE, 'slavic', 'arda']) {
       useMod(mod);
       for (const q of QUESTS) for (const r of q.rewards) if (r.type === 'units' || r.type === 'unlock') {
         const giver = godHome(q.god, q.path), home = UNIT_HOME[giftKind(giver, r.unit)];

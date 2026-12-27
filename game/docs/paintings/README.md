@@ -27,3 +27,18 @@ Saved under their own names in the folder of scans; the shots are in `src/mods/s
 | greywolf | The gods riding out | Viktor Vasnetsov | [Wiktor Michajlowitsch Wassnezow 004.jpg](https://commons.wikimedia.org/wiki/File:Wiktor_Michajlowitsch_Wassnezow_004.jpg) |
 | sirin | The favour of the gods | Viktor Vasnetsov | [Vasnetsov Sirin Alkonost.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_Sirin_Alkonost.jpg) |
 | carpet | The film's title | Viktor Vasnetsov | [Vasnetsov samolet.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_samolet.jpg) |
+
+## The Tale of Arda
+
+Saved under their own names in the folder of scans; the shots are in `src/mods/arda/looks.ts`. The Departure is CC0, the others are in the public domain.
+
+| Picture | Where | Painter | Source |
+|---|---|---|---|
+| vesuvius | Menu, and the swell of the music | Joseph Wright of Derby | [Joseph Wright of Derby - Vesuvius from Portici.jpg](https://commons.wikimedia.org/wiki/File:Joseph_Wright_of_Derby_-_Vesuvius_from_Portici.jpg) |
+| sierra | The first caption | Albert Bierstadt | [Albert Bierstadt - Among the Sierra Nevada, California - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:Albert_Bierstadt_-_Among_the_Sierra_Nevada,_California_-_Google_Art_Project.jpg) |
+| desolation | The dream | Thomas Cole | [Cole Thomas The Course of Empire Desolation 1836.jpg](https://commons.wikimedia.org/wiki/File:Cole_Thomas_The_Course_of_Empire_Desolation_1836.jpg) |
+| rockies | The first drum | Albert Bierstadt | [Albert Bierstadt - A Storm in the Rocky Mountains, Mt. Rosalie - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:Albert_Bierstadt_-_A_Storm_in_the_Rocky_Mountains,_Mt._Rosalie_-_Google_Art_Project.jpg) |
+| pandemonium | The Fire Mountain wakes | John Martin | [John Martin Le Pandemonium Louvre.JPG](https://commons.wikimedia.org/wiki/File:John_Martin_Le_Pandemonium_Louvre.JPG) |
+| departure | The chieftains’ oaths | Thomas Cole | [Thomas Cole, The Departure, 1837, NGA 166439.jpg](https://commons.wikimedia.org/wiki/File:Thomas_Cole,_The_Departure,_1837,_NGA_166439.jpg) |
+| bard | The favour of the powers | John Martin | [John Martin - The Bard - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:John_Martin_-_The_Bard_-_Google_Art_Project.jpg) |
+| goblet | The film’s title | Thomas Cole | [Thomas Cole - The Titan's Goblet.jpg](https://commons.wikimedia.org/wiki/File:Thomas_Cole_-_The_Titan's_Goblet.jpg) |

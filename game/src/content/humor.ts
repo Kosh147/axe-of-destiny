@@ -9,7 +9,7 @@ export const pick = <T>(xs: readonly T[]): T => xs[Math.floor(Math.random() * xs
 /** True with chance p: for "sometimes" jokes, so they stay fresh. */
 export const sometimes = (p: number) => Math.random() < p;
 
-type Moment = 'start' | 'kill' | 'hurt' | 'miss' | 'flee' | 'climbFail' | 'climbOk' | 'sally' | 'bash' | 'win' | 'dying';
+type Moment = 'start' | 'kill' | 'hurt' | 'miss' | 'flee' | 'sally' | 'bash' | 'win' | 'dying';
 
 const COMMON: Record<Moment, string[]> = {
   start: ['For glory!', 'Shields up!', 'Is it too late to be a fisherman?', 'Who forgot the mead?', 'Today is a good day to die. Tomorrow is better.', 'Stand close, lads.', 'Odin is watching. Look busy.'],
@@ -17,8 +17,6 @@ const COMMON: Record<Moment, string[]> = {
   hurt: ['Ow!', 'Just a scratch!', 'Not the face!', 'I needed that arm.', 'Is that mine?', 'That will scar nicely.', 'Mother warned me.'],
   miss: ['Missed!', 'Too slow!', 'Was that meant for me?', 'My grandmother aims better.', 'Wind took it.'],
   flee: ['Strategic retreat!', 'I left the stove on!', 'Run!', 'Not today!', 'Valhalla can wait.'],
-  climbFail: ['Who greased the ladder?', 'Aaaargh!', 'My back…', 'Ladders are a lie.'],
-  climbOk: ['Up and over!', 'Surprise!', 'Nice view from here.'],
   sally: ['Out! Out! At them!', 'Enough of this!', 'Open up, we go hunting!', 'They want a fight? Give them one!'],
   bash: ['Knock knock!', 'Open up!', 'Put your back into it!', 'Is anyone home?'],
   win: ['Victory!', 'Loot first, songs later.', 'Who is buying the mead?', 'Easy. Mostly.'],
@@ -72,6 +70,9 @@ const BY_TYPE: Partial<Record<UnitType, Partial<Record<Moment, string[]>>>> = {
   ogre: { start: ['Is it lunch?', 'Me carry the big one.'], kill: ['Thump.'], hurt: ['Hey!'] },
   fireGiant: { start: ['Warm work.', 'Mind the beard. It is lit.'], kill: ['Well done.'], hurt: ['Pssst!'] },
   frostGiant: { start: ['Shut the door.', 'Bit mild for me.'], kill: ['Frozen stiff.'], hurt: ['A crack!'] },
+  valkyrie: { start: ['I have a list. Are you on it?', 'Try to die facing forward.'], kill: ['Chosen.', 'Window seat, or by the fire?'], hurt: ['The feathers!'] },
+  boarRider: { start: ['He has not had breakfast.', 'Hold on. That was for me.'], kill: ['Snuffled out.', 'Good boar!'], hurt: ['Now he is angry.'] },
+  stoneGuard: { start: ['*dust falls*', '*grinding*'], kill: ['*thud*'], hurt: ['*chip*'] },
   seaWizard: { start: ['The tide is with us.'], kill: ['Washed away.'], hurt: ['I am quite wet enough!'] },
   windWizard: { start: ['Hold on to your hats.'], kill: ['Gone with the wind.'], hurt: ['That took my breath away.'] },
   fireWizard: { start: ['Has anyone got a light? I have.'], kill: ['Toast.'], hurt: ['My other beard!'] },

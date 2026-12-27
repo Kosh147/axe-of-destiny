@@ -2,8 +2,9 @@
 // keeps to the coast is safe and one that crosses open water may save days but risks both. A serpent must
 // be fought where it rises: there is nowhere to run to.
 
+import { report } from './news';
 import { createBattle, autoResolve, battleResult, type Battle, type BattleResult, type Side } from './battle';
-import { changeHonour } from './diplomacy';
+import { changeGlory } from './glory';
 import { dropItemsOfDead, groupPower } from './items';
 import { extendedRules } from './quests';
 import { rand } from './rng';
@@ -12,9 +13,7 @@ import { armyById, exhaust, makeUnit, woundedBy } from './world';
 import { difficultyOf } from '../data/difficulty';
 import { UNITS } from '../data/units';
 
-const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
-
-/** Gold and honour for slaying a sea serpent. */
+/** Gold and glory for slaying a sea serpent. */
 export const SERPENT_GOLD = 100;
 
 /** A ship has just sailed into open water: perhaps a storm, perhaps a serpent. Returns true for a serpent. */
@@ -33,7 +32,7 @@ export function storm(s: GameState, a: Army): void {
   const victims: Unit[] = [];
   for (let k = 0; k < lost && a.units.length; k++) victims.push(...a.units.splice(Math.floor(rand(s) * a.units.length), 1));
   dropItemsOfDead(s, new Set(victims.map((u) => u.id)), a.x, a.y);
-  report(s, a.owner, `A storm in the open sea washed ${victims.map((u) => UNITS[u.type].name.toLowerCase()).join(' and ')} overboard. Keep close to the coast.`);
+  report(s, a.owner, `A storm in the open sea washed ${victims.map((u) => UNITS[u.type].name.toLowerCase()).join(' and ')} overboard. Keep close to the coast.`, a);
   if (!a.units.length) s.armies = s.armies.filter((o) => o !== a);
 }
 
@@ -57,13 +56,13 @@ export function finishSerpentBattle(s: GameState, armyId: number, result: Battle
   a.units = a.units.filter((u) => result.survivors.has(u.id)).map((u) => woundedBy(u, result));
   if (!result.attackerWon || !a.units.length) {
     s.armies = s.armies.filter((o) => o !== a);
-    report(s, a.owner, 'A sea serpent dragged your longship and all its crew into the deep.');
+    report(s, a.owner, 'A sea serpent dragged your longship and all its crew into the deep.', a);
     return { won: false, gold: 0 };
   }
   exhaust(a);
   s.players[a.owner].gold += SERPENT_GOLD;
-  changeHonour(s, a.owner, 5);
-  report(s, a.owner, `Your warriors slew a sea serpent in the open sea: +${SERPENT_GOLD} gold, and great honour.`);
+  changeGlory(s, a.owner, 5);
+  report(s, a.owner, `Your warriors slew a sea serpent in the open sea: +${SERPENT_GOLD} gold, and great glory.`, a);
   return { won: true, gold: SERPENT_GOLD };
 }
 

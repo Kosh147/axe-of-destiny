@@ -140,18 +140,22 @@ describe('spoils', () => {
     expect([out.won, out.trophies, s.players[0].gold - gold]).toEqual([true, worth, worth]);
   });
 
-  it('Loki takes a capital, or three lesser places', () => {
+  it('Loki takes a capital, or four greater places of rivals, each of them once', () => {
     const s = game(), q = QUESTS.find((x) => x.id === 'aesir.loki')!, me = s.players.findIndex((p) => p.path === 'aesir'), foe = (me + 1) % 4;
     s.players[me].quest.baseline = { ...s.players[me].stats };
-    expect(progress(s, me, q.objective)).toEqual({ value: 0, target: 3 });
-    expect(describeObjective(q.objective)).toMatch(/capital, or take, sack or burn 3 settlements/);
+    expect(progress(s, me, q.objective)).toEqual({ value: 0, target: 4 });
+    expect(describeObjective(q.objective)).toMatch(/capital, or 4 of their settlements with 25 families or more/);
     const st = s.settlements.find((t) => t.owner === null && t.pop > 0 && !t.monastery)!;
     st.owner = foe;
     const a = band(s, me, st.x, st.y, ['swordsman', 'swordsman', 'swordsman']);
     applyVictory(s, a.id, st.id, 'raid');
     expect(progress(s, me, q.objective).value).toBe(0);
+    // A hamlet does not amuse him.
+    st.pop = 12;
     applyVictory(s, a.id, st.id, 'sack');
-    expect(progress(s, me, q.objective)).toEqual({ value: 1, target: 3 });
+    expect(progress(s, me, q.objective).value).toBe(0);
+    for (let i = 0; i < 2; i++) { st.owner = foe; st.pop = 60; applyVictory(s, a.id, st.id, 'sack'); }
+    expect(progress(s, me, q.objective)).toEqual({ value: 1, target: 4 });
     const seat = s.settlements.find((t) => t.id === s.players[foe].capitalId)!;
     applyVictory(s, a.id, seat.id, 'sack');
     expect(progress(s, me, q.objective)).toEqual({ value: 1, target: 1 });

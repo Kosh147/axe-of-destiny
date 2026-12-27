@@ -6,18 +6,18 @@
 // At war they also fall on the chieftain's villages. They leave lone warriors alone (a lure, most
 // likely), go only where they can march over land, and are back behind their walls the same day.
 
+import { report } from './news';
 import { CASTLE_LEVELS, castleName, garrisonUnit } from './building';
 import { resolveBattle } from './combat';
-import { onAttack, relation } from './diplomacy';
+import { changeAttitude, onAttack, relation } from './diplomacy';
 import { idx, neighbors } from './grid';
 import { dropItemsOfDead } from './items';
 import { sizeOf, wallFactor } from './settlement';
+import { captureShip } from './ships';
 import type { Castle, GameState, Point, Unit } from './types';
 import type { Rng } from './rng';
 import { castleAt, newId, settlementAt, woundedBy } from './world';
 import { UNITS } from '../data/units';
-
-const report = (s: GameState, player: number, msg: string) => (s.reports[player] ??= []).push(msg);
 
 const power = (units: Unit[]) => units.reduce((n, u) => n + UNITS[u.type].melee + UNITS[u.type].missile + UNITS[u.type].hp, 0);
 
@@ -95,17 +95,19 @@ function sally(s: GameState, c: Castle, victim: number, t: Target): void {
   // Whoever is struck learns where the blow came from.
   s.players[victim].explored[idx(s, c.x, c.y)] = 1;
   const tell = (msg: string) => { if (lord !== null) report(s, lord, msg); };
-  if (lord !== null) onAttack(s, lord, victim, st ? 'settlement' : 'army');
+  // A garrison guards the land it stands in: striking a stranger's band is resented, but it is no ambush.
+  if (lord !== null) { if (st || relation(s, lord, victim) === 'war') onAttack(s, lord, victim, st ? 'settlement' : 'army'); else changeAttitude(s, victim, lord, -15); }
   const battle = resolveBattle(s, c.garrison, t.units, st ? wallFactor(st) : 0, s.terrain[idx(s, t.x, t.y)]);
   const keep = (units: Unit[]) => units.filter((u) => battle.survivors.has(u.id)).map((u) => woundedBy(u, battle));
   const dead = new Set([...c.garrison, ...t.units].map((u) => u.id).filter((id) => !battle.survivors.has(id)));
   dropItemsOfDead(s, dead, t.x, t.y);
   c.garrison = keep(c.garrison);
   for (const a of s.armies) if (a.owner === victim && a.x === t.x && a.y === t.y) a.units = keep(a.units);
+  for (const a of s.armies) if (a.owner === victim && a.x === t.x && a.y === t.y && !a.units.length) captureShip(s, a, lord);
   s.armies = s.armies.filter((a) => a.units.length > 0);
   const place = st ? st.name : 'your army';
   if (!battle.attackerWon) {
-    report(s, victim, `The garrison of ${castle} rode out against ${place} and was beaten back.`);
+    report(s, victim, `The garrison of ${castle} rode out against ${place} and was beaten back.`, t);
     tell(`Your castle’s garrison rode out and was beaten back.`);
     return;
   }
@@ -115,10 +117,10 @@ function sally(s: GameState, c: Castle, victim: number, t: Target): void {
     st.treasury -= loot;
     st.pop = Math.max(1, st.pop - Math.ceil(st.pop * 0.1));
     if (lord !== null) s.players[lord].gold += loot;
-    report(s, victim, `The garrison of ${castle} raided ${st.name} and carried off ${loot} gold.`);
+    report(s, victim, `The garrison of ${castle} raided ${st.name} and carried off ${loot} gold.`, t);
     tell(`Your castle’s garrison raided ${st.name}: +${loot} gold.`);
   } else {
-    report(s, victim, `The garrison of ${castle} fell upon your army and destroyed it.`);
+    report(s, victim, `The garrison of ${castle} fell upon your army and destroyed it.`, t);
     tell(`Your castle’s garrison rode out and destroyed an army of ${s.players[victim].name}.`);
   }
 }

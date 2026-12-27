@@ -9,8 +9,7 @@
 // A walled place fills one column of the field with its wall. Arrows fly over it.
 // Feet pass only through the gateways. Classic rules: a gateway is an open gap in the wall, held by
 // the defenders' warriors; nothing needs battering. Extended rules: the gateways have gates, shut to
-// the attackers until battered down, and attackers may also try to scale the wall on ladders. Either
-// way the defenders do not wait to be shot like ducks: when the enemy pelts them from a safe distance
+// the attackers until battered down: there is no other way in. Either way the defenders do not wait to be shot like ducks: when the enemy pelts them from a safe distance
 // they leave the walls and close to melee.
 // Every action returns a list of events so the view can animate it.
 // The same engine with AI on both sides is the "auto-resolve".
@@ -57,7 +56,7 @@ export interface Battle {
   gateMax: number;
   /** The defenders have opened their gates and marched out. */
   sally: boolean;
-  /** Extended rules: the gateways have gates that must be battered, and the wall can be scaled.
+  /** Extended rules: the gateways have gates that must be battered.
    * Classic: the gateways are open gaps and the wall cannot be climbed. */
   gated: boolean;
   /** Classic rules: in melee the attacker swings first and the defender hits back once, as in the original. */
@@ -110,7 +109,6 @@ export type BattleEvent =
   | { t: 'breach'; y: number }
   | { t: 'sally' }
   | { t: 'retreat'; side: Side }
-  | { t: 'climb'; id: number; ok: boolean }
   /** A defender climbs over his own wall and leaves a ladder standing there. */
   | { t: 'ladder'; y: number }
   | { t: 'round'; round: number };
@@ -227,12 +225,6 @@ export function isFree(b: Battle, x: number, y: number): boolean {
 export const isWallSquare = (b: Battle, x: number, y: number) => b.wallX === x && !b.gates.includes(y);
 /** A gate still standing (shut to the attackers). Classic gateways are open gaps and never shut. */
 export const gateShut = (b: Battle, y: number) => { const i = b.gates.indexOf(y); return b.gated && i >= 0 && b.gateHp[i] > 0; };
-/** Extended rules: an attacking warrior may set a ladder against the wall and try to scale it. */
-export const canClimb = (b: Battle, u: BUnit, x: number, y: number) =>
-  b.gated && !b.sally && u.side === 0 && u.st.melee > 0 && u.x < (b.wallX ?? -1) && isWallSquare(b, x, y);
-/** Chance that a climb fails: harder up stone than up logs. */
-export const climbFail = (b: Battle) => 0.35 + b.wall;
-
 /** Classic: once the defenders march out, a warrior of theirs may climb over the wall from inside. */
 export const canClimbOut = (b: Battle, u: BUnit, x: number, y: number) =>
   !!b.classic && b.sally && u.side === 1 && u.x > (b.wallX ?? BW) && isWallSquare(b, x, y);
@@ -242,7 +234,7 @@ const laddered = (b: Battle, y: number) => !!b.ladders?.includes(y);
 /** The wall fills column wallX; a side may step onto it only at a gateway that is open to it, or by ladder. */
 export function wallBlocks(b: Battle, side: Side, nx: number, ny: number, u?: BUnit): boolean {
   if (b.wallX === null || nx !== b.wallX) return false;
-  if (!b.gates.includes(ny)) return !(laddered(b, ny) || (u && (canClimb(b, u, nx, ny) || canClimbOut(b, u, nx, ny))));
+  if (!b.gates.includes(ny)) return !(laddered(b, ny) || (u && canClimbOut(b, u, nx, ny)));
   return side === 0 && gateShut(b, ny);
 }
 
@@ -267,12 +259,10 @@ export const canBash = (b: Battle, u: BUnit, y: number) =>
 function distanceField(b: Battle, u: BUnit, foes: BUnit[]): number[] {
   const d = new Array(BW * BH).fill(Infinity);
   const queue: number[] = [];
-  // Warriors with ladders (Extended) may go over the wall, at the price of a slow, risky climb.
-  const ladder = b.gated && !b.sally && u.side === 0 && u.st.melee > 0;
   // Classic defenders who have marched out may go over their own wall, but prefer the gateways and the
   // ladders already standing: every new ladder is a way in for the foe.
   const over = !!b.classic && b.sally && u.side === 1;
-  const barred = (x: number, y: number) => isWallSquare(b, x, y) && !ladder && !over && !laddered(b, y);
+  const barred = (x: number, y: number) => isWallSquare(b, x, y) && !over && !laddered(b, y);
   const climbCost = (x: number, y: number) => (over && isWallSquare(b, x, y) && !laddered(b, y) ? 1 : 0);
   for (const f of foes)
     for (let dy = -1; dy <= 1; dy++)
@@ -504,12 +494,6 @@ export function act(b: Battle, s: GameState, action: BattleAction): BattleEvent[
   switch (action.kind) {
     case 'move':
       if (!legalMoves(b, u).some((m) => m.x === action.x && m.y === action.y)) return null;
-      if (canClimb(b, u, action.x, action.y)) {
-        // Up the ladder, under the defenders' spears: it may be thrown down.
-        const ok = rand(s) >= climbFail(b);
-        ev.push({ t: 'climb', id: u.id, ok });
-        if (!ok) break;
-      }
       if (canClimbOut(b, u, action.x, action.y) && !laddered(b, action.y)) {
         (b.ladders ??= []).push(action.y);
         ev.push({ t: 'ladder', y: action.y });
@@ -717,7 +701,7 @@ export function chooseAction(b: Battle, s: GameState, u: BUnit): BattleAction {
 }
 
 /** Archers line the wall; warriors guard the gates from inside, the boldest in the gateway itself.
- * Without gates, archers stand on the battlements and warriors just behind, to throw down climbers. */
+ */
 function holdTheWall(b: Battle, u: BUnit): BattleAction {
   const wx = b.wallX!;
   const want: { x: number; y: number }[] = u.st.missile > 0
@@ -733,7 +717,7 @@ function holdTheWall(b: Battle, u: BUnit): BattleAction {
 
 /** Defenders leave the walls and march out: when the enemy has more bowmen from the start and they can hope
  * to win hand to hand; when they have no bowmen left to answer arrows; when the enemy outshoots them from a
- * safe distance; or when a gate is broken. Climbers are fought where they stand. */
+ * safe distance; or when a gate is broken. */
 function shouldSally(b: Battle): boolean {
   if (b.wallX === null || b.sally) return false;
   if (b.gated && b.gateHp.some((h) => h <= 0)) return true;

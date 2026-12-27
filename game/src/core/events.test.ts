@@ -60,9 +60,9 @@ describe('roaming monsters', () => {
     const band = { ...a, id: newId(s), x: l.x, y: l.y + 1, units: Array.from({ length: 8 }, () => makeUnit(s, 'fireGiant')) };
     s.armies = [band];
     s.terrain[idx(s, band.x, band.y)] = 'grass';
-    const honour = s.players[0].honour, cleared = s.players[0].stats.lairsCleared;
+    const honour = s.players[0].glory, cleared = s.players[0].stats.lairsCleared;
     expect(attack(s, band.id, l.x, l.y).won).toBe(true);
-    expect([s.lairs.length, s.players[0].honour, s.players[0].stats.lairsCleared]).toEqual([0, honour + 2, cleared + 1]);
+    expect([s.lairs.length, s.players[0].glory, s.players[0].stats.lairsCleared]).toEqual([0, honour + 2, cleared + 1]);
   });
 
   it('are abroad in Extended only, and not too many at once', () => {

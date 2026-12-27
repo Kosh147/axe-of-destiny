@@ -5,6 +5,7 @@ import { idx } from '../core/grid';
 import type { GameState } from '../core/types';
 import { visibleSet } from '../core/world';
 import { TERRAIN } from '../data/terrain';
+import { scorch } from '../render/terrainArt';
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
@@ -22,6 +23,8 @@ export function paintWorld(s: GameState, viewer: number, k: number): HTMLCanvasE
     if (!explored[i]) continue;
     g.fillStyle = hex(TERRAIN[s.terrain[i]].color);
     g.fillRect(x * k, y * k, k, k);
+    const burnt = s.terrain[i] === 'ocean' ? 0 : scorch(s, x, y);
+    if (burnt) { g.fillStyle = `rgba(70, 54, 48, ${(burnt * 0.8).toFixed(2)})`; g.fillRect(x * k, y * k, k, k); }
   }
   const mark = (x: number, y: number, fill: string, r: number, round = false) => {
     const cx = (x + 0.5) * k, cy = (y + 0.5) * k;
@@ -40,6 +43,12 @@ export function paintWorld(s: GameState, viewer: number, k: number): HTMLCanvasE
     const own = t.owner !== null, seat = own && s.players[t.owner!].capitalId === t.id;
     mark(t.x, t.y, own ? hex(s.players[t.owner!].color) : '#e8dcc0', k * (seat ? 1.25 : own ? 0.9 : 0.6));
     if (seat) { g.fillStyle = '#fff'; g.fillRect((t.x + 0.5) * k - k * 0.35, (t.y + 0.5) * k - k * 0.35, k * 0.7, k * 0.7); }
+  }
+  if (s.fireMountain && known(s.fireMountain)) {
+    // The Fire Mountain.
+    const cx = (s.fireMountain.x + 0.5) * k, cy = (s.fireMountain.y + 0.5) * k, r = k * 1.5;
+    g.beginPath(); g.moveTo(cx - r, cy + r * 0.8); g.lineTo(cx, cy - r); g.lineTo(cx + r, cy + r * 0.8); g.closePath();
+    g.fillStyle = '#ff7a2a'; g.fill(); g.lineWidth = Math.max(1, k / 3); g.strokeStyle = '#1a0c06'; g.stroke();
   }
   for (const a of s.armies) if (a.owner === viewer || sees[idx(s, a.x, a.y)]) mark(a.x, a.y, hex(s.players[a.owner].color), k * 0.7, true);
   return c;

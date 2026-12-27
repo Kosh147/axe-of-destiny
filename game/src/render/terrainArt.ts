@@ -1,6 +1,7 @@
 // The static world map: varied terrain, organic coastlines (marching squares over a noisy
 // land field), curving rivers, decorations. Drawn once per game into one Graphics.
 
+import { FIRE_MOUNTAIN } from '../core/fireMountain';
 import type { Graphics } from 'pixi.js';
 import { idx, inBounds } from '../core/grid';
 import { RIVER_DIRS } from '../core/mapgen';
@@ -53,6 +54,13 @@ export function oceanDepth(s: GameState): Float32Array {
   return d;
 }
 
+/** How burnt the land is about the mountain of fire: 1 at its foot, nothing a day's ride away. */
+export function scorch(s: GameState, x: number, y: number): number {
+  if (!s.fireMountain) return 0;
+  const reach = FIRE_MOUNTAIN.reach, d = Math.hypot(x - s.fireMountain.x, (y - s.fireMountain.y) * 1.1) + (smoothNoise(x, y, 4, 57) - 0.5) * 5;
+  return Math.max(0, Math.min(1, (reach - d) / (reach * 0.55)));
+}
+
 /** Base colour of a tile, varied by large soft noise and a little per-tile jitter. */
 export function tileColor(s: GameState, x: number, y: number, depth: Float32Array): number {
   const t = s.terrain[idx(s, x, y)];
@@ -67,6 +75,8 @@ export function tileColor(s: GameState, x: number, y: number, depth: Float32Arra
   // Drier, yellower grass in places; greener forests near rivers.
   if (t === 'grass') c = mix(c, 0xa7a85a, Math.max(0, m) * 0.6);
   if (t === 'forest') c = mix(c, 0x3f6b3a, Math.max(0, -m) * 0.5);
+  const burnt = scorch(s, x, y);
+  if (burnt) c = mix(c, shade(0x5e5049, n * 0.25), burnt * 0.86);
   return c;
 }
 
@@ -503,7 +513,7 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
         const w = 9 + h(k + 6) * 3, ht = 7 + h(k + 8) * 3;
         if (!dry(cx - w, cy) || !dry(cx + w, cy) || !dry(cx, cy - ht)) continue;
         g.moveTo(cx - w, cy).bezierCurveTo(cx - w * 0.6, cy - ht * 1.3, cx + w * 0.6, cy - ht * 1.3, cx + w, cy).closePath()
-          .fill(shade(0xa9a46a, 0.12)).stroke({ width: 1, color: 0x5b4a2b, alpha: 0.75 });
+          .fill(mix(shade(0xa9a46a, 0.12), 0x6e5d52, scorch(s, x, y))).stroke({ width: 1, color: 0x5b4a2b, alpha: 0.75 });
         // Hatching on the shadowed side.
         g.beginPath();
         for (let j = 0; j < 3; j++) {
@@ -533,7 +543,7 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
         if (wet(cx, base - 8, w * 0.75 + 3) || wet(cx, top + 8, 6)) continue;
         g.poly([cx - w, base, cx, top, cx + w, base]).fill(shade(0x7d7873, (h(k + 7) - 0.5) * 0.2));
         g.poly([cx, top, cx + w, base, cx + w * 0.2, base]).fill({ color: 0x000000, alpha: 0.15 });
-        g.poly([cx, top, cx - w * 0.35, top + (base - top) * 0.3, cx - w * 0.05, top + (base - top) * 0.25, cx + w * 0.3, top + (base - top) * 0.32]).fill(0xf2f2f2);
+        g.poly([cx, top, cx - w * 0.35, top + (base - top) * 0.3, cx - w * 0.05, top + (base - top) * 0.25, cx + w * 0.3, top + (base - top) * 0.32]).fill(mix(0xf2f2f2, 0x5a4c46, scorch(s, x, y)));
         g.beginPath();
         for (let j = 1; j <= 4; j++) {
           const f = j / 5;
@@ -548,7 +558,7 @@ function decorate(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
     case 'tundra':
       for (let k = 0; k < 3; k++) {
         const ex = px + 6 + h(k) * 28, ey = py + 6 + h(k + 5) * 28;
-        if (dry(ex, ey)) g.ellipse(ex, ey, 2 + h(k + 7) * 3, 1.2 + h(k + 8) * 1.5).fill({ color: 0xffffff, alpha: 0.5 });
+        if (dry(ex, ey)) g.ellipse(ex, ey, 2 + h(k + 7) * 3, 1.2 + h(k + 8) * 1.5).fill({ color: scorch(s, x, y) > 0.3 ? 0x8a7d74 : 0xffffff, alpha: scorch(s, x, y) > 0.3 ? 0.28 : 0.5 });
       }
       if (h(15) < 0.3) g.ellipse(px + 10 + h(16) * 20, py + 26, 2.5, 1.8).fill(0x8f8c86);
       break;
@@ -748,7 +758,7 @@ export function farmland(s: GameState): Uint8Array {
     for (let dy = -reach; dy <= reach; dy++)
       for (let dx = -reach; dx <= reach; dx++) {
         const x = st.x + dx, y = st.y + dy;
-        if ((!dx && !dy) || !inBounds(s, x, y)) continue;
+        if ((!dx && !dy) || !inBounds(s, x, y) || scorch(s, x, y) > 0.4) continue;
         const t = s.terrain[idx(s, x, y)];
         if ((t === 'grass' || t === 'hills') && tileHash(x, y, 701) < (Math.max(Math.abs(dx), Math.abs(dy)) === 1 ? 0.8 : 0.4)) f[idx(s, x, y)] = 1;
       }
@@ -781,6 +791,28 @@ export function pasture(x: number, y: number, farmed: boolean): boolean {
   return farmed ? roll >= 0.35 && roll < 0.6 : roll >= 0.09 && roll < 0.16;
 }
 
+/** What is left in the Shadow's land: dead trees, bones, smoking cracks, stakes with a rag on them. */
+function ashes(g: Graphics, roll: number, cx: number, cy: number, h: (k: number) => number): void {
+  if (roll < 0.09) {
+    // A dead tree.
+    g.moveTo(cx, cy + 5).lineTo(cx + 0.5, cy - 4).lineTo(cx - 3, cy - 9).moveTo(cx + 0.5, cy - 3).lineTo(cx + 4, cy - 8).moveTo(cx, cy).lineTo(cx - 4, cy - 4).stroke({ width: 1.5, color: 0x1e1714, cap: 'round' });
+  } else if (roll < 0.17) {
+    // A crack with fire in it.
+    const p = (k: number): [number, number] => [cx - 9 + k * 6, cy + (h(40 + k) - 0.5) * 7];
+    g.moveTo(...p(0)).lineTo(...p(1)).lineTo(...p(2)).lineTo(...p(3)).stroke({ width: 3.2, color: 0x1a100c, cap: 'round', join: 'round' });
+    g.moveTo(...p(0)).lineTo(...p(1)).lineTo(...p(2)).lineTo(...p(3)).stroke({ width: 1.3, color: 0xff7a2a, cap: 'round', join: 'round' });
+  } else if (roll < 0.21) {
+    // The ribs of something large.
+    for (let k = 0; k < 4; k++) g.moveTo(cx - 6 + k * 4, cy + 3).quadraticCurveTo(cx - 8 + k * 4, cy - 3 - (k % 3), cx - 3 + k * 4, cy - 5).stroke({ width: 1.2, color: 0xd8d0bc, cap: 'round' });
+    g.moveTo(cx - 8, cy + 3).lineTo(cx + 8, cy + 3).stroke({ width: 1.4, color: 0xd8d0bc, cap: 'round' });
+  } else if (roll < 0.25) {
+    // A stake with a red rag.
+    g.moveTo(cx, cy + 5).lineTo(cx + 1, cy - 8).stroke({ width: 1.3, color: 0x1e1714 });
+    g.poly([cx + 1, cy - 8, cx + 8, cy - 6, cx + 5, cy - 4, cx + 7, cy - 1.5, cx + 0.6, cy - 3]).fill(0x9c2a1f).stroke({ width: 0.6, color: 0x1e1714 });
+  } else if (roll < 0.36) for (let k = 0; k < 3; k++) g.ellipse(cx - 7 + k * 7, cy + (h(44 + k) - 0.5) * 8, 2.4, 1.6).fill(0x2f2825).stroke({ width: 0.5, color: 0x171210 });
+  g.beginPath();
+}
+
 /** Now and then something to look at: a farmstead, sheep, a burial mound, standing stones, a cairn, reindeer. */
 function landmark(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
   wet: (px: number, py: number, r: number) => boolean, farmed: boolean, dry: (px: number, py: number) => boolean = () => true): void {
@@ -790,6 +822,7 @@ function landmark(g: Graphics, s: GameState, t: TerrainId, x: number, y: number,
   const cx = x * TILE + 10 + h(1) * 20, cy = y * TILE + 12 + h(2) * 18;
   if (wet(cx, cy, 9) || !dry(cx - 9, cy + 3) || !dry(cx + 9, cy + 3) || !dry(cx, cy - 7)) return;
   const ink = 0x2e2a26;
+  if (scorch(s, x, y) > 0.4) { if (t !== 'mountains') ashes(g, roll, cx, cy, h); return; }
   if (t === 'grass' || t === 'hills') {
     if (farmed && roll < 0.35) {
       // A farmstead: a longhouse with a turf roof and a byre.

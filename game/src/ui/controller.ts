@@ -15,6 +15,8 @@ import { RACE_OF_PATH, type Race } from '../render/figures';
 
 /** Independent folk in battle: homespun ochre, so they read as people and not as ghosts. */
 const INDEPENDENT_COLOR = 0xb08a52;
+import { named, newsHtml, peopleOf } from './newsView';
+import { readReport } from '../core/news';
 import { applyTheme, dividerSvg } from './ornaments';
 import { portrait } from './portraits';
 import { breath, isPhone, isTouch, isUpright } from '../touch';
@@ -28,7 +30,9 @@ import {
 import { BattleScreen } from './battleScreen';
 import { DIFFICULTIES } from '../data/difficulty';
 import type { Difficulty, Rules } from '../core/types';
-import { playAiTurn, warMood } from '../core/ai';
+import { aiTurn, warMood, type AiBeat } from '../core/ai';
+import type { BattleResult } from '../core/battle';
+import { gloryFor, SHAME, shameOf, standingOf } from '../core/glory';
 import { RIVAL_WORDS, TEMPERS } from '../content/rivals';
 import { sound } from '../audio/sound';
 import { LICENSE_URL, TRACKS } from '../audio/music';
@@ -41,10 +45,11 @@ import { canSlipAway, encounterFoes, ENCOUNTERS, finishEncounter, prepareEncount
 import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import { answerEvent, eventGold, eventText } from '../core/events';
+import { FIRE_MOUNTAIN } from '../core/fireMountain';
 import { ROAMING } from '../core/roaming';
 import { EVENTS } from '../content/events';
 import {
-  answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
+  aiAccepts, answerProposal, attackWarning, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, maxTrade, propose,
   lowerTrade, relation, returnHostage, strength, TRADE_MULT, TRADE_NAMES, tradeLevel,
 } from '../core/diplomacy';
 import { answerDeal, dealProblem, dealScore, itemsOwned, newLand, sendDeal, threatProblem } from '../core/deals';
@@ -53,7 +58,7 @@ import { godHome, PEOPLE } from '../content/gods';
 import { artefactCount, describeItem, equipItem, itemsOf, itemsOnTile, unequipItem } from '../core/items';
 import {
   activeQuest, availableQuests, chooseQuest, describeObjective, describeReward, giveDaughter, makeOffering,
-  extendedRules, missingFor, progress, questInPlay, questsForPath, questStatus, victoryPointsFor,
+  extendedRules, missingFor, optionalQuest, progress, questInPlay, questsForPath, questStatus,
 } from '../core/quests';
 import { idx, inBounds, neighbors } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
@@ -105,6 +110,15 @@ const newId = () => Array.from(crypto.getRandomValues(new Uint32Array(3)), (n) =
 const gameName = (rules: string | undefined, mod?: string): string =>
   rules === 'core' ? 'Classic' : !mod || mod === BASE ? 'Extended' : modById(mod)?.name ?? mod;
 
+/** How long a saga lasted, in the game's own time and at the table. */
+const sagaLength = (turn: number): string => {
+  const y = Math.floor(turn / 12), m = turn % 12, years = `${y} year${y === 1 ? '' : 's'}`, months = `${m} month${m === 1 ? '' : 's'}`;
+  return !y ? months : m ? `${years}, ${months}` : years;
+};
+const playedText = (sec: number): string => {
+  const h = Math.floor(sec / 3600), m = Math.max(1, Math.round((sec % 3600) / 60));
+  return h ? `${h} h ${m} min of play` : `${m} min of play`;
+};
 const saveYear = (m: { year: number }) => `year ${m.year}`;
 const when = (at: number) => new Date(at).toLocaleString(lang === 'ru' ? 'ru-RU' : undefined);
 
@@ -184,6 +198,8 @@ export class Controller {
     window.addEventListener('keydown', (e) => this.onKey(e));
     $('import-file').addEventListener('change', (e) => this.onImport(e));
     if (isTouch()) this.bindPhone();
+    // How long a saga takes at the table, for the hall of fame.
+    window.setInterval(() => { if (this.s && !this.s.over && !document.hidden) this.s.played = (this.s.played ?? 0) + 10; }, 10000);
     this.bindCorner();
     cloud.onChange = () => this.cloudChanged();
     cloud.start();
@@ -242,7 +258,13 @@ export class Controller {
     if (!this.s) throw new Error('No game in progress');
     return this.s;
   }
-  private get me() { return this.game.players[this.game.current]; }
+  /** Whose eyes the game is seen through while the computer plays: a lone player, or whoever is under attack. */
+  private seat: number | null = null;
+  private get eyes(): number { return this.seat ?? this.game.current; }
+  private get me() { return this.game.players[this.eyes]; }
+  /** The computer chieftains are taking their turns; `hurry` when the player would rather not watch. */
+  private rivals = false;
+  private hurry = false;
   /** While an army walks to a fight, the map takes no orders. */
   private marching = false;
 
@@ -303,20 +325,18 @@ export class Controller {
   private checkOrders(): void {
     const s = this.game;
     const msgs = (s.reports[s.current] ??= []);
-    let routes = 0;
     for (const a of s.armies.filter((o) => o.owner === s.current)) {
       if (a.dest) {
         if (!findPath(s, a, a.dest.x, a.dest.y)) {
           msgs.push(`An army bound for ${this.placeName(a.dest)} finds no way on; its orders are cancelled.`);
           a.dest = undefined;
-        } else routes++;
+        }
       }
       if (a.hold && [...neighbors(s, a.x, a.y)].some((n) => armiesAt(s, n.x, n.y).some((o) => o.owner !== a.owner) || !!lairAt(s, n.x, n.y))) {
         a.hold = false;
         msgs.push(`An army on watch sights foes near ${this.placeName(a)} and awaits your command.`);
       }
     }
-    if (routes) msgs.push(`${routes === 1 ? 'An army has its' : `${routes} armies have their`} marching orders. Press Move all (A) to march on.`);
   }
 
   private placeName(p: Point): string {
@@ -325,7 +345,7 @@ export class Controller {
   }
 
   private async endTurnClicked(): Promise<void> {
-    if (!this.s || this.modalOpen || this.marching) return;
+    if (!this.s || this.modalOpen || this.marching || this.settleLater()) return;
     endTurn(this.s);
     await this.finishTurn();
   }
@@ -334,17 +354,26 @@ export class Controller {
   private async finishTurn(): Promise<void> {
     const s = this.game;
     let guard = 0;
-    const slow = isTouch();
-    if (slow) { this.marching = true; $('bottombar').classList.add('busy'); }
+    const humans = s.players.filter((p) => p.kind === 'human' && p.alive);
+    this.selectedArmyId = this.pending = this.info = null;
+    this.routes = [];
+    // One who plays alone sees what the others do in the lands their people watch over.
+    this.seat = humans.length === 1 ? humans[0].id : null;
+    this.hurry = !prefs.watch || this.seat === null;
+    this.rivals = this.marching = true;
+    $('bottombar').classList.add('busy');
     try {
+      if (!this.hurry) this.lookOn();
       while (!s.over && s.players[s.current].kind === 'ai' && guard++ < 16) {
         // A phone thinks slowly: let it draw between one chieftain and the next.
-        if (slow) { await breath(); if (this.s !== s) return; }
-        playAiTurn(s);
+        await breath();
+        await this.rivalTurn(s);
         endTurn(s);
       }
     } finally {
-      if (slow) { this.marching = false; $('bottombar').classList.remove('busy'); }
+      this.rivals = this.marching = false;
+      this.seat = null;
+      $('bottombar').classList.remove('busy');
     }
     if (!s.players.some((p) => p.kind === 'human' && p.alive)) s.over = true;
     if (s.over) {
@@ -361,9 +390,119 @@ export class Controller {
     this.beginHumanTurn(true);
   }
 
+  /** A computer chieftain's turn, watched where it can be seen, and fought where it strikes a player. */
+  private async rivalTurn(s: GameState): Promise<void> {
+    const turn = aiTurn(s), watcher = this.seat;
+    let answer: BattleResult | undefined, struck: number | null = null;
+    for (;;) {
+      const step = turn.next(answer);
+      answer = undefined;
+      if (step.done) break;
+      const b = step.value;
+      if (b.t === 'move') { if (!this.hurry && watcher !== null) await this.watchMove(s, b, watcher); }
+      else if (b.t === 'attack') {
+        const d = defendersAt(s, s.current, b.x, b.y);
+        struck = [d.settlement?.owner, d.castle?.owner, ...d.armies.map((a) => a.owner)].find((o) => o != null && s.players[o].kind === 'human') ?? null;
+        if (struck === null || !d.units.length) { struck = null; continue; }
+        this.seat = struck;
+        answer = await this.defend(s, b.army, b.x, b.y);
+      } else if (struck !== null) {
+        await this.showDefence(s, b, struck);
+        this.seat = watcher;
+        struck = null;
+      }
+    }
+  }
+
+  /** The map as the watching player sees it, while others move. */
+  private lookOn(): void {
+    this.refreshView();
+    $('hint').textContent = 'The others are on the move. Click the map to skip ahead.';
+  }
+
+  /** Follow a band over the tiles of its march that the watcher's people can see. */
+  private async watchMove(s: GameState, b: Extract<AiBeat, { t: 'move' }>, watcher: number): Promise<void> {
+    const vis = visibleSet(s, watcher), seen = (p: Point) => !!vis[idx(s, p.x, p.y)];
+    const first = b.route.findIndex(seen);
+    if (first < 0) return;
+    let last = b.route.length - 1;
+    while (!seen(b.route[last])) last--;
+    const route = b.route.slice(first, last + 1), end = route[route.length - 1];
+    const g = this.view.glass(), inside = (p: Point) => p.x >= g.x + 1.5 && p.y >= g.y + 1.5 && p.x <= g.x + g.w - 2.5 && p.y <= g.y + g.h - 2.5;
+    if (![route[0], end].every(inside)) await this.view.glideTo((route[0].x + end.x) / 2, (route[0].y + end.y) / 2);
+    if (this.hurry) return;
+    this.view.hintMove(b.army, route, true);
+    this.lookOn();
+    sound.play(s.terrain[idx(s, end.x, end.y)] === 'ocean' ? 'sail' : 'march');
+    await this.view.arrived(b.army, () => this.hurry);
+  }
+
+  /** Someone falls upon the player's people: they may command the defence themselves. */
+  private async defend(s: GameState, armyId: number, x: number, y: number): Promise<BattleResult | undefined> {
+    const a = armyById(s, armyId)!, foe = s.players[a.owner], d = defendersAt(s, a.owner, x, y), me = this.me;
+    const place = d.settlement?.name ?? (d.castle ? castleName(s, d.castle) : null);
+    this.focusOn(x, y);
+    this.refreshView();
+    sound.play('horn');
+    const fight = await new Promise<boolean>((done) => {
+      this.modal(`
+        <h2>${place ? `${esc(place)} is under attack!` : 'Your warriors are under attack!'}</h2>
+        ${dividerSvg()}
+        <div class="versus">
+          <div class="side">${shieldSvg(hex(foe.color), foe.path)}<div>${named(foe)}</div>${this.figureRow(a.units, foe.color)}</div>
+          <div class="vs">${icon('sword', 'ico big')}${d.wall ? chip('wall', `−${d.wall * 100}%`, 'Your walls|Their arrows hit less often, and they must break the gate to get in') : ''}</div>
+          <div class="side">${shieldSvg(hex(me.color), me.path)}<div>${named(me)}</div>${this.figureRow(d.units, me.color)}</div>
+        </div>`,
+      [
+        { label: 'Auto-resolve', onClick: () => done(false) },
+        { label: 'Defend!', cls: 'primary', onClick: () => done(true) },
+      ]);
+    });
+    if (!fight) return undefined;
+    const b = prepareBattle(s, armyId, x, y, 1);
+    this.modalOpen = true;
+    sound.setMood('battle', me.path, d.settlement ? 'battle.siege' : 'battle.field');
+    const result = await this.battleScreen.run(s, b, {
+      attackerName: foe.name, attackerColor: foe.color, attackerRace: RACE_OF_PATH[foe.path],
+      defenderName: place ?? me.name, defenderColor: me.color, defenderRace: RACE_OF_PATH[me.path],
+    });
+    this.modalOpen = false;
+    sound.setMood('map', me.path, this.seasonCue());
+    return result;
+  }
+
+  private async showDefence(s: GameState, b: Extract<AiBeat, { t: 'fought' }>, owner: number): Promise<void> {
+    const { out } = b, foe = s.players[s.current], held = !out.won;
+    this.refreshView();
+    sound.play(held ? 'victory' : 'defeat');
+    await new Promise<void>((done) => {
+      this.modal(`
+        ${eventScene(held ? 'victory' : 'defeat', hex(s.players[owner].color))}
+        <h2>${held ? 'We held!' : 'We were defeated'}</h2>
+        <p>${named(foe)}</p>
+        <div class="kv">
+          <span>You lost</span><span>${summarize(out.battle.defenderLosses)}</span>
+          <span>They lost</span><span>${summarize(out.battle.attackerLosses)}</span>
+        </div>
+        ${out.battle.retreated?.[0] ? '<p class="muted small">They sounded the retreat and fled the field.</p>' : ''}
+        ${out.battle.retreated?.[1] ? `<p class="muted small">Your warriors ran from the field, and it is talked of: glory −${SHAME.retreat}.</p>` : ''}`,
+      [{ label: 'Close', cls: 'primary', onClick: () => done() }]);
+    });
+  }
+
+  /** What still waits for an answer after the player went from the news to look at a place. */
+  private later: (() => boolean) | null = null;
+  /** True if something has now been put before the player. */
+  private settleLater(): boolean {
+    const f = this.later;
+    this.later = null;
+    return !!f && !f();
+  }
+
   // ─── Input ─────────────────────────────────────────────────────────────
 
   private onAction(action: string): void {
+    if (this.rivals) { this.hurry = true; return; }
     if (action !== 'menu' && (this.modalOpen || this.marching)) return;
     switch (action) {
       case 'recruit': return this.showRecruit();
@@ -375,11 +514,13 @@ export class Controller {
       case 'menu': return this.showTitle();
       case 'next': this.selectNextArmy(true); return this.render();
       case 'moveall': return this.moveAll();
+      case 'news': return this.showLatest();
       case 'end': return void this.endTurnClicked();
     }
   }
 
   private onTile(x: number, y: number, button: number, shift = false): void {
+    if (this.rivals) { this.hurry = true; return; }
     if (!this.s || this.modalOpen || this.marching) return;
     const s = this.s;
     const mine = armiesAt(s, x, y).filter((a) => a.owner === s.current);
@@ -430,6 +571,7 @@ export class Controller {
       }
       return;
     }
+    if (this.rivals && ['Enter', ' ', 'Escape'].includes(e.key)) { this.hurry = true; return; }
     if ((e.target as HTMLElement).tagName === 'INPUT' || this.marching) return;
     const dir = KEY_DIRS[e.key];
     if (dir) {
@@ -454,6 +596,7 @@ export class Controller {
       case 'g': return this.showGods();
       case 'd': return this.showDiplomacy();
       case 'l': return this.showRealm();
+      case 'e': return this.showLatest();
       case 'x': if (this.selected) this.showMagic(this.selected.id); return;
       case 'm':
         sound.setVolumes({ muted: !sound.settings.muted });
@@ -778,7 +921,7 @@ export class Controller {
       if (reach) budget -= stepCostHere; else budget = -1;
       return { x: p.x, y: p.y, reach };
     }) ?? null;
-    this.view.refresh(s, { viewer: s.current, selectedArmyId: a?.id ?? null, path, routes: this.routes, hover: this.hover });
+    this.view.refresh(s, { viewer: this.eyes, selectedArmyId: a?.id ?? null, path, routes: this.routes, hover: this.hover });
   }
 
   /** Today's date in the saga: a turn is a month. */
@@ -794,10 +937,10 @@ export class Controller {
       <span class="tb-who" ${tip(`${p.name}|${path.name} · ${path.title}`)}>${shieldSvg(hex(p.color), p.path, 'shield tb')}<b>${esc(p.name)}</b></span>
       ${chip('hourglass', this.dateText(), `${dateOf(s).month}|${dateOf(s).note}|Each turn is one month`)}
       ${chip('gold', String(p.gold), this.incomeTip(), 'gold')}
-      ${chip('glory', String(p.victoryPoints), this.gloryTip())}
+      ${chip('glory', String(p.glory), this.gloryTip())}
       ${this.hallChip()}
       ${this.questChip()}
-      <span class="rules-tag ${s.settings.rules}" ${tip(extendedRules(s) ? 'Extended rules|Settlement buildings, shut gates and ladders' : 'Classic rules|Kept close to the original game')}>${esc(gameName(s.settings.rules, s.settings.mod))}</span>`;
+      <span class="rules-tag ${s.settings.rules}" ${tip(extendedRules(s) ? 'Extended rules|Settlement buildings, and gates that shut' : 'Classic rules|Kept close to the original game')}>${esc(gameName(s.settings.rules, s.settings.mod))}</span>`;
     $('turn-info').querySelector('[data-quest]')?.addEventListener('click', () => this.showGods());
   }
 
@@ -817,12 +960,12 @@ export class Controller {
   private hallChip(): string {
     const s = this.game, me = this.me, families = familiesOf(s, me.id), here = allWaiting(s, me.id);
     const per = drawOf(s, me.id).toFixed(1);
-    return `<span class="chip folk" ${tip(`Families and volunteers|${families} families live in your settlements|${here} volunteers wait in your capital to be hired (R)|About ${per} more come each month, while fewer than ${hallRoom(s, me.id)} are waiting|More families, honour, glory and victories bring more|A hero comes when one has fallen, or rarely when you have none`)}>${icon('family', 'mi')}<span>${families}</span>${icon('recruit', 'mi')}<span>${here}</span></span>`;
+    return `<span class="chip folk" ${tip(`Families and volunteers|${families} families live in your settlements|${here} volunteers wait in your capital to be hired (R)|About ${per} more come each month, while fewer than ${hallRoom(s, me.id)} are waiting|More families, glory and victories bring more|A hero comes when one has fallen, or rarely when you have none`)}>${icon('family', 'mi')}<span>${families}</span>${icon('recruit', 'mi')}<span>${here}</span></span>`;
   }
 
   private gloryTip(): string {
     const more = Math.round((gloryDraw(this.me) - 1) * 100);
-    return `Glory|Earned by completing quests: the higher the god, the more|It cannot be spent: it draws warriors to you|Now: +${more}% volunteers in your capital each month (at most +50%)|At the end of the saga it ranks the chieftains`;
+    return `Glory|Quests, great deeds and kept treaties raise it|Broken oaths, attacks without a declared war and running from battle lower it|Volunteers in your capital each month: ${more < 0 ? '−' : '+'}${Math.abs(more)}%|The others drive an easier bargain with a chieftain of good name|At the end of the saga it ranks the chieftains`;
   }
 
   private questChip(): string {
@@ -1220,9 +1363,11 @@ export class Controller {
       else if (lair) html += `<div class="ph"><div class="ph-t"><h3>${esc(lairName(lair).replace(/^the /, 'The '))}</h3>
         <div class="muted small">${esc(lair.roams ? ROAMING[lair.kind].name : LAIRS[lair.kind].name)}</div>
         <p class="lore">${esc(lairWoe(lair))}</p>
-        <div class="chips">${chip('chest', lair.treasure ? 'gold & more' : 'gold', `Hoard|Defeat the monsters to take it|${lair.roams ? 'They are abroad, and take what they find. Stopping them brings honour' : extendedRules(s) ? 'Now and then hunger drives them out of their lair' : 'Monsters never leave their lairs'}`, 'gold')}</div></div></div>
+        <div class="chips">${chip('chest', lair.treasure ? 'gold & more' : 'gold', `Hoard|Defeat the monsters to take it|${lair.roams ? 'They are abroad, and take what they find. Stopping them brings glory' : extendedRules(s) ? 'Now and then hunger drives them out of their lair' : 'Monsters never leave their lairs'}`, 'gold')}</div></div></div>
         ${visible ? this.figureRow(lair.units, 0x7a2a22) : '<span class="muted small">Not in sight</span>'}`;
-      else html += `<div class="ph"><div class="ph-t"><h3>${t.name}</h3></div></div>`;
+      else if (s.fireMountain?.x !== p.x || s.fireMountain.y !== p.y) html += `<div class="ph"><div class="ph-t"><h3>${t.name}</h3></div></div>`;
+      if (s.fireMountain?.x === p.x && s.fireMountain.y === p.y) html += `<div class="ph"><div class="ph-t"><h3>${esc(FIRE_MOUNTAIN.name)}</h3>
+        <p class="lore">${esc(FIRE_MOUNTAIN.text)}</p></div></div>`;
     }
     const river = !!s.rivers[i], road = !!s.roads[i], great = river && isGreatRiver(s, i);
     const byStream = river && !great && extendedRules(s);
@@ -1275,10 +1420,9 @@ export class Controller {
       ${dividerSvg()}
       <div class="chips">
         ${chip('gold', `${p.gold}`, this.incomeTip(), 'gold')}
-        ${chip('glory', String(p.victoryPoints), this.gloryTip())}
+        ${chip('glory', String(p.glory), this.gloryTip())}
         ${chip('hut', String(owned.length), 'Settlements')}
         ${chip('army', `${armies.length}·${armies.reduce((n, a) => n + a.units.length, 0)}`, 'Armies · warriors')}
-        ${chip('honour', String(p.honour), 'Honour|Kept oaths bring volunteers and trust|Breaking peace costs honour')}
         ${chip('gem', String(artefactCount(s, p.id)), 'Artefacts|God-given treasures your heroes carry')}
         ${chip('quest', `${p.quest.completed.length}${s.settings.goal === 'short' ? `/${s.settings.shortGoal}` : ''}`, 'Quests completed')}
         ${chip('son', String(p.sons), 'Sons|Can be sent as hostages')}
@@ -1478,7 +1622,7 @@ export class Controller {
           ${inGame ? `<button data-t="resume" class="primary">${icon('next')}Resume</button>` : ''}
           <div class="mode-pair">
             <button data-t="new-core" class="mode ${inGame ? '' : 'primary'}" ${tip('Classic|The rules of the original saga: open gateways in the walls, castles, roads and monster dens')}>${icon('ship')}<span><b>New Classic game</b><small>As in the old saga</small></span></button>
-            <button data-t="new-extended" class="mode ${inGame ? '' : 'primary'}" ${tip('Extended|Everything in Classic, plus settlement buildings, shut gates and ladders|Choose which game to play by these rules')}>${icon('castle')}<span><b>New Extended game</b><small>More rules, and more than one world</small></span></button>
+            <button data-t="new-extended" class="mode ${inGame ? '' : 'primary'}" ${tip('Extended|Everything in Classic, plus settlement buildings, and gates that shut|Choose which game to play by these rules')}>${icon('castle')}<span><b>New Extended game</b><small>More rules, and more than one world</small></span></button>
           </div>
           <button data-t="continue">${icon('scroll')}Continue (autosave)</button>
           <button data-t="load">${icon('load')}Load game</button>
@@ -1533,6 +1677,7 @@ export class Controller {
         <label>Narrator</label><input id="vol-voice" type="range" min="0" max="1" step="0.05" value="${st.voice}" />
         <label>Mute all</label><input id="vol-mute" type="checkbox" ${st.muted ? 'checked' : ''} />
         <label>Blood and gore</label><select id="pref-gore"><option value="full" ${prefs.gore === 'full' ? 'selected' : ''}>Full saga: heads may roll</option><option value="mild" ${prefs.gore === 'mild' ? 'selected' : ''}>Mild: a little red</option></select>
+        <label>Watch the others move</label><input id="pref-watch" type="checkbox" ${prefs.watch ? 'checked' : ''} />
         <label>Warriors talk</label><input id="pref-barks" type="checkbox" ${prefs.barks ? 'checked' : ''} />
       </div>
       ${isTouch() ? '' : '<p class="muted small">Press <b>M</b> at any time to mute or unmute.</p>'}
@@ -1547,6 +1692,7 @@ export class Controller {
         <p class="muted">The title screens and the opening films show old paintings, also in the public domain.</p>
         <ul data-raw>${Object.values(PAINTINGS).map((q) => `<li><i>${esc(q.title)}</i>${q.year ? `, ${q.year}` : ''} — ${esc(q.by)}</li>`).join('')}</ul>
         <p class="muted">The event pictures of the Slavic tale were engraved for the game from paintings by Vasnetsov and Aivazovsky.</p>
+        <p class="muted">The event pictures of the Tale of Arda were engraved for the game from paintings by Cole, Martin, Friedrich and Wright of Derby.</p>
         <p data-raw>Halfdan Egedius · Christian Krohg · Gerhard Munthe · Erik Werenskiold · Wilhelm Wetlesen</p>
       </details>`,
     [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }]);
@@ -1559,6 +1705,7 @@ export class Controller {
     box.querySelectorAll('input[id^="vol-"]').forEach((i) => i.addEventListener('input', () => { read(); if (i.id !== 'vol-voice') sound.play('clash'); }));
     box.querySelector('#vol-voice')!.addEventListener('change', () => void sound.say(`${lang}/god/${QUESTS.find((q) => q.path === 'aesir' && q.final)!.id}`));
     box.querySelector<HTMLSelectElement>('#pref-gore')!.addEventListener('change', (e) => { prefs.gore = (e.target as HTMLSelectElement).value as 'full' | 'mild'; savePrefs(); });
+    box.querySelector<HTMLInputElement>('#pref-watch')!.addEventListener('change', (e) => { prefs.watch = (e.target as HTMLInputElement).checked; savePrefs(); });
     box.querySelector<HTMLInputElement>('#pref-barks')!.addEventListener('change', (e) => { prefs.barks = (e.target as HTMLInputElement).checked; savePrefs(); });
   }
 
@@ -1616,7 +1763,8 @@ export class Controller {
           <img src="${paintingUrl(tableOf<typeof FILM>('film', g.id).backdrop)}" alt="">
           <span class="game-text"><b>${esc(g.name)}</b><small>${esc(g.blurb)}</small></span>
         </button>`).join('')}
-      </div>`,
+      </div>
+      ${allMods().filter((g) => g.notice).map((g) => `<p class="muted small game-notice">${esc(g.notice!)}</p>`).join('')}`,
     [{ label: 'Cancel', onClick: () => { this.showTitle(); return false; } }], { opaque: !this.s || this.s.over });
     box.querySelectorAll<HTMLButtonElement>('[data-game]').forEach((b) =>
       b.addEventListener('click', () => this.showNewGame('extended', b.dataset.game)));
@@ -1624,11 +1772,13 @@ export class Controller {
 
   private showNewGame(rules: Rules, mod = BASE): void {
     useMod(mod);
+    // A game that draws a world of its own offers that first.
+    const ownWorld = rules !== 'core' && !!modById(mod)?.tables.worldMap;
     const box = this.modal(`
       <h2>${rules === 'core' ? 'New Classic game' : mod === BASE ? 'New Extended game' : esc(modById(mod)!.name)}</h2>
       <p class="muted small mode-blurb">${rules === 'core'
         ? 'Classic: kept close to the original game. Castles, roads and monster dens with their hoards; walls have open gateways, and settlements cannot be built up.'
-        : 'Extended: everything in Classic, plus settlement buildings (walls, markets, mead-halls), shut gates that must be battered, and ladders.'}</p>
+        : 'Extended: everything in Classic, plus settlement buildings (walls, markets, mead-halls), and shut gates that must be battered down.'}</p>
       ${dividerSvg()}
       <div class="path-cards">${PATHS.map((p, i) => `
         <div class="path-card" data-path="${p.id}" ${tip(`${p.name} · ${p.title}|${PATH_LORE[p.id].blurb}`)}>
@@ -1645,8 +1795,8 @@ export class Controller {
       <div class="form">
         <label>World</label>
         <select id="ng-size">${(Object.keys(MAP_SIZES) as MapSize[]).map((k) =>
-          `<option value="${k}" ${k === 'normal' ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${MAP_SIZES[k].width}×${MAP_SIZES[k].height})</option>`).join('')}
-          <option value="europe">Europe in 793: the same map every game</option>
+          `<option value="${k}" ${k === 'normal' && !ownWorld ? 'selected' : ''}>${k[0].toUpperCase() + k.slice(1)} (${MAP_SIZES[k].width}×${MAP_SIZES[k].height})</option>`).join('')}
+          <option value="europe" ${ownWorld ? 'selected' : ''}>Europe in 793: the same map every game</option>
         </select>
 
         <label>Victory</label>
@@ -1728,6 +1878,7 @@ export class Controller {
     const msgs = s.reports[s.current] ?? [];
     s.reports[s.current] = [];
     if (msgs.length) this.me.news = [{ turn: s.turn, lines: msgs }, ...(this.me.news ?? [])].slice(0, NEWS_MONTHS);
+    this.later = null;
     const next = () => {
       // Messengers waiting for an answer come first.
       if (s.diplomacy.proposals.some((x) => x.to === s.current)) { this.showProposal(); return false; }
@@ -1741,9 +1892,32 @@ export class Controller {
     const questDone = this.me.quest.justCompleted.length > 0;
     if (msgs.some((m) => WAR_NEWS.test(m))) sound.play('war');
     else if (!questDone && msgs.some((m) => PEACE_NEWS.test(m))) sound.play('peace');
-    const scene = questDone ? 'quest' : newsScene(msgs);
-    this.modal(`${scene ? eventScene(scene, hex(this.me.color)) : ''}<h2>News of ${esc(this.dateText())}</h2><ul>${msgs.map((m) => `<li>${esc(m)}</li>`).join('')}</ul>${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
+    const scene = questDone ? 'quest' : newsScene(msgs.map((m) => readReport(m).text));
+    const box = this.modal(`${scene ? eventScene(scene, hex(this.me.color)) : ''}<h2>News of ${esc(this.dateText())}</h2>${newsHtml(s, s.current, msgs)}${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
       [{ label: 'Close', cls: 'primary', onClick: next }]);
+    this.bindPlaces(box, () => { this.later = next; });
+  }
+
+  /** The names of places in a dialog lead there. */
+  private bindPlaces(box: HTMLElement, before?: () => void): void {
+    box.querySelectorAll<HTMLElement>('[data-at]').forEach((r) => r.addEventListener('click', () => {
+      const [x, y, army] = r.dataset.at!.split(':').map(Number);
+      before?.();
+      this.closeModal();
+      this.goTo(x, y, army);
+    }));
+  }
+
+  /** The news of this month again: what happened while the others took their turns. */
+  private showLatest(): void {
+    if (!this.s || this.modalOpen) return;
+    const last = this.me.news?.[0], now = last?.turn === this.s.turn ? last.lines : null;
+    const next = this.later;
+    const box = this.modal(`<h2>News of ${esc(this.dateText())}</h2>${now ? newsHtml(this.s, this.eyes, now) : '<p class="muted">Nothing worth telling happened while the others moved.</p>'}`, [
+      { label: 'Older news', onClick: () => { this.showRealm('news'); return false; } },
+      { label: 'Close', cls: 'primary', onClick: () => { this.later = null; return next ? next() : true; } },
+    ]);
+    this.bindPlaces(box);
   }
 
   private confirmAttack(armyId: number, x: number, y: number): void {
@@ -1772,11 +1946,11 @@ export class Controller {
       ${dividerSvg()}
       <div class="versus">
         <div class="side">${shieldSvg(hex(this.me.color), this.me.path)}${this.figureRow(a.units, this.me.color)}</div>
-        <div class="vs">${icon('sword', 'ico big')}${wall ? `<span class="chip" ${tip(`${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Your arrows hit ${wall * 100}% less often|${extendedRules(s) ? `Batter ${wall >= 0.3 ? 'its two gates' : 'its gate'}, or try ladders` : `Pass only through ${wall >= 0.3 ? 'its two gateways' : 'its gateway'}`}`)}>${icon('wall', 'mi')}<b>−${wall * 100}%</b></span>` : ''}</div>
+        <div class="vs">${icon('sword', 'ico big')}${wall ? `<span class="chip" ${tip(`${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Your arrows hit ${wall * 100}% less often|${extendedRules(s) ? `Batter ${wall >= 0.3 ? 'its two gates' : 'its gate'}: there is no other way in` : `Pass only through ${wall >= 0.3 ? 'its two gateways' : 'its gateway'}`}`)}>${icon('wall', 'mi')}<b>−${wall * 100}%</b></span>` : ''}</div>
         <div class="side">${d.lair ? '' : shieldSvg(defenderHex, defenderPath)}${this.figureRow(d.units, d.lair ? 0x7a2a22 : defenderColor)}</div>
       </div>
       ${worn.length ? `<div class="chips">${worn.join('')}</div>` : ''}
-      ${d.settlement?.owner != null ? `<p class="muted small">This settlement belongs to ${esc(s.players[d.settlement.owner].name)}.</p>` : ''}
+      ${d.settlement?.owner != null ? `<p class="small">${named(s.players[d.settlement.owner])}</p>` : ''}
       ${[...new Set([d.settlement?.owner ?? null, ...d.armies.map((o) => o.owner)])]
         .map((o) => attackWarning(s, a.owner, o, o === d.settlement?.owner ? 'settlement' : 'army'))
         .filter(Boolean).map((w) => `<p class="warn">⚠ <span>${esc(w)}</span></p>`).join('')}`,
@@ -1810,7 +1984,7 @@ export class Controller {
     sound.play(out.won ? 'victory' : 'defeat');
     this.modal(`${eventScene(out.won ? 'serpent' : 'drowned', hex(this.me.color))}
       <h2>${out.won ? 'The serpent is slain!' : 'Lost at sea'}</h2>
-      <p>${out.won ? `Your warriors slew a sea serpent in the open sea: +${out.gold} gold, and great honour.` : 'A sea serpent dragged your longship and all its crew into the deep.'}</p>`,
+      <p>${out.won ? `Your warriors slew a sea serpent in the open sea: +${out.gold} gold, and great glory.` : 'A sea serpent dragged your longship and all its crew into the deep.'}</p>`,
     [{ label: 'Close', cls: 'primary' }]);
   }
 
@@ -1916,7 +2090,8 @@ export class Controller {
         <span>They lost</span><span>${summarize(b.defenderLosses)}</span>
       </div>
       ${out.trophies ? `<p class="gold">${icon('gold', 'mi')} <span>Trophies from the castle: +${out.trophies} gold.</span></p>` : ''}
-      ${out.relics?.length ? `<p class="gold">★ <span>Left lying where the bearer fell, for another hero to take up:</span> ${out.relics.map((n) => `<b>${esc(n)}</b>`).join(', ')}</p>` : ''}
+      ${out.glory ? `<p class="small">${icon('glory', 'mi')} <span>Glory ${out.glory > 0 ? '+' : '−'}${Math.abs(out.glory)}</span></p>` : ''}
+      ${out.relics?.length ? `<p class="gold">★ <span>Left lying where the bearer fell, for another hero to take up:</span> ${out.relics.map((n) => { const it = s.items.find((i) => i.name === n && i.holder === null); return it ? `<button type="button" class="link place" data-at="${it.x}:${it.y}">${esc(n)}</button>` : `<b>${esc(n)}</b>`; }).join(', ')}</p>` : ''}
       ${!out.won && armyById(s, armyId) ? '<p class="muted small">The survivors fall back to where they attacked from.</p>' : ''}
       ${!armyById(s, armyId) ? '<p class="muted small">None of your warriors survived. May the Valkyries find them.</p>' : ''}
       <p class="muted small quip">${esc(pick(out.won ? VICTORY_QUIPS : DEFEAT_QUIPS))}</p>`;
@@ -1929,10 +2104,10 @@ export class Controller {
       const next = !out.won && s.armies.filter((o) => o.owner === s.current && o.id !== armyId && o.moves > 0 && Math.max(Math.abs(o.x - x), Math.abs(o.y - y)) === 1
         && isFinite(stepCost(s, o, x, y))).sort((p, q) => q.units.length - p.units.length)[0];
       const left = next ? defendersAt(s, s.current, x, y).units : [];
-      this.modal(html + (next && left.length ? `<p class="small"><span>${left.length === 1 ? 'One defender is left.' : `${left.length} defenders are left.`}</span> <span>Their wounds stay open and their gates broken while your warriors camp beside them.</span></p>` : ''), [
+      this.bindPlaces(this.modal(html + (next && left.length ? `<p class="small"><span>${left.length === 1 ? 'One defender is left.' : `${left.length} defenders are left.`}</span> <span>Their wounds stay open and their gates broken while your warriors camp beside them.</span></p>` : ''), [
         { label: 'Close', cls: next && left.length ? undefined : 'primary', onClick: () => this.render() },
         ...(next && left.length ? [{ label: `Send in the next group (${next.units.length})`, cls: 'primary', onClick: () => { this.selectedArmyId = next.id; this.render(); this.confirmAttack(next.id, x, y); return false as const; } }] : []),
-      ]);
+      ]));
     }
   }
 
@@ -1997,7 +2172,7 @@ export class Controller {
     }).join('');
     const crewWithoutShip = armiesAt(s, cap.x, cap.y).some((a) => a.owner === p.id && !a.ship);
     const box = this.modal(`
-      <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each month; families in all your settlements, honour, glory and victories draw more|A hero comes when one has fallen, or rarely when you have none|New warriors can march next month')}>${icon('help')}</span></h2>
+      <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each month; families in all your settlements, glory and victories draw more|A hero comes when one has fallen, or rarely when you have none|New warriors can march next month')}>${icon('help')}</span></h2>
       ${dividerSvg()}
       <div class="rcards">${rows}${lockedRows}
       <div class="rcard ship" ${tip(`Longship|${crewWithoutShip ? 'For an army without a ship in the capital' : 'Needs an army without a ship in the capital'}`)}>
@@ -2132,7 +2307,7 @@ export class Controller {
     const status = questStatus(p, sel);
     const pr = progress(s, p.id, sel.objective);
     const missing = missingFor(p, sel);
-    const needs = missing.length > 5 ? `Every god of the tiers below: ${missing.length} still to be satisfied` : missing.map((q) => translate(q.god)).join(', ');
+    const needs = missing.length > 5 ? `Your own gods of the tiers below: ${missing.length} still to be satisfied` : missing.map((q) => translate(q.god)).join(', ');
     const pathInfo = PATHS.find((x) => x.id === p.path)!;
     let action = '';
     if (status === 'available' && !active) action = '<button data-q="choose" class="primary">Accept this quest</button>';
@@ -2143,14 +2318,14 @@ export class Controller {
 
     const box = this.modal(`
       <h2 class="gods-title">The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span>
-        <span class="help" ${tip('Quests|Click a god to hear their task|Quests are judged at the end of your turn|One quest at a time')}>${icon('help')}</span></h2>
+        <span class="help" ${tip('Quests|Click a god to hear their task|Quests are judged at the end of your turn|One quest at a time|Only the gods of your own people have to be satisfied. The gods of other peoples, at the sides, are optional')}>${icon('help')}</span></h2>
       <details class="path-lore gods-lore" style="--path:${hex(pathInfo.color)}"><summary><i>“${esc(PATH_LORE[p.path].motto)}”</i></summary>${esc(PATH_LORE[p.path].lore)}</details>
       ${isPhone() ? `<button class="gods-flip">${this.wholeTree ? 'Back to the god' : 'All the gods'}</button>` : ''}
       <div class="gods-layout${this.wholeTree ? ' whole' : ''}"><div class="tree" style="--path:${hex(pathInfo.color)}">${worldTreeSvg()}
         <div class="tier peoples">
-          <div class="side l">${left ? `<span style="color:${peopleColor(left)}">${PEOPLE[left].plural}</span>` : ''}</div>
-          <div class="mid"><span style="color:${hex(pathInfo.color)}">Gods of the ${PEOPLE[p.path].plural}</span></div>
-          <div class="side r">${right ? `<span style="color:${peopleColor(right)}">${PEOPLE[right].plural}</span>` : ''}</div></div>
+          <div class="side l">${left ? `<span style="color:${peopleColor(left)}">${PEOPLE[left].plural}</span><i>optional</i>` : ''}</div>
+          <div class="mid"><span style="color:${hex(pathInfo.color)}">${/^(the |Men$)/.test(PEOPLE[p.path].plural) ? `Gods of ${PEOPLE[p.path].plural}` : `Gods of the ${PEOPLE[p.path].plural}`}</span></div>
+          <div class="side r">${right ? `<span style="color:${peopleColor(right)}">${PEOPLE[right].plural}</span><i>optional</i>` : ''}</div></div>
         ${tiers.map((t) => {
           const row = quests.filter((q) => q.tier === t);
           const at = (id?: PathId) => (id ? row.filter((q) => home(q) === id).map(node).join('') : '');
@@ -2167,10 +2342,11 @@ export class Controller {
           <span>Task</span><span>${esc(describeObjective(sel.objective))}</span>
           ${status === 'active' ? `<span>Progress</span><span>${Math.min(pr.value, pr.target)} / ${pr.target}</span>` : ''}
           <span>Gifts</span><span>${sel.final ? 'Victory: you are named the Chosen of the Gods' : esc(sel.rewards.map((r) => describeReward(r, home(sel))).join('; '))}</span>
-          <span>Glory</span><span>✦ ${victoryPointsFor(sel)}</span>
+          <span>Glory</span><span>✦ ${gloryFor(sel)}</span>
           ${status === 'locked' ? `<span>Requires</span><span>${esc(needs)}</span>` : ''}
           ${status === 'completed' ? '<span>Status</span><span class="good">Completed</span>' : ''}
         </div>
+        ${optionalQuest(sel) && status !== 'completed' ? '<p class="optional small">A god of another people: serve them for their gifts, or leave them be. Your path to the last quest does not lead past them.</p>' : ''}
         ${status === 'available' && active ? `<p class="muted small">Finish your quest for ${esc(active.god)} first.</p>` : ''}
 
         <div class="buttons" style="justify-content:flex-start">${action}</div>
@@ -2250,8 +2426,8 @@ export class Controller {
     this.modal(`
       ${eventScene('envoy', hex(from.color))}
       <h2>A messenger from ${esc(from.name)}</h2>
-      <p><span class="banner" style="background:${hex(from.color)}"></span>${esc(from.name)} ${what}</p>
-      <p class="muted small">Their honour: ${from.honour} / 100.</p>`,
+      <p>${named(from)} <span>${what}</span></p>
+      ${this.wordOf(from)}`,
     [
       { label: 'Refuse', onClick: () => { answerProposal(s, p.id, false); this.render(); this.showReports(); return false; } },
       { label: 'Accept', cls: 'primary', onClick: () => { answerProposal(s, p.id, true); this.render(); this.showReports(); return false; } },
@@ -2282,12 +2458,13 @@ export class Controller {
     this.modal(`
       ${eventScene('envoy', hex(from.color))}
       <h2>${d.threat ? `An ultimatum from ${esc(from.name)}` : `A messenger from ${esc(from.name)}`}</h2>
+      <p>${named(from)}</p>
       ${d.give.length ? `<p><b>They give</b></p>${this.termLines(d.give)}` : ''}
       ${d.want.length ? `<p><b>You give</b></p>${this.termLines(d.want)}` : ''}
       ${d.both.length ? `<p><b>Between you both</b></p><ul class="terms">${d.both.map((b) => `<li>${b === 'peace' ? 'peace' : 'one step more trade'}</li>`).join('')}</ul>` : ''}
       ${d.threat ? `<p class="warn">${{ war: 'Refuse, and it is war.', trade: 'Refuse, and they cut down the trade with you.', hostage: 'Refuse, and your son in their hall dies.' }[d.threat]}</p>` : ''}
       ${problem ? `<p class="muted">${esc(problem)}</p>` : ''}
-      <p class="muted small">Their honour: ${from.honour} / 100.</p>`,
+      ${this.wordOf(from)}`,
     [
       { label: 'Refuse', onClick: answer(false) },
       { label: 'Accept', cls: 'primary', disabled: !!problem, onClick: answer(true) },
@@ -2370,9 +2547,9 @@ export class Controller {
     this.modal(`
       ${eventScene('envoy', hex(from.color))}
       <h2>${esc(from.name)} demands tribute</h2>
-      <p><span class="banner" style="background:${hex(from.color)}"></span><i>\u201c${esc(RIVAL_WORDS[from.path].tribute)}\u201d</i></p>
+      <p>${named(from)} <i>\u201c${esc(RIVAL_WORDS[from.path].tribute)}\u201d</i></p>
       <p>They ask for <b>${amount} gold</b>. You have ${me.gold}.</p>
-      <p class="muted small">Paying buys a year without war from them. Refusing earns a little honour, and perhaps a war.</p>`,
+      <p class="muted small">Paying buys a year without war from them. Refusing earns a little glory, and perhaps a war.</p>`,
     [
       { label: 'Refuse', onClick: answer(false) },
       ...(me.gold >= amount ? [{ label: `Pay ${amount} gold`, cls: 'primary', onClick: answer(true) }] : []),
@@ -2418,11 +2595,7 @@ export class Controller {
       <div class="tabs realm-tabs">${TABS.map(([id, ic, name]) => `<button data-realm="${id}" class="${id === tab ? 'primary' : ''}">${icon(ic)}${name}</button>`).join('')}</div>
       <div class="realm">${body}</div>`, [{ label: 'Close', cls: 'primary' }]);
     box.querySelectorAll<HTMLElement>('[data-realm]').forEach((b) => b.addEventListener('click', () => this.showRealm(b.dataset.realm as RealmTab)));
-    box.querySelectorAll<HTMLElement>('[data-at]').forEach((r) => r.addEventListener('click', () => {
-      const [x, y, army] = r.dataset.at!.split(':').map(Number);
-      this.closeModal();
-      this.goTo(x, y, army);
-    }));
+    this.bindPlaces(box);
     const canvas = box.querySelector<HTMLCanvasElement>('#world-map');
     this.bigMap = canvas && new WorldMap(canvas, (x, y, done) => { this.view.centerOn(x, y); if (done) { this.closeModal(); this.render(); this.focusOn(x, y); } });
     this.bigMap?.update(this.s, this.s.current, 640);
@@ -2473,14 +2646,25 @@ export class Controller {
     for (const a of s.armies) if (a.owner === s.current) for (const u of a.units) for (const it of s.items) if (it.holder === u.id)
       row(it, `${a.x}:${a.y}:${a.id}`, `<span>${UNITS[u.type].name}</span><div class="small muted">${this.whereIs(a)}</div>`);
     for (const t of s.settlements) if (t.owner === s.current) for (const it of itemsOnTile(s, t.x, t.y)) row(it, `${t.x}:${t.y}`, `<span>In your hall</span><div class="small muted">${esc(t.name)}</div>`);
-    if (!rows.length) return '<p class="muted">You own no treasures yet. The gods give them, and lairs hide them.</p>';
+    for (const it of s.items) if (it.holder === null && this.me.explored[idx(s, it.x, it.y)] && settlementAt(s, it.x, it.y)?.owner !== s.current)
+      row(it, `${it.x}:${it.y}`, `<span>Lies on the ground</span><div class="small muted">${this.whereIs(it)}</div>`);
+    if (!rows.length) return `<p class="muted">You own no treasures yet. The gods give them, and lairs hide them.</p>`;
     return `<table class="realm-list"><thead><tr><th>Treasure</th><th>Kept by</th></tr></thead><tbody>${rows.sort((a, b) => a[0] - b[0]).map((r) => r[1]).join('')}</tbody></table>`;
   }
 
   private newsList(): string {
     const months = this.me.news ?? [];
     if (!months.length) return '<p class="muted">There is no news to read again.</p>';
-    return months.map((m, i) => `<details ${i ? '' : 'open'}><summary>News of ${esc(this.dateText(m.turn))}</summary><ul>${m.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></details>`).join('');
+    return months.map((m, i) => `<details ${i ? '' : 'open'}><summary>News of ${esc(this.dateText(m.turn))}</summary>${newsHtml(this.game, this.eyes, m.lines)}</details>`).join('');
+  }
+
+  /** What a chieftain's promises are worth, by what they have done. */
+  private trustOf(p: GameState['players'][number]): string {
+    const st = standingOf(p);
+    return st > 20 ? 'Their word is as good as gold.' : st > -10 ? 'Their word is as good as another’s.' : st > -30 ? 'They have broken faith before.' : 'Nobody trusts them.';
+  }
+  private wordOf(p: GameState['players'][number]): string {
+    return `<p class="muted small"><span>Their glory: ${p.glory}.</span> <span>${this.trustOf(p)}</span></p>`;
   }
 
   /** Relations with every other chieftain, and the actions of diplomacy. */
@@ -2492,33 +2676,36 @@ export class Controller {
     const sel = s.players[focus ?? others[0].id];
     const rel = relation(s, me.id, sel.id);
     const lvl = tradeLevel(s, me.id, sel.id);
-    const att = s.diplomacy.attitude[sel.id][me.id];
-    const all = s.players.filter((o) => o.alive);
-    const bar = (v: number, max: number, color: string) =>
-      `<div class="bar"><div style="width:${Math.round((100 * v) / Math.max(1, max))}%;background:${color}"></div></div>`;
-    const stat = (f: (id: number) => number, label: string) => {
-      const max = Math.max(...all.map((o) => f(o.id)));
-      return `<tr><td class="muted small">${label}</td>${all.map((o) => `<td>${bar(f(o.id), max, hex(o.color))}</td>`).join('')}</tr>`;
+    const att = s.diplomacy.attitude[sel.id][me.id], ai = sel.kind === 'ai';
+    const towns = (id: number) => s.settlements.filter((t) => t.owner === id).length;
+    /** Yours and theirs, side by side. Numbers only for what everybody can see. */
+    const row = (label: string, f: (id: number) => number, open: boolean) => {
+      const a = f(me.id), b = f(sel.id), max = Math.max(1, a, b);
+      const cell = (v: number, p: GameState['players'][number]) => `<td><div class="bar"><div style="width:${Math.round((100 * v) / max)}%;background:${hex(p.color)}"></div></div></td><td class="num">${open ? v : ''}</td>`;
+      return `<tr><td class="muted small">${label}</td>${cell(a, me)}${cell(b, sel)}</tr>`;
     };
-    const relLabel = { war: '<span class="bad">War</span>', neutral: 'Neutral', peace: '<span class="good">Peace</span>' };
+    const REL = { war: '<span class="rel war">War</span>', neutral: '<span class="rel">Neutral</span>', peace: '<span class="rel peace">Peace</span>' };
+    // What the computer will say to an offer is no secret: the messengers know their hosts.
+    const says = (yes: boolean) => (ai ? `<small class="${yes ? 'good' : 'bad'}">${yes ? 'They would agree' : 'They would refuse'}</small>` : '');
+    const offer = (id: string, label: string, kind: 'peace' | 'trade', hostage = false, cls = '') =>
+      `<button data-d="${id}" class="${cls}"><span>${label}</span>${says(ai && aiAccepts(s, sel.id, me.id, kind, hostage))}</button>`;
+    const feel = att > 40 ? 'friendly' : att > 10 ? 'warm' : att > -10 ? 'indifferent' : att > -40 ? 'hostile' : 'hateful';
     const box = this.modal(`
       <h2>Diplomacy</h2>
+      <div class="tabs dip-cards">${others.map((o) => `<button data-who="${o.id}" class="${o.id === sel.id ? 'primary' : ''}">
+        ${shieldSvg(hex(o.color), o.path, 'shield tb')}<span class="dc"><b data-raw>${esc(o.name)}</b><span class="fac">${peopleOf(o)}</span>${REL[relation(s, me.id, o.id)]}</span></button>`).join('')}</div>
       <table class="dip-table">
-        <tr><th></th>${all.map((o) => `<th><span class="banner" style="background:${hex(o.color)}"></span>${esc(o.name)}</th>`).join('')}</tr>
-        ${stat((id) => s.players[id].gold, 'Gold')}
-        ${stat((id) => s.players[id].victoryPoints, 'Glory')}
-        ${stat((id) => s.settlements.filter((t) => t.owner === id).length, 'Settlements')}
-        ${stat((id) => strength(s, id), 'Army')}
-        ${stat((id) => s.players[id].honour, 'Honour')}
+        <tr><th></th><th colspan="2">You</th><th colspan="2">${named(sel)}</th></tr>
+        ${row('Glory', (id) => s.players[id].glory, true)}
+        ${row('Settlements', towns, true)}
+        ${row('Army', (id) => strength(s, id), false)}
+        ${row('Gold', (id) => s.players[id].gold, false)}
       </table>
-      <div class="tabs">${others.map((o) => `<button data-who="${o.id}" class="${o.id === sel.id ? 'primary' : ''}">
-        <span class="banner" style="background:${hex(o.color)}"></span>${esc(o.name)}</button>`).join('')}</div>
       <div class="kv">
-        <span>Relation</span><span>${relLabel[rel]}</span>
         <span>Trade</span><span>${TRADE_NAMES[lvl]}${lvl ? ` (+${Math.round(TRADE_MULT[lvl] * 100)}% of joint taxes each month)` : ''}</span>
-        <span>Their honour</span><span>${sel.honour} / 100</span>
-        ${sel.kind === 'ai' ? `<span>They feel</span><span>${att > 40 ? 'friendly' : att > 10 ? 'warm' : att > -10 ? 'indifferent' : att > -40 ? 'hostile' : 'hateful'} towards you</span>
-        <span>Temper</span><span><b ${isPhone() ? tip(TEMPERS[sel.path].blurb) : ''}>${TEMPERS[sel.path].name}</b><br><span class="muted small">${TEMPERS[sel.path].blurb}</span></span>
+        ${ai ? `<span>They feel</span><span>${feel} towards you</span>` : ''}
+        <span>Their word</span><span>${this.trustOf(sel)}</span>
+        ${ai ? `<span>Temper</span><span><b ${isPhone() ? tip(TEMPERS[sel.path].blurb) : ''}>${TEMPERS[sel.path].name}</b><br><span class="muted small">${TEMPERS[sel.path].blurb}</span></span>
         <span>Travellers say</span><span>${{ war: 'Their warriors are on your roads.', truce: 'They have sworn to leave you in peace for a while.', calm: 'Their axes hang on the wall.', restless: 'Their smiths work late, and they ask about your walls.', gathering: 'Their war bands are gathering. A gift or a treaty might still turn them.' }[warMood(s, sel.id, me.id)]}</span>` : ''}
         <span>Hostages</span><span>${[
           holdsHostage(s, me.id, sel.id) ? `you hold a son of ${esc(sel.name)}` : '',
@@ -2527,19 +2714,23 @@ export class Controller {
         <span>Your family</span><span>${me.sons} son${me.sons === 1 ? '' : 's'}, ${me.daughters} daughter${me.daughters === 1 ? '' : 's'} at home</span>
       </div>
       <div class="dip-actions">
-        ${rel !== 'peace' ? `<button data-d="peace">Offer peace</button>` : ''}
-        ${rel !== 'peace' && me.sons > 0 ? `<button data-d="peace-hostage" title="Your son lives in their hall as a guarantee">Offer peace + son as hostage</button>` : ''}
-        ${lvl < maxTrade(s, me.id, sel.id) ? `<button data-d="trade">Propose ${TRADE_NAMES[lvl + 1].toLowerCase()} trade</button>` : ''}
-        ${lvl > 0 ? `<button data-d="less" title="One step less trade. It costs a little honour and their goodwill">Lower trade</button>` : ''}
+        <h4>Treaties</h4>
+        ${rel !== 'peace' ? `<p class="small muted">A peace treaty ends the war, opens the way to closer trade, and brings 1 glory each month it is kept.</p>
+        ${offer('peace', 'Offer a peace treaty', 'peace', false, 'primary')}${me.sons > 0 ? offer('peace-hostage', 'Peace, with a son as hostage', 'peace', true) : ''}`
+          : `<p class="small good">A peace treaty binds you both. While you keep it, it brings you glory each month.</p>`}
+        ${lvl < maxTrade(s, me.id, sel.id) ? offer('trade', `Propose ${TRADE_NAMES[lvl + 1].toLowerCase()} trade`, 'trade') : ''}
+        <h4>Gifts and bargains</h4>
         <button data-d="barter" title="Trade gold, treasures, maps, daughters and wars. Ask for nothing, and it is a gift">Barter and gifts…</button>
-        <button data-d="ultimatum" title="Demand something, or else">Ultimatum…</button>
-        <span class="gift"><input id="gift-gold" type="number" min="1" max="${me.gold}" value="${Math.min(50, me.gold)}" /><button data-d="gold">Send gold</button></span>
         ${me.daughters > 0 ? `<button data-d="daughter" title="Brings them a dowry of 10% of your gold, paid by her mother's kin">Give a daughter in marriage</button>` : ''}
-        ${holdsHostage(s, me.id, sel.id) ? `<button data-d="return">Send their son home</button><button data-d="execute" class="danger">Execute their son</button>` : ''}
-        ${rel !== 'war' ? `<button data-d="war" class="danger">Declare war${rel === 'peace' ? ' (breaks the peace: honour −15)' : ''}</button>` : ''}
-      </div>
-      <p class="muted small">Attacking a chieftain's settlement means war. Without declaring it first, that is treachery and costs honour.
-        Honour grows each month with every treaty you keep, and draws volunteers to your hall.</p>`,
+        <span class="gift"><input id="gift-gold" type="number" min="1" max="${me.gold}" value="${Math.min(50, me.gold)}" /><button data-d="gold">Send gold</button></span>
+        ${holdsHostage(s, me.id, sel.id) ? `<button data-d="return">Send their son home</button>` : ''}
+        <h4>Threats</h4>
+        <button data-d="ultimatum" title="Demand something, or else">Ultimatum…</button>
+        ${lvl > 0 ? `<button data-d="less" title="One step less trade. It costs a little glory and their goodwill">Lower trade</button>` : ''}
+        ${holdsHostage(s, me.id, sel.id) ? `<button data-d="execute" class="danger">Execute their son</button>` : ''}
+        ${rel !== 'war' ? `<button data-d="war" class="danger"><span>Declare war</span>${rel === 'peace' ? `<small>Breaks the peace: glory −${shameOf(me, SHAME.endPeace)}</small>` : ''}</button>` : ''}
+        ${rel !== 'war' ? '<p class="muted small">To attack without declaring war first is treachery, and costs much more glory than a declared war.</p>' : ''}
+      </div>`,
     [{ label: 'Close', cls: 'primary' }]);
 
     box.querySelectorAll<HTMLButtonElement>('[data-who]').forEach((b) => b.addEventListener('click', () => this.showDiplomacy(Number(b.dataset.who))));
@@ -2598,6 +2789,7 @@ export class Controller {
     return `<div class="score-card">
       <div class="score-head">${shieldSvg(hex(p.color), p.path)}<div><b>${esc(p.name)}</b><div class="score-title">${esc(sc.title)}</div></div><b class="score-total">${sc.total}</b></div>
       <table class="score-parts">${sc.parts.map((x) => `<tr><td>${LABEL[x.key]}</td><td>${x.key === 'victory' ? '' : x.count}</td><td>${x.points}</td></tr>`).join('')}
+        <tr><td>Length of the saga</td><td colspan="2">${sagaLength(e.turn)}</td></tr>
         ${sc.factor !== 1 ? `<tr><td>${DIFFICULTIES[e.difficulty].name}</td><td></td><td>× ${sc.factor}</td></tr>` : ''}</table>
       ${place ? `<p class="small muted">Place in the hall of fame: ${place}</p>` : ''}</div>`;
   }
@@ -2619,7 +2811,8 @@ export class Controller {
       ${rows.length ? `<table class="hall">${rows.map((e, i) => `<tr class="${e.won ? 'won' : ''}">
         <td class="rank">${i + 1}</td><td>${shieldSvg(hex(e.color), e.path, 'shield tb')}</td>
         <td><b>${esc(e.name)}</b><br><span class="small muted">${esc(e.title)}</span></td>
-        <td class="small muted">${DIFFICULTIES[e.difficulty].name}<br>${saveYear(e)}</td>
+        <td class="small muted">${DIFFICULTIES[e.difficulty].name}</td>
+        <td class="small"><span>${sagaLength(e.turn)}</span>${e.played ? `<br><span class="muted">${playedText(e.played)}</span>` : ''}<br><span class="muted" data-raw>${esc(new Date(e.at).toLocaleDateString(lang === 'ru' ? 'ru-RU' : undefined))}</span></td>
         <td class="points"><b>${e.score}</b></td></tr>`).join('')}</table>`
         : '<p class="muted">No saga of this kind has been told to its end yet.</p>'}
       <p class="small muted">The best sagas finished in this browser. Glory, land, lairs and a swift victory count, and more so on a harder game.</p>`,
