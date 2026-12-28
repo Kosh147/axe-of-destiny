@@ -1,6 +1,7 @@
 // All state changes go through the functions in this file.
 // They mutate the GameState passed in and return a description of what happened.
 
+import { braveDeeds } from './tasks';
 import { createBattle, type Battle, type Side } from './battle';
 import { resolveBattle, type BattleResult } from './combat';
 import type { Inside } from './field';
@@ -33,7 +34,7 @@ import {
   armiesAt, armyById, besieged, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost, visibleSet,
 } from './world';
 import { GROWTH_POWER, INCOME_POWER } from '../data/powers';
-import { ARMY_MAX, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
+import { isHero, ARMY_MAX, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
 import { moddable } from './mods';
 
 export const recruitableFor = (s: GameState, player: number): UnitType[] =>
@@ -376,6 +377,8 @@ function reckonAttack(s: GameState, armyId: number, x: number, y: number, battle
   dropItemsOfDead(s, dead, x, y);
   // A fair fight, or a braver one, is sung of.
   const lord = d.armies[0]?.owner ?? d.settlement?.owner ?? d.castle?.owner ?? null, ours = a.units.length, theirs = d.units.length + d.stage * WAVE;
+  const lone = ours === 1 && isHero(a.units[0].type);
+  s.players[a.owner].quest.fought = true;
   if (lord !== null && Math.min(ours, theirs) >= 3) {
     if (battle.attackerWon && !d.waiting.length && theirs >= ours) changeGlory(s, a.owner, FAIR_FIGHT);
     else if (!battle.attackerWon && ours >= theirs) changeGlory(s, lord, FAIR_FIGHT);
@@ -436,6 +439,7 @@ function reckonAttack(s: GameState, armyId: number, x: number, y: number, battle
 
   // Advance into the tile.
   s.players[a.owner].stats.battlesWon++;
+  braveDeeds(s.players[a.owner], ours, theirs, fallen.length, lone);
   victoryDraws(s, a.owner, d.units.length + d.stage * WAVE);
   a.x = x;
   a.y = y;

@@ -172,6 +172,38 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
       { label: 'Make him talk', hint: 'what lies around the hall of {rival}', outcomes: [{ text: 'He draws another set of walls, and this time they are not yours.', effects: { land: true, goodwill: -10 } }] },
     ],
   },
+  cheese: {
+    title: "The runaway cheese", scene: 'settle',
+    text: "The great cheese of {place}, two years in the making, has rolled off its cart and is on its way downhill. It is passing houses.",
+    options: [
+      { label: "Send the warriors after it", cost: 20, hint: "honour of a kind", outcomes: [{ weight: 2, text: "They catch it at the river. Songs are made, all of them short.", effects: { glory: 3 } }, { weight: 1, text: "It wins. Three warriors limp home and will not speak of it.", effects: { glory: -1 } }] },
+      { label: "Let it go: it has earned it", hint: "who knows", outcomes: [{ weight: 1, text: "It stops at the door of a poor widow, who asks no questions.", effects: { glory: 1, pop: 0.04 } }, { weight: 1, text: "It goes through the door of a merchant. He wants to be paid for the door.", effects: { gold: -20 } }] },
+    ],
+  },
+  statue: {
+    title: "A statue of you", scene: 'quest',
+    text: "{place} has put up a statue of you. The nose was done by a beginner, and children are already hanging buckets on it.",
+    options: [
+      { label: "Praise it loudly", hint: "the people will love you", outcomes: [{ weight: 1, text: "They are so pleased that they start on a second one, with your horse. It has your nose.", effects: { glory: 3 } }] },
+      { label: "Pay for a new nose", cost: 40, hint: "it can only get better", outcomes: [{ weight: 2, text: "The new nose is noble, straight and much admired. People ask who it is.", effects: { glory: 4 } }, { weight: 1, text: "The new nose is larger.", effects: { glory: 1 } }] },
+    ],
+  },
+  ghost: {
+    title: "The ghost in the mead cellar", scene: 'lair',
+    text: "Something moans in the cellar of {place} every night, and every morning a barrel is empty. The cellarman says that it is a ghost, and has to sit down.",
+    options: [
+      { label: "Lay the ghost", cost: 20, hint: "a clear head", outcomes: [{ weight: 1, text: "The ghost is found under a table, and it is the cellarman. He is made to drink water in public.", effects: { glory: 2, gold: 50 } }] },
+      { label: "Sit up with it all night", hint: "who knows", outcomes: [{ weight: 1, text: "It is a real ghost, and good company. It tells you where it hid its silver.", effects: { gold: 90 } }, { weight: 1, text: "You wake at noon, alone, singing. The whole of {place} knows the song now.", effects: { glory: -2 } }] },
+    ],
+  },
+  duel: {
+    title: "An insult from abroad", scene: 'envoy', needs: { rival: true },
+    text: "{rival} has told a full hall that your beard, or the place where it should be, reminds them of a wet hen. A messenger has come a long way to {place} to repeat it word for word.",
+    options: [
+      { label: "Send back something worse", hint: "laughter, and an offended neighbour", outcomes: [{ weight: 1, text: "Your answer has four verses and a chorus. Fishermen are singing it on both shores.", effects: { glory: 4, goodwill: -10 } }] },
+      { label: "Send back a hen", cost: 10, hint: "goodwill", outcomes: [{ weight: 3, text: "The hen arrives dry, combed and with a ribbon. {rival} laughs until the benches shake, and keeps it.", effects: { goodwill: 20 } }, { weight: 1, text: "The hen arrives. It is not understood.", effects: { goodwill: -3 } }] },
+    ],
+  },
 });
 
 /** Every text of the events, for checking translations. */

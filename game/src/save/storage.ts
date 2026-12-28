@@ -159,6 +159,12 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
     saveVersion: 16,
     players: s.players.map(({ honour, victoryPoints, ...p }: any) => ({ ...p, glory: (honour ?? 50) + (victoryPoints ?? 0), stats: { monasteries: 0, ...p.stats } })),
   }),
+  // 0.39: many quests ask for something else. A quest already in hand keeps the task it was taken for.
+  18: (s) => ({
+    ...s,
+    saveVersion: 19,
+    players: s.players.map((p: any) => (p.quest.active ? { ...p, quest: { ...p.quest, plain: true } } : p)),
+  }),
   // 0.35: monks guard their own monasteries.
   17: (s) => ({
     ...s,

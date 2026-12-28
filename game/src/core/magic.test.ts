@@ -6,7 +6,7 @@ import { storm, stormproof } from './sea';
 import { findPath, reachOf } from './path';
 import { newGame } from './newGame';
 import { QUESTS } from '../content/quests';
-import { checkQuest } from './quests';
+import { checkQuest, objectiveOf } from './quests';
 import { equipItem, raiseFallen, unitStats } from './items';
 import { leaveShip, takeShip } from './ships';
 import { economy, wallFactor } from './settlement';
@@ -243,13 +243,15 @@ describe('Those who need no ship', () => {
 
 describe('The gods’ gifts', () => {
   it('every one of them can be given', () => {
-    for (const q of QUESTS) {
+    for (const rules of ['core', 'extended'] as const) for (const q of QUESTS) {
       if (q.final) continue;
       const s = game(), p = s.players.findIndex((o) => o.path === q.path);
+      s.settings.rules = rules;
+      s.players[p].kind = 'human';
       s.players[p].quest.active = q.id;
       s.players[p].quest.baseline = {};
       for (const k of Object.keys(s.players[p].stats)) (s.players[p].stats as Record<string, number>)[k] = 9999;
-      const o = q.objective;
+      const o = objectiveOf(s, s.players[p], q);
       if (o.type !== 'stat') s.players[p].quest.active = null;
       else expect(checkQuest(s, p)?.id).toBe(q.id);
       s.current = p;

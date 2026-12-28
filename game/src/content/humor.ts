@@ -12,15 +12,15 @@ export const sometimes = (p: number) => Math.random() < p;
 type Moment = 'start' | 'kill' | 'hurt' | 'miss' | 'flee' | 'sally' | 'bash' | 'win' | 'dying';
 
 const COMMON: Record<Moment, string[]> = {
-  start: ['For glory!', 'Shields up!', 'Is it too late to be a fisherman?', 'Who forgot the mead?', 'Today is a good day to die. Tomorrow is better.', 'Stand close, lads.', 'Odin is watching. Look busy.'],
-  kill: ['Next!', 'Ha!', 'That one owed me money.', 'Down you go.', 'Tell Odin I said hello.', 'Was that the chief? No? Pity.', 'One for the saga!'],
-  hurt: ['Ow!', 'Just a scratch!', 'Not the face!', 'I needed that arm.', 'Is that mine?', 'That will scar nicely.', 'Mother warned me.'],
-  miss: ['Missed!', 'Too slow!', 'Was that meant for me?', 'My grandmother aims better.', 'Wind took it.'],
-  flee: ['Strategic retreat!', 'I left the stove on!', 'Run!', 'Not today!', 'Valhalla can wait.'],
+  start: ['For glory!', 'Shields up!', 'Is it too late to be a fisherman?', 'Who forgot the mead?', 'Today is a good day to die. Tomorrow is better.', 'Stand close, lads.', 'Odin is watching. Look busy.', "I had a dream about this. I was winning. It was the other side’s dream.", "Does anyone else need to go first?", "Which of them is the small one? I want the small one."],
+  kill: ['Next!', 'Ha!', 'That one owed me money.', 'Down you go.', 'Tell Odin I said hello.', 'Was that the chief? No? Pity.', 'One for the saga!', "Sorry! No, wait. Not sorry.", "And that was my bad hand.", "Put that in the poem!"],
+  hurt: ['Ow!', 'Just a scratch!', 'Not the face!', 'I needed that arm.', 'Is that mine?', 'That will scar nicely.', 'Mother warned me.', "That was my good shirt!", "I felt that one tomorrow."],
+  miss: ['Missed!', 'Too slow!', 'Was that meant for me?', 'My grandmother aims better.', 'Wind took it.', "I moved. You are welcome.", "Were you aiming at the hill?"],
+  flee: ['Strategic retreat!', 'I left the stove on!', 'Run!', 'Not today!', 'Valhalla can wait.', "I am not running. I am leading, that way.", "Legs, now is your time!"],
   sally: ['Out! Out! At them!', 'Enough of this!', 'Open up, we go hunting!', 'They want a fight? Give them one!'],
   bash: ['Knock knock!', 'Open up!', 'Put your back into it!', 'Is anyone home?'],
-  win: ['Victory!', 'Loot first, songs later.', 'Who is buying the mead?', 'Easy. Mostly.'],
-  dying: ['Tell my goat… I loved her…', 'I see… a hall… with benches…', 'Avenge me… or don\'t…', 'It was the ladder…', 'Bury me with my spoon…', 'At least it wasn\'t the plague…'],
+  win: ['Victory!', 'Loot first, songs later.', 'Who is buying the mead?', 'Easy. Mostly.', "We won? We won! Act normal.", "Did anybody bring a cart?"],
+  dying: ['Tell my goat… I loved her…', 'I see… a hall… with benches…', 'Avenge me… or don\'t…', 'It was the ladder…', 'Bury me with my spoon…', 'At least it wasn\'t the plague…', "Feed my cat… not the grey one…", "I left… the soup… on…"],
 };
 
 const BY_RACE: Partial<Record<Race, Partial<Record<Moment, string[]>>>> = {
@@ -119,6 +119,9 @@ export const EPITAPHS = [
   '{who} dies as they lived: briefly.',
   '{who} lies down for a long rest.',
   '{who} has made a skald very happy.',
+  "{who} has stopped complaining about the food.",
+  "{who} is excused from tomorrow’s march.",
+  "{who} leaves behind a shield, a debt and half a sausage.",
 ];
 
 /** Where a fallen hero goes: shown in the log as their gods come for them. */
@@ -183,6 +186,10 @@ export const SAYINGS = [
   'A skald says: "Winter is long. Grudges are longer."',
   'A skald says: "Never ask a giant what\'s for dinner."',
   'A skald says: "Elves age slowly. Their jokes age worse."',
+  "A skald says: \"Always carry a spare shoe. Nobody has ever sung of a man with one.\"",
+  "A skald says: \"The enemy of my enemy still owes me a cow.\"",
+  "A skald says: \"If the plan has more than three parts, the third is running.\"",
+  "A skald says: \"Never trust a quiet goat.\"",
 ];
 
 /** Wry variants of the plain refusals. */

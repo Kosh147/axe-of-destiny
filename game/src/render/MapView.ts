@@ -814,6 +814,15 @@ export class MapView {
       trace(); g.stroke({ width: 5, color: 0x1a1208, alpha: 0.55, cap: 'round' });
       trace(); g.stroke({ width: 2.5, color: 0xffd34d, alpha: 0.9, cap: 'round' });
     }
+    // Where the god sends the viewer: a flag with a letter on it.
+    const mark = s.players[v.viewer].quest.mark;
+    if (mark) {
+      const cx = mark.x * TILE + TILE / 2 + 11, cy = mark.y * TILE + TILE / 2 - 6;
+      g.circle(cx - 11, cy + 6, 21).stroke({ width: 4, color: 0x1a1208, alpha: 0.5 }).circle(cx - 11, cy + 6, 21).stroke({ width: 2, color: 0xffd34d, alpha: 0.95 });
+      g.moveTo(cx, cy + 6).lineTo(cx, cy - 20).stroke({ width: 2.2, color: 0x2a1a0c, cap: 'round' });
+      g.poly([cx, cy - 20, cx + 17, cy - 20, cx + 17, cy - 9, cx, cy - 9]).fill(0xf4e6c0).stroke({ width: 1.2, color: 0x2a1a0c });
+      g.moveTo(cx, cy - 20).lineTo(cx + 8.5, cy - 13.5).lineTo(cx + 17, cy - 20).stroke({ width: 1.2, color: 0xa8321e });
+    }
     if (v.path?.length) {
       v.path.forEach((p, i) => {
         const cx = p.x * TILE + TILE / 2, cy = p.y * TILE + TILE / 2;

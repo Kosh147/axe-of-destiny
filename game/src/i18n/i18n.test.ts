@@ -13,6 +13,8 @@ import { lairTexts } from '../core/lairs';
 import { encounterTexts } from '../core/encounters';
 import { roamingTexts } from '../core/roaming';
 import { eventTexts } from '../content/events';
+import { CLASSIC_TALES } from '../content/classicQuests';
+import { taskTexts } from '../content/tasks';
 import { meetingTexts } from '../content/meetings';
 import { STANDS } from '../core/actions';
 import { EUROPE_TOWNS } from '../core/europe';
@@ -40,7 +42,7 @@ const allTexts = (): string[] => [
   ...QUESTS.flatMap((q) => q.rewards.flatMap((r) => (r.type === 'item' ? [r.item.name] : r.type === 'blessing' ? [r.blessing.name] : []))),
   ...SAYINGS, ...Object.values(PATH_LORE).flatMap((l) => [l.motto, l.lore, l.music]),
   ...allBarks(), ...EPITAPHS, ...Object.values(HERO_FATES), ...BEHEADED, ...VICTORY_QUIPS, ...DEFEAT_QUIPS, ...RAID_QUIPS, ...SACK_QUIPS, ...BURN_QUIPS,
-  ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(), ...encounterTexts(), ...roamingTexts(), ...eventTexts(), ...meetingTexts(), ...Object.values(STANDS).flatMap((x) => [x.taken, x.next]), ...MONTHS, ...MONTH_NOTES,
+  ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(), ...encounterTexts(), ...roamingTexts(), ...eventTexts(), ...meetingTexts(), ...taskTexts(), ...Object.values(STANDS).flatMap((x) => [x.taken, x.next]), ...MONTHS, ...MONTH_NOTES,
   ...Object.values(UNITS).flatMap((u) => [u.name, u.plural]),
   ...Object.values(TERRAIN).map((x) => x.name),
   ...Object.values(BUILDINGS).flatMap((b) => [b.name, b.text]),
@@ -55,7 +57,7 @@ const allTexts = (): string[] => [
 describe('Russian', () => {
   it('has every text of the saga', async () => {
     await russian();
-    const texts = allTexts();
+    const texts = [...allTexts(), ...Object.values(CLASSIC_TALES).flatMap((x) => [x.title, x.text])];
     const missing = [...new Set(texts)].filter((x) => translate(x) === x);
     expect(missing).toEqual([]);
   });
