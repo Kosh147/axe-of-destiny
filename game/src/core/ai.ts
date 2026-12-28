@@ -15,7 +15,7 @@ import { answerProposal, aiAccepts, declareWar, demandTribute, propose, relation
 import { idx, neighbors } from './grid';
 import { takeFromHall, unitStats } from './items';
 import { reachOf, type PathStep, type Reach } from './path';
-import { activeQuest, availableQuests, chooseQuest, giveDaughter, makeOffering, optionalQuest, progress } from './quests';
+import { activeQuest, activeTask, objectiveOf, availableQuests, chooseQuest, giveDaughter, makeOffering, optionalQuest, progress } from './quests';
 import type { BattleResult } from './battle';
 import { GLORY_START } from './glory';
 import { castAsRival } from './magic';
@@ -273,21 +273,21 @@ function diplomacy(s: GameState, me: number): void {
 }
 
 const statOf = (s: GameState, me: number): StatKey | null => {
-  const o = activeQuest(s.players[me])?.objective;
+  const o = activeTask(s, s.players[me]);
   return o?.type === 'stat' ? o.stat : null;
 };
-const wantsWorld = (s: GameState, me: number) => activeQuest(s.players[me])?.objective.type === 'dominion';
+const wantsWorld = (s: GameState, me: number) => activeTask(s, s.players[me])?.type === 'dominion';
 const wantsCapital = (s: GameState, me: number) => statOf(s, me) === 'capitalsTaken' || wantsWorld(s, me);
 /** Is the fall of this one's seat still wanted by the gods? */
 const wantsSeatOf = (s: GameState, me: number, o: number) => wantsCapital(s, me) && !s.players[me].quest.seats?.includes(o);
 /** Any settlement of a rival counts towards the quest as well. */
 const wantsTowns = (s: GameState, me: number) => {
-  const o = activeQuest(s.players[me])?.objective;
+  const o = activeTask(s, s.players[me]);
   return o?.type === 'dominion' || (o?.type === 'stat' && o.or?.stat === 'rivalTowns');
 };
 /** Would taking this settlement of a rival bring the quest forward? */
 function countsForQuest(s: GameState, me: number, st: { id: number; pop: number }): boolean {
-  const p = s.players[me], o = activeQuest(p)?.objective;
+  const p = s.players[me], o = activeTask(s, p);
   if (o?.type === 'dominion') return true;
   return o?.type === 'stat' && o.or?.stat === 'rivalTowns' && st.pop >= (o.or.families ?? 0) && !(o.or.families && p.quest.struck?.some((k) => !k.holy && k.id === st.id));
 }
@@ -304,7 +304,7 @@ function noNeutralTargets(s: GameState, me: number): boolean {
 
 /** Months a quest is likely to take. What grows by itself can wait while a deed that only counts once asked for is done. */
 function monthsFor(s: GameState, me: number, q: QuestDef): number {
-  const p = s.players[me], o = q.objective;
+  const p = s.players[me], o = objectiveOf(s, p, q);
   const { value, target } = progress(s, me, o);
   const left = target - value;
   if (o.type !== 'stat') {
@@ -338,10 +338,10 @@ function quests(s: GameState, me: number): void {
     const options = availableQuests(p, s).map((q) => ({ q, t: rank(q) })).sort((a, b) => a.t - b.t);
     if (options[0]) chooseQuest(s, me, options[0].q.id);
   }
-  const q = activeQuest(p);
-  if (q?.objective.type === 'stat') {
-    if (q.objective.stat === 'daughtersGiven') giveDaughter(s, me);
-    if (q.objective.stat === 'offerings' && p.gold > 150) makeOffering(s, me);
+  const o = activeTask(s, p);
+  if (o?.type === 'stat') {
+    if (o.stat === 'daughtersGiven') giveDaughter(s, me);
+    if (o.stat === 'offerings' && p.gold > 150) makeOffering(s, me);
   }
 }
 
@@ -363,7 +363,7 @@ const WAR_BAND = 4;
 
 function recruiting(s: GameState, me: number): void {
   const p = s.players[me], mind = mindOf(s, me);
-  const o = activeQuest(p)?.objective;
+  const o = activeTask(s, p);
   const force = s.armies.filter((a) => a.owner === me).reduce((n, a) => n + a.units.length, 0);
   // A band that has run out of land needs a ship before it needs more men.
   const ships = s.armies.filter((a) => a.owner === me && (a.ship || a.sky)).length;
@@ -439,7 +439,7 @@ function building(s: GameState, me: number): void {
 
 /** Gold to keep in the chest: more when the gods ask for a hoard. */
 function savings(s: GameState, me: number, base: number): number {
-  const o = activeQuest(s.players[me])?.objective;
+  const o = activeTask(s, s.players[me]);
   // On a thin income it is no use to sit on the chest: first the land, then the hoard.
   if (o?.type !== 'gold') return base;
   const goal = s.players[me].quest.goal ?? o.count;
@@ -497,7 +497,7 @@ function victoryChoice(s: GameState, me: number, armyId: number, sid: number): V
   const a = armyById(s, armyId)!;
   const st = settlementById(s, sid)!;
   if (st.monastery) return 'plunder';
-  const o = activeQuest(p)?.objective;
+  const o = activeTask(s, p);
   const towns = ownTowns(s, me);
   // A chieftain with next to nothing gives even the last man for a village.
   const settler = canColonize(a) && a.units.length > (towns.length < 4 ? 0 : 1);
@@ -594,7 +594,7 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
     if (a.units.length < WAR_BAND && s.turn > 8 && !others.some((f) => f.units.length >= WAR_BAND)) return null;
   }
 
-  const o = activeQuest(p)?.objective, stat = statOf(s, me);
+  const o = activeTask(s, p), stat = statOf(s, me);
   const towns = ownTowns(s, me);
   const nearTown = (q: { x: number; y: number }, r: number) => towns.some((st) => far(st, q) <= r);
   const list: Candidate[] = [];

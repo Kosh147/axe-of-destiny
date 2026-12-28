@@ -228,7 +228,8 @@ describe('quests', () => {
     expect(s.over).toBe(false);
     while (s.current !== 0) endTurn(s);
     chooseQuest(s, 0, 'aesir.ratatosk');
-    s.players[0].explored.fill(1);
+    const to = s.players[0].quest.mark!, a = s.armies.find((o) => o.owner === 0)!;
+    [a.x, a.y] = [to.x, to.y - 1];
     endTurn(s);
     expect(s.over).toBe(true);
     expect(s.winner).toBe(0);

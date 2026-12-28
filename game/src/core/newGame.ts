@@ -189,7 +189,8 @@ export function newPlayerExtras(): Pick<Player, 'sons' | 'daughters' | 'unlocked
     daughters: 2,
     unlocked: [],
     blessings: [],
-    stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, rivalTowns: 0, monasteries: 0, daughtersGiven: 0, offerings: 0, lairsCleared: 0 },
+    stats: { raids: 0, burns: 0, sacks: 0, battlesWon: 0, colonies: 0, capitalsTaken: 0, rivalTowns: 0, monasteries: 0, daughtersGiven: 0, offerings: 0, lairsCleared: 0,
+      errands: 0, feasts: 0, treasures: 0, goldGiven: 0, outnumbered: 0, unscathed: 0, loneHero: 0, quietMonths: 0, poorMonths: 0, riddles: 0 },
     quest: { active: null, baseline: {}, completed: [], justCompleted: [] },
     glory: GLORY_START,
   };

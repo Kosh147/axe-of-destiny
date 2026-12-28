@@ -3,7 +3,7 @@
 
 import type { EncounterKind } from './encounters';
 
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -190,7 +190,9 @@ export type StatKey =
   | 'rivalTowns'
   /** Houses of monks plundered: each counts once for a quest. */
   | 'monasteries'
-  | 'daughtersGiven' | 'offerings' | 'lairsCleared';
+  | 'daughtersGiven' | 'offerings' | 'lairsCleared'
+  /** Since 0.39 (core/tasks.ts); older saves have none of them. */
+  | 'errands' | 'feasts' | 'treasures' | 'goldGiven' | 'outnumbered' | 'unscathed' | 'loneHero' | 'quietMonths' | 'poorMonths' | 'riddles';
 
 export interface QuestState {
   active: string | null;
@@ -203,6 +205,20 @@ export interface QuestState {
   struck?: { id: number; pop: number; holy?: boolean }[];
   /** Rivals whose seat has fallen to this one since then. */
   seats?: number[];
+  /** The turn on which the active quest was accepted. */
+  since?: number;
+  /** The quest in hand was taken before 0.39 changed its task, and keeps the old one. */
+  plain?: boolean;
+  /** Where the god sends you next. */
+  mark?: { x: number; y: number; name: string };
+  /** An attack was made this month. */
+  fought?: boolean;
+  /** The turn of the last feast. */
+  feastAt?: number;
+  /** The riddle that waits for an answer, the turn of the last answer, and those already asked. */
+  riddle?: number;
+  riddleAt?: number;
+  riddled?: number[];
   /** Quests completed this turn, announced at the start of the next. */
   justCompleted: string[];
 }

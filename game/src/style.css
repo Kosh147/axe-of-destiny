@@ -770,3 +770,14 @@ button[data-action="end"].ready {
 #modal .corner .shut svg.ico { width: 18px; height: 18px; margin: 0; }
 #modal > .corner ~ h2:first-of-type { padding-right: 26px; }
 #modal > .buttons:empty { margin-top: 0; }
+
+/* ─── Riddles and gossip ─── */
+.riddle { margin: 8px 0; padding: 8px 12px; border-left: 3px solid #b8862f; background: rgba(120, 80, 30, 0.1); }
+.riddle em { display: block; margin: 4px 0 8px; }
+.whither { margin: 0 0 8px; }
+#modal .whither button.link.place { text-align: left; }
+.riddle > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.gossip { margin: 10px 0 4px; padding: 6px 12px; border-left: 3px solid #9a7a4a; font-style: italic; }
+.gossip b { font-style: normal; font-size: 13px; }
+.gossip p { margin: 2px 0 0; }
+.quest-detail button.link { display: inline-flex; align-items: center; gap: 5px; }

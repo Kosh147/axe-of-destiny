@@ -4,6 +4,7 @@
 // glory unless war was declared beforehand). Attacking the armies of a neutral chieftain
 // does not break neutrality, but it is shameful too. Peace must be offered and accepted; breaking it is worst of all.
 
+import { tally } from './tasks';
 import { report } from './news';
 import { changeGlory, mending, SHAME, shameOf, standingOf } from './glory';
 import { economy, paidOf } from './settlement';
@@ -262,6 +263,7 @@ export function giftGold(s: GameState, from: number, to: number, amount: number)
   if (amount <= 0) return 'Name an amount.';
   if (amount > pf.gold) return 'You do not have that much gold.';
   pf.gold -= amount;
+  tally(pf, 'goldGiven', amount);
   s.players[to].gold += amount;
   changeAttitude(s, to, from, Math.min(30, Math.ceil(amount / 10)));
   report(s, to, `${pf.name} sends you a gift of ${amount} gold.`);

@@ -22,6 +22,8 @@ import { portrait } from './portraits';
 import { breath, isPhone, isTouch, isUpright } from '../touch';
 import { tip } from './tooltip';
 import { sayingFor } from '../content/sayings';
+import { GOSSIP } from '../content/tasks';
+import { answerRiddle, cannotFeast, FEAST_COST, giveTreasure, riddleNow, throwFeast, treasuresOf } from '../core/tasks';
 import { FILM, PAINTINGS, paintingUrl, playOpening, storyboard, setTitleScene, titleScene, wakeTitleScene } from './opening';
 import {
   applyVictory, attack, backAboard, buyShip, joinInto, canColonize, canColonizeHere, colonize, defendersAt, endTurn, endingTurn, moveArmy,
@@ -60,8 +62,7 @@ import { godHome, PEOPLE } from '../content/gods';
 import { artefactCount, describeItem, equipItem, itemsOf, itemsOnTile, unequipItem } from '../core/items';
 import {
   activeQuest, availableQuests, chooseQuest, raisedTask, taskOf, describeReward, giveDaughter, makeOffering,
-  extendedRules, missingFor, optionalQuest, progress, questInPlay, questsForPath, questStatus,
-} from '../core/quests';
+  extendedRules, missingFor, optionalQuest, progress, questInPlay, questsForPath, questStatus, activeTask, objectiveOf, seeks, taleOf } from '../core/quests';
 import { idx, inBounds, neighbors } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
 import { findPath, type PathStep } from '../core/path';
@@ -1079,9 +1080,9 @@ export class Controller {
         ? `<button data-quest class="primary quest-chip" ${tip('Choose a quest|The gods are waiting (G)')}>${icon('quest')}<span class="ql">Choose a quest</span></button>`
         : '';
     }
-    const pr = progress(s, p.id, q.objective);
+    const pr = progress(s, p.id, objectiveOf(this.game, p, q));
     const pct = Math.min(100, Math.round((pr.value / Math.max(1, pr.target)) * 100));
-    return `<button data-quest class="quest-chip" ${tip(`${q.god}: ${q.title}|${taskOf(s, p.id, q)}|${Math.min(pr.value, pr.target)} of ${pr.target} (G)`)}>
+    return `<button data-quest class="quest-chip" ${tip(`${q.god}: ${taleOf(s, q).title}|${taskOf(s, p.id, q)}|${Math.min(pr.value, pr.target)} of ${pr.target} (G)`)}>
       ${portrait(q.god, q.path, 'portrait mini')}<span class="qbar"><span style="width:${pct}%"></span></span></button>`;
   }
 
@@ -1547,10 +1548,10 @@ export class Controller {
     const q = activeQuest(p);
     if (!q) return availableQuests(p, this.game).length
       ? `<div class="sect">${icon('quest')}<span>No quest</span></div><button class="primary" data-panel="gods" ${tip('Open the gods (G)')}>${icon('gods')}Choose a quest</button>` : '';
-    const pr = progress(s, p.id, q.objective);
+    const pr = progress(s, p.id, objectiveOf(this.game, p, q));
     const pct = Math.min(100, Math.round((pr.value / Math.max(1, pr.target)) * 100));
     return `<div class="sect">${icon('quest')}<span>Quest</span></div>
-      <div class="qsum" data-panel="gods" ${tip(`${q.god} ${q.epithet}|${q.title}|${taskOf(s, p.id, q)}`)}>${portrait(q.god, q.path, 'portrait small')}
+      <div class="qsum" data-panel="gods" ${tip(`${q.god} ${q.epithet}|${taleOf(s, q).title}|${taskOf(s, p.id, q)}`)}>${portrait(q.god, q.path, 'portrait small')}
         <div><b>${esc(q.god)}</b><div class="small">${esc(taskOf(s, p.id, q))}</div>
         <div class="bar"><div style="width:${pct}%"></div></div><div class="small muted">${Math.min(pr.value, pr.target)} / ${pr.target}</div></div></div>`;
   }
@@ -2037,9 +2038,16 @@ export class Controller {
     if (msgs.some((m) => WAR_NEWS.test(m))) sound.play('war');
     else if (!questDone && msgs.some((m) => PEACE_NEWS.test(m))) sound.play('peace');
     const scene = questDone ? 'quest' : newsScene(msgs.map((m) => readReport(m).text));
-    const box = this.modal(`${scene ? eventScene(scene, hex(this.me.color)) : ''}<h2>News of ${esc(this.dateText())}</h2>${newsHtml(s, s.current, msgs)}${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
+    const box = this.modal(`${scene ? eventScene(scene, hex(this.me.color)) : ''}<h2>News of ${esc(this.dateText())}</h2>${newsHtml(s, s.current, msgs)}${this.gossip()}${dividerSvg()}<p class="saying">${esc(sayingFor(s.year * 7 + s.current))}</p>`,
       [{ label: 'Close', cls: 'primary', onClick: next }]);
     this.bindPlaces(box, () => { this.later = next; });
+  }
+
+  /** Now and then the road brings word of something that does not matter at all. */
+  private gossip(): string {
+    const s = this.game, known = s.settlements.filter((t) => t.pop > 0 && !t.monastery && this.me.explored[idx(s, t.x, t.y)]);
+    if (s.turn < 2 || !known.length || !sometimes(0.45)) return '';
+    return `<div class="gossip"><b>Heard on the road</b><p>${esc(pick(GOSSIP).replaceAll('{place}', pick(known).name))}</p></div>`;
   }
 
   /** The names of places in a dialog lead there. */
@@ -2382,7 +2390,7 @@ export class Controller {
     const lockedRows = locked.map(({ q, t }) => {
       const d = UNITS[t];
       const done = p.quest.completed.includes(q.id), active = p.quest.active === q.id;
-      return `<div class="rcard locked" ${tip(`${d.name}|Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}|Will serve you after ${q.god}’s quest “${q.title}” (tier ${q.tier})${active ? '|You are on this quest now' : done ? '' : '|Choose it on the Gods screen when it opens'}`)}>
+      return `<div class="rcard locked" ${tip(`${d.name}|Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}|Will serve you after ${q.god}’s quest “${taleOf(this.game, q).title}” (tier ${q.tier})${active ? '|You are on this quest now' : done ? '' : '|Choose it on the Gods screen when it opens'}`)}>
         <span class="waiting">${icon('quest', 'mi')}</span>${figureImg(t, p.color, 'fig lg', this.raceOf(p.color))}<b>${d.name}</b>
         <div class="ustats">${icon('sword', 'mi')}${d.melee}${d.missile ? ` ${icon('bow', 'mi')}${d.missile}` : ''} ${icon('heart', 'mi')}${d.hp}</div>
         <button data-quest-id="${q.id}" class="unlock">${portrait(q.god, p.path, 'portrait mini')}${esc(q.god)}</button></div>`;
@@ -2522,16 +2530,24 @@ export class Controller {
         ${portrait(q.god, q.path, 'portrait node')}<span class="gname">${esc(q.god)}</span><span class="gmark">${st === 'completed' ? '✓' : st === 'active' ? '◆' : ''}</span></button>`;
     };
     const status = questStatus(p, sel);
-    const pr = progress(s, p.id, sel.objective);
+    const pr = progress(s, p.id, objectiveOf(this.game, p, sel));
     const missing = missingFor(p, sel);
     const needs = missing.length > 5 ? `Your own gods of the tiers below: ${missing.length} still to be satisfied` : missing.map((q) => translate(q.god)).join(', ');
     const pathInfo = PATHS.find((x) => x.id === p.path)!;
     let action = '';
     if (status === 'available' && !active) action = '<button data-q="choose" class="primary">Accept this quest</button>';
-    if (status === 'active' && sel.objective.type === 'stat' && sel.objective.stat === 'daughtersGiven')
+    if (status === 'active' && seeks(this.game, p, 'daughtersGiven'))
       action = `<button data-q="daughter" class="primary" ${p.daughters ? '' : 'disabled'}>Send a daughter (${p.daughters} at home)</button>`;
-    if (status === 'active' && sel.objective.type === 'stat' && sel.objective.stat === 'offerings')
+    if (status === 'active' && seeks(this.game, p, 'offerings'))
       action = `<button data-q="offer" class="primary" ${p.gold && pr.value < pr.target ? '' : 'disabled'}>Offer ${Math.min(p.gold, Math.max(0, pr.target - pr.value))} gold</button>`;
+
+    if (status === 'active' && seeks(this.game, p, 'feasts')) {
+      const why = cannotFeast(s, p.id);
+      action = `<button data-q="feast" class="primary" ${why ? 'disabled' : ''}>Throw a feast (${FEAST_COST} gold)</button>${why ? `<span class="muted small">${esc(why)}</span>` : ''}`;
+    }
+    if (status === 'active' && seeks(this.game, p, 'treasures'))
+      action = treasuresOf(s, p.id).map((it) => `<button data-give="${it.id}" title="${esc(describeItem(it))}">Give away: ${esc(it.name)}</button>`).join('')
+        || '<span class="muted small">You have no artefact to give. The skalds say that monsters hoard them.</span>';
 
     const box = this.modal(`
       <h2 class="gods-title">The gods of the ${pathInfo.name} <span class="muted small">· ${pathInfo.title}</span>
@@ -2552,9 +2568,9 @@ export class Controller {
         }).join('')}</div>
       <div class="quest-detail">
         <div class="god-portrait ${status}">${portrait(sel.god, sel.path, 'portrait big')}<div class="emblem-badge">${godEmblem(sel.god)}</div></div>
-        <h3>${esc(sel.god)} <span class="muted">${esc(sel.epithet)}</span> · <i>${esc(sel.title)}</i></h3>
-        <p>${esc(sel.text)}</p>
-        ${this.huntingGrounds(sel)}
+        <h3>${esc(sel.god)} <span class="muted">${esc(sel.epithet)}</span> · <i>${esc(taleOf(s, sel).title)}</i></h3>
+        <p>${esc(taleOf(s, sel).text)}</p>
+        ${this.huntingGrounds(sel)}${status === 'active' ? this.errandOrRiddle() : ''}
         <div class="kv">
           <span>Task</span><span>${esc(taskOf(s, p.id, sel))}</span>
           ${status !== 'completed' && raisedTask(s, p.id, sel) ? `<span></span><span class="muted small">${pr.value >= pr.target ? '' : 'You have much of it already, so more is asked of you'}</span>` : ''}
@@ -2580,6 +2596,15 @@ export class Controller {
       this.render();
       this.showGods(sel.id);
     });
+    const again = (msg: string) => { this.toast(msg); this.render(); this.showGods(sel.id); };
+    box.querySelector('[data-q="feast"]')?.addEventListener('click', () => again(throwFeast(s, p.id) ?? 'The feast goes on for three days. Nobody remembers the second.'));
+    box.querySelectorAll<HTMLElement>('[data-give]').forEach((b) => b.addEventListener('click', () => {
+      const it = treasuresOf(s, p.id).find((x) => x.id === Number(b.dataset.give));
+      if (it) again(giveTreasure(s, p.id, it.id) ?? `${it.name} is gone. The god turns it over, looks underneath, and is content.`);
+    }));
+    box.querySelectorAll<HTMLElement>('[data-answer]').forEach((b) => b.addEventListener('click', () =>
+      again(answerRiddle(s, p.id, Number(b.dataset.answer)) ? 'Right. The god looks a little hurt.' : 'Wrong. The god laughs for some time. Try another next month.')));
+    this.bindPlaces(box);
     box.querySelector('[data-q="daughter"]')?.addEventListener('click', () => {
       const err = giveDaughter(s, p.id);
       this.toast(err ?? `Your daughter sails to ${sel.god}\u2019s hall. The bargain will be judged at the end of the turn.`);
@@ -2594,9 +2619,26 @@ export class Controller {
     });
   }
 
+  /** Where the god sends you, what the god asks you, or how the quiet month goes. */
+  private errandOrRiddle(): string {
+    const s = this.game, p = this.me, m = p.quest.mark;
+    if (seeks(this.game, p, 'errands') && m) {
+      const home = settlementById(s, p.capitalId);
+      return `<div class="whither"><span class="muted">Where to</span>: <button class="link place" data-at="${m.x}:${m.y}:0">${icon('flag')}<span>${home ? `${esc(m.name)}, ${esc(directionFrom(home, m))}` : esc(m.name)}</span></button></div>`;
+    }
+    if (seeks(this.game, p, 'quietMonths')) return `<p class="muted small">${p.quest.fought ? 'You have attacked this month: the count will begin again' : 'Quiet so far this month'}</p>`;
+    if (!seeks(this.game, p, 'riddles')) return '';
+    const { value, target } = progress(s, p.id, activeTask(this.game, p)!);
+    if (value >= target) return '';
+    const r = riddleNow(s, p.id);
+    if (!r) return '<p class="muted small">The god is thinking of another riddle. Come back next month.</p>';
+    return `<div class="riddle"><b>Riddle</b><em>${esc(r.text)}</em><div>${r.answers.map((a, i) => `<button data-answer="${i}">${esc(a)}</button>`).join('')}</div></div>`;
+  }
+
   /** For a quest to clear lairs: the nearest ones, what they are called, where, and what is wrong there. */
   private huntingGrounds(q: QuestDef): string {
-    if (q.objective.type !== 'stat' || q.objective.stat !== 'lairsCleared') return '';
+    const o = objectiveOf(this.game, this.me, q);
+    if (o.type !== 'stat' || o.stat !== 'lairsCleared') return '';
     const s = this.game, p = this.me;
     const home = settlementById(s, p.capitalId) ?? s.settlements.find((t) => t.owner === p.id);
     if (!home || !s.lairs.length) return '<p class="muted small">No lairs remain in the world.</p>';
