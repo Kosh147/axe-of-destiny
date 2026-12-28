@@ -14,7 +14,7 @@ import { rand } from './rng';
 import { victoryDraws } from './volunteers';
 import type { Army, Difficulty, GameState, Sight, TerrainId, Unit, UnitType } from './types';
 import { armyById, castleAt, exhaust, healUnits, isOpenWater, lairAt, makeUnit, maxMoves, newId, settlementAt, spendMoves, woundedBy } from './world';
-import { ARMY_MAX, HERO_OF_PATH, UNITS } from '../data/units';
+import { ARMY_MAX, HERO_OF_PATH, UNITS, nameOf } from '../data/units';
 import { MEETINGS, type MeetingEffects, type MeetingOption } from '../content/meetings';
 import { changeGlory } from './glory';
 import { disc } from './grid';
@@ -208,11 +208,11 @@ function befall(s: GameState, a: Army, f: MeetingEffects): string[] {
   if (f.heal && a.units.some((u) => u.wounds)) { healUnits(a.units); said.push('All wounds are healed'); }
   if (f.hurt) {
     const u = a.units.find((x) => UNITS[x.type].hero) ?? a.units[0], most = unitStats(s, u).hp - 1 - (u.wounds ?? 0), n = Math.min(f.hurt, most);
-    if (n > 0) { u.wounds = (u.wounds ?? 0) + n; said.push(`${UNITS[u.type].name}: ${n} wounds`); }
+    if (n > 0) { u.wounds = (u.wounds ?? 0) + n; said.push(`${nameOf(u.type, p.path)}: ${n} wounds`); }
   }
   if (f.join) {
     const type = UNITS[f.join[0]].hero ? HERO_OF_PATH[p.path] : f.join[0];
-    const n = f.join[1], room = Math.min(n, ARMY_MAX - a.units.length), who = `${n} ${n === 1 ? UNITS[type].name : UNITS[type].plural}`;
+    const n = f.join[1], room = Math.min(n, ARMY_MAX - a.units.length), who = `${n} ${nameOf(type, p.path, n)}`;
     for (let k = 0; k < room; k++) { const u = makeUnit(s, type); u.moves = a.moves; a.units.push(u); }
     if (n > room) p.volunteers[type] = (p.volunteers[type] ?? 0) + n - room;
     said.push(room === n ? `They march with you now: ${who}` : `Waiting in your hall: ${who}`);

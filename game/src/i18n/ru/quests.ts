@@ -399,6 +399,34 @@ const ITEMS: Record<string, string> = {
 
 // The tales of Classic (content/classicQuests.ts).
 const CLASSIC: Record<string, string> = {
+  'At three nights old Magni lifted the giant’s leg from his father’s throat. Show him your own strength: bring low two villages of ten families or more each.':
+    'В три ночи от роду Магни поднял ногу великана с горла отца. Покажите ему и вашу силу: покорите два селения, в каждом не меньше десяти семей.',
+  'Ægir brews ale for the gods in a kettle a mile deep. His feasts are for great lords, and hamlets do not impress him: bring low two townships of 25 families or more, and he will lend you a ship that rides the clouds.':
+    'Эгир варит богам эль в котле глубиной в милю. Его пиры для великих владык, и хутора его не впечатляют: покорите два больших села, в каждом не меньше 25 семей, и он одолжит вам корабль, что ходит по облакам.',
+  'Tyr gave his hand to the wolf’s jaws to bind Fenrir. War is his worship, and he counts only what was hard: bring low two towns of fifty families or more.':
+    'Тюр отдал руку в пасть волка, чтобы связать Фенрира. Война — его молитва, и считает он только трудное: покорите два города, в каждом не меньше пятидесяти семей.',
+  'Thor guards the world of men against the giants, and he likes a wall that is worth hitting. Bring low a great city of a hundred families or more. One warband will not be enough.':
+    'Тор хранит мир людей от великанов и любит стены, по которым не жаль ударить. Покорите большой город, где живёт не меньше ста семей. Одного отряда не хватит.',
+  'Vidar’s own land is overgrown with brushwood and tall grass, and the elves who live beside it have never heard him say a word. Two villages have begun to mow it. Bring low two places of ten families or more, and leave the grass standing.':
+    'Земля Видара заросла кустами и высокой травой, и альвы, что живут рядом, ни разу не слышали от него ни слова. А два села взялись её косить. Покорите два селения, в каждом не меньше десяти семей, а траву не трогайте.',
+  'The wandering seeress sings spells over the high seat. Three rich townships have shut their doors on her. Bring low three places of 25 families or more, and she will teach your warriors her craft.':
+    'Странствующая вёльва поёт заклятья над высоким сиденьем. Три богатых села захлопнули перед ней двери. Покорите три места, в каждом не меньше 25 семей, и она научит ваших воинов своему искусству.',
+  'Half of those who fall in battle go to Odin. The other half are Freya’s, and she chooses first. Farmers with forks do not interest her: bring low two towns of fifty families or more, and two lords of the elves and a boar-rider will come down to you.':
+    'Половина павших в битве достаётся Одину, другая Фрейе, и выбирает она первой. Крестьяне с вилами ей неинтересны: покорите два города, в каждом не меньше пятидесяти семей, и к вам спустятся два владыки альвов и всадник на вепре.',
+  'When the gods could not shift Baldr’s burning ship, the giantess rode in on a wolf bridled with vipers and pushed it out with one shove. Now give two villages such a shove: ten families or more in each.':
+    'Когда боги не смогли сдвинуть горящий корабль Бальдра, великанша приехала на волке, взнузданном гадюками, и столкнула его одним толчком. Толкните так же два селения, в каждом не меньше десяти семей.',
+  'When the gods killed his son Otr, the dwarf-king Hreidmar bound them until they paid an otter-skin filled with gold. He respects only those who take what they are owed: bring low two townships of 25 families or more.':
+    'Когда боги убили его сына Отра, король гномов Хрейдмар держал их в путах, пока не наполнили золотом шкуру выдры. Уважает он лишь тех, кто берёт причитающееся: покорите два больших села, в каждом не меньше 25 семей.',
+  'The wolf bit off Tyr’s hand when he realized the ribbon would hold. He has been hungry since. Bring low two towns of fifty families or more.':
+    'Волк откусил Тюру руку, когда понял, что лента выдержит. С тех пор он голоден. Покорите два города, в каждом не меньше пятидесяти семей.',
+  'Mímir is of giant blood, and he lost his head among the Vanir. Odin keeps it in herbs and asks it for advice. It gives other advice when Odin is out. Bring low a great city of a hundred families or more, and it will whisper one of its secrets to a wizard of your kin.':
+    'Мимир великаньей крови, а голову он потерял у ванов. Один хранит её в травах и спрашивает у неё совета. Когда Одина нет дома, советы другие. Покорите большой город, где живёт не меньше ста семей, и она шепнёт одну из тайн колдуну вашего рода.',
+  'Brokkr bet his head against Loki’s and kept working the bellows though a fly stung his eyelid. His crucible is empty: bring low two villages of ten families or more, and bring him the kettles.':
+    'Брокк поставил свою голову против головы Локи и качал мехи, хотя муха жалила его в веко. Тигель у него пуст: покорите два селения, в каждом не меньше десяти семей, и принесите котлы.',
+  'Freyr’s golden boar and his folding ship both came out of the forges of the dwarves, and he has never stopped showing them to people. He would like to have something new to tell as well. Bring low two townships of 25 families or more, and two archers of Alfheim will come to you with his thanks.':
+    'И золотой вепрь Фрейра, и складной корабль вышли из кузниц гномов, и он до сих пор показывает их всем подряд. Хорошо бы и рассказать что-нибудь новое. Покорите два больших села, в каждом не меньше 25 семей, и с его благодарностью к вам придут два лучника из Альвхейма.',
+  'Brokkr and Eitri forged Mjölnir while a fly stung them, and its handle came out short. Thor never complained, but he would like to see what dwarves can do to a gate. Bring low two towns of fifty families or more.':
+    'Брокк и Эйтри ковали Мьёльнир, пока их жалила муха, и рукоять вышла короткой. Тор ни разу не жаловался, но хотел бы взглянуть, что гномы делают с воротами. Покорите два города, в каждом не меньше пятидесяти семей.',
   'The squirrel who runs the length of Yggdrasil carries insults between eagle and serpent. He will trade you secrets of the world, if first you show him you know something of it yourself.':
     'Белка, что бегает по стволу Иггдрасиля, носит брань между орлом и змеем. Она поделится тайнами мира, если сперва вы покажете, что и сами кое-что о нём знаете.',
   'Bragi has runes carved on his tongue. No song is made of small bands. Gather sixteen warriors under your banner.':
@@ -408,12 +436,8 @@ const CLASSIC: Record<string, string> = {
   'Many Mouths to Feed': 'Много ртов',
   'Freyr came to Asgard as a hostage after the war of the gods, and stayed as a friend. The farmers of Midgard pour him the first ale of every brewing, and he likes to know that somebody is there to drink the rest: rule over 100 families.':
     'Фрейр попал в Асгард заложником после войны богов, а остался другом. Крестьяне Мидгарда льют ему первый эль из каждого котла, и ему приятно знать, что есть кому допить остальное: правьте сотней семей.',
-  'Ægir brews ale for the gods in a kettle a mile deep. His feasts are for great lords: rule nine settlements, and he will lend you a ship that rides the clouds.':
-    'Эгир варит пиво для богов в котле глубиной в милю. Его пиры для великих владык: владейте девятью поселениями, и он одолжит вам корабль, что ходит по облакам.',
   'Everything in the world swore never to hurt Baldr, and the gods made a game of throwing things at him. Nobody had asked the mistletoe. He would like to stand among heroes again. Lead four of them, and you shall have the mail in which he was never scratched.':
     'Всё на свете поклялось не причинять Бальдру вреда, и боги для забавы кидали в него чем попало. А омелу никто не спросил. Он хотел бы снова постоять среди героев. Ведите за собой четверых, и вы получите кольчугу, в которой его ни разу не оцарапали.',
-  'Tyr gave his hand to the wolf’s jaws to bind Fenrir. War is his worship: win fifteen battles in his name.':
-    'Тюр отдал руку в волчью пасть, чтобы сковать Фенрира. Война — его молитва: выиграйте пятнадцать битв во имя его.',
   'The giantess came down from the mountains in mail to avenge her father, and took a husband of the gods instead. She still loves the hunt more than the hall: clear three monster lairs, and two trolls of her hunt and a frost giant of her kin will march with your warriors.':
     'Великанша спустилась с гор в кольчуге, чтобы отомстить за отца, а взяла вместо этого мужа из богов. Охоту она по-прежнему любит больше чертога: очистите три логова чудовищ, и два тролля из её охоты и инеистый великан из её рода пойдут рядом с вашими воинами.',
   'It was Freya of the Vanir who first taught seidr to the Aesir, and Odin himself sat at her feet to learn it. She teaches only those whose halls are rich: hold 2,000 gold, and she will send you a wizard who walks on the waves, and teach others of your people.':
@@ -442,14 +466,10 @@ const CLASSIC: Record<string, string> = {
     'Сердце и голова Хрунгнира были каменными, и он на спор скакал наперегонки с Одином по небу. Соберите под знаменем восемь воинов.',
   'Angrboda bore the wolf, the serpent and the queen of the dead. She asks for a horde: twelve warriors.':
     'Ангрбода родила волка, змея и царицу мёртвых. Она просит орду: двенадцать воинов.',
-  'When the gods could not shift Baldr’s burning ship, the giantess rode in on a wolf bridled with vipers and pushed it out with one shove. Raid three settlements.':
-    'Когда боги не смогли сдвинуть горящую ладью Бальдра, великанша прискакала на волке с уздой из гадюк и столкнула её одним толчком. Совершите набеги на три поселения.',
   'Thiazi stole Idunn in the shape of an eagle and died with his feathers alight. Burn three settlements in his memory.':
     'Тьяцци в обличье орла похитил Идунн и погиб с горящими перьями. Сожгите три поселения в его память.',
   'Skadi tried to live by the sea with her husband, but the gulls woke her every morning. So she went back up to the wolves and the snow, from where one can see a very long way. See nearly a third of the world, and a jotun of her house will come down and tell you of the rest.':
     'Скади пробовала жить с мужем у моря, но по утрам её будили чайки. И она вернулась наверх, к волкам и снегу, откуда видно очень далеко. Осмотрите почти треть мира, и ётун из её дома спустится и расскажет вам об остальном.',
-  'When the gods killed his son Otr, the dwarf-king Hreidmar bound them until they paid an otter-skin filled with gold. He respects only those who take what they are owed: win eight battles.':
-    'Когда боги убили его сына Отра, король-карлик Хрейдмар держал их в путах, пока они не заплатили выдриной шкурой, полной золота. Он уважает лишь тех, кто берёт причитающееся: выиграйте восемь битв.',
   'Loki was born of giants and never forgot it. He walks every road in a hundred shapes. Follow him: explore nearly half of the world, and he will give you Naglfar, the ship of the dead, which sails the wind.':
     'Локи рождён от великанов и никогда этого не забывал. Он ходит всеми дорогами в сотне обличий. Следуйте за ним: исследуйте почти половину мира, и он отдаст вам Нагльфар, корабль мертвецов, что плывёт по ветру.',
   'Vafthrúdnir wagered his head that he could answer anything, and lost it over the one question that only Odin could answer. He has gone off clever guests since then. Lead four heroes into his hall, and you may take his war-coat, and the young dragon from the gate.':
@@ -466,8 +486,6 @@ const CLASSIC: Record<string, string> = {
     'Двалин научил гномов резать руны. Владейте пятью поселениями, и его народ покинет свои чертоги, чтобы служить вам.',
   'Eitri laid the pigskin in the forge and pulled out a boar with golden bristles. Hold 700 gold and he will string you a bow.':
     'Эйтри положил в горн свиную шкуру и вынул вепря с золотой щетиной. Имейте 700 золота, и он натянет вам лук.',
-  'Freyr’s golden boar and his folding ship both came out of the forges of the dwarves, and he has never stopped showing them to people. He would like to have a victory or two to show as well. Win seven battles, and two archers of Alfheim will come to you with his thanks.':
-    'И золотой вепрь Фрейра, и его складной корабль вышли из гномьих кузниц, и он до сих пор показывает их всем подряд. Хорошо бы показать ещё и победу-другую. Выиграйте семь битв, и с его благодарностью к вам придут два лучника из Альвхейма.',
   'Ivaldi’s sons made Sif’s golden hair, the ship Skidbladnir and Odin’s spear. Keep four artefacts to show them you value fine work, and a ship of their making will fly for you.':
     'Сыновья Ивальди сделали золотые волосы Сив, корабль Скидбладнир и копьё Одина. Храните четыре артефакта, чтобы показать, что цените тонкую работу, и корабль их работы полетит для вас.',
   'Nordri, Sudri, Austri and Vestri stand at the corners of the world and hold up the sky. Not one of them can leave to see what the other three are looking at. See more than half of the world, and tell them, and two thanes will come to you from under the edge of it.':

@@ -22,6 +22,8 @@ export type Objective =
   | { type: 'explored'; percent: number }
   /** Ships of any kind, afloat or on the shore; kinds of warriors in one group; families in the largest settlement; castles; rivals one is at peace with. */
   | { type: 'ships' | 'sorts' | 'city' | 'castles' | 'friends'; count: number }
+  /** Different settlements sacked, burnt or settled, each with so many families or more. */
+  | { type: 'conquer'; families: number; count: number }
   /** The last task: rule this share of all settlements where anyone lives, or bring down the seat of every living rival. */
   | { type: 'dominion'; share: [number, number] };
 

@@ -1,7 +1,7 @@
 // Quest engine: which quests are open, progress, completion and rewards.
 // The quests themselves are data in content/quests.ts.
 
-import { CLASSIC_TALES } from '../content/classicQuests';
+import { CLASSIC_TALES, CLASSIC_TASKS } from '../content/classicQuests';
 import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from '../content/quests';
 import { gloryFor } from './glory';
 import { disc, idx } from './grid';
@@ -10,12 +10,12 @@ import { artefactCount, describeItem } from './items';
 import { hoardArtefact, newLair } from './lairs';
 import { report } from './news';
 import { rand } from './rng';
-import { monasteryGuard } from './settlement';
+import { economy, militiaTypeFor, monasteryGuard, sizeOf } from './settlement';
 import type { GameState, PathId, Player, ShipMagic, StatKey, UnitType } from './types';
 import { godHome } from '../content/gods';
 import { armiesAt, makeUnit, newId, reveal, settlementById } from './world';
 import { difficultyOf } from '../data/difficulty';
-import { ARMY_MAX, giftKind, isHero, UNITS } from '../data/units';
+import { ARMY_MAX, giftKind, isHero, nameOf } from '../data/units';
 
 export type QuestStatus = 'locked' | 'available' | 'active' | 'completed';
 
@@ -44,9 +44,14 @@ export const availableQuests = (p: Player, s?: GameState) => questsForPath(p, s)
 
 /** What the god asks of this chieftain: Classic, computer chieftains, and quests older than their new task, keep to the plain one. */
 export const objectiveOf = (s: GameState, p: Player, q: QuestDef): Objective =>
+  (!extendedRules(s) && p.kind === 'human' && !(p.quest.plain && p.quest.active === q.id) && CLASSIC_TASKS[q.id]) ||
   (q.plain && (!extendedRules(s) || p.kind === 'ai' || (p.quest.plain && p.quest.active === q.id)) ? q.plain : q.objective);
 /** The name of a quest and its tale, as this game tells it. */
-export const taleOf = (s: GameState, q: QuestDef): { title: string; text: string } => (extendedRules(s) ? q : CLASSIC_TALES[q.id] ?? q);
+export const taleOf = (s: GameState, q: QuestDef): { title: string; text: string } => {
+  // Taken before Classic asked for great places: the tale that goes with its old task.
+  if (extendedRules(s) || (CLASSIC_TASKS[q.id] && s.players[s.current].quest.active === q.id && s.players[s.current].quest.plain)) return q;
+  return CLASSIC_TALES[q.id] ?? q;
+};
 export const activeTask = (s: GameState, p: Player): Objective | undefined => { const q = activeQuest(p); return q && objectiveOf(s, p, q); };
 
 const seeksSeat = (q: QuestDef) => q.objective.type === 'dominion' || (q.objective.type === 'stat' && q.objective.stat === 'capitalsTaken');
@@ -79,6 +84,25 @@ function showMonasteries(s: GameState, player: number, count: number): void {
     report(s, player, `Monks have raised a house in ${site.name}, and carry their silver there.`, site);
   }
   for (const t of left().slice(0, count)) for (const c of disc(s, t.x, t.y, 1)) p.explored[idx(s, c.x, c.y)] = 1;
+}
+
+/** A god who asks for great places brought low names them: the nearest that are large enough. Where the world has too few,
+ * the largest of the independent ones have grown rich on trade in the meantime, and keep men enough to guard it. */
+function showGreat(s: GameState, player: number, families: number, count: number): void {
+  const p = s.players[player], home = settlementById(s, p.capitalId);
+  const far = (t: { x: number; y: number }) => (home ? Math.hypot(t.x - home.x, t.y - home.y) : 0);
+  const foreign = () => s.settlements.filter((t) => t.owner !== player && !t.monastery);
+  const great = () => foreign().filter((t) => t.pop >= families);
+  // One more than asked, so that there is a choice.
+  while (great().length < count + 1) {
+    const next = foreign().filter((t) => t.owner === null && t.pop > 0 && t.pop < families).sort((a, b) => b.pop - a.pop)[0];
+    if (!next) break;
+    next.pop = families + Math.floor(rand(s) * families * 0.1);
+    const size = sizeOf(next.pop), cap = economy(s, next).militiaCap;
+    next.militia = Array.from({ length: cap }, (_, i) => makeUnit(s, militiaTypeFor(i, size, next)));
+    report(s, player, `Traders tell that ${next.name} has grown rich, and that ${next.pop} families live there now.`, next);
+  }
+  for (const t of great().sort((a, b) => far(a) - far(b)).slice(0, count + 1)) for (const c of disc(s, t.x, t.y, 1)) p.explored[idx(s, c.x, c.y)] = 1;
 }
 
 /** A god who asks for treasures tells where they lie: in the nearest dens. */
@@ -131,6 +155,8 @@ export function softened(s: GameState, player: number, o: Objective): Objective 
   const least = (n: number, step = 1) => Math.max(1, Math.round((n * k) / step) * step);
   const made: Objective = o.type === 'explored' ? { ...o, percent: least(o.percent, 5) || 5 }
     : o.type === 'stat' ? { ...o, count: least(o.count, o.stat === 'offerings' || o.stat === 'goldGiven' ? 10 : 1), ...(o.or && { or: { ...o.or, count: least(o.or.count) } }) }
+    // A pair of great places is a pair: only on the easiest level does the god make do with fewer.
+    : o.type === 'conquer' ? (k < 0.6 ? { ...o, count: least(o.count) } : o)
     : { ...o, count: least(o.count, o.type === 'gold' ? 50 : o.type === 'population' ? 10 : 1) };
   softer.set(key, made);
   return made;
@@ -187,6 +213,7 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
       for (const t of disc(s, l.x, l.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
   }
   if (task.type === 'stat' && task.stat === 'monasteries') showMonasteries(s, player, task.count);
+  if (task.type === 'conquer') showGreat(s, player, task.families, task.count);
   if (mine.type === 'artefacts') showHoards(s, player, p.quest.goal! - artefactCount(s, player));
   if (task.type === 'stat' && task.stat === 'treasures') showHoards(s, player, task.count - artefactCount(s, player));
   if (task.type === 'stat' && task.stat === 'errands') appoint(s, player);
@@ -224,6 +251,7 @@ export function progress(s: GameState, player: number, told: Objective): { value
       }
       return { value: done(o.stat), target: o.count };
     }
+    case 'conquer': return { value: (p.quest.conquered ?? []).filter((k) => k.pop >= o.families).length, target: o.count };
     case 'dominion': {
       const d = dominionOf(s, player, o.share);
       return d.seats >= d.rivals ? { value: d.need, target: d.need } : { value: d.towns, target: d.need };
@@ -236,7 +264,7 @@ export function progress(s: GameState, player: number, told: Objective): { value
 function askedOf(s: GameState, player: number, o: Objective): number {
   const p = s.players[player], active = activeQuest(p), base = 'percent' in o ? o.percent : 'count' in o ? o.count : 0;
   if (active && objectiveOf(s, p, active) === o) return p.quest.goal ?? base;
-  const q = QUESTS.find((x) => x.objective === o || x.plain === o);
+  const q = QUESTS.find((x) => x.objective === o || x.plain === o || CLASSIC_TASKS[x.id] === o);
   return q ? goalOf(s, player, q) : base;
 }
 
@@ -289,6 +317,7 @@ export function describeObjective(o: Objective): string {
       if (o.stat === 'riddles') return `Answer ${o.count} riddles`;
       return `${text} ${o.count} ${unit}`.trim();
     }
+    case 'conquer': return o.count === 1 ? `Sack, burn or settle a place of ${o.families} families or more` : `Sack, burn or settle ${o.count} places of ${o.families} families or more each`;
     case 'settlements': return `Rule ${o.count} settlements`;
     case 'population': return `Rule ${o.count} families`;
     case 'gold': return `Hold ${o.count} gold in your treasury`;
@@ -313,8 +342,8 @@ export function describeReward(r: Reward, giver?: PathId): string {
   const kind = (t: { unit: UnitType }) => (giver ? giftKind(giver, t.unit) : t.unit);
   switch (r.type) {
     case 'item': return `${r.item.name} (${describeItem(r.item)})`;
-    case 'units': return `${r.count} ${r.count === 1 ? UNITS[kind(r)].name : UNITS[kind(r)].plural}`;
-    case 'unlock': return `${UNITS[kind(r)].plural} may be recruited`;
+    case 'units': return `${r.count} ${nameOf(kind(r), giver, r.count)}`;
+    case 'unlock': return `${nameOf(kind(r), giver, 2)} may be recruited`;
     case 'skyship': return 'A flying ship';
     case 'ship': return SHIP_NAMES[r.magic];
     case 'gold': return `${r.amount} gold`;

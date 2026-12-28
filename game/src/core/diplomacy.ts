@@ -7,7 +7,7 @@
 import { tally } from './tasks';
 import { report } from './news';
 import { changeGlory, mending, SHAME, shameOf, standingOf } from './glory';
-import { economy, paidOf } from './settlement';
+import { economy, sharePaid, wayHome } from './settlement';
 import type { Diplomacy, GameState, Relation } from './types';
 import { newId } from './world';
 import { realmPower } from './items';
@@ -310,7 +310,7 @@ export function executeHostage(s: GameState, holder: number, of: number): string
 
 /** What each trading partner brings in every month. */
 export function tradeSources(s: GameState, p: number): { name: string; amount: number }[] {
-  const tax = (id: number) => paidOf(s.settlements.filter((t) => t.owner === id).map((t) => economy(s, t).income));
+  const tax = (id: number) => s.settlements.reduce((n, t) => n + (t.owner === id ? Math.round(economy(s, t).income * sharePaid(wayHome(s, t))) : 0), 0);
   return s.players.filter((o) => o.id !== p && o.alive && tradeLevel(s, p, o.id) > 0)
     .map((o) => ({ name: o.name, amount: Math.round((tax(p) + tax(o.id)) * TRADE_MULT[tradeLevel(s, p, o.id)] * (realmPower(s, p, 'trade') ? TRADE_POWER : 1)) }));
 }

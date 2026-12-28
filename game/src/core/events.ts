@@ -13,7 +13,7 @@ import { rand } from './rng';
 import { rouse } from './roaming';
 import type { GameState, PendingEvent, Player } from './types';
 import { newId, settlementById } from './world';
-import { HERO_OF_PATH, UNITS } from '../data/units';
+import { HERO_OF_PATH, UNITS, nameOf } from '../data/units';
 
 /** Months of quiet after an event, and the chance of the next in each month after that. */
 const REST = 4, CHANCE = 0.2, FROM_TURN = 5;
@@ -100,7 +100,7 @@ function apply(s: GameState, p: Player, e: PendingEvent, f: Effects, cost: numbe
   if (f.join) {
     const type = UNITS[f.join[0]].hero ? HERO_OF_PATH[p.path] : f.join[0], n = f.join[1];
     p.volunteers[type] = (p.volunteers[type] ?? 0) + n;
-    said.push(`Waiting in your hall: ${n} ${n === 1 ? UNITS[type].name : UNITS[type].plural}`);
+    said.push(`Waiting in your hall: ${n} ${nameOf(type, p.path, n)}`);
   }
   if (f.treasure && st) {
     const it = hoardTreasure(() => rand(s));

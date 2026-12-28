@@ -2,7 +2,7 @@
 // heroes are fewer still: one shows up when a hero has fallen, soon enough when the chieftain has none, and now and then to join the others.
 
 import { report } from './news';
-import { HERO_OF_PATH, isHero, UNITS } from '../data/units';
+import { HERO_OF_PATH, isHero, UNITS, nameOf } from '../data/units';
 import { gloryDraw } from './glory';
 import { rand } from './rng';
 import type { GameState, UnitType } from './types';
@@ -12,7 +12,7 @@ export const familiesOf = (s: GameState, player: number): number =>
   s.settlements.reduce((n, t) => n + (t.owner === player ? t.pop : 0), 0);
 
 /** How many wait in the hall at most: the more families, the more sons who would rather fight than farm. */
-export const hallRoom = (s: GameState, player: number): number => 3 + Math.floor(familiesOf(s, player) / 40);
+export const hallRoom = (s: GameState, player: number): number => 3 + Math.floor(familiesOf(s, player) / 25);
 
 /** Heroes and wizards keep their own count. */
 const common = (t: UnitType) => !isHero(t) && t !== 'wizard';
@@ -24,7 +24,9 @@ export const allWaiting = (s: GameState, player: number): number => Object.value
 /** Volunteers to expect in a month, while there is room for them. */
 export const drawOf = (s: GameState, player: number): number => {
   const p = s.players[player];
-  return Math.min(2.5, (0.35 + familiesOf(s, player) / 200) * gloryDraw(p));
+  // Where there is a yard to learn the trade, twice as many take it up.
+  const drilled = s.settlements.reduce((n, t) => n + (t.owner === player && t.built?.includes('musterYard') ? t.pop : 0), 0);
+  return Math.min(5, (0.35 + (familiesOf(s, player) + drilled) / 120) * gloryDraw(p));
 };
 
 function oneComes(s: GameState, player: number): UnitType {
@@ -40,7 +42,7 @@ function oneComes(s: GameState, player: number): UnitType {
 /** A battle won against a real foe is talked of: often someone comes to serve the victor. */
 export function victoryDraws(s: GameState, player: number, foes: number): void {
   if (foes < 2 || waiting(s, player) >= hallRoom(s, player) + 2 || rand(s) >= 0.5) return;
-  report(s, player, `Your victory is talked of: ${UNITS[oneComes(s, player)].name} waits in your hall to serve you.`);
+  report(s, player, `Your victory is talked of: ${nameOf(oneComes(s, player), s.players[player].path)} waits in your hall to serve you.`);
 }
 
 /** The start of a chieftain's month. */

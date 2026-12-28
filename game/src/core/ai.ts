@@ -7,7 +7,7 @@ import { fightSerpent } from './sea';
 import { settleEncounter, settleMeeting } from './encounters';
 import {
   applyVictory, attack, finishAttack, settleBattle, WAVE, buyShip, canColonize, canColonizeHere, colonize, defendersAt, incomeOf, moveArmy, recruit, recruitableFor,
-  joinAll, type AttackOutcome, type VictoryChoice,
+  forHire, joinAll, priceOf, type AttackOutcome, type VictoryChoice,
 } from './actions';
 import { BUILDINGS, build, buildCastle, buildRoad, cannotBuild, cannotBuildCastle, nextCastleStep, planRoad, roadCost } from './building';
 import { answerDeal, dealIdea, dealScore, sendDeal } from './deals';
@@ -394,6 +394,9 @@ function recruiting(s: GameState, me: number): void {
     const t = prefs.find((u) => (!picky || might(u) > 5 || (land && UNITS[u].colonist)) && (p.volunteers[u] ?? 0) > 0 && p.gold - UNITS[u].cost >= reserve + (isHero(u) ? 0 : forHero));
     if (!t || recruit(s, me, t)) break;
   }
+  // A full chest and an empty hall: hired swords.
+  const pick = prefs.find((u) => forHire(u) && (p.volunteers[u] ?? 0) <= 0);
+  while (pick && o?.type !== 'gold' && p.gold - priceOf(s, me, pick).cost >= reserve + forHero + 350) if (recruit(s, me, pick)) break;
 }
 
 /** Bands that stand together exchange warriors, so that each has both bows to soften the foe and blades to stand before them. */
@@ -430,7 +433,7 @@ function building(s: GameState, me: number): void {
       }
     }
   }
-  const order: BuildingId[] = ['market', 'palisade', 'meadHall', 'stoneWalls'];
+  const order: BuildingId[] = ['market', 'palisade', 'meadHall', 'musterYard', 'stoneWalls', 'highWalls'];
   for (const id of order) for (const st of mine) {
     if (p.gold - BUILDINGS[id].cost < keep) return;
     if (!cannotBuild(s, me, st, id)) build(s, me, st.id, id);

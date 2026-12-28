@@ -164,7 +164,7 @@ describe('castles as in the original', () => {
     s.turn++;
     expect(buildCastle(s, a.id)).toBeNull();
     expect(c.level).toBe(3);
-    expect(c.garrison).toHaveLength(8);
+    expect(c.garrison).toHaveLength(12);
     s.turn++;
     expect(cannotBuildCastle(s, a)).toMatch(/large castle already/);
   });

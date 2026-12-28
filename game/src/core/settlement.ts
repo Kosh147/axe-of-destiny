@@ -35,16 +35,19 @@ export function yields(s: GameState, st: Settlement) {
 /** The part of a settlement's production that its owner takes each month, when the storehouse is full. */
 export const TAX_SHARE = 0.625;
 
-/** So many settlements a chieftain can watch over in person; each one after them sends a tenth less, down to a fifth. */
-export const OWN_EYES = 4;
-const FAR_SHARE = 0.1, FAR_LEAST = 0.2;
+/** Places this near the capital pay a little more than their due; each tile farther costs a part of it on the way, down to the least. */
+export const NEAR = 5;
+const NEAR_SHARE = 1.15, STEP_SHARE = 0.065, FAR_LEAST = 0.15, ROAD_NEARER = 0.7;
 
-/** What part of its tax the settlement in this place of the row (the richest first) sends to its lord. */
-export const sharePaid = (rank: number): number => Math.max(FAR_LEAST, 1 - Math.max(0, rank - OWN_EYES + 1) * FAR_SHARE);
+/** What part of its tax a settlement so many tiles from the capital sends to its lord. By road or river the way is a third shorter. */
+export const sharePaid = (tiles: number, joined = false): number =>
+  Math.max(FAR_LEAST, NEAR_SHARE - Math.max(0, tiles * (joined ? ROAD_NEARER : 1) - NEAR) * STEP_SHARE);
 
-/** What reaches the lord's chest of these taxes: whoever rules the farther places for him keeps a part. */
-export const paidOf = (taxes: number[]): number =>
-  [...taxes].sort((a, b) => b - a).reduce((n, t, i) => n + Math.round(t * sharePaid(i)), 0);
+/** The way from a settlement to its lord's capital, in tiles. */
+export function wayHome(s: GameState, st: Settlement): number {
+  const cap = st.owner === null ? undefined : s.settlements.find((t) => t.id === s.players[st.owner!].capitalId);
+  return cap ? Math.max(Math.abs(cap.x - st.x), Math.abs(cap.y - st.y)) : 0;
+}
 
 /** So many warriors live on their own land and booty; each one beyond them eats at the chieftain's table. */
 export const FREE_WARRIORS = 20, KEEP = 2;
@@ -81,7 +84,7 @@ export function economy(s: GameState, st: Settlement): Economy {
     income: Math.round(production * TAX_SHARE * fullness * (st.built?.includes('market') ? 1.3 : 1)),
     // Land feeds only so many: most places become townships or towns; only rich land and trade make cities.
     popCap: holy ? 14 : Math.max(8, Math.round(y.food * 3.4)) + (st.built?.includes('market') ? 20 : 0),
-    militiaCap: holy ? monasteryGuard(st.peace).length : Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0),
+    militiaCap: holy ? monasteryGuard(st.peace).length : Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0) + (st.built?.includes('highWalls') && size > 0 ? 3 : 0),
   };
 }
 
@@ -127,6 +130,7 @@ export function wallFactor(st: Settlement): number {
   if (size === 0 || st.breached) return 0;
   // A wall round the orchard and a gate: enough against wolves.
   if (st.monastery) return 0.15;
+  if (st.built?.includes('highWalls')) return 0.4;
   if (size >= 3 || st.built?.includes('stoneWalls')) return 0.3; // stone walls
   if (size === 2 || st.built?.includes('palisade')) return 0.15; // wooden palisade
   return 0;

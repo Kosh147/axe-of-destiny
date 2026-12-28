@@ -3,7 +3,7 @@
 
 import type { EncounterKind } from './encounters';
 
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 
 export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mountains';
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
@@ -85,7 +85,7 @@ export interface Settlement {
   peace?: number;
 }
 
-export type BuildingId = 'palisade' | 'stoneWalls' | 'market' | 'meadHall';
+export type BuildingId = 'palisade' | 'stoneWalls' | 'market' | 'meadHall' | 'musterYard' | 'highWalls';
 
 /** An attack that was beaten off. While warriors of the same chieftain stay close, nothing heals or is mended here. */
 export interface Assault {
@@ -203,6 +203,8 @@ export interface QuestState {
   completed: string[];
   /** Places struck since the active quest was accepted: rivals' settlements with the families that lived there, and monasteries. */
   struck?: { id: number; pop: number; holy?: boolean }[];
+  /** Settlements sacked, burnt or settled since then, whoever ruled them, with the families that lived there. */
+  conquered?: { id: number; pop: number }[];
   /** Rivals whose seat has fallen to this one since then. */
   seats?: number[];
   /** The turn on which the active quest was accepted. */
@@ -295,6 +297,8 @@ export interface Player {
   gold: number;
   capitalId: number | null;
   /** Volunteers waiting in the capital, by unit type. */
+  /** Swords hired this month (core/actions.ts). */
+  hired?: { turn: number; n: number };
   volunteers: Partial<Record<UnitType, number>>;
   /** The heroes who served at the start of this month: whoever is missing at the next has fallen. */
   heroes?: number[];

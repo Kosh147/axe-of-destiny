@@ -45,6 +45,8 @@
   #panel .sail button { min-height: 36px; font-size: 12px; }
   #panel > .ucards { order: 3; display: flex; overflow-x: auto; gap: 5px; overscroll-behavior: contain; }
   #panel > .ucards .ucard { flex: 0 0 66px; }
+  #panel > .ucards .ucard.shipcard { flex: 0 0 104px; flex-direction: column; gap: 1px; padding: 3px 4px; text-align: center; }
+  #panel > .ucards .shipcard .sc span { font-size: 11px; }
   #panel > .groups { order: 2; }
   #panel .group button { min-height: 40px; }
   #panel > .cnt { order: 4; }

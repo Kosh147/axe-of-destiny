@@ -21,7 +21,7 @@ import { rand } from './rng';
 import type { GameState, LairKind, SpellKind, TerrainId, Unit, UnitType } from './types';
 import { newId } from './world';
 import { isMapSpell, SPELLS } from '../data/spells';
-import { UNITS } from '../data/units';
+import { UNITS, type Trait } from '../data/units';
 
 export { BH, BW };
 const MAX_ROUNDS = 60;
@@ -203,7 +203,7 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
   // A palisade has one gateway, stone walls two. Only in Extended do they have gates that shut.
   const gated = o.gates !== false && o.wall > 0;
   const gates = o.wall <= 0 ? [] : o.wall >= 0.3 ? [2, BH - 3] : [Math.floor(BH / 2)];
-  const gateMax = o.wall >= 0.3 ? 9 : 5;
+  const gateMax = o.wall >= 0.4 ? 12 : o.wall >= 0.3 ? 9 : 5;
   const b: Battle = {
     terrain: o.terrain, wall: o.wall, wallX: o.wall > 0 ? 8 : null,
     gates, gateHp: gates.map((_, i) => Math.min(gateMax, o.gateHp?.[i] ?? gateMax)), gateMax, sally: false, gated, classic: o.gates === false, pelted: 0,
@@ -230,6 +230,10 @@ export const onHigh = (b: Battle, u: { x: number; y: number }) => !!b.high?.incl
 export const inCover = (b: Battle, u: { x: number; y: number }) => !!b.cover?.includes(u.y * BW + u.x);
 /** Standing above the other: worth a point in blows and shots. */
 const above = (b: Battle, u: BUnit, foe: BUnit) => (onHigh(b, u) && !onHigh(b, foe) ? 1 : 0);
+const has = (b: Battle, u: BUnit, t: Trait) => !b.classic && !!UNITS[u.type].traits?.includes(t);
+const armourOf = (b: Battle, u: BUnit) => (b.classic ? 0 : UNITS[u.type].armour ?? 0);
+/** Extended: some fight better in the open, others at walls and in narrow places. */
+export const ground = (b: Battle, u: BUnit): number => (has(b, u, b.wallX !== null || b.inside ? 'walls' : 'field') ? 1 : 0);
 /** How much less often arrows find those in the undergrowth. */
 export const COVER = 0.25;
 
@@ -428,37 +432,39 @@ function damage(b: Battle, t: BUnit, dmg: number, ev: BattleEvent[]): void {
 
 function melee(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): void {
   ev.push({ t: 'melee', id: a.id, target: t.id });
-  const chance = (atk: number, def: number) => atk / (atk + Math.max(1, def));
+  const chance = (atk: number, def: number, of: BUnit) => atk / (atk + Math.max(1, def) + armourOf(b, of) * 0.5);
+  // Who shoots for a living is no great hand with a knife.
+  const blows = (u: BUnit) => (has(b, u, 'bowman') ? 2 : 3) + u.st.strikes;
   // Defenders fighting from the gate or behind the wall have the better footing.
   const footing = (u: BUnit) => (b.wallX !== null && u.side === 1 && u.x >= b.wallX && !b.sally ? 1 : 0);
   // A weapon made for one kind of foe bites deeper into it.
   const bane = (u: BUnit, foe: BUnit) => { const k = UNITS[foe.type].kin; return (k && u.st.bane?.[k]) || 0; };
-  const am = a.st.melee + footing(a) + bane(a, t) + above(b, a, t), tm = t.st.melee + footing(t) + bane(t, a) + above(b, t, a);
+  const am = a.st.melee + footing(a) + bane(a, t) + above(b, a, t) + ground(b, a), tm = t.st.melee + footing(t) + bane(t, a) + above(b, t, a) + ground(b, t);
   // One who is rooted to the spot does not strike back.
   const helpless = isBound(b, t);
   // Both get 3 blows (plus magic); the one who attacks strikes first, until one falls.
   if (b.classic) {
     // The original: the attacker makes its three swings, then a survivor hits back once, with two.
     for (let k = 3 + a.st.strikes; k > 0 && onField(t); k--) {
-      if (rand(s) < chance(am, tm)) damage(b, t, 1, ev);
+      if (rand(s) < chance(am, tm, t)) damage(b, t, 1, ev);
       else ev.push({ t: 'miss', id: t.id });
     }
     if (!onField(t) || !onField(a) || t.st.melee <= 0 || helpless) return;
     ev.push({ t: 'melee', id: t.id, target: a.id, back: true });
     for (let k = 2 + t.st.strikes; k > 0 && onField(a); k--) {
-      if (rand(s) < chance(tm, am)) damage(b, a, 1, ev);
+      if (rand(s) < chance(tm, am, a)) damage(b, a, 1, ev);
       else ev.push({ t: 'miss', id: a.id });
     }
     return;
   }
-  let aStrikes = 3 + a.st.strikes, tStrikes = helpless ? 0 : 3 + t.st.strikes;
+  let aStrikes = blows(a), tStrikes = helpless ? 0 : blows(t);
   while ((aStrikes > 0 || tStrikes > 0) && onField(a) && onField(t)) {
     if (aStrikes-- > 0) {
-      if (rand(s) < chance(am, tm)) damage(b, t, 1, ev);
+      if (rand(s) < chance(am, tm, t)) damage(b, t, 1, ev);
       else ev.push({ t: 'miss', id: t.id });
     }
     if (onField(t) && tStrikes-- > 0 && t.st.melee > 0) {
-      if (rand(s) < chance(tm, am)) damage(b, a, 1, ev);
+      if (rand(s) < chance(tm, am, a)) damage(b, a, 1, ev);
       else ev.push({ t: 'miss', id: a.id });
     }
   }
@@ -470,6 +476,8 @@ function shoot(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): 
   if (inCover(b, t) && dist(a, t) > 1 && !UNITS[a.type].magic) p *= 1 - COVER;
   // Walls turn arrows, not sorcery.
   if (b.wallX !== null && a.x < b.wallX && t.x >= b.wallX && !UNITS[a.type].magic) p *= 1 - b.wall;
+  if (UNITS[a.type].magic) { if (has(b, t, 'ward')) p *= 0.5; }
+  else p *= (1 - 0.1 * armourOf(b, t)) * (has(b, t, 'shield') ? 0.75 : 1);
   if (a.side === 0 && b.wallX !== null && t.x >= b.wallX && !b.sally) b.pelted++;
   if (rand(s) < p) damage(b, t, 1, ev);
   else ev.push({ t: 'miss', id: t.id });
@@ -490,7 +498,7 @@ function cast(b: Battle, s: GameState, a: BUnit, itemId: number, t: BUnit, ev: B
   it.charges = (it.charges ?? 1) - 1;
   if (it.charges <= 0) s.items = s.items.filter((i) => i !== it);
   ev.push({ t: 'spell', id: a.id, spell, target: t.id });
-  if (rand(s) >= SPELLS[spell].chance) { ev.push({ t: 'miss', id: t.id }); return; }
+  if (rand(s) >= SPELLS[spell].chance * (t.side !== a.side && has(b, t, 'ward') ? 0.5 : 1)) { ev.push({ t: 'miss', id: t.id }); return; }
   if (spell === 'fireball') damage(b, t, 2, ev);
   else if (spell === 'heal') { t.hp = t.st.hp; ev.push({ t: 'heal', id: t.id }); }
   else if (spell === 'fear') { t.state = 'fled'; ev.push({ t: 'flee', id: t.id }); }

@@ -5,7 +5,7 @@ import { BH, BW } from './battleSize';
 import { newGame } from './newGame';
 import { findPath } from './path';
 import { buildRoad } from './building';
-import { monasteryGuard, paidOf, PEACE_STEP } from './settlement';
+import { monasteryGuard, PEACE_STEP, sharePaid } from './settlement';
 import type { Army, GameState, UnitType } from './types';
 import { isHostileSettlement, makeUnit, newId, stepCost } from './world';
 import { ROAD_COST, TERRAIN } from '../data/terrain';
@@ -234,13 +234,20 @@ describe('fire and the chieftain’s purse (0.36)', () => {
     }
   });
 
-  it('a small realm keeps all its tax, and one more settlement never makes a realm poorer', () => {
-    expect(paidOf([50, 40, 30, 20])).toBe(140);
-    for (let n = 1; n < 25; n++) for (const more of [1, 30, 90]) {
-      const row = Array.from({ length: n }, (_, i) => 10 + ((i * 17) % 60));
-      expect(paidOf([...row, more])).toBeGreaterThanOrEqual(paidOf(row) - 2);
+  it('a place near the capital pays a little more than its due, a far one much less, and a road brings it nearer', () => {
+    expect(sharePaid(0)).toBeGreaterThan(1);
+    for (let d = 1; d < 40; d++) {
+      expect(sharePaid(d)).toBeLessThanOrEqual(sharePaid(d - 1));
+      expect(sharePaid(d, true)).toBeGreaterThanOrEqual(sharePaid(d));
+      expect(sharePaid(d)).toBeGreaterThan(0);
     }
-    expect(paidOf(Array(20).fill(40))).toBeLessThan(20 * 40 * 0.6);
+    expect(sharePaid(18)).toBeLessThan(0.4);
+    const s = game(), me = s.current, cap = s.settlements.find((t) => t.id === s.players[me].capitalId)!;
+    const near = (t: { x: number; y: number }) => Math.max(Math.abs(t.x - cap.x), Math.abs(t.y - cap.y));
+    const others = s.settlements.filter((t) => t.owner === null && !t.monastery).sort((a, b) => near(a) - near(b)), a = others[0], b = others[others.length - 1];
+    for (const t of [a, b]) { t.owner = me; t.pop = 30; }
+    const { taxes } = incomeOf(s, me), part = (id: number) => { const t = taxes.find((x) => x.id === id)!; return t.amount / t.full; };
+    expect(part(a.id)).toBeGreaterThan(part(b.id));
   });
 
   it('the forecast for the month is what comes in', () => {

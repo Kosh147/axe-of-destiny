@@ -27,14 +27,14 @@ import { difficultyOf } from '../data/difficulty';
 import { checkQuest, extendedRules } from './quests';
 import type { PathStep } from './path';
 import { rand } from './rng';
-import { economy, keepOf, militiaTypeFor, monasteryGuard, paidOf, sharePaid, SIZE_NAMES, sizeOf, wallFactor } from './settlement';
+import { economy, keepOf, militiaTypeFor, monasteryGuard, sharePaid, SIZE_NAMES, sizeOf, wallFactor , wayHome } from './settlement';
 import type { Army, Castle, GameState, Lair, Player, Settlement, Unit, UnitType } from './types';
 import {
   crossesSea, exhaust, healUnits, needsShip, isOpenWater, woundedBy, refreshMoves, shipToBoard, spendMoves, syncMoves, takeUnits,
   armiesAt, armyById, besieged, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost, visibleSet,
 } from './world';
 import { GROWTH_POWER, INCOME_POWER } from '../data/powers';
-import { isHero, ARMY_MAX, ownKind, RECRUITABLE, SHIP_COST, UNITS } from '../data/units';
+import { isHero, ARMY_MAX, ownKind, RECRUITABLE, SHIP_COST, UNITS, nameOf } from '../data/units';
 import { moddable } from './mods';
 
 export const recruitableFor = (s: GameState, player: number): UnitType[] =>
@@ -604,6 +604,8 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
   if (!extendedRules(s) && st.pop > 0 && choice !== 'burn' && choice !== 'settle')
     musterMilitia(s, st, Math.ceil(economy(s, st).militiaCap / (choice === 'raid' ? 3 : 4)));
   p.stats.raids++;
+  // Whose they were does not matter to a god who counts great places brought low.
+  if (choice !== 'raid' && !holy && !p.quest.conquered?.some((k) => k.id === st.id)) (p.quest.conquered ??= []).push({ id: st.id, pop: pop0 });
   if (choice === 'burn') p.stats.burns++;
   if (choice === 'sack' || choice === 'plunder') p.stats.sacks++;
   if (choice === 'settle' && st.owner === a.owner) p.stats.colonies++;
@@ -677,31 +679,44 @@ export function taxOf(s: GameState, t: Settlement, linked?: Set<number>): number
 export function incomeOf(s: GameState, player: number) {
   const linked = linkedTowns(s, player), none = new Set<number>();
   const mine = s.settlements.filter((t) => t.owner === player && t.pop > 0);
-  const full = mine.map((t) => ({ id: t.id, name: t.name, full: taxOf(s, t, linked) })).sort((a, b) => b.full - a.full);
-  const taxes = full.map((t, i) => ({ ...t, amount: Math.round(t.full * sharePaid(i)) }));
+  const paid = (t: Settlement, full: number, by: Set<number>) => Math.round(full * sharePaid(wayHome(s, t), by.has(t.id)));
+  const taxes = mine.map((t) => { const full = taxOf(s, t, linked); return { id: t.id, name: t.name, full, amount: paid(t, full, linked) }; }).sort((a, b) => b.amount - a.amount);
   const trade = tradeSources(s, player);
-  /** What the warriors eat, and what is left on the way by those who rule the farther settlements. */
-  const keep = keepOf(s, player), left = taxes.reduce((n, t) => n + t.full - t.amount, 0);
+  /** What the warriors eat, and what is left on the way from the farther settlements. */
+  const keep = keepOf(s, player), left = taxes.reduce((n, t) => n + Math.max(0, t.full - t.amount), 0);
   const total = [...taxes, ...trade].reduce((n, x) => n + x.amount, 0) - keep;
   /** What roads and rivers add; it is part of the taxes above. */
-  const roads = taxes.reduce((n, t) => n + t.amount, 0) - paidOf(mine.map((t) => taxOf(s, t, none)));
+  const roads = taxes.reduce((n, t) => n + t.amount, 0) - mine.reduce((n, t) => n + paid(t, taxOf(s, t, none), none), 0);
   return { taxes, trade, total, roads, joined: linked.size, keep, left };
 }
+
+/** Swords for hire: when nobody who would serve for honour is left in the hall, some will for double pay. Not many a month,
+ * and never heroes or wizards. */
+export const HIRE_PRICE = 2, HIRE_MOST = 4;
+export const hiredNow = (s: GameState, player: number): number => { const h = s.players[player].hired; return h?.turn === s.turn ? h.n : 0; };
+export const forHire = (t: UnitType): boolean => !isHero(t) && t !== 'wizard';
+/** What the next one of these costs, and whether it is a hired sword. */
+export const priceOf = (s: GameState, player: number, type: UnitType): { cost: number; hired: boolean } => {
+  const hired = forHire(type) && (s.players[player].volunteers[type] ?? 0) <= 0;
+  return { cost: UNITS[type].cost * (hired ? HIRE_PRICE : 1), hired };
+};
 
 export function recruit(s: GameState, player: number, type: UnitType): string | null {
   const p = s.players[player];
   const cap = settlementById(s, p.capitalId);
-  const def = UNITS[type];
   if (!cap) return 'You have no capital to recruit in.';
-  if (!recruitableFor(s, player).includes(type)) return `${def.plural} will not serve you yet.`;
-  if ((p.volunteers[type] ?? 0) <= 0) return `No ${def.name.toLowerCase()} volunteers are waiting.`;
-  if (p.gold < def.cost) return 'Not enough gold.';
+  if (!recruitableFor(s, player).includes(type)) return `${nameOf(type, p.path, 2)} will not serve you yet.`;
+  const { cost, hired } = priceOf(s, player, type);
+  if (!hired && (p.volunteers[type] ?? 0) <= 0) return `No ${nameOf(type, p.path).toLowerCase()} volunteers are waiting.`;
+  if (hired && hiredNow(s, player) >= HIRE_MOST) return 'No more swords for hire this month.';
+  if (p.gold < cost) return 'Not enough gold.';
   // New warriors cannot march until next month. They gather in a group of their own, so that those who
   // stand ready in the capital are not held back by them.
   let army = armiesAt(s, cap.x, cap.y).find((o) => o.owner === player && o.moves <= 0 && o.units.length < ARMY_MAX);
   if (!army && armiesAt(s, cap.x, cap.y).some((o) => o.owner !== player)) return 'Your capital is occupied.';
-  p.gold -= def.cost;
-  p.volunteers[type] = (p.volunteers[type] ?? 0) - 1;
+  p.gold -= cost;
+  if (hired) p.hired = { turn: s.turn, n: hiredNow(s, player) + 1 };
+  else p.volunteers[type] = (p.volunteers[type] ?? 0) - 1;
   if (!army) {
     army = { id: newId(s), owner: player, x: cap.x, y: cap.y, units: [], ship: false, moves: 0 };
     s.armies.push(army);

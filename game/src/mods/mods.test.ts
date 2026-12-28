@@ -260,3 +260,18 @@ describe('The Matter of Britain', () => {
     expect(s.players.flatMap((p) => p.quest.completed).every((q) => QUEST_BY_ID.has(q))).toBe(true);
   }, 90000);
 });
+
+describe('gods of other peoples', () => {
+  it('stand in every tree of every game, at the tier they have at home', () => {
+    for (const mod of [BASE, 'slavic', 'arda', 'britain']) {
+      useMod(mod);
+      const at = new Map(QUESTS.filter((q) => godHome(q.god, q.path) === q.path).map((q) => [q.god, q.tier]));
+      for (const p of PATHS) {
+        const guests = QUESTS.filter((q) => q.path === p.id && godHome(q.god, p.id) !== p.id);
+        expect(guests.length, `${mod} ${p.id}`).toBeGreaterThanOrEqual(5);
+        for (const q of guests) if (at.has(q.god)) expect(at.get(q.god), `${mod} ${q.id}`).toBe(q.tier);
+      }
+    }
+    useMod(BASE);
+  });
+});

@@ -19,7 +19,7 @@ const asks = (o: Objective, k: StatKey) => o.type === 'stat' && o.stat === k;
 
 /** Nothing is left of the last quest. */
 export function freshStart(p: Player): void {
-  for (const k of ['struck', 'seats', 'since', 'plain', 'mark', 'fought', 'feastAt', 'riddle', 'riddleAt', 'riddled'] as const) delete p.quest[k];
+  for (const k of ['struck', 'conquered', 'seats', 'since', 'plain', 'mark', 'fought', 'feastAt', 'riddle', 'riddleAt', 'riddled'] as const) delete p.quest[k];
 }
 
 /** What is told of a battle won by those who attacked. */

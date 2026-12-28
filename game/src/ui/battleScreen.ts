@@ -5,13 +5,15 @@ import { prefs } from './prefs';
 import { pick, sometimes, EPITAPHS, BEHEADED, HERO_FATES } from '../content/humor';
 import {
   canBash, act, aiStep, autoResolve, battleResult, canCast, canFlee, canMelee, canRetreat, canShoot, charmsOf, fighters, isAiTurn,
-  COVER, inCover, isBound, legalMoves, onHigh, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit,
+  COVER, inCover, isBound, legalMoves, onHigh, setActive, unitAt, unitById, type Battle, type BattleAction, type BattleEvent, type BattleResult, type BUnit, ground,
 } from '../core/battle';
 import { describeItem, itemsOf } from '../core/items';
-import type { GameState } from '../core/types';
+import type { GameState, PathId } from '../core/types';
 import { SPELLS } from '../data/spells';
 import { TERRAIN } from '../data/terrain';
-import { UNITS } from '../data/units';
+import { nameOf, UNITS } from '../data/units';
+import { UNIT_ABOUT } from '../data/unitAbout';
+import { traitChips } from './traits';
 import { BattleView } from '../render/BattleView';
 import { icon } from './art';
 import { figureImg } from './figureIcons';
@@ -250,7 +252,11 @@ export class BattleScreen {
   private name(id: number): string {
     const u = unitById(this.b, id);
     if (!u) return '?';
-    return `${u.side === (this.mySide ?? 0) ? 'your' : 'their'} ${UNITS[u.type].name.toLowerCase()}`;
+    return `${u.side === (this.mySide ?? 0) ? 'your' : 'their'} ${nameOf(u.type, this.pathOf(u)).toLowerCase()}`;
+  }
+
+  private pathOf(u: BUnit): PathId | null {
+    return (u.side === 0 ? this.info.attackerRace : this.info.defenderRace) === 'dwarf' ? 'dvergar' : null;
   }
 
   private narrate(ev: BattleEvent[]): void {
@@ -303,16 +309,17 @@ export class BattleScreen {
   }
 
   private unitInfo(u: BUnit): string {
-    const d = UNITS[u.type];
     const items = itemsOf(this.s, { id: u.id, type: u.type, hp: u.hp });
     const color = u.side === 0 ? this.info.attackerColor : this.info.defenderColor;
     const hpPct = Math.round((u.hp / u.st.hp) * 100);
     return `<div class="bunit">${figureImg(u.type, color, 'fig lg', (u.side === 0 ? this.info.attackerRace : this.info.defenderRace) ?? 'man')}<div>
-      <div><b>${d.name}</b> <span class="muted small">${u.side === 0 ? esc(this.info.attackerName) : esc(this.info.defenderName)}</span></div>
+      <div ${tip(`${nameOf(u.type, this.pathOf(u))}|${UNIT_ABOUT[u.type]}`)}><b>${nameOf(u.type, this.pathOf(u))}</b> <span class="muted small">${u.side === 0 ? esc(this.info.attackerName) : esc(this.info.defenderName)}</span></div>
       <div class="chips">
         <span class="chip" ${tip('Melee|Strength in close combat')}>${icon('sword', 'mi')}<b>${u.st.melee}</b></span>
         ${u.st.missile ? `<span class="chip" ${tip(`Missile|Shoots up to ${u.range} squares`)}>${icon('bow', 'mi')}<b>${u.st.missile} · ${u.range}</b></span>` : ''}
         <span class="chip" ${tip('Health')}>${icon('heart', 'mi')}<b>${u.hp}/${u.st.hp}</b></span>
+        ${this.b.classic ? '' : traitChips(u.type)}
+        ${ground(this.b, u) ? `<span class="chip good" ${tip('On their own ground|+1 melee here')}>${icon('sword', 'mi')}<b>+1</b></span>` : ''}
         ${onHigh(this.b, u) ? `<span class="chip good" ${tip('High ground|+1 to blows and shots against those who stand below')}>${icon('terrain', 'mi')}<b>+1</b></span>` : ''}
         ${inCover(this.b, u) ? `<span class="chip good" ${tip(`In cover|Arrows from afar hit ${COVER * 100}% less often; witch-fire does not care`)}>${icon('shield', 'mi')}<b>−${COVER * 100}%</b></span>` : ''}
         ${isBound(this.b, u) ? `<span class="chip bad" ${tip('Rooted to the spot|It can neither act nor strike back until it is hurt or the magic fades')}>${icon('hourglass', 'mi')}</span>` : ''}
