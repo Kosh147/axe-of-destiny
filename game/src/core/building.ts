@@ -5,7 +5,8 @@ import { extendedRules } from './quests';
 import { onAttack } from './diplomacy';
 import { idx, neighbors } from './grid';
 import { sizeOf } from './settlement';
-import type { Army, BuildingId, Castle, GameState, Point, Settlement, Unit } from './types';
+import type { Army, BuildingId, Castle, GameState, Point, Settlement, Unit, UnitType } from './types';
+import { difficultyOf } from '../data/difficulty';
 import { besieged, armiesAt, armyById, castleAt, exhaust, lairAt, makeUnit, newId, reveal, settlementAt, settlementById } from './world';
 import { moddable } from './mods';
 
@@ -24,9 +25,11 @@ export const BUILDINGS: Record<BuildingId, BuildingDef> = {
   stoneWalls: { name: 'Stone walls', cost: 300, minSize: 1, needs: 'palisade', text: 'Stone walls: enemy arrows hit defenders 30% less often.' },
   market:     { name: 'Market',      cost: 200, minSize: 2, text: 'Traders come from far away: +30% taxes from this settlement.' },
   meadHall:   { name: 'Mead-hall',   cost: 150, minSize: 1, text: 'A hall to feast the local warriors: +3 militia.' },
+  musterYard: { name: 'Muster yard', cost: 300, minSize: 3, text: 'The young learn to fight here: its families send twice as many volunteers.' },
+  highWalls:  { name: 'High walls',  cost: 500, minSize: 3, needs: 'stoneWalls', text: 'Towers and stronger gates: enemy arrows hit defenders 40% less often, +3 militia.' },
 };
 
-export const BUILDING_ORDER: BuildingId[] = ['palisade', 'stoneWalls', 'market', 'meadHall'];
+export const BUILDING_ORDER: BuildingId[] = ['palisade', 'stoneWalls', 'market', 'meadHall', 'musterYard', 'highWalls'];
 
 export const ROAD_COST_PER_TILE = 20;
 
@@ -36,7 +39,7 @@ export function cannotBuild(s: GameState, player: number, st: Settlement, id: Bu
   if (!extendedRules(s)) return 'Not in the Classic rules.';
   if (st.owner !== player) return 'Not your settlement.';
   if (st.built.includes(id)) return 'Already built.';
-  if (def.needs && !st.built.includes(def.needs)) return `Needs a ${BUILDINGS[def.needs].name.toLowerCase()} first.`;
+  if (def.needs && !st.built.includes(def.needs)) return `Needs ${/walls$/.test(BUILDINGS[def.needs].name) ? '' : 'a '}${BUILDINGS[def.needs].name.toLowerCase()} first.`;
   if (sizeOf(st.pop) < def.minSize) return 'The settlement is too small.';
   if (s.players[player].gold < def.cost) return 'Not enough gold.';
   return null;
@@ -110,9 +113,9 @@ export function buildRoad(s: GameState, player: number, fromId: number, toId: nu
 
 export interface CastleLevel { name: string; cost: number; garrison: number; radius: number; wall: number }
 export const CASTLE_LEVELS: Record<1 | 2 | 3, CastleLevel> = {
-  1: { name: 'Small castle', cost: 150, garrison: 3, radius: 2, wall: 0.15 },
-  2: { name: 'Medium castle', cost: 200, garrison: 5, radius: 4, wall: 0.3 },
-  3: { name: 'Large castle', cost: 300, garrison: 8, radius: 6, wall: 0.3 },
+  1: { name: 'Small castle', cost: 200, garrison: 5, radius: 2, wall: 0.2 },
+  2: { name: 'Medium castle', cost: 300, garrison: 8, radius: 4, wall: 0.3 },
+  3: { name: 'Large castle', cost: 500, garrison: 12, radius: 6, wall: 0.4 },
 };
 /** Cost of the first step (road and small castle). */
 export const CASTLE_COST = CASTLE_LEVELS[1].cost;
@@ -158,22 +161,29 @@ export function buildCastle(s: GameState, armyId: number): string | null {
   }
   // The new walls are manned at once.
   const castle = castleAt(s, a.x, a.y)!;
-  while (castle.garrison.length < CASTLE_LEVELS[castle.level].garrison) castle.garrison.push(garrisonUnit(s, castle));
+  while (castle.garrison.length < garrisonOf(s, castle)) castle.garrison.push(garrisonUnit(s, castle));
   exhaust(a);
   reveal(s, a.owner);
   return null;
 }
 
-/** Swordsmen with a bowman in every third place. */
-export function garrisonUnit(s: GameState, c: Castle): Unit {
-  return makeUnit(s, c.garrison.length % 3 === 2 ? 'archer' : 'swordsman');
-}
+/** Who mans a castle, in the order in which they come: every other one a bowman, and in the greater castles picked men and knights. */
+const GARRISON: Record<1 | 2 | 3, UnitType[]> = {
+  1: ['swordsman', 'archer', 'housecarl', 'archer', 'swordsman'],
+  2: ['housecarl', 'archer', 'knight', 'archer', 'swordsman', 'archer', 'housecarl', 'swordsman'],
+  3: ['knight', 'archer', 'housecarl', 'archer', 'housecarl', 'archer', 'knight', 'archer', 'housecarl', 'archer', 'knight', 'swordsman'],
+};
+export const garrisonUnit = (s: GameState, c: Castle): Unit => makeUnit(s, GARRISON[c.level][c.garrison.length % GARRISON[c.level].length]);
+
+/** How many hold a castle at full strength. Those that guard independent towns have fewer or more, as the level of difficulty has it. */
+export const garrisonOf = (s: GameState, c: Pick<Castle, 'level' | 'owner'>): number =>
+  Math.round(CASTLE_LEVELS[c.level].garrison * (c.owner === null ? Math.min(1.25, difficultyOf(s).militia) : 1));
 
 /** A castle's garrison mends: one more warrior each of its owner's turns. */
 export function repairGarrisons(s: GameState, owner: number | null): void {
   for (const c of s.castles) if (c.owner === owner && c.breached && --c.breached <= 0) delete c.breached;
   for (const c of s.castles)
-    if (c.owner === owner && !besieged(s, c) && c.garrison.length < CASTLE_LEVELS[c.level].garrison) c.garrison.push(garrisonUnit(s, c));
+    if (c.owner === owner && !besieged(s, c) && c.garrison.length < garrisonOf(s, c)) c.garrison.push(garrisonUnit(s, c));
 }
 
 /** Wall bonus for the defenders of a castle at (x, y) against `attacker`, or 0. */

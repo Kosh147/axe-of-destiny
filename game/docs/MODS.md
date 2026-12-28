@@ -24,7 +24,7 @@ What is worked out from the tables (such as the index of quests) is rebuilt in `
 
 | Kind | Tables |
 |---|---|
-| Rules | `units`, `recruitable`, `heroOfPath`, `shipCost`, `armyMax`, `spells`, `powers` (what lasting magic does), `buildings`, `difficulties`, `terrain`, `victoryChoices`, `encounterChance`, `unitHome` (whose gods send a warrior), `fireMountain` (a burning mountain on the map, as a landmark) |
+| Rules | `units`, `recruitable`, `heroOfPath`, `shipCost`, `armyMax`, `spells`, `powers` (what lasting magic does), `buildings`, `difficulties`, `terrain`, `victoryChoices`, `encounterChance`, `unitHome` (whose gods send a warrior), `kinNames` (what one people calls a common warrior), `unitAbout` (a line about each warrior), `fireMountain` (a burning mountain on the map, as a landmark) |
 | World | `paths`, `chieftains`, `startYear`, `months`, `monthNotes`, `mapSizes`, `monasteries`, `placeBeginnings`, `placeEndings`, `europeTowns`, `worldMap` (lands, waters, ranges, rivers and climate of the world that is the same in every game), `worldSheet` (its size in tiles, and the degrees it spans), `lairs`, `lairLore`, `hoard`, `wyrmHoard`, `encounters`, `roaming`, `events` |
 | Gods and tales | `quests`, `homes`, `people`, `pathLore`, `sayings`, `tempers` (how each computer chieftain behaves), `rivalWords` (what they say), `score` and `titles` (what a saga is worth) |
 | Jokes | `barks`, `barksByRace`, `barksByType`, `epitaphs`, `heroFates`, `beheaded`, `victoryQuips`, `defeatQuips`, `raidQuips`, `sackQuips`, `burnQuips`, `settleQuips`, `advice`, `noRoute`, `noMoves`, `riddles`, `errandNews`, `nags`, `gossip` |
@@ -74,7 +74,7 @@ The ids of the four Paths (`aesir`, `vanir`, `jotnar`, `dvergar`) and of the war
 |---|---|---|---|---|
 | The White Tree | Erdain: Gandor, Rohar, the Rangers | Vaelar who pitied Men, heroes of the three houses, Thorandor | Menvë | Captain, fetched by an eagle |
 | The Stars | Eldrin: Lóriven, Ravendell, Murkwood | Vaerda's friends among the Vaelar, Lúvien, Faënor, Mossbeard | Vaerda | Elven-lord, who sails into the West |
-| The Eye | Shadow: Orcs, trolls, wraiths | Saurvan, Varrogs, dragons, Ungoriath and Skelob, orc chieftains | Morhoth | Black Númendorean |
+| The Eye | Shadow: Orcs, trolls, wraiths | Saurvan, Varrogs, dragons, Skelob, orc chieftains | Morhoth | Black Númendorean |
 | The Stone | Kharzûd: Erevor and the Iron Hills | Durvin, Telvar, Thorvin and other kings and smiths | Auvë | Dwarf-lord |
 
 - The world is `map.ts`: Midrealm from the Pale Havens to Rhûl. The seats are Minar Tareth, Caras Galdan, Barath-gûr and Erevor.

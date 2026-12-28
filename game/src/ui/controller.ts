@@ -41,6 +41,7 @@ import { sound, SOUND_CREDITS } from '../audio/sound';
 import { LICENSE_URL, TRACKS } from '../audio/music';
 import {
   BUILDING_ORDER, BUILDINGS, build, buildCastle, buildRoad, CASTLE_LEVELS, castleName, nextCastleStep, cannotBuild, cannotBuildCastle, planRoad, roadCost,
+  garrisonOf,
 } from '../core/building';
 import { beachedAt, leaveShip, shipWorth, takeShip } from '../core/ships';
 import { dateOf, monthOf } from '../core/calendar';
@@ -66,10 +67,12 @@ import {
 import { idx, inBounds, neighbors } from '../core/grid';
 import { DEFAULT_NAMES, MAP_SIZES, newGame, PATHS, randomSeed } from '../core/newGame';
 import { findPath, type PathStep } from '../core/path';
-import { economy, FREE_WARRIORS, SIZE_NAMES, wallFactor } from '../core/settlement';
+import { economy, FREE_WARRIORS, sharePaid, SIZE_NAMES, wallFactor, wayHome } from '../core/settlement';
+import { UNIT_ABOUT } from '../data/unitAbout';
+import { traitLines } from './traits';
 import { bearers, unitStats } from '../core/items';
 import { castOnMap, mapCharms, spellTargets } from '../core/magic';
-import { castleTrophies } from '../core/actions';
+import { castleTrophies, HIRE_MOST, hiredNow, priceOf } from '../core/actions';
 import { allWaiting, drawOf, familiesOf, hallRoom } from '../core/volunteers';
 import { linkedTowns } from '../core/links';
 import { POWERS } from '../data/powers';
@@ -80,7 +83,7 @@ import {
   armiesAt, armyById, besieged, awaitsOrders, canStillMove, exhaust, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
-import { ARMY_MAX, SHIP_COST, UNITS } from '../data/units';
+import { ARMY_MAX, nameOf, SHIP_COST, UNITS } from '../data/units';
 import { cloud } from '../cloud/cloud';
 import type { Choice } from '../cloud/sync';
 import { scoreOf } from '../core/score';
@@ -147,13 +150,13 @@ function ibtn(action: string, name: string, tipText: string, disabled = false): 
   return `<button class="ibtn" data-panel="${action}" ${disabled ? 'disabled' : ''} ${tip(tipText)}>${icon(name)}</button>`;
 }
 
-function summarize(units: { type: UnitType }[] | Partial<Record<UnitType, number>>): string {
+function summarize(units: { type: UnitType }[] | Partial<Record<UnitType, number>>, path?: PathId): string {
   const counts: Partial<Record<UnitType, number>> = {};
   if (Array.isArray(units)) for (const u of units) counts[u.type] = (counts[u.type] ?? 0) + 1;
   else Object.assign(counts, units);
   const parts = Object.entries(counts)
     .filter(([, n]) => n)
-    .map(([t, n]) => translate(`${n} ${n === 1 ? UNITS[t as UnitType].name : UNITS[t as UnitType].plural}`));
+    .map(([t, n]) => translate(`${n} ${nameOf(t as UnitType, path, n)}`));
   return parts.length ? parts.join(', ') : 'none';
 }
 
@@ -196,6 +199,8 @@ export class Controller {
   private routes: Point[][] = [];
   /** Warriors chosen in the selected army (by clicking their cards), to split off or move apart. */
   private picked = new Set<number>();
+  /** Whether the ship on land goes with those who march; null until its card is clicked. */
+  private shipChoice: boolean | null = null;
   /** Armies told to stand down for the rest of this turn (Space). */
   private skipped = new Set<number>();
   /** Armies told to wait: they come round again after the others (W). */
@@ -769,7 +774,7 @@ export class Controller {
     let gone = 0, sea = false;
     const sel = this.selected;
     if (sel && !sel.dest && this.pending && !this.picked.size) sel.dest = { ...this.pending.target };
-    this.picked.clear();
+    this.unpick();
     for (;;) {
       const a = this.marchable().find((o) => !tried.has(o.id));
       if (!a) break;
@@ -846,7 +851,7 @@ export class Controller {
     if (settlementAt(this.game, a.x, a.y)?.pop === 0 && canColonizeHere(this.game, a)) return;
     this.selectedArmyId = null;
     this.pending = null;
-    this.picked.clear();
+    this.unpick();
     // Several groups in one place stay in the panel, to be looked over and joined.
     if (this.groupsAt(a).length > 1) this.info = { x: a.x, y: a.y };
   }
@@ -867,7 +872,7 @@ export class Controller {
     if (picked.length === 1) return done(picked[0].id);
     if (new Set(able.map((u) => u.type)).size <= 1 && !able.some((u) => itemsOf(this.game, u).length)) return done(able[0]?.id);
     const box = this.modal(`<h2>Who will settle?</h2><p class="muted">The colonist becomes 3 families and leaves the army.</p>
-      <div class="ucards pickable">${able.map((u) => `<button class="ucard" data-col="${u.id}" ${tip(`${UNITS[u.type].name}${itemsOf(this.game, u).map((it) => `|★ ${it.name}`).join('')}`)}>${figureImg(u.type, this.me.color, 'fig', this.raceOf(this.me.color))}<b class="small">${UNITS[u.type].name}</b></button>`).join('')}</div>`,
+      <div class="ucards pickable">${able.map((u) => `<button class="ucard" data-col="${u.id}" ${tip(`${nameOf(u.type, this.me.path)}${itemsOf(this.game, u).map((it) => `|★ ${it.name}`).join('')}`)}>${figureImg(u.type, this.me.color, 'fig', this.raceOf(this.me.color))}<b class="small">${nameOf(u.type, this.me.path)}</b></button>`).join('')}</div>`,
     [{ label: 'Cancel', onClick: () => { if (onCancel) { onCancel(); return false; } } }]);
     box.querySelectorAll<HTMLButtonElement>('[data-col]').forEach((b) => b.addEventListener('click', () => { this.closeModal(); done(Number(b.dataset.col)); }));
   }
@@ -924,7 +929,7 @@ export class Controller {
     const next = i < 0 ? mine[0] : mine[(i + 1) % mine.length];
     this.selectedArmyId = next.id;
     this.info = null;
-    this.picked.clear();
+    this.unpick();
     this.previewDest();
     if (wrap) this.focusOn(next.x, next.y);
   }
@@ -975,7 +980,7 @@ export class Controller {
     this.selectedArmyId = null;
     this.pending = null;
     this.info = null;
-    this.picked.clear();
+    this.unpick();
     this.render();
   }
 
@@ -1055,7 +1060,7 @@ export class Controller {
       ...(rest.length ? [`${rest.length} more settlements: +${rest.reduce((n, x) => n + x.amount, 0)}`] : []),
       ...trade.map((x) => `Trade with ${x.name}: +${x.amount}`),
       ...(keep ? [`The keep of your warriors beyond the first ${FREE_WARRIORS}: −${keep}`] : []),
-      ...(left ? [`Kept by those who rule your farther settlements: ${left}`] : []),
+      ...(left ? [`Lost on the long way from your farther settlements: ${left}`] : []),
       ...(joined ? [`Of the taxes, roads and rivers bring: +${roads}`] : []),
       'Bigger settlements, markets and trade treaties bring more; raids bring gold at once'].join('|');
   }
@@ -1100,17 +1105,17 @@ export class Controller {
       c.addEventListener('click', () => {
         const id = Number(c.dataset.uid);
         if (this.picked.has(id)) this.picked.delete(id); else this.picked.add(id);
-        // The planned way may be another for those who now go.
-        const sel = this.selected;
-        if (sel && this.pending) {
-          const { target } = this.pending, path = this.wayTo(sel, target.x, target.y);
-          this.pending = path && { target, path };
-        }
-        this.render();
+        this.replan();
       }));
+    el.querySelector<HTMLElement>('[data-shipcard]')?.addEventListener('click', () => {
+      const sel = this.selected;
+      if (!sel) return;
+      this.shipChoice = !this.shipGoes(sel);
+      this.replan();
+    });
     el.querySelectorAll<HTMLElement>('[data-group]').forEach((c) => c.addEventListener('click', () => {
       const other = armyById(this.game, Number(c.dataset.group));
-      if (other) { this.picked.clear(); this.selectedArmyId = null; this.selectAt([other]); }
+      if (other) { this.unpick(); this.selectedArmyId = null; this.selectAt([other]); }
       this.render();
     }));
     el.querySelectorAll<HTMLElement>('[data-join]').forEach((c) => c.addEventListener('click', () => {
@@ -1118,8 +1123,14 @@ export class Controller {
       if (!sel) return;
       // The chosen go over to the other group; with none chosen, the other group comes to this one.
       const chosen = this.pickedUnits(sel);
-      const err = chosen.length ? joinInto(this.game, sel.id, other, chosen.map((u) => u.id)) : joinInto(this.game, other, sel.id);
-      if (!err) { this.picked.clear(); if (!armyById(this.game, sel.id)) this.selectedArmyId = other; }
+      const into = armyById(this.game, other), withShip = chosen.length > 0 && chosen.length < sel.units.length && this.shipGoes(sel) && (sel.ship || sel.sky);
+      let err: string | null;
+      if (withShip && into && into.units.length + chosen.length <= ARMY_MAX) {
+        // The ship goes over with them.
+        const r = splitArmy(this.game, sel.id, chosen.map((u) => u.id), false, true);
+        err = typeof r === 'string' ? r : joinInto(this.game, r, other);
+      } else err = chosen.length ? joinInto(this.game, sel.id, other, chosen.map((u) => u.id)) : joinInto(this.game, other, sel.id);
+      if (!err) { this.unpick(); if (!armyById(this.game, sel.id)) this.selectedArmyId = other; }
       this.toast(err ?? 'The armies join.');
       this.render();
     }));
@@ -1129,30 +1140,60 @@ export class Controller {
 
   /** The chosen warriors of the selected army, kept only while that army stays selected. */
   private pickedUnits(a: Army): Unit[] {
-    if (this.pickedFor !== a.id) { this.picked.clear(); this.pickedFor = a.id; }
+    if (this.pickedFor !== a.id) { this.unpick(); this.pickedFor = a.id; }
     return a.units.filter((u) => this.picked.has(u.id));
   }
 
-  /** If only some warriors are chosen, they leave as a new army, which becomes the selected one. */
-  /** The group that would actually march: the chosen warriors, on foot (the ship stays with the others), or the whole army. */
+  /** The planned way may be another for those who now go. */
+  private replan(): void {
+    const sel = this.selected;
+    if (sel && this.pending) {
+      const { target } = this.pending, path = this.wayTo(sel, target.x, target.y);
+      this.pending = path && { target, path };
+    }
+    this.render();
+  }
+
+  private unpick(): void {
+    this.picked.clear();
+    this.shipChoice = null;
+  }
+
+  /** The ship these warriors could take along on land: their own, or the best of yours that lies here. */
+  private shipHere(a: Army): { sky?: boolean; magic?: ShipMagic } | null {
+    if (this.game.terrain[idx(this.game, a.x, a.y)] === 'ocean') return null;
+    if (a.ship || a.sky) return a;
+    return beachedAt(this.game, a.x, a.y, a.owner).sort((p, q) => shipWorth(q) - shipWorth(p))[0] ?? null;
+  }
+
+  /** Unless its card says otherwise, a whole group carries its own ship, and warriors chosen one by one go on foot. */
+  private shipGoes(a: Army): boolean {
+    const chosen = this.pickedUnits(a).length;
+    return !!this.shipHere(a) && (this.shipChoice ?? (!chosen && !!(a.ship || a.sky)));
+  }
+
+  /** The group that would actually march: the chosen warriors or all of them, with the ship or without it. */
   private moverOf(a: Army): Army {
-    const chosen = this.pickedUnits(a);
-    return chosen.length && chosen.length < a.units.length ? { ...a, units: chosen, ship: false, sky: false, magic: undefined, moves: Math.min(...chosen.map((u) => unitMoves(u, a))) } : a;
+    const chosen = this.pickedUnits(a), part = chosen.length > 0 && chosen.length < a.units.length;
+    const ship = this.shipHere(a), own = !!(a.ship || a.sky), goes = this.shipGoes(a);
+    if (!part && (!ship || goes === own)) return a;
+    const men = part ? { units: chosen, moves: Math.min(...chosen.map((u) => unitMoves(u, a))) } : {};
+    return ship && goes ? { ...a, ...men, ship: true, sky: ship.sky, magic: ship.magic, sail: a.sail } : { ...a, ...men, ship: false, sky: false, magic: undefined };
   }
 
-  /** Those who march, first on foot and then with a ship they may take along: their own army's, if they stand
-   * on land, or one of yours that lies on the shore here. */
+  /** Those who march, first as chosen and then with the ship that is here, should the way need one. */
   private moversOf(a: Army): Army[] {
-    const s = this.game, m = this.moverOf(a);
-    if (m.ship || m.sky || s.terrain[idx(s, a.x, a.y)] === 'ocean') return [m];
-    const ship = m !== a && (a.ship || a.sky) ? a : beachedAt(s, a.x, a.y, a.owner).sort((p, q) => shipWorth(q) - shipWorth(p))[0];
-    return ship ? [m, { ...m, ship: true, sky: ship.sky, magic: ship.magic, sail: a.sail }] : [m];
+    const m = this.moverOf(a), ship = this.shipHere(a);
+    return m.ship || m.sky || !ship ? [m] : [m, { ...m, ship: true, sky: ship.sky, magic: ship.magic, sail: a.sail }];
   }
 
-  /** The way there: on foot if there is one, or else by ship. */
+  /** The way there: as chosen if there is one, or else by ship, which is then chosen too. */
   private wayTo(a: Army, x: number, y: number): PathStep[] | null {
-    for (const m of this.moversOf(a)) { const path = findPath(this.game, m, x, y); if (path) return path; }
-    return null;
+    const [m, sailing] = this.moversOf(a), path = findPath(this.game, m, x, y);
+    if (path || !sailing) return path;
+    const bySea = findPath(this.game, sailing, x, y);
+    if (bySea) { this.shipChoice = true; this.toast('There is no way on foot, so the ship goes with them.'); }
+    return bySea;
   }
 
   /** Warriors on foot trying to board a ship of theirs at sea that is too full for them all. */
@@ -1170,24 +1211,34 @@ export class Controller {
     if (!a) return null;
     const chosen = this.pickedUnits(a);
     const s = this.game, step = path?.[0];
-    // They need a ship if the way leads where they cannot go on foot.
-    const [foot, sailing] = this.moversOf(a);
-    const sail = !!sailing && !!path?.some((p) => s.terrain[idx(s, p.x, p.y)] === 'ocean' && !isFinite(stepCost(s, foot, p.x, p.y)));
+    // The ship goes if its card says so, or if the way leads where they cannot go on foot.
+    const [foot, sailing] = this.moversOf(a), own = !!(a.ship || a.sky), here = this.shipHere(a);
+    const goes = !!here && (this.shipGoes(a) || (!!sailing && !!path?.some((p) => s.terrain[idx(s, p.x, p.y)] === 'ocean' && !isFinite(stepCost(s, foot, p.x, p.y)))));
     if (!chosen.length || chosen.length === a.units.length) {
-      if (sail && !takeShip(s, a.id)) this.toast('The ship is launched; your warriors take their places.');
+      if (here && goes && !own && !takeShip(s, a.id)) this.toast('The ship is launched; your warriors take their places.');
+      if (here && !goes && own && !leaveShip(s, a.id)) this.toast('The ship is drawn up on the shore.');
+      this.unpick();
       return a;
     }
-    const own = a.ship || a.sky;
-    const r = splitArmy(s, a.id, chosen.map((u) => u.id), !!step && (s.terrain[idx(s, step.x, step.y)] !== 'ocean' || !!shipToBoard(s, this.moverOf(a), step.x, step.y)), sail && own);
-    if (typeof r === 'number' && sail && !own) takeShip(s, r);
+    const r = splitArmy(s, a.id, chosen.map((u) => u.id), !!step && (s.terrain[idx(s, step.x, step.y)] !== 'ocean' || !!shipToBoard(s, this.moverOf(a), step.x, step.y)), goes && own);
+    if (typeof r === 'number' && goes && !own) takeShip(s, r);
     if (typeof r === 'string') { this.toast(r); return null; }
-    this.picked.clear();
+    this.unpick();
     this.selectedArmyId = r;
     this.pickedFor = r;
     return armyById(this.game, r) ?? null;
   }
 
   /** The people whose warriors wear this colour: a player's Path decides it; independents are Men. */
+  private pathOf(color: number): PathId | null {
+    return this.game?.players.find((q) => q.color === color)?.path ?? null;
+  }
+
+  /** Everything about a kind of warrior for a tooltip: name, what they are good for, numbers, and what they do better or worse. */
+  private unitTip(t: UnitType, numbers: string, path: PathId | null = this.me.path): string {
+    return [nameOf(t, path), UNIT_ABOUT[t], numbers, ...(extendedRules(this.game) ? traitLines(t) : [])].join('|');
+  }
+
   private raceOf(color: number): Race {
     const p = this.game?.players.find((q) => q.color === color);
     return p ? RACE_OF_PATH[p.path] : 'man';
@@ -1208,13 +1259,13 @@ export class Controller {
   /** Warriors as little figure cards; details on hover. */
   private unitCards(units: Unit[], color: number, pickable = false, army?: Army): string {
     const s = this.game;
-    return `<div class="ucards${pickable ? ' pickable' : ''}">${units.map((u) => {
+    return `<div class="ucards${pickable ? ' pickable' : ''}">${army ? this.shipCard(army) : ''}${units.map((u) => {
       const d = UNITS[u.type];
       const st = unitStats(s, u);
       const items = itemsOf(s, u);
       const up = (base: number, v: number) => (v > base ? ' up' : '');
       const left = army ? unitMoves(u, army) : null;
-      const tipText = `${d.name}|Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}${left !== null ? `|Movement left this month: ${left} of ${d.move}` : ''}${u.wounds ? `|Wounded: ${Math.max(1, st.hp - u.wounds)} of ${st.hp} HP; heals at the start of your next turn` : ''}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
+      const tipText = `${this.unitTip(u.type, `Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}`, this.pathOf(color))}${left !== null ? `|Movement left this month: ${left} of ${d.move}` : ''}${u.wounds ? `|Wounded: ${Math.max(1, st.hp - u.wounds)} of ${st.hp} HP; heals at the start of your next turn` : ''}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
       return `<div class="ucard${items.length ? ' magic' : ''}${pickable && this.picked.has(u.id) ? ' picked' : ''}" ${pickable ? `data-uid="${u.id}"` : ''} ${tip(pickable ? `${tipText}|Click to choose; chosen warriors move or split off as a group` : tipText)}>${figureImg(u.type, color, 'fig', this.raceOf(color))}
         <div class="ustats"><span class="${up(d.melee, st.melee)}">${icon('sword', 'mi')}${st.melee}</span>${st.missile ? `<span class="${up(d.missile, st.missile)}">${icon('bow', 'mi')}${st.missile}</span>` : ''}${u.wounds ? `<span class="hurt">${icon('heart', 'mi')}${Math.max(1, st.hp - u.wounds)}/${st.hp}</span>` : `<span class="${up(d.hp, st.hp)}">${icon('heart', 'mi')}${st.hp}</span>`}</div>
         ${left !== null ? `<div class="umoves${left <= 0 ? ' spent' : ''}">${icon('boot', 'mi')}${left}/${d.move}</div>` : ''}
@@ -1230,7 +1281,7 @@ export class Controller {
     const entries = Object.entries(counts).filter(([, n]) => n) as [UnitType, number][];
     if (!entries.length) return '<span class="muted small">none</span>';
     return `<div class="frow">${entries.map(([t, n]) =>
-      `<span class="fcount" ${tip(`${n} ${n === 1 ? UNITS[t].name : UNITS[t].plural}`)}>${figureImg(t, color, 'fig sm', this.raceOf(color))}<b>${n}</b></span>`).join('')}</div>`;
+      `<span class="fcount" ${tip(`${n} ${nameOf(t, this.pathOf(color), n)}|${UNIT_ABOUT[t]}`)}>${figureImg(t, color, 'fig sm', this.raceOf(color))}<b>${n}</b></span>`).join('')}</div>`;
   }
 
   private groundItems(x: number, y: number): string {
@@ -1265,18 +1316,18 @@ export class Controller {
     // Heroes of the same kind are told apart by number.
     const heroLabel = (h: Unit) => {
       const same = heroes.filter((o) => o.type === h.type);
-      return `<span>${UNITS[h.type].name}</span>${same.length > 1 ? ` ${same.indexOf(h) + 1}` : ''}`;
+      return `<span>${nameOf(h.type, this.me.path)}</span>${same.length > 1 ? ` ${same.indexOf(h) + 1}` : ''}`;
     };
     const heroRow = (h: Unit) => `
       <div class="gear-hero">
-        <div class="gh-fig">${figureImg(h.type, this.me.color, 'fig', this.raceOf(this.me.color))}<b>${UNITS[h.type].name}${heroes.filter((o) => o.type === h.type).length > 1 ? ` ${heroes.filter((o) => o.type === h.type).indexOf(h) + 1}` : ''}</b>
+        <div class="gh-fig">${figureImg(h.type, this.me.color, 'fig', this.raceOf(this.me.color))}<b>${nameOf(h.type, this.me.path)}${heroes.filter((o) => o.type === h.type).length > 1 ? ` ${heroes.filter((o) => o.type === h.type).indexOf(h) + 1}` : ''}</b>
           <span class="small muted">${icon('sword', 'mi')}${unitStats(s, h).melee} ${unitStats(s, h).missile ? `${icon('bow', 'mi')}${unitStats(s, h).missile} ` : ''}${icon('heart', 'mi')}${unitStats(s, h).hp}</span></div>
         <div class="slots">${SLOTS.map(([slot, ic, label]) => {
           const it = itemsOf(s, h).find((o) => o.slot === slot);
           if (!it) return `<div class="slot empty">${icon(ic)}<span class="small muted">${label}</span></div>`;
           return `<div class="slot full" ${tip(itemTip(it))}>${icon(ic)}<b class="small">${esc(it.name)}</b><span class="small muted">${esc(describeItem(it))}</span>
             <div class="slot-acts"><button data-drop="${it.id}" ${tip(hall ? `Keep in the hall|Lay it in the hall of ${st!.name}` : 'Lay down|Leave it on this tile')}>${hall ? 'To hall' : 'Lay down'}</button>
-            ${others(h.id).map((o) => `<button data-give="${it.id}:${o.id}" ${tip(`Give to the ${UNITS[o.type].name}|Swaps if he already holds one`)}>→ ${heroLabel(o)}</button>`).join('')}</div></div>`;
+            ${others(h.id).map((o) => `<button data-give="${it.id}:${o.id}" ${tip(`Give to the ${nameOf(o.type, this.me.path)}|Swaps if he already holds one`)}>→ ${heroLabel(o)}</button>`).join('')}</div></div>`;
         }).join('')}</div>
       </div>`;
     const box = this.modal(`
@@ -1286,7 +1337,7 @@ export class Controller {
       <div class="sect">${icon('chest')}<span>${hall ? `In the hall of ${esc(st!.name)}` : 'Lying here'}</span></div>
       ${here.length ? `<div class="gear-here">${here.map((it) => `
         <div class="slot full" ${tip(itemTip(it))}>${icon(SLOTS.find(([k]) => k === it.slot)![1])}<b class="small">${esc(it.name)}</b><span class="small muted">${esc(describeItem(it))}</span>
-          <div class="slot-acts">${heroes.map((h) => `<button class="primary" data-take="${it.id}:${h.id}" ${tip(`The ${UNITS[h.type].name} takes it up|Swaps with what he holds in that hand`)}><span>Take</span> · ${heroLabel(h)}</button>`).join('') || '<span class="small muted">No hero here</span>'}</div></div>`).join('')}</div>`
+          <div class="slot-acts">${heroes.map((h) => `<button class="primary" data-take="${it.id}:${h.id}" ${tip(`The ${nameOf(h.type, this.me.path)} takes it up|Swaps with what he holds in that hand`)}><span>Take</span> · ${heroLabel(h)}</button>`).join('') || '<span class="small muted">No hero here</span>'}</div></div>`).join('')}</div>`
         : '<p class="small muted">Nothing here.</p>'}`,
     [{ label: 'Close', cls: 'primary' }]);
     const again = (msg: string | null) => {
@@ -1348,7 +1399,7 @@ export class Controller {
     const step = nextCastleStep(s, a);
     const stepInfo = step ? CASTLE_LEVELS[step.level] : null;
     const castleBtn = !step || !stepInfo || (castleWhy && /settlement|ocean|land|not yours|already stands/i.test(castleWhy)) ? ''
-      : ibtn('castle', 'castle', `${step.upgrade ? `Raise a ${stepInfo.name.toLowerCase()}` : 'Build road and small castle'} (${step.cost} gold)|${castleWhy ?? `Garrison of ${stepInfo.garrison} · rides out ${stepInfo.radius} tiles|${stepInfo.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'} (−${stepInfo.wall * 100}% to hit)|Takes the rest of the month; one step a turn`}`, !!castleWhy);
+      : ibtn('castle', 'castle', `${step.upgrade ? `Raise a ${stepInfo.name.toLowerCase()}` : 'Build road and small castle'} (${step.cost} gold)|${castleWhy ?? `Garrison of ${stepInfo.garrison} · rides out ${stepInfo.radius} tiles|${stepInfo.wall >= 0.4 ? 'High walls' : stepInfo.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'} (−${stepInfo.wall * 100}% to hit)|Takes the rest of the month; one step a turn`}`, !!castleWhy);
     return `
       <div class="ph">${shieldSvg(hex(this.me.color), this.me.path)}<div class="ph-t"><h3>Army of ${esc(this.me.name)}</h3>
         <div class="chips">
@@ -1389,20 +1440,25 @@ export class Controller {
       </div>${a.ship && !a.sky ? this.sailPicker(a) : ''}`;
   }
 
-  /** The group's ship, or one lying here that it could take, in plain sight above the warriors. */
+  /** At sea the ship is under everybody's feet, and there is nothing to choose. On land it is a card among the warriors. */
   private shipStrip(a: Army): string {
-    const s = this.game, i = idx(s, a.x, a.y), sea = s.terrain[i] === 'ocean';
-    if (!a.ship && !a.sky) {
-      const lying = [...beachedAt(s, a.x, a.y, a.owner)].sort((p, q) => shipWorth(q) - shipWorth(p))[0];
-      return lying ? `<div class="shipbar lying">${shipPic(hex(this.me.color), lying)}<div><b>${capFirst(shipWord(lying))}</b><span>lies here</span></div>
-        <button class="ibtn" data-panel="takeship" ${tip(`Take the ${shipWord(lying)}|Launch the ship your people left here`)}>${icon('takeship')}</button></div>` : '';
-    }
+    const s = this.game;
+    if (s.terrain[idx(s, a.x, a.y)] !== 'ocean' || (!a.ship && !a.sky)) return '';
     const [cls, state, text] = a.sky ? ['sky', 'flying', 'Flying ship|Sails over land and sea alike, fast as a ship at sea|No storm can reach it']
-      : sea ? ['sea', 'at sea', `${SHIP_TIP(a)}|Sailing`]
-      : isGreatRiver(s, i) || (a.magic === 'river' && s.rivers[i]) ? ['sea', 'on the river', `${SHIP_TIP(a)}|Rowing up the river, as fast as at sea`]
-      : ['land', 'carried', `${SHIP_TIP(a)}|Carried overland: +2 per step|Great rivers can be sailed`];
-    return `<div class="shipbar ${cls}" ${tip(text)}>${shipPic(hex(this.me.color), a)}<div><b>${capFirst(shipWord(a))}</b><span>${state}</span></div>
-      ${sea ? '' : `<button class="ibtn" data-panel="leaveship" ${tip(`Leave the ${shipWord(a)} here|Walk on without carrying it: no +1 for every step on land|Any group of yours can take it up again|A foe who finds it unguarded burns it`)}>${icon('leaveship')}</button>`}</div>`;
+      : ['sea', 'at sea', `${SHIP_TIP(a)}|Sailing`];
+    return `<div class="shipbar ${cls}" ${tip(text)}>${shipPic(hex(this.me.color), a)}<div><b>${capFirst(shipWord(a))}</b><span>${state}</span></div></div>`;
+  }
+
+  /** The ship on land, chosen like a warrior: ticked, it goes with those who march; otherwise it stays where it is. */
+  private shipCard(a: Army): string {
+    const s = this.game, ship = this.shipHere(a);
+    if (!ship) return '';
+    const own = a.ship || a.sky, goes = this.shipGoes(a), some = this.pickedUnits(a).length, part = some > 0 && some < a.units.length;
+    const river = !ship.sky && (isGreatRiver(s, idx(s, a.x, a.y)) || (ship.magic === 'river' && s.rivers[idx(s, a.x, a.y)]));
+    const state = goes ? (part ? 'goes with the chosen' : 'goes with the group') : own && part ? 'stays with the others' : 'stays here';
+    const how = ship.sky ? 'Sails over land and sea alike, fast as a ship at sea' : river ? 'Rowing up the river, as fast as at sea' : 'Carried overland: +2 per step';
+    return `<div class="ucard shipcard${goes ? ' picked' : ''}" data-shipcard ${tip(`${SHIP_TIP(ship)}|${how}|Click to take it along or leave it|A ship left alone can be taken up again by any group of yours, or by a foe`)}>
+      ${shipPic(hex(this.me.color), ship)}<div class="sc"><b>${capFirst(shipWord(ship))}</b><span>${state}</span></div></div>`;
   }
 
   /** How boldly the longship sails: three ways, as on the old move-mode dial. */
@@ -1444,9 +1500,9 @@ export class Controller {
           ${chip('food', String(e.food), 'Food|From the land around; feeds growth')}
           ${chip('goods', String(e.goods), 'Goods|Crafts and trade; become taxes')}
           ${chip('chest', `${st.treasury}/${e.storeCap}`, 'Storehouse|What raiders can carry off', 'gold')}
-          ${mine ? chip('gold', `+${paid!.amount}`, `Taxes|Paid to you each month${paid!.amount < paid!.full ? `|You cannot watch over every place: whoever rules this one for you keeps ${paid!.full - paid!.amount}` : ''}${linkedTowns(s, st.owner!).has(st.id) ? '|Joined to your capital by road or river: a quarter more' : ''}`, 'gold') : ''}
+          ${mine ? chip('gold', `+${paid!.amount}`, `Taxes|Paid to you each month|Tiles to your capital: ${wayHome(s, st)}|Of its tax, ${Math.round(sharePaid(wayHome(s, st), linkedTowns(s, st.owner!).has(st.id)) * 100)}% reaches you: the nearer, the more${linkedTowns(s, st.owner!).has(st.id) ? '|Joined to your capital by road or river: a quarter more, and a third shorter on the way' : ''}`, 'gold') : ''}
           ${siege ? chip('sword', 'under siege', 'Under siege|Its defenders do not heal, nobody joins them, and broken gates stay open while the attackers camp beside it', 'bad') : ''}
-          ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : st.breached ? 'No walls|Magic brought them down; the people are raising them again' : 'No walls')}
+          ${chip('wall', wall ? `−${wall * 100}%` : '–', wall ? `${wall >= 0.4 ? 'High walls' : wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${wall * 100}% less often|The wall has ${wall >= 0.3 ? 'two gates' : 'one gate'}` : st.breached ? 'No walls|Magic brought them down; the people are raising them again' : 'No walls')}
         </div>
         <div class="sect">${icon('shield')}<span>Militia</span>${st.fire !== undefined ? `<span class="chip bad" ${tip('Burning|It was struck this month|Its defenders come back a few at a time, month by month')}>${icon('flame', 'mi')}</span>` : ''}${st.monastery && st.peace ? `<span class="chip" ${tip(`Left in peace for ${st.peace} month${st.peace === 1 ? '' : 's'}|The longer the peace, the more men guard the silver`)}>${icon('hourglass', 'mi')}${st.peace}</span>` : ''}</div>
         ${visible || mine ? this.figureRow(st.militia, owner ? owner.color : INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
@@ -1460,8 +1516,8 @@ export class Controller {
         const lord = c.owner === null ? null : s.players[c.owner];
         html += `<div class="ph">${shieldSvg(hex(lord?.color ?? INDEPENDENT_COLOR), lord?.path ?? '')}<div class="ph-t"><h3>${lv.name}</h3>
         <div class="chips">${chip('castle', lord?.name ?? capFirst(castleName(s, c)), `${lv.name}|Its garrison rides out against foes within ${lv.radius} tiles and is back the same day|It leaves lone warriors alone|Its tower sees far|Beat its defenders, or walk into it empty, to take it`)}
-          ${c.breached ? chip('wall', '–', 'No walls|Magic brought them down; the garrison is raising them again') : chip('wall', `−${lv.wall * 100}%`, `${lv.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${lv.wall * 100}% less often`)}
-          ${chip('army', `${c.garrison.length}/${lv.garrison}`, 'Garrison|One more warrior each month, up to the castle’s strength')}</div></div></div>
+          ${c.breached ? chip('wall', '–', 'No walls|Magic brought them down; the garrison is raising them again') : chip('wall', `−${lv.wall * 100}%`, `${lv.wall >= 0.4 ? 'High walls' : lv.wall >= 0.3 ? 'Stone walls' : 'Wooden walls'}|Enemy arrows hit defenders ${lv.wall * 100}% less often`)}
+          ${chip('army', `${c.garrison.length}/${garrisonOf(s, c)}`, 'Garrison|One more warrior each month, up to the castle’s strength')}</div></div></div>
         ${visible || c.owner === this.me.id ? this.figureRow(c.garrison, lord?.color ?? INDEPENDENT_COLOR) : '<span class="muted small">Not in sight</span>'}`;
       }
       else if (lair) html += `<div class="ph"><div class="ph-t"><h3>${esc(lairName(lair).replace(/^the /, 'The '))}</h3>
@@ -1496,7 +1552,7 @@ export class Controller {
   /** Buildings of a settlement as tiles; yours can be built from here. */
   private buildPanel(st: Settlement, canBuild: boolean, canRoad = canBuild): string {
     const s = this.game, me = this.me;
-    const BICON: Record<BuildingId, string> = { palisade: 'wall', stoneWalls: 'castle', market: 'goods', meadHall: 'hut' };
+    const BICON: Record<BuildingId, string> = { palisade: 'wall', stoneWalls: 'castle', market: 'goods', meadHall: 'hut', musterYard: 'recruit', highWalls: 'shield' };
     const tiles = BUILDING_ORDER.map((id) => {
       const def = BUILDINGS[id];
       if (st.built.includes(id)) return `<span class="btile built" ${tip(`${def.name}|${def.text}`)}>${icon(BICON[id])}<span>${def.name}</span></span>`;
@@ -1572,7 +1628,7 @@ export class Controller {
         if (!a) return;
         const err = splitAll(s, a.id);
         this.toast(err ?? 'Every warrior now marches alone.');
-        this.picked.clear();
+        this.unpick();
         break;
       }
       case 'joinall': {
@@ -1580,7 +1636,7 @@ export class Controller {
         if (!at) return;
         const id = joinAll(s, s.current, at.x, at.y);
         if (id != null) this.selectedArmyId = id;
-        this.picked.clear();
+        this.unpick();
         this.toast('The warriors gather under one banner.');
         break;
       }
@@ -1610,13 +1666,6 @@ export class Controller {
         if (a.sail === 'open') this.toast('Out into the open sea: beware storms and serpents.');
         break;
       }
-      case 'leaveship':
-      case 'takeship': {
-        if (!a) return;
-        const msg = action === 'leaveship' ? leaveShip(s, a.id) : takeShip(s, a.id);
-        this.toast(msg ?? (action === 'leaveship' ? 'The ship is drawn up on the shore.' : 'The ship is launched; your warriors take their places.'));
-        break;
-      }
       case 'castle': {
         if (!a) return;
         const msg = buildCastle(s, a.id);
@@ -1629,7 +1678,7 @@ export class Controller {
         if (kind === 'build') {
           const msg = build(s, s.current, Number(y), x as BuildingId);
           if (!msg) sound.play('build');
-          this.toast(msg ?? `The ${BUILDINGS[x as BuildingId].name.toLowerCase()} is built.`);
+          this.toast(msg ?? `The ${BUILDINGS[x as BuildingId].name.toLowerCase()} ${/walls$/.test(BUILDINGS[x as BuildingId].name) ? 'are' : 'is'} built.`);
         } else if (kind === 'road') {
           const to = Number(($('road-to') as HTMLSelectElement | null)?.value ?? 0);
           const msg = buildRoad(s, s.current, Number(x), to);
@@ -2378,10 +2427,11 @@ export class Controller {
     const rows = recruitableFor(s, p.id).map((t) => {
       const d = UNITS[t];
       const avail = p.volunteers[t] ?? 0;
-      return `<div class="rcard${avail <= 0 ? ' none' : ''}" ${tip(`${d.name}|Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}|${avail} waiting in ${cap.name}`)}>
-        <span class="waiting">${avail}</span>${figureImg(t, p.color, 'fig lg', this.raceOf(p.color))}<b>${d.name}</b>
-        <div class="ustats">${icon('sword', 'mi')}${d.melee}${d.missile ? ` ${icon('bow', 'mi')}${d.missile}` : ''} ${icon('heart', 'mi')}${d.hp}</div>
-        <button data-recruit="${t}" ${avail <= 0 || p.gold < d.cost ? 'disabled' : ''}>${icon('gold')}${d.cost}</button></div>`;
+      const { cost, hired } = priceOf(s, p.id, t), left = HIRE_MOST - hiredNow(s, p.id), can = hired ? left > 0 : avail > 0;
+      return `<div class="rcard${can ? '' : ' none'}" ${tip(`${this.unitTip(t, `Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}`)}|${avail} waiting in ${cap.name}${hired ? `|A hired sword: ready at once, at double the price|Swords for hire left this month: ${left}` : ''}`)}>
+        <span class="waiting">${avail}</span>${figureImg(t, p.color, 'fig lg', this.raceOf(p.color))}<b>${nameOf(t, p.path)}</b>
+        <div class="ustats">${icon('sword', 'mi')}${d.melee}${d.missile ? ` ${icon('bow', 'mi')}${d.missile}` : ''} ${icon('heart', 'mi')}${d.hp}${extendedRules(s) && d.armour ? ` ${icon('shield', 'mi')}${d.armour}` : ''}</div>
+        <button data-recruit="${t}" ${!can || p.gold < cost ? 'disabled' : ''}>${icon('gold')}${cost}</button>${hired ? '<span class="hireword">for hire</span>' : ''}</div>`;
     }).join('');
     // The Path's own warriors, not yet won: show which quest brings them.
     const open = recruitableFor(s, p.id);
@@ -2390,14 +2440,14 @@ export class Controller {
     const lockedRows = locked.map(({ q, t }) => {
       const d = UNITS[t];
       const done = p.quest.completed.includes(q.id), active = p.quest.active === q.id;
-      return `<div class="rcard locked" ${tip(`${d.name}|Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}|Will serve you after ${q.god}’s quest “${taleOf(this.game, q).title}” (tier ${q.tier})${active ? '|You are on this quest now' : done ? '' : '|Choose it on the Gods screen when it opens'}`)}>
-        <span class="waiting">${icon('quest', 'mi')}</span>${figureImg(t, p.color, 'fig lg', this.raceOf(p.color))}<b>${d.name}</b>
+      return `<div class="rcard locked" ${tip(`${this.unitTip(t, `Melee ${d.melee} · Missile ${d.missile || '–'} · HP ${d.hp} · Move ${d.move}`)}|Will serve you after ${q.god}’s quest “${taleOf(this.game, q).title}” (tier ${q.tier})${active ? '|You are on this quest now' : done ? '' : '|Choose it on the Gods screen when it opens'}`)}>
+        <span class="waiting">${icon('quest', 'mi')}</span>${figureImg(t, p.color, 'fig lg', this.raceOf(p.color))}<b>${nameOf(t, p.path)}</b>
         <div class="ustats">${icon('sword', 'mi')}${d.melee}${d.missile ? ` ${icon('bow', 'mi')}${d.missile}` : ''} ${icon('heart', 'mi')}${d.hp}</div>
         <button data-quest-id="${q.id}" class="unlock">${portrait(q.god, p.path, 'portrait mini')}${esc(q.god)}</button></div>`;
     }).join('');
     const crewWithoutShip = armiesAt(s, cap.x, cap.y).some((a) => a.owner === p.id && !a.ship);
     const box = this.modal(`
-      <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each month; families in all your settlements, glory and victories draw more|A hero comes when one has fallen, or rarely when you have none|New warriors can march next month')}>${icon('help')}</span></h2>
+      <h2>Recruit in ${esc(cap.name)} <span class="help" ${tip('Volunteers|They gather in your capital each month; families in all your settlements, glory and victories draw more|A hero comes when one has fallen, or rarely when you have none|When none are left, up to four swords a month can be hired at double the price|New warriors can march next month')}>${icon('help')}</span></h2>
       ${dividerSvg()}
       <div class="rcards">${rows}${lockedRows}
       <div class="rcard ship" ${tip(`Longship|${crewWithoutShip ? 'For an army without a ship in the capital' : 'Needs an army without a ship in the capital'}`)}>
@@ -2895,7 +2945,7 @@ export class Controller {
     const bands = s.armies.filter((a) => a.owner === s.current).sort((a, b) => b.units.length - a.units.length);
     if (!bands.length) return '<p class="muted">You have no armies.</p>';
     return `<table class="realm-list"><thead><tr><th>Army</th><th>Movement</th><th>Orders</th></tr></thead><tbody>${bands.map((a) =>
-      `<tr data-at="${a.x}:${a.y}:${a.id}"><td><button class="link">${icon(a.ship ? 'ship' : 'army', 'mi')}<span>${this.whereIs(a)}</span></button><div class="small muted">${summarize(a.units)}</div></td>
+      `<tr data-at="${a.x}:${a.y}:${a.id}"><td><button class="link">${icon(a.ship ? 'ship' : 'army', 'mi')}<span>${this.whereIs(a)}</span></button><div class="small muted">${summarize(a.units, this.me.path)}</div></td>
         <td>${Math.max(0, Math.floor(a.moves))}</td><td class="small">${a.dest ? `<span>On the march</span><div class="muted">${this.whereIs(a.dest)}</div>` : a.hold ? 'On watch' : a.moves > 0 ? 'Awaits orders' : 'Rests'}</td></tr>`).join('')}</tbody></table>`;
   }
 
@@ -2905,7 +2955,7 @@ export class Controller {
     const row = (it: Item, at: string, where: string) => rows.push([it.artefact ? 0 : 1,
       `<tr data-at="${at}"><td><button class="link">${it.artefact ? '★ ' : ''}<span>${esc(it.name)}</span></button><div class="small muted">${describeItem(it)}</div></td><td>${where}</td></tr>`]);
     for (const a of s.armies) if (a.owner === s.current) for (const u of a.units) for (const it of s.items) if (it.holder === u.id)
-      row(it, `${a.x}:${a.y}:${a.id}`, `<span>${UNITS[u.type].name}</span><div class="small muted">${this.whereIs(a)}</div>`);
+      row(it, `${a.x}:${a.y}:${a.id}`, `<span>${nameOf(u.type, this.me.path)}</span><div class="small muted">${this.whereIs(a)}</div>`);
     for (const t of s.settlements) if (t.owner === s.current) for (const it of itemsOnTile(s, t.x, t.y)) row(it, `${t.x}:${t.y}`, `<span>In your hall</span><div class="small muted">${esc(t.name)}</div>`);
     for (const it of s.items) if (it.holder === null && this.me.explored[idx(s, it.x, it.y)] && settlementAt(s, it.x, it.y)?.owner !== s.current)
       row(it, `${it.x}:${it.y}`, `<span>Lies on the ground</span><div class="small muted">${this.whereIs(it)}</div>`);

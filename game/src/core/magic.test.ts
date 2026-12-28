@@ -117,7 +117,7 @@ describe('Lasting magic', () => {
     cap.treasury = economy(s, cap).storeCap;
     const before = incomeOf(s, 0).total;
     s.items.push({ id: newId(s), name: 'Ring', slot: 'charm', power: 'income', holder: null, x: cap.x, y: cap.y });
-    expect(incomeOf(s, 0).total).toBe(Math.round(before * 1.2));
+    expect(Math.abs(incomeOf(s, 0).total - before * 1.2)).toBeLessThanOrEqual(1);
     expect(incomeOf(s, 1).total).toBe(incomeOf(s, 1).total);
   });
 

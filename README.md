@@ -36,11 +36,12 @@ It is a fan project inspired by *Hammer of the Gods* (1994), with its own code, 
 
 ## Two rulesets, four worlds
 
-**Classic** is kept close to the original game: castles, roads, monster dens, walls with open gateways, and the older, plainer quests.
+**Classic** is kept close to the original game: castles, roads, monster dens, walls with open gateways, and the older, plainer quests, with great cities to be brought low.
 
 **Extended** has everything in Classic, and adds:
 
-- buildings for your settlements (palisade, stone walls, market, mead-hall) and gates that must be battered down;
+- buildings for your settlements (palisade, stone walls, high walls, market, mead-hall, muster yard) and gates that must be battered down;
+- armour and a few traits: some warriors are better in the open, some at walls, some against arrows;
 - meetings in the wild, monsters that leave their dens, and events that ask for a decision;
 - odder tasks from the gods: riddles, errands, feasts, gifts, months of peace, an empty purse, a hero who must win alone.
 
@@ -66,8 +67,8 @@ Each has a map that is the same in every game. You can also play on a random wor
 1. **Choose a quest.** Each one names a task and the gifts that come with it. Fulfilled quests open the next tier.
 2. **March.** Pick an army, then a place to go. A turn is a month.
 3. **Raid.** Villages near the coast are the quickest gold. Some months later there will be something to take again.
-4. **Settle.** A swordsman or an archer can settle at an empty rune stone, or in a place you have taken. Settlements pay taxes and grow.
-5. **Recruit.** Volunteers gather in your capital: more families and more glory bring more of them. At most eight warriors march in one group.
+4. **Settle.** A swordsman or an archer can settle at an empty rune stone, or in a place you have taken. Settlements pay taxes and grow; the nearer to your capital, the more of the tax arrives.
+5. **Recruit.** Volunteers gather in your capital: more families and more glory bring more of them. When the hall is empty, a few swords can be hired at double the price. At most eight warriors march in one group.
 6. **Mind your name.** Glory comes from quests and deeds, and is lost by broken oaths. It decides who joins you and who listens.
 7. **Win.** In a *Saga* you must fulfil the final quest of your people. In a *Short* game any ten quests are enough.
 

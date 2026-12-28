@@ -159,6 +159,16 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
     saveVersion: 16,
     players: s.players.map(({ honour, victoryPoints, ...p }: any) => ({ ...p, glory: (honour ?? 50) + (victoryPoints ?? 0), stats: { monasteries: 0, ...p.stats } })),
   }),
+  // 0.40: Classic asks for great settlements again (a quest already in hand keeps its task), and in Arna and Britain
+  // some quests passed to the gods of neighbouring peoples.
+  19: (s) => ({
+    ...s,
+    saveVersion: 20,
+    players: s.players.map((p: any) => ({
+      ...p,
+      quest: { ...renamed(p.quest, QUESTS_TO_NEIGHBOURS[modOf(s.settings)] ?? {}), ...(p.quest.active && s.settings.rules === 'core' && { plain: true }) },
+    })),
+  }),
   // 0.39: many quests ask for something else. A quest already in hand keeps the task it was taken for.
   18: (s) => ({
     ...s,
@@ -173,15 +183,11 @@ const MIGRATIONS: Record<number, (s: any) => any> = {
   }),
   // 0.34: a god stands on the same tier in every tree, and so some quests have passed to others.
   16: (s) => {
-    const passed = QUESTS_PASSED_ON[modOf(s.settings)] ?? {}, ren = (id: string) => passed[id] ?? id;
+    const passed = QUESTS_PASSED_ON[modOf(s.settings)] ?? {};
     return {
       ...s,
       saveVersion: 17,
-      players: s.players.map((p: any) => ({
-        ...p,
-        quest: { ...p.quest, active: p.quest.active ? ren(p.quest.active) : p.quest.active,
-          completed: p.quest.completed.map(ren), justCompleted: (p.quest.justCompleted ?? []).map(ren) },
-      })),
+      players: s.players.map((p: any) => ({ ...p, quest: renamed(p.quest, passed) })),
     };
   },
 };
@@ -217,6 +223,37 @@ const QUESTS_PASSED_ON: Record<string, Record<string, string>> = {
     'vanir.thorondor': 'vanir.elendil',
   },
 };
+
+/** 0.40: neighbours who took over a quest, game by game. */
+const QUESTS_TO_NEIGHBOURS: Record<string, Record<string, string>> = {
+  arda: {
+    'aesir.vaire': 'aesir.cirdan',
+    'vanir.ingwe': 'vanir.beor',
+    'vanir.nessa': 'vanir.tilion',
+    'vanir.melian': 'vanir.narvi',
+    'jotnar.ulfang': 'jotnar.nienna',
+    'jotnar.bolg': 'jotnar.turin',
+    'jotnar.ungoliant': 'jotnar.feanor',
+  },
+  britain: {
+    'aesir.elen': 'aesir.weland',
+    'aesir.gwalchmai': 'aesir.cuchulainn',
+    'vanir.flidais': 'vanir.scathach',
+    'vanir.mugruith': 'vanir.merlin',
+    'jotnar.cruithne': 'jotnar.cei',
+    'jotnar.talorc': 'jotnar.finn',
+    'jotnar.washer': 'jotnar.morrigan',
+    'dvergar.wade': 'dvergar.broichan',
+    'dvergar.offa': 'dvergar.aneirin',
+    'dvergar.sigemund': 'dvergar.assipattle',
+  },
+};
+
+/** A chieftain's quests under their new ids. */
+function renamed(quest: any, ids: Record<string, string>): any {
+  const ren = (id: string) => ids[id] ?? id;
+  return { ...quest, active: quest.active ? ren(quest.active) : quest.active, completed: quest.completed.map(ren), justCompleted: (quest.justCompleted ?? []).map(ren) };
+}
 
 const QUEST_RENAMES_V9: Record<string, string> = {
   'aesir.jord': 'aesir.idunn', 'vanir.tyr': 'vanir.gerd', 'jotnar.geirrod': 'jotnar.hreidmar', 'dvergar.nyi': 'dvergar.volund',

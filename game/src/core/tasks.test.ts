@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '../mods';
 import { QUESTS, type Objective } from '../content/quests';
-import { CLASSIC_TALES } from '../content/classicQuests';
+import { CLASSIC_TALES, CLASSIC_TASKS } from '../content/classicQuests';
 import { RIDDLES } from '../content/tasks';
 import { finishAttack } from './actions';
 import { giftGold } from './diplomacy';
@@ -52,12 +52,14 @@ describe('the tasks of the gods', () => {
   });
   it('are the old ones in Classic, with their old tales', () => {
     const s = newGame({ mapSize: 'small', seed: 5, humans: 4, names: [], goal: 'saga', shortGoal: 10, difficulty: 'hard', rules: 'core' });
-    expect(Object.keys(CLASSIC_TALES).sort()).toEqual(QUESTS.filter((q) => q.plain).map((q) => q.id).sort());
+    expect(Object.keys(CLASSIC_TALES).sort()).toEqual([...new Set([...QUESTS.filter((q) => q.plain).map((q) => q.id), ...Object.keys(CLASSIC_TASKS)])].sort());
     for (const q of QUESTS) {
       const p = s.players.find((o) => o.path === q.path)!;
-      expect(objectiveOf(s, p, q)).toBe(q.plain ?? q.objective);
+      expect(objectiveOf(s, p, q)).toBe(CLASSIC_TASKS[q.id] ?? q.plain ?? q.objective);
+      // A computer chieftain is asked for the simpler thing.
+      expect(objectiveOf(s, { ...p, kind: 'ai' }, q)).toBe(q.plain ?? q.objective);
       expect(taleOf(s, q)).toBe(CLASSIC_TALES[q.id] ?? q);
-      if (q.plain) expect(taskOf(s, p.id, q), q.id).toBe(describeObjective({ ...q.plain, ...(goalOf(s, p.id, q) && ('count' in q.plain ? { count: goalOf(s, p.id, q) } : { percent: goalOf(s, p.id, q) })) } as Objective));
+      if (q.plain && !CLASSIC_TASKS[q.id]) expect(taskOf(s, p.id, q), q.id).toBe(describeObjective({ ...q.plain, ...(goalOf(s, p.id, q) && ('count' in q.plain ? { count: goalOf(s, p.id, q) } : { percent: goalOf(s, p.id, q) })) } as Objective));
     }
     expect(taleOf(game('aesir').s, QUESTS.find((q) => q.id === 'aesir.bragi')!).text).toMatch(/feast/);
   });

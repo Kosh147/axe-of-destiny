@@ -11,7 +11,7 @@ import { rand } from './rng';
 import type { Army, GameState, Unit } from './types';
 import { armyById, exhaust, makeUnit, woundedBy } from './world';
 import { difficultyOf } from '../data/difficulty';
-import { UNITS } from '../data/units';
+import { nameOf } from '../data/units';
 
 /** Gold and glory for slaying a sea serpent. */
 export const SERPENT_GOLD = 100;
@@ -32,7 +32,7 @@ export function storm(s: GameState, a: Army): void {
   const victims: Unit[] = [];
   for (let k = 0; k < lost && a.units.length; k++) victims.push(...a.units.splice(Math.floor(rand(s) * a.units.length), 1));
   dropItemsOfDead(s, new Set(victims.map((u) => u.id)), a.x, a.y);
-  report(s, a.owner, `A storm in the open sea washed ${victims.map((u) => UNITS[u.type].name.toLowerCase()).join(' and ')} overboard. Keep close to the coast.`, a);
+  report(s, a.owner, `A storm in the open sea washed ${victims.map((u) => nameOf(u.type, s.players[a.owner].path).toLowerCase()).join(' and ')} overboard. Keep close to the coast.`, a);
   if (!a.units.length) s.armies = s.armies.filter((o) => o !== a);
 }
 

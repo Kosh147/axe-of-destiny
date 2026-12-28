@@ -12,7 +12,7 @@ import { sizeOf, wallFactor } from './settlement';
 import type { Army, GameState, Item, MapSpell, Unit } from './types';
 import { armiesAt, armyById, castleAt, exhaust, isHostileSettlement, settlementAt } from './world';
 import { isMapSpell, SPELLS } from '../data/spells';
-import { UNITS } from '../data/units';
+import { UNITS, nameOf } from '../data/units';
 
 /** Months that walls brought down by magic lie in ruins. */
 export const BREACH_MONTHS = 2;
@@ -114,7 +114,7 @@ export function castOnMap(s: GameState, armyId: number, itemId: number, x: numbe
       pool.splice(pool.indexOf(v), 1);
       dropItemsOfDead(s, new Set([v.id]), x, y);
       s.armies = s.armies.filter((o) => o.units.length > 0);
-      const who = UNITS[v.type].name.toLowerCase();
+      const who = nameOf(v.type, t.owner === null ? null : s.players[t.owner].path).toLowerCase();
       report(s, t.owner, `An unseen blade sent by ${me.name} struck in the night at ${t.name}. The dead: ${who}.`, t);
       return { ok: true, text: `In the morning they find one of their own dead: ${who}.` };
     }
