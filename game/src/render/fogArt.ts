@@ -3,7 +3,8 @@
 // rhumb lines, beasts of the sagas, wind heads, towns that are only rumour, names cut in runes.
 // The chart is drawn once per game; only the mask of what is unexplored changes.
 
-import { Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, Texture, type Renderer } from 'pixi.js';
+import { Baked, type Box } from './baked';
 import { idx, inBounds } from '../core/grid';
 import { activeMod } from '../core/mods';
 import { lang, translate } from '../i18n/i18n';
@@ -17,8 +18,11 @@ const SEA = 0xa9bfae;
 
 export class FogArt {
   readonly root = new Container();
-  private chart = new Container();
-  private chartG = new Graphics();
+  readonly chart: Baked;
+  private labels: Container[] = [];
+  private explored: number[] = [];
+  private wide = 0;
+  private high = 0;
   private maskG = new Graphics();
   private edgeG = new Graphics();
   /** The dusky veil over land explored but out of sight: one pixel per tile, smoothed as it is scaled up. */
@@ -26,10 +30,18 @@ export class FogArt {
   private chartFor = '';
   private key = '';
 
-  constructor() {
-    this.chart.addChild(this.chartG);
+  constructor(renderer: () => Renderer) {
+    this.chart = new Baked(renderer);
     this.chart.mask = this.maskG;
     this.root.addChild(this.veil, this.chart, this.maskG, this.edgeG);
+  }
+
+  /** Is there a tile in this box, in map pixels, that the viewer has (or has not) explored? */
+  holds(b: Box, seen: boolean): boolean {
+    const x1 = Math.min(this.wide - 1, Math.floor((b.x1 - 0.01) / TILE)), y1 = Math.min(this.high - 1, Math.floor((b.y1 - 0.01) / TILE));
+    for (let y = Math.max(0, Math.floor(b.y0 / TILE)); y <= y1; y++)
+      for (let x = Math.max(0, Math.floor(b.x0 / TILE)); x <= x1; x++) if (!!this.explored[y * this.wide + x] === seen) return true;
+    return false;
   }
 
   reset(): void { this.chartFor = ''; this.key = ''; }
@@ -42,6 +54,9 @@ export class FogArt {
       if (explored[i]) a = (a * 31 + i) | 0;
       if (vis[i]) b = (b * 17 + i) | 0;
     }
+    this.explored = explored;
+    this.wide = s.width;
+    this.high = s.height;
     const key = `${viewer}:${a}:${b}`;
     if (key === this.key) return;
     this.key = key;
@@ -52,9 +67,7 @@ export class FogArt {
   // ─── The chart ──────────────────────────────────────────────────────────
 
   private buildChart(s: GameState): void {
-    const g = this.chartG;
-    g.clear();
-    for (const c of [...this.chart.children]) if (c !== g) { this.chart.removeChild(c); c.destroy({ children: true }); }
+    const g = new Graphics();
     const W = s.width, H = s.height;
     const rng = makeRng(s.settings.seed ^ 0x5eaf00d);
     const isLand = (x: number, y: number) => (inBounds(s, x, y) && s.terrain[idx(s, x, y)] !== 'ocean' ? 1 : 0);
@@ -298,7 +311,10 @@ export class FogArt {
     cartouche(g, tx, ty);
     labels.push(legend(CHART.title[0], tx, ty - 10, 17, INK), label(CHART.title[1], tx, ty + 20, 12, RED, true));
 
-    for (const t of labels) this.chart.addChild(t);
+    this.chart.take(g, W * TILE, H * TILE, labels);
+    g.destroy();
+    for (const t of this.labels) t.destroy();
+    this.labels = labels;
   }
 
   // ─── What is still unknown ──────────────────────────────────────────────

@@ -10,6 +10,7 @@
 import type { Graphics } from 'pixi.js';
 import type { PathId, UnitType } from '../core/types';
 import { moddable } from '../core/mods';
+import { UNITS } from '../data/units';
 import { boarRider, drake, elemental, fireGiant, frostGiant, ogre, skeleton, stoneGuard, valkyrie } from './giftFigures';
 
 export type Race = 'man' | 'elf' | 'giant' | 'dwarf';
@@ -1056,10 +1057,54 @@ function serpent(g: Graphics, r: number, dir: number): void {
   for (const [x, y] of [[-16, 8], [-2, 7], [10, 6], [19, 9]]) g.circle(...P(x, y), 0.9 * u).fill({ color: 0xffffff, alpha: 0.7 });
 }
 
+/** The sign on the heroes' banners, for each people. */
+export type Device = 'wheel' | 'leaf' | 'peak' | 'hammer' | 'sun' | 'moon' | 'star' | 'tower' | 'flame' | 'cross' | 'harp' | 'chevron';
+const DEVICES: Record<Race, Device> = moddable('devices', { man: 'wheel', elf: 'leaf', giant: 'peak', dwarf: 'hammer' });
+
+/** What all heroes have in common, whoever they serve: a swallow-tailed banner on a gilded pole at the back. */
+function heroBanner(g: Graphics, r: number, dir: number, color: number, race: Race): void {
+  const u = r / 18, P = (x: number, y: number): [number, number] => [x * u * dir, y * u], poly = (pts: [number, number][]) => pts.flatMap(([x, y]) => P(x, y));
+  const tiny = r < 7;
+  g.moveTo(...P(-6, 8)).lineTo(...P(-9, -25)).stroke({ width: 2.6 * u, color: INK, cap: 'round' });
+  g.moveTo(...P(-6, 8)).lineTo(...P(-9, -25)).stroke({ width: 1.3 * u, color: 0xa87a42, cap: 'round' });
+  const cloth: [number, number][] = [[-9, -24.5], [-15, -23.4], [-22.5, -25], [-19.4, -19.4], [-21.8, -13.4], [-15, -12.4], [-8, -13.4]];
+  g.poly(poly(cloth)).fill(color).stroke({ width: (tiny ? 1.6 : 1) * u, color: INK, join: 'round' });
+  if (!tiny) {
+    // A golden hem, a fold, and the sign of the people.
+    g.moveTo(...P(-9, -23.2)).lineTo(...P(-15, -22.2)).lineTo(...P(-20.8, -23.4)).moveTo(...P(-8.2, -14.7)).lineTo(...P(-15, -13.7)).lineTo(...P(-20.6, -14.6)).stroke({ width: 1.1 * u, color: GOLD });
+    g.poly(poly([[-9, -24.5], [-11.4, -24], [-10.4, -13], [-8, -13.4]])).fill({ color: 0x000000, alpha: 0.18 });
+    device(g, DEVICES[race], (x, y) => P(x - 14.9, y - 18.1), u, light(color) ? 0x3a2410 : 0xfff4d6);
+  }
+  g.poly(poly([[-9.2, -29.5], [-7.4, -26.4], [-9, -24.2], [-10.9, -26.2]])).fill(GOLD).stroke({ width: 0.7 * u, color: INK });
+}
+
+const light = (c: number) => ((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11 > 150;
+
+/** A device about six units high in one colour. */
+function device(g: Graphics, kind: Device, P: PFn, u: number, c: number): void {
+  const line = (width = 1) => ({ width: width * u, color: c, cap: 'round' as const, join: 'round' as const });
+  const poly = (pts: [number, number][]) => g.poly(pts.flatMap(([x, y]) => P(x, y))).fill(c);
+  switch (kind) {
+    case 'wheel': g.circle(...P(0, 0), 2.7 * u).stroke(line(0.9)); g.moveTo(...P(-2.7, 0)).lineTo(...P(2.7, 0)).moveTo(...P(0, -2.7)).lineTo(...P(0, 2.7)).stroke(line(0.8)); return;
+    case 'leaf': g.moveTo(...P(0, 3)).quadraticCurveTo(...P(-3.4, 0), ...P(0, -3.4)).quadraticCurveTo(...P(3.4, 0), ...P(0, 3)).fill(c); return;
+    case 'peak': poly([[-3.6, 2.6], [-1, -2.8], [0.6, 0], [1.6, -1.4], [3.6, 2.6]]); return;
+    case 'hammer': poly([[-2.9, -3], [2.9, -3], [2.9, -0.4], [0.7, -0.4], [0.7, 3.1], [-0.7, 3.1], [-0.7, -0.4], [-2.9, -0.4]]); return;
+    case 'sun': g.circle(...P(0, 0), 1.5 * u).fill(c); for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; g.moveTo(...P(Math.cos(a) * 2.2, Math.sin(a) * 2.2)).lineTo(...P(Math.cos(a) * 3.3, Math.sin(a) * 3.3)); } g.stroke(line(0.8)); return;
+    case 'moon': g.moveTo(...P(1.6, -3)).quadraticCurveTo(...P(-4.4, -2.4), ...P(-1.6, 1.6)).quadraticCurveTo(...P(0, 3.6), ...P(2.6, 1.8)).quadraticCurveTo(...P(-2.4, 1.2), ...P(1.6, -3)).fill(c); return;
+    case 'star': poly(Array.from({ length: 10 }, (_, k): [number, number] => { const a = (k * Math.PI) / 5 - Math.PI / 2, q = k % 2 ? 1.3 : 3.4; return [Math.cos(a) * q, Math.sin(a) * q]; })); return;
+    case 'tower': poly([[-2.4, 3], [-1.8, -1.4], [-2.6, -1.4], [-2.6, -3.2], [-1, -3.2], [-1, -2.2], [1, -2.2], [1, -3.2], [2.6, -3.2], [2.6, -1.4], [1.8, -1.4], [2.4, 3]]); return;
+    case 'flame': poly([[-2.6, 1.4], [-2.2, -1.4], [-1, 0], [0.2, -3.6], [1.4, -0.6], [2.3, -1.6], [2.6, 1.4], [0, 3.2]]); return;
+    case 'cross': g.moveTo(...P(0, -3)).lineTo(...P(0, 3)).moveTo(...P(-2.6, -0.8)).lineTo(...P(2.6, -0.8)).stroke(line(1.4)); return;
+    case 'harp': g.moveTo(...P(-2, 3)).lineTo(...P(-2.4, -2.4)).quadraticCurveTo(...P(0, -4), ...P(2.6, -2)).quadraticCurveTo(...P(2.6, 1.6), ...P(-2, 3)).stroke(line(1)); g.moveTo(...P(-0.7, -2.4)).lineTo(...P(-0.7, 2)).moveTo(...P(0.9, -2.2)).lineTo(...P(0.9, 1)).stroke(line(0.5)); return;
+    case 'chevron': for (const y of [-1.8, 1.2]) g.moveTo(...P(-2.8, y + 1.6)).lineTo(...P(0, y - 1)).lineTo(...P(2.8, y + 1.6)); g.stroke(line(1.2));
+  }
+}
+
 /** Draw the figure for `type` in side colour `color`, centred on (x, y), as one of `race`. */
 export function drawFigure(g: Graphics, type: UnitType, color: number, r: number, dir: number, x = 0, y = 0, race: Race = 'man'): void {
   g.save();
   g.translateTransform(x, y);
+  if (UNITS[type]?.hero) heroBanner(g, r, dir, color, race);
   figure(g, type, color, r, dir, race);
   g.restore();
 }

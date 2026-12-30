@@ -34,6 +34,13 @@ export const BRITAIN_LOOKS: Record<string, unknown> = {
   figures: FIGURES,
   helmets: HELMETS,
   looks: LOOKS,
+  townStyles: {
+    man: { house: 'gable', tower: 'spire', wall: 0xe8dcc6, roofs: [0xb8603a, 0xa84a34], hall: 0xa84a34, crown: 0xa84a34 },
+    elf: { house: 'round', tower: 'slim', wall: 0xe6e0c8, roofs: [0xb89a4a, 0x8f9a4a], hall: 0x8f9a4a, crown: 0x6f8f4a, trees: 0x5f9a45 },
+    giant: { house: 'round', tower: 'stone', wall: 0xa09c94, roofs: [0x7a6a50, 0x6a5a6a], hall: 0x7a6a50, crown: 0xb9b4a8 },
+    dwarf: { house: 'log', tower: 'spire', wall: 0xb88a56, roofs: [0xc8a450, 0xa8843a], hall: 0xc8a450, crown: 0x8a5a2e },
+  },
+  devices: { man: 'cross', elf: 'harp', giant: 'moon', dwarf: 'chevron' },
   horses: HORSES,
   ship: { draw: currach },
   passings: PASSINGS,

@@ -88,7 +88,7 @@ import { cloud } from '../cloud/cloud';
 import type { Choice } from '../cloud/sync';
 import { scoreOf } from '../core/score';
 import { entriesOf, hall, placeOf, record, tableId, type HallEntry } from '../save/hall';
-import type { MapView } from '../render/MapView';
+import type { MapView, ViewState } from '../render/MapView';
 import {
   autosave, deleteSave, exportToFile, importFromFile, isAuto, keepStorage, latestAuto, listSaves, loadGame, saveGame,
 } from '../save/storage';
@@ -217,8 +217,11 @@ export class Controller {
     view.onHover = (p) => {
       this.hover = p;
       this.updateHint();
-      if (this.s) this.refreshView();
+      if (this.s) this.view.mark(this.s, this.viewState());
     };
+    // Under a window the map stands still; behind the title or a battle nothing of it is drawn.
+    const backdrop = $('modal-backdrop'), battle = $('battle');
+    view.pace = () => (!this.s || !battle.classList.contains('hidden') || (!backdrop.classList.contains('hidden') && backdrop.classList.contains('opaque')) ? 'off' : backdrop.classList.contains('hidden') ? 'live' : 'still');
     document.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) =>
       btn.addEventListener('click', () => this.onAction(btn.dataset.action!)));
     window.addEventListener('keydown', (e) => this.onKey(e));
@@ -1018,8 +1021,9 @@ export class Controller {
       .filter((r) => r.length > 1);
   }
 
-  private refreshView(): void {
-    const s = this.game;
+  private refreshView(): void { this.view.refresh(this.game, this.viewState()); }
+
+  private viewState(): ViewState {
     const a = this.selected;
     let budget = a?.moves ?? 0;
     const path = this.pending?.path.map((p, i, arr) => {
@@ -1028,7 +1032,7 @@ export class Controller {
       if (reach) budget -= stepCostHere; else budget = -1;
       return { x: p.x, y: p.y, reach };
     }) ?? null;
-    this.view.refresh(s, { viewer: this.eyes, selectedArmyId: a?.id ?? null, path, routes: this.routes, hover: this.hover });
+    return { viewer: this.eyes, selectedArmyId: a?.id ?? null, path, routes: this.routes, hover: this.hover };
   }
 
   /** Today's date in the saga: a turn is a month. */
