@@ -29,7 +29,7 @@ What is worked out from the tables (such as the index of quests) is rebuilt in `
 | Gods and tales | `quests`, `homes`, `people`, `pathLore`, `sayings`, `tempers` (how each computer chieftain behaves), `rivalWords` (what they say), `score` and `titles` (what a saga is worth) |
 | Jokes | `barks`, `barksByRace`, `barksByType`, `epitaphs`, `heroFates`, `beheaded`, `victoryQuips`, `defeatQuips`, `raidQuips`, `sackQuips`, `burnQuips`, `settleQuips`, `advice`, `noRoute`, `noMoves`, `riddles`, `errandNews`, `nags`, `gossip` |
 | Wording | `wording`: whole phrases of the screens, and words replaced everywhere, in each language |
-| Figures | `figures` (a painter for each kind of warrior), `helmets`, `looks`, `races`, `horses`, `ship`, `passings`, `passingSounds`, `endings` |
+| Figures | `figures` (a painter for each kind of warrior), `helmets`, `looks`, `races`, `horses`, `ship`, `townStyles` (how each people builds), `devices` (the sign on its heroes' banners), `passings`, `passingSounds`, `endings` |
 | Gods' stones | `portraits`, `headgearArt`, `beastArt`, `letters`, `godRealms`, `pathRealms`, `portraitRaces`, `emblems`, `godEmblems`, `pathSigns` |
 | Look and sound | `themes`, `scenes`, `film`, `chart`, `music` |
 

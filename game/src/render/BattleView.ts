@@ -121,6 +121,8 @@ export class BattleView {
     });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     this.app.ticker.add(() => {
+      // Smooth while something moves; waiting for an order, half as many frames will do.
+      this.app.ticker.maxFPS = this.running.size ? 60 : 30;
       try { this.pulse(); this.animateField(); } catch (e) { console.warn('battle picture', e); }
     });
     window.addEventListener('resize', () => this.battle && this.layout(this.battle));
@@ -1009,6 +1011,11 @@ export class BattleView {
 
   /** How to end each animation that is still playing. */
   private running = new Set<() => void>();
+
+  /** The battle is over: nothing more is drawn until the next one. */
+  rest(): void {
+    if (this.ready) this.app.ticker.stop();
+  }
 
   /** PixiJS stops for good when a frame throws: start it anew. */
   private wake(): void {

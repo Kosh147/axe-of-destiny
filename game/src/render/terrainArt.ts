@@ -124,6 +124,7 @@ export function drawTerrainArt(g: Graphics, s: GameState): Ground {
       for (let dy = -1; dy <= 1 && flat; dy++)
         for (let dx = -1; dx <= 1; dx++) if (colorDiff(colorAt(x + dx, y + dy, sea, own), own) > 6) { flat = false; break; }
       if (flat) { g.rect(x * TILE, y * TILE, TILE, TILE).fill(own); continue; }
+      const dryE = x + 1 >= W || !isSea(x + 1, y), dryS = y + 1 >= H || !isSea(x, y + 1);
       for (let j = 0; j < 4; j++)
         for (let i = 0; i < 4; i++) {
           // Sample point relative to tile centres.
@@ -132,7 +133,8 @@ export function drawTerrainArt(g: Graphics, s: GameState): Ground {
           const ax = Math.abs(fx), ay = Math.abs(fy);
           const c00 = own, c10 = colorAt(nx, y, sea, own), c01 = colorAt(x, ny, sea, own), c11 = colorAt(nx, ny, sea, own);
           const top = mix(c00, c10, ax), bot = mix(c01, c11, ax);
-          g.rect(x * TILE + i * C, y * TILE + j * C, C + 0.5, C + 0.5).fill(mix(top, bot, ay));
+          // Each a little over the next, so that no gap shows; but not over the sea.
+          g.rect(x * TILE + i * C, y * TILE + j * C, C + (i === 3 && !dryE ? 0 : 0.5), C + (j === 3 && !dryS ? 0 : 0.5)).fill(mix(top, bot, ay));
         }
     }
 
@@ -209,6 +211,8 @@ export function drawTerrainArt(g: Graphics, s: GameState): Ground {
 // ─── Coasts ────────────────────────────────────────────────────────────────
 
 const SUB = 4; // samples per tile edge
+/** The colour of the sea where it meets the land. */
+const SHORE_SEA = 0x5a9cc0;
 
 /** The noisy land field the coastline is traced on: > 0 is land. (u, v) are in tile units. */
 function landField(s: GameState): (u: number, v: number) => number {
@@ -240,11 +244,14 @@ function drawCoasts(g: Graphics, s: GameState, depth: Float32Array): void {
       }
     return best < 0 ? 0x7da55a : tileColor(s, best % W, Math.floor(best / W), depth);
   };
-  const seaColorNear = (x: number, y: number) => {
-    for (let dy = -1; dy <= 1; dy++)
-      for (let dx = -1; dx <= 1; dx++)
-        if (inBounds(s, x + dx, y + dy) && !land(x + dx, y + dy)) return tileColor(s, x + dx, y + dy, depth);
-    return 0x4f8fb5;
+  // The sea that washes into a land tile takes the colour that the smooth sea beneath has just there.
+  const seaPixel = (x: number, y: number) => {
+    const cx = Math.max(0, Math.min(W - 1, x)), cy = Math.max(0, Math.min(H - 1, y));
+    return land(cx, cy) ? SHORE_SEA : tileColor(s, cx, cy, depth);
+  };
+  const seaAt = (u: number, v: number) => {
+    const x = Math.floor(u - 0.5), y = Math.floor(v - 0.5), fx = u - 0.5 - x, fy = v - 0.5 - y;
+    return mix(mix(seaPixel(x, y), seaPixel(x + 1, y), fx), mix(seaPixel(x, y + 1), seaPixel(x + 1, y + 1), fx), fy);
   };
 
   const segs: number[][] = [];
@@ -257,7 +264,7 @@ function drawCoasts(g: Graphics, s: GameState, depth: Float32Array): void {
       for (let dy = -1; dy <= 1 && !mixed; dy++)
         for (let dx = -1; dx <= 1; dx++) if (land(x + dx, y + dy) !== land(x, y)) { mixed = true; break; }
       if (!mixed) continue;
-      const lc = landColorNear(x, y), sc = seaColorNear(x, y);
+      const lc = landColorNear(x, y);
       for (let j = 0; j < SUB; j++)
         for (let i = 0; i < SUB; i++) {
           const u = x + i * step, v = y + j * step;
@@ -273,7 +280,7 @@ function drawCoasts(g: Graphics, s: GameState, depth: Float32Array): void {
           const tileIsLand = !!land(x, y);
           const foreign = c.map((v2) => (v2 > 0) !== tileIsLand);
           if (!foreign.some(Boolean)) continue;
-          const paint = tileIsLand ? sc : lc;
+          const paint = tileIsLand ? seaAt(u + step / 2, v + step / 2) : lc;
           if (foreign.every(Boolean)) { g.rect(px, py, P, P).fill(paint); continue; }
           const poly: number[] = [];
           const line: [number, number][] = [];
@@ -616,7 +623,7 @@ export function seaCanvas(s: GameState, depth: Float32Array): HTMLCanvasElement 
     for (let x = 0; x < s.width; x++) {
       const i = idx(s, x, y);
       // Land takes the colour of the shallows, so the sea shades smoothly up to the shore.
-      const col = s.terrain[i] === 'ocean' ? tileColor(s, x, y, depth) : 0x5a9cc0;
+      const col = s.terrain[i] === 'ocean' ? tileColor(s, x, y, depth) : SHORE_SEA;
       img.data[i * 4] = (col >> 16) & 255;
       img.data[i * 4 + 1] = (col >> 8) & 255;
       img.data[i * 4 + 2] = col & 255;

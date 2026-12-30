@@ -13,10 +13,12 @@ import { ROAMING } from '../core/roaming';
 import { translate } from '../i18n/i18n';
 import type { GameState, Lair, Point, ShipMagic } from '../core/types';
 import { visibleSet } from '../core/world';
+import { Baked, levelFor, Stamps, type Box } from './baked';
 import { FogArt } from './fogArt';
 import { drawRoads, layRoads, type RoadNet } from './roads';
 import { drawTerrainArt, seaCanvas, type Ground } from './terrainArt';
 import { drawBlazes, scorchMark, type Blaze } from './fire';
+import { drawTown, TOWNS_OF } from './townArt';
 import { MapLife } from './mapLife';
 import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
 import { seniorOf } from '../data/units';
@@ -66,17 +68,19 @@ const marchTime = (len: number) => Math.max(420, Math.min(3600, (len / TILE) * 3
 export class MapView {
   readonly app = new Application();
   private world = new Container();
-  private terrainG = new Graphics();
+  private pen = () => this.app.renderer;
+  private landArt = new Baked(this.pen);
   private seaSprite = new Sprite();
   private roadG = new Graphics();
   private waveG = new Graphics();
   private waveTiles: number[] = [];
   private depth: Float32Array = new Float32Array(0);
-  private fog = new FogArt();
+  private fog = new FogArt(this.pen);
   private viewer = 0;
   private lifeG = new Graphics();
   /** Herds, birds and townsfolk: only to look at. */
-  private life = new MapLife();
+  private stamps = new Stamps(this.pen);
+  private life = new MapLife(this.stamps);
   private still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
   private critters: { kind: 'fish' | 'serpent'; x: number; y: number; t0: number; dur: number; dir: number }[] = [];
   private nextCritter = 0;
@@ -84,6 +88,7 @@ export class MapView {
   private siteG = new Graphics();
   private fireG = new Graphics();
   private blazes: Blaze[] = [];
+  private burning = false;
   private siteLabels = new Container();
   private armyG = new Graphics();
   private armyLabels = new Container();
@@ -116,15 +121,74 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.seaSprite, this.terrainG, this.waveG, this.lifeG, this.roadG, this.siteG, this.life.root, this.fireG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
+    this.world.addChild(this.seaSprite, this.landArt, this.waveG, this.lifeG, this.roadG, this.siteG, this.life.root, this.fireG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
-    this.app.ticker.add(() => {
+    // Frames are drawn when there is something to show, not whenever the screen could take one.
+    this.app.ticker.remove(this.app.render, this.app);
+    // PixiJS stops for good when a frame throws: one bad frame must not freeze the map.
+    this.app.ticker.add(() => { try { this.frame(); } catch (e) { console.warn('map picture', e); } });
+    this.app.renderer.on('resize', () => this.wake());
+    this.app.canvas.addEventListener('webglcontextrestored', () => window.setTimeout(() => {
+      this.landArt.forget();
+      this.fog.chart.forget();
+      this.stamps.forget();
+      this.wake();
+    }));
+  }
+
+  /** What the map is to do: 'live', stand 'still' under a window, or 'off' when nothing of it is seen. */
+  pace: () => 'live' | 'still' | 'off' = () => 'live';
+  private lastFrame = 0;
+  private awakeUntil = 0;
+  private stale = true;
+  private zoomedAt = 0;
+
+  /** Something has moved: draw at once, and smoothly for a moment. */
+  private wake(): void {
+    this.stale = true;
+    this.awakeUntil = performance.now() + 250;
+  }
+
+  private frame(): void {
+    const now = performance.now(), pace = this.state ? this.pace() : 'off', gone = now - this.lastFrame;
+    const marching = this.puffs.length > 0 || [...this.sprites.values()].some((a) => a.anim);
+    if (pace === 'off') {
+      // Unseen armies still arrive.
+      if (marching && gone > 30) { this.lastFrame = now; this.animateArmies(now); }
+      this.stale = true;
+      return;
+    }
+    const lively = marching || now < this.awakeUntil;
+    if (pace === 'still' && !lively && !this.stale) return;
+    // Smooth while the eye follows something; a herd at graze does with thirty frames a second.
+    if (gone < (lively || this.stale ? 1000 / 62 : 1000 / 31) - 2) return;
+    this.lastFrame = now;
+    this.stale = false;
+    if (pace === 'live') {
+      // New stamps are cut before the creatures take theirs: the old ones are gone at once.
+      if (now - this.zoomedAt > 220) this.stamps.sharpness(Math.max(1, levelFor(this.world.scale.x * this.app.renderer.resolution)));
       this.animateSea();
-      this.animateLand(this.app.ticker.deltaMS / 1000);
-      this.animateArmies(performance.now());
-      this.selectG.alpha = 0.55 + 0.45 * Math.sin(performance.now() / 220);
-    });
+      this.animateLand(Math.min(gone, 100) / 1000);
+      this.selectG.alpha = 0.55 + 0.45 * Math.sin(now / 220);
+    }
+    this.animateArmies(now);
+    this.paint(now);
+    this.app.render();
+  }
+
+  /** What the screen shows, in map pixels. */
+  private view(): Box {
+    const sc = this.world.scale.x, x0 = -this.world.x / sc, y0 = -this.world.y / sc;
+    return { x0, y0, x1: x0 + this.app.screen.width / sc, y1: y0 + this.app.screen.height / sc };
+  }
+
+  /** See that the land and the chart in view are painted, as sharp as the zoom asks for. */
+  private paint(now: number): void {
+    const v = this.view(), settled = now - this.zoomedAt > 220, level = levelFor(this.world.scale.x * this.app.renderer.resolution);
+    this.landArt.prepare(v, level, settled, (b) => this.fog.holds(b, true));
+    this.fog.chart.prepare(v, level, settled, (b) => this.fog.holds(b, false));
+    this.fog.chart.visible = this.fog.holds(v, false);
   }
 
   private animateLand(dt: number): void {
@@ -133,8 +197,9 @@ export class MapView {
     const sc = this.world.scale.x, x0 = -this.world.x / sc, y0 = -this.world.y / sc;
     const armies = [...this.sprites.values()].map((a): [number, number] => [a.root.x, a.root.y]);
     this.life.tick(this.still ? 0 : Math.min(dt, 0.1), { x0, y0, x1: x0 + this.app.screen.width / sc, y1: y0 + this.app.screen.height / sc }, sc, explored, armies);
-    this.fireG.clear();
     const inView = this.blazes.filter((b) => b.x > x0 - 60 && b.y > y0 - 60 && b.x < x0 + this.app.screen.width / sc + 60 && b.y < y0 + this.app.screen.height / sc + 60);
+    if (inView.length || this.burning) this.fireG.clear();
+    this.burning = inView.length > 0;
     if (inView.length) drawBlazes(this.fireG, inView, this.still ? 1 : performance.now() / 1000);
   }
 
@@ -251,6 +316,7 @@ export class MapView {
   /** Redraw everything that changes during play. */
   refresh(s: GameState, v: ViewState): void {
     this.state = s;
+    this.wake();
     this.viewer = v.viewer;
     const vis = visibleSet(s, v.viewer);
     const explored = s.players[v.viewer].explored;
@@ -261,6 +327,12 @@ export class MapView {
     this.drawArmies(s, v, vis);
     this.drawFog(s, explored, vis);
     this.drawOverlay(s, v);
+  }
+
+  /** Only the marks on the map have changed: the square under the pointer, a route. */
+  mark(s: GameState, v: ViewState): void {
+    this.drawOverlay(s, v);
+    this.stale = true;
   }
 
   centerOn(x: number, y: number): void {
@@ -283,7 +355,9 @@ export class MapView {
   // ─── Terrain (static) ──────────────────────────────────────────────────
 
   private drawTerrain(s: GameState): void {
-    const land = drawTerrainArt(this.terrainG, s);
+    const g = new Graphics(), land = drawTerrainArt(g, s);
+    this.landArt.take(g, s.width * TILE, s.height * TILE);
+    g.destroy();
     this.depth = land.depth;
     this.land = land;
     this.net = null;
@@ -371,7 +445,7 @@ export class MapView {
         }
         g.stroke({ width: 2, color: 0x7a5530 });
       }
-      townVignette(g, cx, cy + 3, size, st.id);
+      drawTown(g, cx, cy + 3, size, st.id, TOWNS_OF[st.owner == null ? 'none' : RACE_OF_PATH[s.players[st.owner].path]]);
       // A treasure chest by the hall, when gifts of the gods wait there for a hero.
       if (st.owner === this.viewer && s.items.some((it) => it.holder === null && it.x === st.x && it.y === st.y)) treasureChest(g, cx + r - 1, cy + r - 4);
       if (st.owner != null && st.owner !== this.viewer) relationDot(g, cx - r - 2, cy - r - 2, relationColor(s, this.viewer, st.owner));
@@ -906,6 +980,7 @@ export class MapView {
     const next = Math.max(0.35, Math.min(2.5, old * by));
     const k = next / old;
     this.world.scale.set(next);
+    this.zoomedAt = performance.now();
     this.placeWorld(mx - (mx - this.world.x) * k, my - (my - this.world.y) * k);
   }
 
@@ -970,6 +1045,7 @@ export class MapView {
   /** Move the map, but never off the screen: a map wider than the view keeps its edges past the view's
    * edges (with a little margin); a smaller one stays wholly inside it. */
   private placeWorld(x: number, y: number): void {
+    this.wake();
     const s = this.state;
     if (!s) { this.world.position.set(x, y); return; }
     const sc = this.world.scale.x, margin = 120;
@@ -993,84 +1069,6 @@ function relationColor(s: GameState, viewer: number, other: number): number {
 function relationDot(g: Graphics, x: number, y: number, color: number): void {
   g.circle(x, y, 4.2).fill(color).stroke({ width: 1.4, color: 0x000000, alpha: 0.8 });
   g.circle(x - 1.2, y - 1.2, 1.2).fill({ color: 0xffffff, alpha: 0.6 });
-}
-
-/** A town as the old maps drew one: a huddle of houses with red and turf roofs, a hall, and in bigger
- * places a church with a spire and towers. Back to front, inked. */
-function townVignette(g: Graphics, cx: number, cy: number, size: number, seed: number): void {
-  const ink = 0x2a2018;
-  const wallC = 0xeadfc4, wallS = 0xc9b994;
-  const h = (k: number) => tileHash(seed, k, 913);
-  const roof = (k: number) => (size >= 2 && h(k) < 0.7 ? 0xb5482e : h(k) < 0.5 ? 0x7a6a3a : 0x8a5a2e);
-  const house = (x: number, y: number, w: number, ht: number, k: number) => {
-    g.rect(x - w / 2, y - ht, w, ht).fill(wallC).stroke({ width: 0.8, color: ink });
-    g.rect(x + w / 2 - w * 0.3, y - ht, w * 0.3, ht).fill(wallS);
-    g.poly([x - w / 2 - 1, y - ht, x, y - ht - w * 0.55, x + w / 2 + 1, y - ht]).fill(roof(k)).stroke({ width: 0.8, color: ink });
-    g.rect(x - 0.8, y - ht * 0.55, 1.6, ht * 0.55).fill(0x3a2a1a);
-  };
-  const tower = (x: number, y: number, w: number, ht: number, spire: boolean) => {
-    g.rect(x - w / 2, y - ht, w, ht).fill(wallC).stroke({ width: 0.8, color: ink });
-    g.rect(x + w / 2 - w * 0.35, y - ht, w * 0.35, ht).fill(wallS);
-    if (spire) g.poly([x - w / 2 - 0.5, y - ht, x, y - ht - w * 1.6, x + w / 2 + 0.5, y - ht]).fill(0xb5482e).stroke({ width: 0.8, color: ink });
-    else {
-      for (let k = 0; k < 3; k++) g.rect(x - w / 2 + k * (w / 2.5), y - ht - 2, w / 5, 2).fill(wallC).stroke({ width: 0.6, color: ink });
-    }
-    g.rect(x - 0.7, y - ht * 0.7, 1.4, 2.2).fill(0x3a2a1a);
-  };
-  const parts: [number, () => void][] = [];
-  const add = (y: number, f: () => void) => parts.push([y, f]);
-  if (size <= 1) {
-    add(cy, () => house(cx - 4, cy + 2, 8, 5, 1));
-    add(cy - 2, () => house(cx + 4, cy, 7, 5, 2));
-  } else if (size === 2) {
-    add(cy - 3, () => tower(cx + 2, cy - 1, 5, 11, true));
-    add(cy, () => house(cx - 6, cy + 2, 8, 5, 1));
-    add(cy + 1, () => house(cx + 6, cy + 3, 7, 5, 3));
-    add(cy + 4, () => house(cx, cy + 6, 9, 5, 4));
-  } else if (size === 3) {
-    // A township: a long hall under turf among its houses, and a market stall. No towers yet.
-    add(cy - 5, () => house(cx - 7, cy - 3, 7, 5, 6));
-    add(cy - 4, () => {
-      g.rect(cx - 3, cy - 7, 15, 6).fill(wallC).stroke({ width: 0.8, color: ink });
-      g.poly([cx - 5, cy - 7, cx - 1, cy - 13, cx + 10, cy - 13, cx + 14, cy - 7]).fill(0x7f8f3f).stroke({ width: 0.8, color: ink });
-      g.rect(cx + 3, cy - 5, 2.4, 4).fill(0x3a2a1a);
-    });
-    add(cy + 1, () => house(cx - 8, cy + 5, 8, 5, 1));
-    add(cy + 1.5, () => house(cx + 8, cy + 6, 8, 5, 2));
-    add(cy + 5, () => {
-      g.rect(cx - 2.5, cy + 4, 5, 4).fill(0x8a5a2e).stroke({ width: 0.7, color: ink });
-      for (let k = 0; k < 4; k++) g.rect(cx - 4 + k * 2, cy + 1, 2, 3).fill(k % 2 ? 0xf4efe2 : 0xc23a2a);
-      g.rect(cx - 4, cy + 1, 8, 3).stroke({ width: 0.7, color: ink });
-    });
-  } else if (size === 4) {
-    // A town: a church with a spire between two watch-towers, and streets of houses.
-    add(cy - 6, () => tower(cx - 10, cy - 1, 5, 11, false));
-    add(cy - 6, () => tower(cx + 10, cy - 1, 5, 11, false));
-    add(cy - 4, () => tower(cx, cy - 2, 6, 14, true));
-    add(cy - 1, () => house(cx - 5, cy + 2, 8, 6, 1));
-    add(cy, () => house(cx + 6, cy + 3, 8, 5, 2));
-    add(cy + 3, () => house(cx - 9, cy + 7, 7, 5, 3));
-    add(cy + 4, () => house(cx + 1, cy + 8, 9, 5, 4));
-    add(cy + 5, () => house(cx + 10, cy + 8, 6, 4, 5));
-  } else {
-    // A city: a great church with two spires and a gilded dome, four towers, and roofs from wall to wall.
-    for (const dx of [-14, 14]) add(cy - 9, () => tower(cx + dx, cy - 3, 6, 13, false));
-    add(cy - 8, () => {
-      g.rect(cx - 7, cy - 14, 14, 11).fill(wallC).stroke({ width: 0.8, color: ink });
-      g.circle(cx, cy - 15, 5).fill(0xe0b440).stroke({ width: 0.9, color: ink });
-      g.moveTo(cx, cy - 25).lineTo(cx, cy - 20).moveTo(cx - 1.6, cy - 23.500).lineTo(cx + 1.6, cy - 23.500).stroke({ width: 1.2, color: 0xffe08a });
-    });
-    for (const dx of [-7, 7]) add(cy - 7.500, () => tower(cx + dx, cy - 2, 5, 16, true));
-    add(cy - 2, () => house(cx - 13, cy + 3, 7, 6, 6));
-    add(cy - 2, () => house(cx + 13, cy + 3, 7, 6, 7));
-    add(cy - 1, () => house(cx - 5, cy + 3, 8, 6, 1));
-    add(cy, () => house(cx + 5, cy + 3, 8, 6, 2));
-    for (const dx of [-13, 13]) add(cy + 3, () => tower(cx + dx, cy + 11, 5, 8, false));
-    add(cy + 3, () => house(cx - 7, cy + 9, 7, 5, 3));
-    add(cy + 4, () => house(cx, cy + 11, 8, 5, 4));
-    add(cy + 3.500, () => house(cx + 7, cy + 9, 7, 5, 5));
-  }
-  parts.sort((a, b) => a[0] - b[0]).forEach(([, f]) => f());
 }
 
 /** A small iron-bound chest with a glint of gold. */

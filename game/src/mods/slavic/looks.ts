@@ -34,6 +34,13 @@ export const SLAVIC_LOOKS: Record<string, unknown> = {
   figures: FIGURES,
   helmets: HELMETS,
   looks: LOOKS,
+  townStyles: {
+    man: { house: 'log', tower: 'onion', wall: 0xc79a62, roofs: [0x8a6a3a, 0xa8432c], hall: 0x7a5a34, crown: 0x3f7fb8 },
+    elf: { house: 'log', tower: 'onion', wall: 0xa9b07a, roofs: [0x5f8a3f, 0x3f6f3a], hall: 0x5f8a3f, crown: 0x4f9a4a, trees: 0x4f8f3f },
+    giant: { house: 'rock', tower: 'horns', wall: 0x8f8a98, roofs: [0x4f4660, 0x3f3a4a], hall: 0x4f4660, crown: 0xe6e2d6 },
+    dwarf: { house: 'block', tower: 'keep', wall: 0xa8b0a8, roofs: [0x2f7f80, 0x7a5a3a], hall: 0x2f7f80, crown: 0xd98a3a },
+  },
+  devices: { man: 'sun', elf: 'leaf', giant: 'moon', dwarf: 'hammer' },
   ship: { draw: strug },
   passings: PASSINGS,
   passingSounds: PASSING_SOUNDS,

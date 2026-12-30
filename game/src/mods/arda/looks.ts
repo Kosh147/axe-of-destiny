@@ -33,6 +33,13 @@ export const ARDA_LOOKS: Record<string, unknown> = {
   figures: FIGURES,
   helmets: HELMETS,
   looks: LOOKS,
+  townStyles: {
+    man: { house: 'gable', tower: 'spire', wall: 0xf2efe6, roofs: [0x5f7488, 0x4a6a9a], hall: 0x5f7488, crown: 0x4a6a9a },
+    elf: { house: 'tall', tower: 'slim', wall: 0xf8f6ee, roofs: [0x8fb8c8, 0x6fa88a], hall: 0x6fa88a, crown: 0x8fb8c8, trees: 0xd8b84a },
+    giant: { house: 'rock', tower: 'horns', wall: 0x5f5856, roofs: [0x3a3030, 0x5a2f26], hall: 0x3a3030, crown: 0x2f2826 },
+    dwarf: { house: 'block', tower: 'keep', wall: 0xaaa49c, roofs: [0x66707c, 0x8f5a36], hall: 0x66707c, crown: 0xe0b440 },
+  },
+  devices: { man: 'tower', elf: 'star', giant: 'flame', dwarf: 'hammer' },
   ship: { draw: lampship },
   passings: PASSINGS,
   passingSounds: PASSING_SOUNDS,

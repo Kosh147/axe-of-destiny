@@ -15,6 +15,7 @@ import '../content/lore';
 import '../content/sayings';
 import '../i18n/i18n';
 import '../ui/opening';
+import '../render/townArt';
 import '../render/fogArt';
 import '../audio/music';
 import '../ui/ornaments';

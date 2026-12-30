@@ -2,7 +2,8 @@
 // It is only to look at. Everything is far smaller than a warrior, in undyed colours that no chieftain
 // flies, and it fades away wherever an army stands. The rules know nothing of it.
 
-import { Container, Graphics, GraphicsContext } from 'pixi.js';
+import { Container, GraphicsContext, Sprite } from 'pixi.js';
+import { Stamps } from './baked';
 import { idx, inBounds } from '../core/grid';
 import { tileHash } from '../core/rng';
 import { sizeOf } from '../core/settlement';
@@ -15,7 +16,7 @@ type Spot = [number, number];
 
 interface Creature {
   kind: Kind;
-  g: Graphics | null;
+  g: Sprite | null;
   x: number; y: number;
   tx: number; ty: number;
   /** Seconds still to stand about. */
@@ -43,16 +44,13 @@ const INKY = 0x2a2018;
 
 const art = new Map<string, GraphicsContext>();
 
-/** The two drawings of a creature, shared by all of its kind; it looks to the right. */
-function frames(kind: Kind, look: number): [GraphicsContext, GraphicsContext] {
-  const get = (f: 0 | 1) => {
-    const key = `${kind}:${look}:${f}`;
-    let c = art.get(key);
-    if (!c) art.set(key, (c = paint(new GraphicsContext(), kind, look, f)));
-    return c;
-  };
-  return [get(0), get(1)];
-}
+/** One of the two drawings of a creature, shared by all of its kind; it looks to the right. */
+const drawing = (kind: Kind, look: number, f: 0 | 1) => (): GraphicsContext => {
+  const key = `${kind}:${look}:${f}`;
+  let c = art.get(key);
+  if (!c) art.set(key, (c = paint(new GraphicsContext(), kind, look, f)));
+  return c;
+};
 
 /** Legs under a body: together, or striding. */
 function legs(c: GraphicsContext, xs: number[], y: number, len: number, step: 0 | 1, color: number, width = 0.7): void {
@@ -149,16 +147,18 @@ export class MapLife {
   private land: Ground | null = null;
   private all: Creature[] = [];
   private carts: Creature[] = [];
-  private smoke = new Map<number, Graphics[]>();
+  private smoke = new Map<number, Sprite[]>();
   private roads: number[] = [];
   private onRoad = new Set<number>();
   /** Tiles with a town, a castle or a den: carts drive in and are not seen until they come out. */
   private built = new Set<number>();
-  private geese: { birds: Graphics[]; x: number; y: number; dir: number } | null = null;
+  private geese: { birds: Sprite[]; x: number; y: number; dir: number } | null = null;
   private nextGeese = 12;
   private clock = 0;
 
-  constructor() { this.root.addChild(this.ground, this.sky); }
+  constructor(readonly stamps: Stamps) { this.root.addChild(this.ground, this.sky); }
+
+  private stamp(kind: Kind, look: number, f: 0 | 1) { return this.stamps.get(`${kind}:${look}:${f}`, drawing(kind, look, f)); }
 
   /** A new world: everything finds its home. */
   settle(s: GameState, land: Ground): void {
@@ -316,7 +316,7 @@ export class MapLife {
       }
       this.move(c, dt, near);
       if (!c.g) {
-        c.g = new Graphics(frames(c.kind, 0)[0]);
+        c.g = new Sprite();
         (FLIES.has(c.kind) ? this.sky : this.ground).addChild(c.g);
       }
       const crowd = !FLIES.has(c.kind) && near.some(([ax, ay]) => Math.abs(ax - c.x) < 17 && Math.abs(ay - 6 - c.y) < 21);
@@ -327,9 +327,8 @@ export class MapLife {
       c.g.visible = c.alpha > 0.02 && seen(c.x, c.y);
       if (!c.g.visible) continue;
       const moving = c.wait <= 0;
-      const [a, b] = frames(c.kind, Math.floor(c.seed * 30));
       const beat = FLIES.has(c.kind) ? (c.kind === 'eagle' ? 0.35 : 3.5) : moving ? (c.kind === 'hare' ? 5 : 3) : c.kind === 'boat' || c.kind === 'man' ? 0.9 : 0.25;
-      c.g.context = (this.clock * beat + c.seed) % 1 < 0.5 ? a : b;
+      c.g.texture = this.stamp(c.kind, Math.floor(c.seed * 30), (this.clock * beat + c.seed) % 1 < 0.5 ? 0 : 1);
       c.g.alpha = c.alpha;
       c.g.scale.x = c.face;
       c.g.position.set(c.x, c.y);
@@ -439,13 +438,14 @@ export class MapLife {
       let puffs = this.smoke.get(t.id);
       if (!show) { puffs?.forEach((p) => { p.visible = false; }); continue; }
       if (!puffs) {
-        puffs = Array.from({ length: 3 * N }, () => this.sky.addChild(new Graphics(smokeArt())));
+        puffs = Array.from({ length: 3 * N }, () => this.sky.addChild(new Sprite()));
         this.smoke.set(t.id, puffs);
       }
       puffs.forEach((p, k) => {
         const roof = Math.floor(k / N);
         p.visible = roof < n;
         if (!p.visible) return;
+        p.texture = this.stamps.get('smoke', smokeArt);
         const q = (this.clock * 0.13 + (k % N) / N + tileHash(t.id, roof, 1500)) % 1;
         p.position.set(cx + [-5, 6, 1][roof] + q * q * 14 + Math.sin(q * 7 + k) * 0.8, cy + [-7, -5, -2][roof] - q * 30);
         p.scale.set(0.45 + q * 1.3);
@@ -460,17 +460,16 @@ export class MapLife {
       this.nextGeese -= dt;
       if (this.nextGeese > 0 || dt <= 0) return;
       const dir = Math.random() < 0.5 ? 1 : -1;
-      const birds = Array.from({ length: 7 }, () => this.sky.addChild(new Graphics(frames('goose', 0)[0])));
+      const birds = Array.from({ length: 7 }, () => this.sky.addChild(new Sprite()));
       this.geese = { birds, dir, x: dir > 0 ? view.x0 - 20 : view.x1 + 20, y: view.y0 + (0.2 + Math.random() * 0.6) * (view.y1 - view.y0) };
     }
     const f = this.geese;
     f.x += f.dir * SPEED.goose * dt;
     f.y -= 5 * dt;
-    const [a, b] = frames('goose', 0);
     f.birds.forEach((g, k) => {
       const rank = Math.ceil(k / 2), side = k % 2 ? 1 : -1;
       g.position.set(f.x - f.dir * rank * 9, f.y + side * rank * 5);
-      g.context = (this.clock * 2.4 + k * 0.17) % 1 < 0.5 ? a : b;
+      g.texture = this.stamp('goose', 0, (this.clock * 2.4 + k * 0.17) % 1 < 0.5 ? 0 : 1);
     });
     if (f.x < view.x0 - 90 || f.x > view.x1 + 90) {
       f.birds.forEach((g) => g.destroy());

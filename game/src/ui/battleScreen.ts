@@ -202,6 +202,7 @@ export class BattleScreen {
     await new Promise((r) => setTimeout(r, 500));
     window.removeEventListener('keydown', this.keyHandler);
     $('battle').classList.add('hidden');
+    this.view.rest();
     this.running = false;
     this.done(battleResult(this.b));
   }
