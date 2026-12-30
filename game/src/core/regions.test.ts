@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import '../mods';
 import { newGame } from './newGame';
 import { regionAt, regionsOf, wildness } from './regions';
+import { watersOf } from './waters';
 import type { GameSettings } from './types';
 
 const world = (more: Partial<GameSettings> = {}) => newGame({ mapSize: 'normal', seed: 7, humans: 1, names: [], goal: 'saga', shortGoal: 10, difficulty: 'normal', rules: 'extended', ...more });
@@ -33,5 +34,22 @@ describe('The lands of the world', () => {
     const s = world(), t = s.settlements.find((q) => q.pop >= 3)!;
     expect(wildness(s, t.x, t.y)).toBeLessThan(0);
     expect(wildness(s, t.x + 1, t.y)).toBeLessThanOrEqual(0);
+  });
+
+  it('have rivers, bays and straits with names too', () => {
+    const count: Record<string, number> = {};
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = world({ seed }), all = watersOf(s);
+      expect(new Set(all.map((w) => w.name)).size).toBe(all.length);
+      for (const w of all) {
+        count[w.kind] = (count[w.kind] ?? 0) + 1;
+        for (const i of w.tiles) if (w.kind === 'river') expect(s.rivers[i]).toBeGreaterThan(0); else expect(s.terrain[i]).toBe('ocean');
+      }
+    }
+    for (const k of ['river', 'bay', 'strait']) expect(count[k], k).toBeGreaterThan(11);
+    const names = (mod?: string) => watersOf(world({ world: 'europe', mod })).map((w) => w.name);
+    expect(names()).toEqual(expect.arrayContaining(['The Danube', 'The Rhine', 'The Baltic Sea', 'The Channel', 'The Pillars of Hercules']));
+    expect(names('britain')).toEqual(expect.arrayContaining(['The Thames', 'The Irish Sea', 'The Severn']));
+    expect(names('arda')).toEqual(expect.arrayContaining(['The Andurin', 'The Sea of Rhûl', 'The Bay of Swans']));
   });
 });

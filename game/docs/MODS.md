@@ -102,4 +102,4 @@ The month names are those of old Russian calendars. The tale begins in 862, the 
 
 ## Wild lands
 
-`lands` holds names with their tales for each kind of land (`mountains`, `forest`, `hills`, `moor`); a modification replaces the lists (see `mods/*/lands.ts`, where the Russian stands beside the English). `landTales`, `landOpenings`, `landRumours` and `landQuiet` are texts for any land. A world map gives names by `name` on its `ranges`, and by `woods`.
+`lands` holds names with their tales for each kind of land (`mountains`, `forest`, `hills`, `moor`); a modification replaces the lists (see `mods/*/lands.ts`, where the Russian stands beside the English). `landTales`, `landOpenings`, `landRumours` and `landQuiet` are texts for any land. A world map gives names by `name` on its `ranges`, and by `woods`. `waters` names the rivers, bays, straits and lakes of random worlds; a world map has `riverNames` (in the order of `rivers`) and `seas`.

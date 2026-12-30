@@ -103,6 +103,15 @@ export const LAND_QUIET = moddable('landQuiet', [
   'One of the warriors carves his name into the first good surface, and spells it wrong.',
 ]);
 
+export type WaterKind = 'river' | 'bay' | 'strait' | 'lake';
+/** Rivers, bays, straits and lakes of a random world. The names suit every game. */
+export const WATERS: Record<WaterKind, string[]> = moddable('waters', {
+  river: ['The Silverthread', 'The Old Wanderer', 'The Grumbler', 'The Ferryman’s River', 'The Milkmaid', 'The Nine Bends', 'The Late Riser', 'The Winding Sister', 'The Mill-turner', 'The Bride’s Ribbon', 'The Cold Mother', 'The Otter Stream', 'The Talker', 'The Salmon Road', 'The Lost Shoe', 'The Honeywater'],
+  bay: ['The Bay of Broken Oars', 'Herring Bay', 'The Drowned Bell Bay', 'The Giant’s Bowl', 'The Bay of Good Mornings', 'Seal Bay', 'The Widow’s Harbour', 'The Bay of Lost Anchors', 'Amber Bay', 'The Quiet Water', 'The Bay of Tall Tales', 'Whalebone Bay', 'The Moon’s Mirror', 'The Net-mender’s Bay'],
+  strait: ['The Needle’s Eye', 'The Narrow Greeting', 'The Hurry', 'The Whale’s Throat', 'The Keyhole', 'The Shouting Sound', 'The Sound of Two Winds', 'The Cat’s Leap'],
+  lake: ['The Mermaid’s Cup', 'Lake Nobody', 'The Sleeping Eye', 'The Sky’s Puddle', 'The Pike’s Kingdom', 'The Bottomless'],
+});
+
 /** Every text here, for checking translations. */
 export const landTexts = (): string[] => [
-  ...Object.values(LANDS).flat(2), ...Object.values(LAND_TALES).flat(), ...Object.values(LAND_OPENINGS).flat(), ...LAND_RUMOURS, ...LAND_QUIET];
+  ...Object.values(LANDS).flat(2), ...Object.values(LAND_TALES).flat(), ...Object.values(LAND_OPENINGS).flat(), ...LAND_RUMOURS, ...LAND_QUIET, ...Object.values(WATERS).flat()];

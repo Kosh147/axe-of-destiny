@@ -119,7 +119,7 @@ export function regionAt(s: World, x: number, y: number): Region | null {
   return r < 0 ? null : l.all[r];
 }
 /** How much of a land someone has seen, from 0 to 1. */
-export const seenOf = (p: Pick<Player, 'explored'>, r: Region): number => r.tiles.reduce((n, i) => n + (p.explored[i] ? 1 : 0), 0) / r.tiles.length;
+export const seenOf = (p: Pick<Player, 'explored'>, r: { tiles: number[] }): number => r.tiles.reduce((n, i) => n + (p.explored[i] ? 1 : 0), 0) / r.tiles.length;
 
 /** Steps to the nearest people, less the reach of their fields and herds: above 0 it is wild. Nobody ploughs
  * mountains or old woods, so there the wild begins sooner. */

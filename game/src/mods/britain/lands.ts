@@ -39,6 +39,9 @@ export const BRITAIN_LANDS: LandList = {
 
 /** The names on the map of the British Isles. */
 export const ISLES: Record<string, string> = {
+  'The Trent': 'Трент', 'The Ouse': 'Уз', 'The Great Ouse': 'Большой Уз', 'The Tyne': 'Тайн', 'The Tweed': 'Туид', 'The Forth': 'Форт', 'The Tay': 'Тей', 'The Clyde': 'Клайд', 'The Spey': 'Спей', 'The Ness': 'Несс', 'The Dee': 'Ди', 'The Boyne': 'Бойн', 'The Barrow': 'Барроу', 'The Bann': 'Банн',
+  'The Narrow Sea': 'Узкое море', 'The Severn Sea': 'Севернское море', 'Cardigan Bay': 'Залив Кардиган', 'The Minch': 'Минч', 'The Moray Firth': 'Залив Мори', 'The Firth of Forth': 'Залив Форт', 'The Pentland Firth': 'Пролив Пентленд', 'The Solway Firth': 'Залив Солуэй', 'The Straits of Moyle': 'Пролив Мойл',
+  'The Sound of Saints': 'Пролив Святых', 'The Wash': 'Залив Уош', 'Galway Bay': 'Залив Голуэй', 'Lough Neagh': 'Озеро Лох-Ней',
   'The Grampians': 'Грампианские Горы', 'The Wild Highlands': 'Дикое Нагорье', 'The Hills of Argyll': 'Холмы Аргайла', 'The Southern Uplands': 'Южное Нагорье', 'The Cheviots': 'Чевиотские Холмы', 'The Fells': 'Озёрные Кручи', 'The Pennines': 'Пеннины', 'Eryri': 'Эрири',
   'The Cambrian Mountains': 'Кембрийские Горы', 'Dartmoor': 'Дартмур', 'Exmoor': 'Эксмур', 'The Whitby Moors': 'Пустоши Уитби', 'The South Downs': 'Южный Даунс', 'The Cotswolds': 'Котсуолдс', 'The Reeks of Kerry': 'Горы Керри', 'The Wicklow Mountains': 'Горы Уиклоу',
   'The Twelve Bens': 'Двенадцать Вершин', 'The Blue Stacks': 'Синие Скалы', 'The Mournes': 'Горы Морн', 'The Galtees': 'Голтийские Горы', 'The Glens of Antrim': 'Долины Антрима',

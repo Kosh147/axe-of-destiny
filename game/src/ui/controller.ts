@@ -48,6 +48,7 @@ import { dateOf, monthOf } from '../core/calendar';
 import { MEETINGS } from '../content/meetings';
 import { LAND_QUIET, LAND_RUMOURS } from '../content/lands';
 import { regionAt, wildness, type Region } from '../core/regions';
+import { waterAt } from '../core/waters';
 import { bookHtml, chapters, landHead } from './bookView';
 import { answerMeeting, barred, canSlipAway, sightAt, encounterFoes, type Found, ENCOUNTERS, finishEncounter, prepareEncounter, settleEncounter, slipAway, type EncounterKind, type EncounterOutcome } from '../core/encounters';
 import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
@@ -1715,7 +1716,7 @@ export class Controller {
     const i = idx(s, x, y);
     if (!this.me.explored[i]) { el.textContent = `(${x}, ${y}) Unexplored`; return; }
     const t = s.terrain[i];
-    const st = settlementAt(s, x, y), land = st ? null : regionAt(s, x, y);
+    const st = settlementAt(s, x, y), land = st ? null : waterAt(s, x, y) ?? regionAt(s, x, y);
     const a = this.selected;
     const cost = a ? stepCost(s, a, x, y) : TERRAIN[t].cost;
     const river = s.rivers[i] && t !== 'ocean' ? (isGreatRiver(s, i) ? ' · great river (longships)' : ' · stream') : '';
