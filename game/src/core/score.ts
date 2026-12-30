@@ -39,7 +39,8 @@ export function scoreOf(s: GameState, player: number): Score {
   const each = { glory: SCORE.glory, settlement: SCORE.settlement, lair: SCORE.lair, victory: SCORE.victory, haste: SCORE.haste.each };
   const parts = (Object.keys(count) as ScorePart['key'][])
     .map((key) => ({ key, count: count[key], points: count[key] * each[key] })).filter((x) => x.count > 0);
-  const factor = SCORE.difficulty[s.settings.difficulty ?? 'normal'];
+  // A difficulty of one's own making counts as Normal at the most.
+  const level = SCORE.difficulty[s.settings.difficulty ?? 'normal'], factor = s.settings.tuning ? Math.min(1, level) : level;
   const total = Math.round(parts.reduce((n, x) => n + x.points, 0) * factor);
   return { parts, factor, total, title: titleFor(total) };
 }

@@ -2,7 +2,9 @@ import { disc, idx, neighbors } from './grid';
 import { RIVER_DIRS } from './mapgen';
 import type { Assault, Army, GameState, SailMode, Settlement, Unit, UnitType } from './types';
 import { PORTAGE_COST, RIVER_FORD_COST, ROAD_COST, TERRAIN, UNEXPLORED_COST } from '../data/terrain';
+import { RULES } from '../data/rules';
 import { ARMY_MAX, UNITS } from '../data/units';
+import { isWinter } from './season';
 
 export const newId = (s: GameState) => s.nextId++;
 
@@ -66,9 +68,9 @@ export function exhaust(a: Army): void {
   a.moves = 0;
 }
 /** A new year: every warrior's full movement. */
-export function refreshMoves(a: Army, swift = false): void {
+export function refreshMoves(a: Army, swift = false, more = 0): void {
   if (swift) a.swift = true; else delete a.swift;
-  for (const u of a.units) u.moves = UNITS[u.type].move * (swift ? 2 : 1);
+  for (const u of a.units) u.moves = UNITS[u.type].move * (swift ? 2 : 1) + more;
   syncMoves(a);
 }
 // ─── Wounds ────────────────────────────────────────────────────────────────
@@ -162,7 +164,7 @@ export function stepCost(s: GameState, a: Army, x: number, y: number): number {
   if (!s.players[a.owner].explored[i]) return t === 'ocean' ? (needsShip(a) ? Infinity : UNEXPLORED_COST) : UNEXPLORED_COST + (a.ship ? PORTAGE_COST : 0);
   if (t === 'ocean') {
     // Without a ship, only to step aboard one of your own: from the shore, or over the rail from the boat beside it.
-    if (!a.ship && crossesSea(a)) return Math.max(...a.units.map((u) => (UNITS[u.type].flies ? TERRAIN.grass.cost : UNITS[u.type].seaCost!)));
+    if (!a.ship && crossesSea(a)) return Math.max(...a.units.map((u) => (UNITS[u.type].flies ? RULES.flyCost : UNITS[u.type].seaCost!)));
     if (!a.ship) return shipToBoard(s, a, x, y) ? TERRAIN.ocean.cost : Infinity;
     // The way of sailing bounds how far from land the ship goes (it may always come nearer).
     const d = distToLand(s, i);
@@ -170,21 +172,27 @@ export function stepCost(s: GameState, a: Army, x: number, y: number): number {
     return TERRAIN.ocean.cost;
   }
   // The streets of a settlement are as good as a road.
-  const river = !!s.rivers[i], road = !!s.roads[i] || livedIn(s, i);
+  const river = !!s.rivers[i], road = !!s.roads[i], street = !road && livedIn(s, i);
   // A longship rows up a great river as easily as it sails the sea; a stream must be portaged.
-  if (a.ship && river && (a.magic === 'river' || isGreatRiver(s, i))) return TERRAIN.ocean.cost;
+  const frost = isWinter(s);
+  if (a.ship && river && !frost && (a.magic === 'river' || isGreatRiver(s, i))) return TERRAIN.ocean.cost;
+  if (a.ship && river && RULES.streamOars) return RULES.streamOars;
   // Roads cross any land quickly, and bridge rivers. In Extended the bank of a stream is as good as a road.
+  if (street) return RULES.streets + (a.ship ? PORTAGE_COST : 0);
   if (road || (river && (s.settings.rules ?? 'extended') === 'extended' && !isGreatRiver(s, i))) return ROAD_COST + (a.ship ? PORTAGE_COST : 0);
   // Those who fly pass over everything alike, rivers too.
   let cost: number = TERRAIN.grass.cost;
-  if (!a.ship && a.units.length && a.units.every((u) => UNITS[u.type].flies)) return cost;
+  if (!a.ship && a.units.length && a.units.every((u) => UNITS[u.type].flies)) return RULES.flyCost;
   for (const u of a.units) {
     if (UNITS[u.type].flies) continue;
-    const c = UNITS[u.type].fastIn?.includes(t) ? TERRAIN.grass.cost : TERRAIN[t].cost;
+    const d = UNITS[u.type], c = d.pace?.[t] ?? (d.fastIn?.includes(t) && !d.pace ? TERRAIN.grass.cost : TERRAIN[t].cost);
     cost = Math.max(cost, c);
   }
-  // Fording a river on foot is slow.
-  return cost + (river ? RIVER_FORD_COST : 0) + (a.ship ? PORTAGE_COST : 0);
+  // Snow, for all who have not been born in it.
+  if (frost && a.units.some((u) => !UNITS[u.type].flies && !UNITS[u.type].fastIn?.includes('tundra'))) cost++;
+  // Fording a river on foot is slow, unless it is frozen.
+  if (river && !frost) cost = RULES.ford ? Math.max(cost, RULES.ford) : cost + RIVER_FORD_COST;
+  return cost + (a.ship ? PORTAGE_COST : 0);
 }
 
 /** True if the army still has enough movement for at least one step (or a fight) this turn. */

@@ -73,7 +73,7 @@ export function drawInside(g: Graphics, b: Battle, c: number, colors: [number, n
 }
 
 /** The rock (or the earth) that each kind of den is dug into. */
-const ROCK: Record<LairKind, number> = { wolves: 0x57483a, barrow: 0x4d5254, trollDen: 0x4b4640, wyrm: 0x553c32 };
+const ROCK: Record<LairKind, number> = { wolves: 0x57483a, barrow: 0x4d5254, trollDen: 0x4b4640, wyrm: 0x553c32, raiders: 0x4b4640 };
 
 /** Under the ground: a hollow in the rock with daylight at the mouth, darkness at the far end and dripstone overhead. */
 function drawDen(g: Graphics, b: Battle, c: number, colors: [number, number]): void {

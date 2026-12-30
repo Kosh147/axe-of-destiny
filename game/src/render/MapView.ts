@@ -3,7 +3,7 @@
 
 import { screenResolution } from '../touch';
 import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
-import { idx, inBounds } from '../core/grid';
+import { idx, inBounds, neighbors } from '../core/grid';
 import { tileHash } from '../core/rng';
 import { sizeOf, wallFactor } from '../core/settlement';
 import { relation } from '../core/diplomacy';
@@ -12,11 +12,13 @@ import { lairName } from '../core/lairs';
 import { ROAMING } from '../core/roaming';
 import { translate } from '../i18n/i18n';
 import type { GameState, Lair, Point, ShipMagic } from '../core/types';
-import { visibleSet } from '../core/world';
+import { castleAt, visibleSet } from '../core/world';
 import { Baked, levelFor, Stamps, type Box } from './baked';
 import { FogArt } from './fogArt';
 import { LandNames } from './landNames';
 import { drawRoads, layRoads, type RoadNet } from './roads';
+import { owesTribute } from '../core/special';
+import { isWinter } from '../core/season';
 import { drawTerrainArt, seaCanvas, type Ground } from './terrainArt';
 import { drawBlazes, scorchMark, type Blaze } from './fire';
 import { drawTown, TOWNS_OF } from './townArt';
@@ -102,6 +104,8 @@ export class MapView {
   private moveHints = new Map<number, Point[]>();
   /** Bands that are watched walk slower, so that the eye can follow. */
   private strolls = new Set<number>();
+  private skyG = new Graphics();
+  private snow = new Sprite();
   private overlayG = new Graphics();
   private selectG = new Graphics();
   private labelById = new Map<number, Text>();
@@ -123,7 +127,7 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.seaSprite, this.landArt, this.waveG, this.lifeG, this.roadG, this.siteG, this.life.root, this.landNames.root, this.fireG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
+    this.world.addChild(this.seaSprite, this.landArt, this.waveG, this.lifeG, this.snow, this.skyG, this.roadG, this.siteG, this.life.root, this.landNames.root, this.fireG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     // Frames are drawn when there is something to show, not whenever the screen could take one.
@@ -323,6 +327,7 @@ export class MapView {
     const vis = visibleSet(s, v.viewer);
     const explored = s.players[v.viewer].explored;
     this.drawRoads(s, explored);
+    this.drawSky(s, explored);
     this.life.refresh(s, explored);
     this.landNames.refresh(s, v.viewer);
     this.landNames.zoom(this.world.scale.x);
@@ -454,6 +459,8 @@ export class MapView {
       if (st.owner === this.viewer && s.items.some((it) => it.holder === null && it.x === st.x && it.y === st.y)) treasureChest(g, cx + r - 1, cy + r - 4);
       if (st.owner != null && st.owner !== this.viewer) relationDot(g, cx - r - 2, cy - r - 2, relationColor(s, this.viewer, st.owner));
       const isCapital = st.owner != null && s.players[st.owner].capitalId === st.id;
+      // The winter round: a coin over every place that has its tribute ready.
+      if (st.owner === this.viewer && !isCapital && owesTribute(s, st)) g.circle(cx + r - 1, cy - r - 3, 5.5).fill(0xe8c050).stroke({ width: 1.4, color: 0x5a3f10 }).circle(cx + r - 1, cy - r - 3, 2.6).stroke({ width: 1, color: 0x8a6a1c });
       if (isCapital) {
         g.rect(cx - 1, cy - r - 12, 2, 14).fill(0x2a2a2a);
         g.poly([cx + 1, cy - r - 12, cx + 12, cy - r - 8, cx + 1, cy - r - 4]).fill(ownerColor);
@@ -522,6 +529,14 @@ export class MapView {
       if (sh.sky) for (const sd of [-1, 1]) g.poly([cx + sd * 3, cy - 4, cx + sd * 12, cy - 9, cx + sd * 9, cy - 3]).fill({ color: 0xf4efe2, alpha: 0.9 }).stroke({ width: 0.8, color: 0x6a6050 });
       drawLongship(g, cx, cy, s.players[sh.owner]?.color ?? NEUTRAL, 0.5, 1);
     }
+    for (const r of s.ruins ?? []) if (explored[idx(s, r.x, r.y)] && !castleAt(s, r.x, r.y)) {
+      // What is left of a fort of the legions: a broken square of wall, and a gate that leads nowhere.
+      const cx = r.x * TILE + TILE / 2, cy = r.y * TILE + TILE / 2, edge = { width: 1.2, color: 0x3a3833 };
+      g.ellipse(cx, cy + 9, 17, 5).fill({ color: 0x000000, alpha: 0.2 });
+      g.poly([cx - 15, cy + 9, cx - 15, cy - 5, cx - 11, cy - 5, cx - 11, cy - 1, cx - 7, cy - 1, cx - 7, cy + 9]).fill(0x9d988c).stroke(edge);
+      g.poly([cx + 8, cy + 9, cx + 8, cy + 1, cx + 12, cy + 3, cx + 15, cy + 9]).fill(0x8d887c).stroke(edge);
+      g.poly([cx - 5, cy + 9, cx - 5, cy - 9, cx + 6, cy - 11, cx + 6, cy + 9, cx + 3, cy + 9, cx + 3, cy, cx + 0.5, cy - 3, cx - 2, cy, cx - 2, cy + 9]).fill(0xb1ab9d).stroke(edge);
+    }
     if (s.fireMountain && explored[idx(s, s.fireMountain.x, s.fireMountain.y)]) this.drawFireMountain(s.fireMountain);
     this.drawSights(s, vis);
     for (const [id, label] of this.lairLabels) if (!s.lairs.some((l) => l.id === id)) { label.destroy(); this.lairLabels.delete(id); }
@@ -571,7 +586,8 @@ export class MapView {
   private drawSights(s: GameState, vis: Uint8Array): void {
     const g = this.siteG;
     for (const q of s.sights ?? []) {
-      if (!vis[idx(s, q.x, q.y)]) continue;
+      // Those who wait for one chieftain only are seen by him, wherever they are, and by nobody else.
+      if (q.for === undefined ? !vis[idx(s, q.x, q.y)] : q.for !== this.viewer) continue;
       const cx = q.x * TILE + TILE / 2, cy = q.y * TILE + TILE / 2, beast = q.beast && ENCOUNTERS[q.beast];
       g.ellipse(cx, cy + 11, 13, 4).fill({ color: 0x000000, alpha: 0.3 });
       if (q.beast === 'kraken') {
@@ -585,11 +601,41 @@ export class MapView {
         g.poly([cx - 5, cy + 7, cx - 6, cy, cx - 2, cy + 2, cx, cy - 6, cx + 3, cy + 1, cx + 6, cy - 1, cx + 5, cy + 7]).fill(0xe8762a).stroke({ width: 1, color: 0x7a2c10 });
         g.poly([cx - 2, cy + 7, cx - 2, cy + 3, cx, cy, cx + 2, cy + 4, cx + 2, cy + 7]).fill(0xffd866);
       }
-      const bx = cx + 13, by = cy - 14, color = beast ? 0xb3261e : 0x2c5c86;
+      const bx = cx + 13, by = cy - 14, color = beast ? 0xb3261e : q.for !== undefined ? 0x9a6a10 : 0x2c5c86;
       g.circle(bx, by, 7.5).fill(color).stroke({ width: 1.6, color: 0xf4e6c4 });
       if (beast) g.roundRect(bx - 1.2, by - 4.4, 2.4, 5.4, 1).fill(0xffffff).circle(bx, by + 3.4, 1.3).fill(0xffffff);
       else g.moveTo(bx - 2.4, by - 2).bezierCurveTo(bx - 2.4, by - 5.4, bx + 3, by - 5, bx + 2.4, by - 1.8).bezierCurveTo(bx + 2, by - 0.4, bx, by - 0.6, bx, by + 1.2).stroke({ width: 1.8, color: 0xffffff, cap: 'round' }).circle(bx, by + 3.8, 1.2).fill(0xffffff);
     }
+  }
+
+  /** What hangs over the land in some games: the snow of a hard winter, the shadow of the mountain (core/special.ts). */
+  private drawSky(s: GameState, explored: number[]): void {
+    const g = this.skyG, snow = isWinter(s), R = (s.shadow ?? 0) * TILE;
+    g.clear();
+    this.snow.visible = snow;
+    if (snow) {
+      // One pixel for a tile, smoothed as it is scaled up: snow has no corners, and thins out towards the sea.
+      const cv = document.createElement('canvas');
+      cv.width = s.width; cv.height = s.height;
+      const ctx = cv.getContext('2d')!, img = ctx.createImageData(s.width, s.height);
+      for (let i = 0; i < s.terrain.length; i++) {
+        const x = i % s.width, y = Math.floor(i / s.width);
+        const land = s.terrain[i] !== 'ocean' && explored[i];
+        const shore = land && [...neighbors(s, x, y)].some((n) => s.terrain[idx(s, n.x, n.y)] === 'ocean');
+        img.data.set([242, 247, 255, land ? (shore ? 38 : 92) : 0], i * 4);
+      }
+      ctx.putImageData(img, 0, 0);
+      const old = this.snow.texture, tex = Texture.from(cv);
+      tex.source.scaleMode = 'linear';
+      this.snow.texture = tex;
+      this.snow.width = s.width * TILE;
+      this.snow.height = s.height * TILE;
+      if (old && old !== Texture.EMPTY) old.destroy(true);
+    }
+    if (!R || !s.fireMountain) return;
+    const cx = (s.fireMountain.x + 0.5) * TILE, cy = (s.fireMountain.y + 0.5) * TILE;
+    // Darkest at the heart, and no hard edge anywhere.
+    for (let k = 0; k < 7; k++) g.circle(cx, cy, R + TILE * 0.5 - k * R * 0.05).fill({ color: 0x120a14, alpha: 0.075 });
   }
 
   /** The mountain of fire: a black cone, a glow in its mouth, and smoke. */

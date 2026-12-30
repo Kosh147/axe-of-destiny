@@ -2,7 +2,7 @@
 // The quests themselves are data in content/quests.ts.
 
 import { CLASSIC_TALES, CLASSIC_TASKS } from '../content/classicQuests';
-import { QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from '../content/quests';
+import { FINAL_WAYS, HOLD, QUEST_BY_ID, QUESTS, type Objective, type QuestDef, type Reward } from '../content/quests';
 import { gloryFor } from './glory';
 import { disc, idx } from './grid';
 import { appoint, countMonth, FEAST_GUESTS, freshStart, nag, POOR } from './tasks';
@@ -189,6 +189,40 @@ export function goalOf(s: GameState, player: number, q: QuestDef): number {
   }
 }
 
+/** The other way to do the last task: how much of it this chieftain must hold. It is agreed when the task is taken, and
+ * grows with what is there already, so that nobody is done on the day he begins. */
+function wayCount(s: GameState, player: number): number {
+  const p = s.players[player], o = FINAL_WAYS[p.path] as Objective & { count: number }, have = possessed(s, player, o) ?? 0, k = Math.max(0.8, lenience(s, player));
+  const least = o.count * k;
+  switch (o.type) {
+    // Two families in five of all that live in the world.
+    case 'population': return Math.ceil(Math.max(least, s.settlements.reduce((n, t) => n + (t.monastery ? 0 : t.pop), 0) * 0.4 * k, have * 1.4) / 10) * 10;
+    case 'gold': return Math.ceil((least + have) / 100) * 100;
+    case 'artefacts': return Math.ceil(Math.max(least, have + 4));
+    default: return Math.ceil(Math.max(least, have * 1.5));
+  }
+}
+export function secondWay(s: GameState, player: number): { task: string; value: number; target: number; held: number; hold: number } {
+  const p = s.players[player], q = activeQuest(p), o = FINAL_WAYS[p.path], target = (q?.final && p.quest.way) || wayCount(s, player);
+  return { task: describeObjective({ ...o, count: target } as Objective), value: possessed(s, player, o) ?? 0, target, held: p.quest.held ?? 0, hold: HOLD };
+}
+
+/** The end of a month with the last task in hand: is the other way held, and for how long? True when it is done. */
+function heldLongEnough(s: GameState, player: number): boolean {
+  const p = s.players[player];
+  p.quest.way ??= wayCount(s, player);
+  const w = secondWay(s, player);
+  if (w.value < w.target) {
+    if (p.quest.held) report(s, player, 'You no longer hold what the last task asks for: the months are counted from the beginning.');
+    delete p.quest.held;
+    return false;
+  }
+  p.quest.held = (p.quest.held ?? 0) + 1;
+  if (p.quest.held === 1) for (const o of s.players) if (o.alive && o.id !== player)
+    report(s, o.id, `${p.name} has done what the last task asks for: “${w.task}”. In ${HOLD - 1} months it will be too late to take it from them.`);
+  return p.quest.held >= HOLD;
+}
+
 export function chooseQuest(s: GameState, player: number, id: string): string | null {
   const p = s.players[player];
   const q = QUEST_BY_ID.get(id);
@@ -200,8 +234,9 @@ export function chooseQuest(s: GameState, player: number, id: string): string | 
   freshStart(p);
   p.quest.goal = goalOf(s, player, q);
   p.quest.since = s.turn;
+  if (q.final) p.quest.way = wayCount(s, player);
   if (q.final) for (const o of s.players) if (o.id !== player && o.alive)
-    (s.reports[o.id] ??= []).push(`${q.god} has set ${p.name} the last task of all: \u201c${describeObjective(softened(s, player, q.objective))}\u201d. Once it is done, the saga is theirs.`);
+    (s.reports[o.id] ??= []).push(`${q.god} has set ${p.name} the last task of all: \u201c${describeObjective(softened(s, player, q.objective))}\u201d, or \u201c${secondWay(s, player).task}\u201d for ${HOLD} months. Once it is done, the saga is theirs.`);
   // A god who asks for monsters slain sees to it that there are some, and shows where they lair.
   const mine = objectiveOf(s, p, q), task = softened(s, player, mine);
   if (task.type === 'stat' && task.stat === 'lairsCleared') {
@@ -347,7 +382,7 @@ export function describeReward(r: Reward, giver?: PathId): string {
     case 'skyship': return 'A flying ship';
     case 'ship': return SHIP_NAMES[r.magic];
     case 'gold': return `${r.amount} gold`;
-    case 'blessing': return `${r.blessing.name} (+1 ${r.blessing.yield} on ${r.blessing.terrain === 'grass' ? 'grassland' : r.blessing.terrain})`;
+    case 'blessing': return `${r.blessing.name} (+1 ${r.blessing.yield} on ${r.blessing.terrain === 'grass' ? 'grassland' : r.blessing.terrain === 'river' ? 'rivers' : r.blessing.terrain})`;
     case 'reveal': return 'Knowledge of distant lands';
   }
 }
@@ -454,7 +489,7 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   if (!q) return null;
   countMonth(s, player, activeTask(s, p)!);
   const { value, target } = progress(s, player, activeTask(s, p)!);
-  if (value < target) {
+  if (value < target && !(q.final && heldLongEnough(s, player))) {
     nag(s, player, q);
     if (seeks(s, p, 'monasteries')) showMonasteries(s, player, target - value);
     // Seats fall and are moved: when no known place is a rival's capital any more, the god shows another.
@@ -464,6 +499,8 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   p.quest.active = null;
   p.quest.baseline = {};
   delete p.quest.goal;
+  delete p.quest.way;
+  delete p.quest.held;
   freshStart(p);
   p.quest.completed.push(q.id);
   p.quest.justCompleted.push(q.id);

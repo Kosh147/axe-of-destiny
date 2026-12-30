@@ -3,7 +3,7 @@
 
 import { TEMPERS } from '../content/rivals';
 import {
-  attitude, changeAttitude, declareWar, executeHostage, giftDaughter, holdsHostage, lowerTrade, makePeace, maxTrade,
+  attitude, changeAttitude, declareWar, executeHostage, giftDaughter, giftGold, holdsHostage, lowerTrade, makePeace, maxTrade,
   raiseTrade, relation, strength, TRADE_MULT, tradeLevel,
 } from './diplomacy';
 import { changeGlory, standingOf } from './glory';
@@ -21,11 +21,16 @@ export function itemsOwned(s: GameState, p: number): Item[] {
   return s.items.filter((it) => it.holder !== null ? mine.has(it.holder) : settlementAt(s, it.x, it.y)?.owner === p);
 }
 
+/** The quarters of the world, as maps are cut up for barter. */
+export const MAP_PARTS = ['the north-west', 'the north-east', 'the south-west', 'the south-east'] as const;
+const inPart = (s: GameState, i: number, part?: number): boolean =>
+  part === undefined || (Math.floor(i / s.width) >= s.height / 2 ? 2 : 0) + (i % s.width >= s.width / 2 ? 1 : 0) === part;
+
 /** Tiles that `from` has seen and `to` has not. */
-export function newLand(s: GameState, from: number, to: number): number {
+export function newLand(s: GameState, from: number, to: number, part?: number): number {
   const a = s.players[from].explored, b = s.players[to].explored;
   let n = 0;
-  for (let i = 0; i < a.length; i++) if (a[i] && !b[i]) n++;
+  for (let i = 0; i < a.length; i++) if (a[i] && !b[i] && inPart(s, i, part)) n++;
   return n;
 }
 
@@ -43,7 +48,7 @@ function termProblem(s: GameState, giver: number, taker: number, t: Term): strin
     case 'gold': return t.n > 0 && t.n <= g.gold ? null : `${who} does not have that much gold.`;
     case 'item': return itemsOwned(s, giver).some((it) => it.id === t.id) ? hall(s, taker) ? null : `${s.players[taker].name} has no hall to receive it.` : `${who} no longer has that treasure.`;
     case 'anyItem': return leastOf(s, giver) ? hall(s, taker) ? null : `${s.players[taker].name} has no hall to receive it.` : `${who} has no magic to give.`;
-    case 'map': return newLand(s, giver, taker) ? null : `${who} knows no land that ${s.players[taker].name} has not seen.`;
+    case 'map': return newLand(s, giver, taker, t.part) ? null : `${who} knows no land that ${s.players[taker].name} has not seen.`;
     case 'daughter': return g.daughters > 0 ? null : `${who} has no unwed daughter.`;
     case 'war': {
       const o = s.players[t.on];
@@ -91,7 +96,7 @@ function worth(s: GameState, ai: number, other: number, t: Term, gives: boolean)
     case 'gold': return t.n;
     case 'item': { const it = s.items.find((x) => x.id === t.id); return it ? itemWorth(it) * (gives ? 1.6 : 1) : 0; }
     case 'anyItem': { const it = leastOf(s, from); return it ? itemWorth(it) * (gives ? 1.6 : 0.8) : 0; }
-    case 'map': { const n = newLand(s, from, gives ? other : ai); return gives ? 15 + Math.min(200, n * 0.3) : Math.min(150, n * 0.2); }
+    case 'map': { const n = newLand(s, from, gives ? other : ai, t.part); return gives ? 15 + Math.min(200, n * 0.3) : Math.min(150, n * 0.2); }
     case 'daughter': return gives ? 90 : 50 + s.players[from].gold * 0.1;
     case 'war': {
       const ratio = strength(s, t.on) / Math.max(1, strength(s, ai));
@@ -151,7 +156,10 @@ function hand(s: GameState, from: number, to: number, t: Term): void {
       tell(s, to, `${it.name}, from ${f.name}, now lies in the hall of ${h.name}.`);
       break;
     }
-    case 'map': f.explored.forEach((v, i) => { if (v) r.explored[i] = 1; }); tell(s, to, `The maps of ${f.name} are yours: you now know every land they have seen.`); break;
+    case 'map':
+      f.explored.forEach((v, i) => { if (v && inPart(s, i, t.part)) r.explored[i] = 1; });
+      tell(s, to, t.part === undefined ? `The maps of ${f.name} are yours: you now know every land they have seen.` : `A map from ${f.name} is yours: you now know what they have seen of ${MAP_PARTS[t.part]}.`);
+      break;
     case 'daughter': giftDaughter(s, from, to); break;
     case 'war': declareWar(s, from, t.on); break;
   }
@@ -220,6 +228,33 @@ export function answerDeal(s: GameState, id: number, accept: boolean): string | 
     : p.deal.threat ? (accept ? `${who} yielded to your ultimatum.` : `${who} refused your ultimatum, and you kept your word.`)
       : accept ? `${who} agreed to your deal.` : `${who} refused your deal.`);
   return problem;
+}
+
+// ─── Words ─────────────────────────────────────────────────────────────────
+
+/** Months before the same chieftain listens to idle threats again. */
+export const BOAST_REST = 6;
+
+/** Nothing is asked and nothing is done: a messenger is rude on your behalf. Those who fear you keep the peace a little
+ * longer; the others laugh, and like you less. */
+export function threatenIdly(s: GameState, from: number, to: number, words: string): string {
+  const key = `boast:${from}:${to}`, last = s.diplomacy.ultimatums?.[key], pt = s.players[to];
+  if (last !== undefined && s.turn - last < BOAST_REST) return 'They have not stopped laughing at the last one yet.';
+  (s.diplomacy.ultimatums ??= {})[key] = s.turn;
+  if (pt.kind !== 'ai') { tell(s, to, `A messenger from ${s.players[from].name}: \u201c${words}\u201d`); return `Your messenger sails to ${pt.name}.`; }
+  const afraid = strength(s, from) > strength(s, to) * 1.3;
+  changeAttitude(s, to, from, afraid ? -2 : -6);
+  if (afraid && pt.mind) pt.mind.truce[from] = Math.max(pt.mind.truce[from] ?? 0, s.turn + 4);
+  return afraid ? `${pt.name} swallows, and says that nobody was thinking of war.` : `${pt.name} laughs until the messenger laughs too.`;
+}
+
+/** A letter to one who plays at the same table, with silver in it or without. */
+export function sendLetter(s: GameState, from: number, to: number, words: string, gold = 0): string | null {
+  const text = words.replace(/[\u201c\u201d"<>]/g, '’').replace(/\s+/g, ' ').trim().slice(0, 240);
+  if (!text) return 'The letter is empty.';
+  if (gold > 0) { const e = giftGold(s, from, to, gold); if (e) return e; }
+  tell(s, to, `A letter from ${s.players[from].name}: \u201c${text}\u201d`);
+  return null;
 }
 
 /** Now and then a computer chieftain has a bargain in mind for a human neighbour. */

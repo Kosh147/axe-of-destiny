@@ -9,6 +9,7 @@ import { landTable } from '../lands';
 import { SLAVIC_LANDS } from './lands';
 import type { EuropeTown } from '../../core/europe';
 import type { Mod } from '../../core/mods';
+import { heroNamesOf } from '../heroNames';
 import { SLAVIC_HOMES, slavicQuests } from './quests';
 import * as texts from './texts';
 
@@ -38,8 +39,10 @@ const europeTowns = (base: EuropeTown[]): EuropeTown[] => {
 export const SLAVIC: Mod = {
   id: 'slavic',
   name: 'Slavic tale',
-  blurb: 'Perun and Veles, Baba Yaga and Koschei: the gods, spirits and bogatyrs of the Slavs. The rules are those of the Northern saga.',
+  blurb: 'Perun and Veles, Baba Yaga and Koschei: the gods, spirits and bogatyrs of the Slavs, with boats on the rivers and tribute gathered in the snow.',
   tables: {
+    rules: { special: 'tribute' },
+    heroNames: heroNamesOf('slavic'),
     paths: [
       { id: 'aesir', name: 'Polyane', title: 'Path of Men', color: 0xc8382e },
       { id: 'vanir', name: 'Lesoviki', title: 'Path of the Forest', color: 0x2fa35c },

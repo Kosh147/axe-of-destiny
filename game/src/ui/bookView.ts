@@ -3,7 +3,7 @@
 
 import { LAND_OPENINGS } from '../content/lands';
 import { PATH_LORE } from '../content/lore';
-import { MEETINGS } from '../content/meetings';
+import { tellingOf } from '../content/chains';
 import { QUEST_BY_ID } from '../content/quests';
 import { ENCOUNTERS, type EncounterKind } from '../core/encounters';
 import { taleOf } from '../core/quests';
@@ -39,7 +39,7 @@ export const landHead = (s: GameState, r: Region, chapter: number): string =>
 function entry(s: GameState, q: Page, date: (turn: number) => string): string {
   const when = `<span class="when muted small">${esc(date(q.turn))}</span>`;
   if (q.k === 'meeting') {
-    const m = MEETINGS[q.id], o = m?.options[q.option];
+    const m = tellingOf(q.id), o = m?.options[q.option];
     return !m || !o ? '' : `<h3>${esc(m.title)}</h3>${when}<p>${esc(m.text)}</p><p><i class="choice-made">${esc(o.label)}</i>. <span>${esc(o.outcomes[q.outcome]?.text ?? '')}</span></p>`;
   }
   if (q.k === 'beast') {

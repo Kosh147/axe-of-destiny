@@ -23,10 +23,12 @@ export interface MeetingEffects {
   land?: number;
   /** The way to the nearest den nobody has found is told. */
   den?: true;
+  /** One of the common warriors becomes a hero (core/heroes.ts). */
+  rise?: true;
   /** It comes to blows. */
   fight?: EncounterKind;
 }
-export interface MeetingOutcome { weight?: number; text: string; effects?: MeetingEffects }
+export interface MeetingOutcome { weight?: number; text: string; effects?: MeetingEffects; /** The part of a tale that follows (content/chains.ts). */ next?: string }
 export interface MeetingOption {
   label: string;
   hint: string;
@@ -244,6 +246,26 @@ export const MEETINGS: Record<string, MeetingDef> = moddable('meetings', {
         { weight: 1, text: 'They set off north with him, and it takes until evening to catch up.', effects: { slow: 'half' } }] },
       { label: 'Sell them to the first merchant', hint: 'gold', outcomes: [{ text: 'He pays at once, and puts them on. You can hear him asking them to stop for quite a long time.', effects: { gold: 80 } }] },
       { label: 'Turn them to the south', hint: 'nothing', outcomes: [{ text: 'They think about it. Then they stroll off to the south, like somebody who has all the time in the world.' }] },
+    ],
+  },
+  ford: {
+    title: 'The champion at the ford', sign: 'One man stands in the middle of the way', scene: 'raid', terrain: ['forest', 'hills', 'tundra', 'mountains'],
+    text: 'He has beaten nineteen heroes, he says, and heroes bore him by now. He will fight only somebody nobody has ever heard of. He yawns, and leans on an axe as tall as himself.',
+    options: [
+      { label: 'Send the best of your common warriors', hint: 'somebody may rise, or be hurt', outcomes: [
+        { weight: 3, text: 'It is over so quickly that he asks for it to be shown to him again. Then he hands over his axe and his place in the songs, and walks home, whistling. The others make room at the fire for the one who won.', effects: { rise: true } },
+        { weight: 2, text: 'Your warrior lands on his back in the water, nineteen times. “Not bad,” says the champion, and helps him up. “Come again when you have practised.”', effects: { hurt: 1, glory: 1, slow: 'half' } }] },
+      { label: 'Send the hero, whatever he says', hero: true, hint: 'glory, and wounds', outcomes: [{ text: '“Twenty,” sighs the champion, and is mistaken.', effects: { glory: 5, hurt: 2 } }] },
+      { label: 'Wade across farther down', hint: 'a slower march', outcomes: [{ text: 'He watches you with his boots dry. “Many do that,” he calls.', effects: { slow: 'half' } }] },
+    ],
+  },
+  // Not on the map: it follows a fight in the wild, now and then (core/heroes.ts).
+  stoodOut: {
+    title: 'Somebody stood out', sign: 'The others are talking about one of your warriors', scene: 'quest', terrain: [],
+    text: 'When the line broke, one of the common warriors stepped into the gap and stayed there, and the others came back to him one after another. Nobody had given an order. Now they sit round the fire and are careful not to look at him.',
+    options: [
+      { label: 'Let him lead', hint: 'a warrior becomes a hero', outcomes: [{ text: 'He says that there must be some mistake. Then he gets up and sees to the watch, and there is no mistake.', effects: { rise: true } }] },
+      { label: 'Give him silver and a seat by the fire', cost: 30, hint: 'glory', outcomes: [{ text: 'He is glad that it has ended like this. He buys a cow with it, and calls it after you.', effects: { glory: 4 } }] },
     ],
   },
 });

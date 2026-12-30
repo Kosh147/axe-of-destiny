@@ -36,7 +36,7 @@ It is a fan project inspired by *Hammer of the Gods* (1994), with its own code, 
 
 ## Two rulesets, four worlds
 
-**Classic** is kept close to the original game: castles, roads, monster dens, walls with open gateways, and the older, plainer quests, with great cities to be brought low.
+**Classic** is kept close to the original game, by the numbers of its manual: castles, roads, monster dens, walls with open gateways, and the older, plainer quests, with great cities to be brought low.
 
 **Extended** has everything in Classic, and adds:
 
@@ -44,6 +44,8 @@ It is a fan project inspired by *Hammer of the Gods* (1994), with its own code, 
 - armour and a few traits: some warriors are better in the open, some at walls, some against arrows;
 - named mountains, woods and moors, each with a tale of its own, and a book that tells your game again;
 - meetings in the wild, monsters that leave their dens, and events that ask for a decision;
+- heroes with names of their own who learn from their victories, common warriors who rise to lead, and enemies who come back for you;
+- tales in several parts, where one choice leads to the next;
 - odder tasks from the gods: riddles, errands, feasts, gifts, months of peace, an empty purse, a hero who must win alone.
 
 Extended can be played in four worlds:
@@ -57,7 +59,7 @@ Extended can be played in four worlds:
 | **The Tale of Arna** | The Midrealm, a high fantasy at the end of a long age | Men, Elves, the Shadow, Dwarves |
 | **The Matter of Britain** | The British Isles in the year 600, with Arthur asleep under the hill | Britons, Gaels, Picts, Anglo-Saxons |
 
-Each has a map that is the same in every game. You can also play on a random world of three sizes; the same seed always makes the same one.
+Each has a rule of its own: long winters that freeze the rivers in the North, a winter round for tribute among the Slavs, a shadow that creeps over Arna, and Roman forts and sea raiders in Britain. Each has a map that is the same in every game. You can also play on a random world of three sizes; the same seed always makes the same one.
 
 ![The Matter of Britain](game/docs/screenshots/britain.jpg)
 

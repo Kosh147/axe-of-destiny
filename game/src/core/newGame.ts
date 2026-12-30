@@ -1,14 +1,16 @@
 import { GLORY_START } from './glory';
 import { startTurn } from './actions';
 import { newDiplomacy } from './diplomacy';
+import { landRoute } from './building';
 import { guardTowns } from './castles';
+import { beginSpecial } from './special';
 import { placeLairs } from './lairs';
 import { generateMap, makeNames } from './mapgen';
 import { EUROPE, europeMap } from './europe';
 import { makeRng, tileHash, type Rng } from './rng';
 import { economy, militiaTypeFor, monasteryGuard, sizeOf } from './settlement';
 import {
-  SAVE_VERSION, type GameSettings, type GameState, type MapSize, type PathId, type Player, type Point, type Settlement,
+  SAVE_VERSION, type GameSettings, type GameState, type MapSize, type PathId, type Player, type Settlement,
 } from './types';
 import { makeUnit, newId, settlementById } from './world';
 import '../mods';
@@ -41,7 +43,7 @@ export function newGame(settings: GameSettings): GameState {
   const { width, height } = europe ? EUROPE : MAP_SIZES[settings.mapSize];
   const map = europe
     ? { terrain: europe.terrain, rivers: europe.rivers, sites: europe.towns.map((t) => ({ x: t.x, y: t.y })) }
-    : generateMap(r, { width, height, ocean: 0.52, coldNorth: true });
+    : generateMap(r, { width, height, ocean: 0.52, ...settings.land, coldNorth: true });
   const names = europe ? europe.towns.map((t) => t.name) : makeNames(r, map.sites.length);
 
   const s: GameState = {
@@ -151,6 +153,7 @@ export function newGame(settings: GameSettings): GameState {
   // Monster dens in both rulesets: the original had its dragons lying on their hoards.
   placeLairs(s, r);
   raiseMountain(s);
+  beginSpecial(s);
 
   // Each chieftain knows the lands around their hall.
   for (const p of s.players) {
@@ -239,32 +242,6 @@ function fortifyAndJoin(s: GameState, r: Rng, capitals: Settlement[], classic: b
     const path = landRoute(s, a, near);
     if (path) for (const p of path) s.roads[idx(s, p.x, p.y)] = 1;
   }
-}
-
-/** Cheapest way over land between two places (mountains are hard going), or null. */
-function landRoute(s: GameState, a: Point, b: Point): Point[] | null {
-  const start = idx(s, a.x, a.y), goal = idx(s, b.x, b.y);
-  const dist = new Map<number, number>([[start, 0]]);
-  const prev = new Map<number, number>();
-  const open: [number, number][] = [[0, start]];
-  while (open.length) {
-    open.sort((p, q) => p[0] - q[0]);
-    const [d, cur] = open.shift()!;
-    if (cur === goal) break;
-    if (d > (dist.get(cur) ?? Infinity) || d > 30) continue;
-    const cx = cur % s.width, cy = Math.floor(cur / s.width);
-    for (const n of neighbors(s, cx, cy)) {
-      const ni = idx(s, n.x, n.y);
-      const t = s.terrain[ni];
-      if (t === 'ocean') continue;
-      const nd = d + (s.roads[ni] ? 0.2 : t === 'mountains' ? 3 : t === 'forest' || t === 'hills' ? 1.5 : 1);
-      if (nd < (dist.get(ni) ?? Infinity)) { dist.set(ni, nd); prev.set(ni, cur); open.push([nd, ni]); }
-    }
-  }
-  if (!prev.has(goal)) return null;
-  const out: Point[] = [];
-  for (let c = prev.get(goal)!; c !== start; c = prev.get(c)!) out.push({ x: c % s.width, y: Math.floor(c / s.width) });
-  return out;
 }
 
 // What a modification may change (see core/mods.ts).

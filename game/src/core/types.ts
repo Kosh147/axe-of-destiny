@@ -2,6 +2,7 @@
 // the whole GameState is what gets saved.
 
 import type { EncounterKind } from './encounters';
+import type { Tuning } from '../data/difficulty';
 
 export const SAVE_VERSION = 20;
 
@@ -32,7 +33,14 @@ export interface Unit {
   moves?: number;
   /** Hit points lost in battle and not yet healed: they heal at the start of the owner's next turn. */
   wounds?: number;
+  /** Extended, heroes only (core/heroes.ts): a name of his own if it is not the usual one, battles won, what he has learnt, and what he may learn now. */
+  name?: string;
+  wins?: number;
+  traits?: HeroTrait[];
+  grows?: HeroTrait[];
 }
+/** What a hero may learn (content/heroes.ts). */
+export type HeroTrait = 'strong' | 'tough' | 'path' | 'famed' | 'lucky';
 
 export interface Army {
   id: number;
@@ -81,6 +89,9 @@ export interface Settlement {
   assault?: Assault;
   /** A house of monks: rich, and better guarded the longer it has peace; it can be plundered but never ruled. */
   monastery?: boolean;
+  /** The winter in which it last paid its tribute, and whether the shadow lay on it last month (core/special.ts). */
+  tribute?: number;
+  dark?: true;
   /** Months a monastery has been left in peace: the longer, the better it is guarded. */
   peace?: number;
 }
@@ -124,7 +135,8 @@ export interface BeachedShip {
   magic?: ShipMagic;
 }
 
-export type LairKind = 'wolves' | 'barrow' | 'trollDen' | 'wyrm';
+/** 'raiders' have no den: they come over the sea, always on the march (core/special.ts). */
+export type LairKind = 'wolves' | 'barrow' | 'trollDen' | 'wyrm' | 'raiders';
 
 /** A monster lair: hostile to everyone, never moves, guards a hoard. */
 export interface Lair {
@@ -144,7 +156,7 @@ export interface Lair {
 }
 
 /** Someone or something that waits in the wild for whoever comes by (core/encounters.ts): a beast, or a tale from content/meetings.ts. */
-export interface Sight { id: number; x: number; y: number; beast?: EncounterKind; meeting?: string; until: number }
+export interface Sight { id: number; x: number; y: number; beast?: EncounterKind; meeting?: string; until: number; /** A tale that waits for this chieftain only (core/chains.ts). */ for?: number }
 
 /** Something that has happened and waits for a decision (core/events.ts). */
 export interface PendingEvent { id: string; place: number; rival: number }
@@ -178,7 +190,7 @@ export interface Item {
 }
 
 export interface Blessing {
-  terrain: TerrainId;
+  terrain: TerrainId | 'river';
   yield: 'food' | 'goods';
   name: string;
 }
@@ -211,6 +223,9 @@ export interface QuestState {
   since?: number;
   /** The quest in hand was taken before 0.39 changed its task, and keeps the old one. */
   plain?: boolean;
+  /** The other way to do the last task of all: how much of it, and for how many months it has been held (core/quests.ts). */
+  way?: number;
+  held?: number;
   /** Where the god sends you next. */
   mark?: { x: number; y: number; name: string };
   /** An attack was made this month. */
@@ -233,7 +248,8 @@ export type Term =
   | { t: 'item'; id: number }
   /** A treasure of the giver's choosing. */
   | { t: 'anyItem' }
-  | { t: 'map' }
+  /** What the giver has seen: everything, or one quarter of the world (north-west, north-east, south-west, south-east). */
+  | { t: 'map'; part?: number }
   | { t: 'daughter' }
   /** The giver declares war on this player. */
   | { t: 'war'; on: number };
@@ -308,6 +324,8 @@ export interface Player {
   /** Swords hired this month (core/actions.ts). */
   hired?: { turn: number; n: number };
   volunteers: Partial<Record<UnitType, number>>;
+  /** Classic: steps of trade this one has cut down since last month (core/diplomacy.ts). */
+  tradeCut?: number;
   /** The heroes who served at the start of this month: whoever is missing at the next has fallen. */
   heroes?: number[];
   /** 1 = explored, per tile index. */
@@ -333,6 +351,16 @@ export interface Player {
   eventsSeen?: string[];
   /** Silver lent to a merchant: when he is due, and with how much (0: never). */
   venture?: { turn: number; gold: number; place: string };
+  /** Extended (core/heroes.ts): the turn on which a common warrior last rose to lead; and the rival's hero who was left for
+   * dead, returns in the month `back` as `unit`, and will not forget it. An owner of −1: that feud is over. */
+  roseAt?: number;
+  sworn?: { name: string; owner: number; back: number; unit?: number };
+  /** Extended, for people only: the tale in hand and where it goes on, those already told, and when the last one ended (core/chains.ts). */
+  tale?: { step: string; x: number; y: number };
+  tales?: string[];
+  taleAt?: number;
+  /** The guided start: the step in hand, and what was counted when it began (core/guide.ts). */
+  guide?: { step: number; from: number };
   /** Computer chieftains only. */
   mind?: Mind;
 }
@@ -350,6 +378,12 @@ export interface GameSettings {
   goal: 'saga' | 'short';
   shortGoal: number;
   difficulty: Difficulty;
+  /** Changes to the difficulty made by the player. */
+  tuning?: Tuning;
+  /** A world drawn to order: how much of it is sea, woods and high land, as parts of one. */
+  land?: { ocean?: number; forest?: number; hills?: number };
+  /** The game has the rule that is its own, winter or what it may be (core/special.ts). Absent in games begun before 0.46. */
+  special?: true;
   /** 'core' (Classic): close to the original game. 'extended': Classic plus settlement buildings, gates and ladders. */
   rules: Rules;
   /** 'random': a new world from the seed. 'europe': the Viking-age map of Europe (fixed). */
@@ -385,6 +419,9 @@ export interface GameState {
   lairs: Lair[];
   /** Where the mountain of fire stands, in a world that has one (core/fireMountain.ts). */
   fireMountain?: { x: number; y: number };
+  /** How far the shadow reaches from it, in tiles; and the old forts not yet restored (core/special.ts). */
+  shadow?: number;
+  ruins?: { x: number; y: number }[];
   armies: Army[];
   players: Player[];
   current: number;

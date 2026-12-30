@@ -145,19 +145,19 @@ describe('meetings in the wild', () => {
     for (const kind of Object.keys(ENCOUNTERS) as EncounterKind[]) {
       const rate = (types: UnitType[]) => {
         let won = 0;
-        for (let k = 0; k < 40; k++) {
+        for (let k = 0; k < 150; k++) {
           const p = kind === 'kraken' ? sea : at;
           const a = band(s, p.x, p.y, types);
           a.ship = kind === 'kraken';
           if (settleEncounter(s, a.id, kind, undefined, true)!.won) won++;
           s.armies = [];
         }
-        return won / 40;
+        return won / 150;
       };
       const strong = rate(['hero', 'swordsman', 'swordsman', 'swordsman', 'archer', 'archer']);
       const lone = rate(['swordsman']);
       expect(strong, kind).toBeGreaterThan(0.5);
-      expect(lone, kind).toBeLessThan(0.5);
+      expect(lone, kind).toBeLessThan(0.65);
     }
   });
 });

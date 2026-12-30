@@ -12,12 +12,15 @@ import type { Diplomacy, GameState, Relation } from './types';
 import { newId } from './world';
 import { realmPower } from './items';
 import { TRADE_POWER } from '../data/powers';
+import { RULES } from '../data/rules';
 import { UNITS } from '../data/units';
 import { TEMPERS } from '../content/rivals';
 
 export const TRADE_NAMES = ['None', 'Limited', 'Partial', 'Full'] as const;
 /** Share of the two partners' combined tax income that each of them earns from trade. */
-export const TRADE_MULT = [0, 0.05, 0.1, 0.2];
+export const TRADE_MULT = RULES.tradeShare;
+/** Classic: the part of the next month's taxes lost to whoever cuts trade down by so many steps. */
+export const TRADE_FINE = [0, 0.1, 0.5, 1];
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
@@ -39,14 +42,24 @@ export const attitude = (s: GameState, ai: number, toward: number) => s.diplomac
 export const holdsHostage = (s: GameState, holder: number, of: number) =>
   s.diplomacy.hostages.some((h) => h.holder === holder && h.of === of);
 
-function setRelation(s: GameState, a: number, b: number, r: Relation): void {
-  const d = s.diplomacy;
+/** Classic: whoever ends a trade pays for it in taxes, and in good name if it was by force of arms. */
+function cutTrade(s: GameState, by: number, steps: number, byForce = false): void {
+  if (!RULES.tradeFine || steps <= 0) return;
+  const p = s.players[by];
+  p.tradeCut = (p.tradeCut ?? 0) + steps;
+  if (byForce) changeGlory(s, by, -steps * SHAME.lessTrade);
+}
+
+/** `by` is the one who wanted it so. */
+function setRelation(s: GameState, a: number, b: number, r: Relation, by?: number, byForce = false): void {
+  const d = s.diplomacy, before = d.trade[a][b];
   d.relations[a][b] = d.relations[b][a] = r;
   if (r === 'war') d.trade[a][b] = d.trade[b][a] = 0;
   if (r !== 'peace') {
     const cap = r === 'war' ? 0 : 2;
     d.trade[a][b] = d.trade[b][a] = Math.min(d.trade[a][b], cap);
   }
+  if (by !== undefined) cutTrade(s, by, before - d.trade[a][b], byForce);
   if (r !== 'war') d.declaredWar[a][b] = d.declaredWar[b][a] = -1;
 }
 
@@ -64,7 +77,7 @@ export function declareWar(s: GameState, a: number, b: number): string | null {
   if (r === 'peace') changeGlory(s, a, -SHAME.endPeace);
   // Declaring war on the one who holds your son shames you both.
   if (holdsHostage(s, b, a)) { changeGlory(s, a, -SHAME.kinWar); changeGlory(s, b, -5); }
-  setRelation(s, a, b, 'war');
+  setRelation(s, a, b, 'war', a);
   s.diplomacy.declaredWar[a][b] = s.turn;
   changeAttitude(s, b, a, -40);
   report(s, b, `${pa.name} has declared war on you!`);
@@ -79,7 +92,7 @@ export function attackWarning(s: GameState, attacker: number, owner: number | nu
   const name = s.players[owner].name, cost = (n: number) => shameOf(s.players[attacker], n);
   if (r === 'peace') return `You are at peace with ${name}. Attacking breaks the treaty (glory −${cost(SHAME.oathbreaking)}) and means war.`;
   if (r === 'neutral' && kind === 'settlement') return `Attacking ${name}’s settlement without declaring war first is treachery (glory −${cost(SHAME.treachery)}) and means war.`;
-  if (r === 'neutral') return `You are not at war with ${name}. Falling upon their warriors unannounced is shameful (glory −${cost(SHAME.ambush)}). Declare war first.`;
+  if (r === 'neutral' && RULES.ambushShame) return `You are not at war with ${name}. Falling upon their warriors unannounced is shameful (glory −${cost(SHAME.ambush)}). Declare war first.`;
   return null;
 }
 
@@ -90,19 +103,19 @@ export function onAttack(s: GameState, attacker: number, owner: number | null, k
   const pa = s.players[attacker];
   if (r === 'peace') {
     changeGlory(s, attacker, -SHAME.oathbreaking);
-    setRelation(s, attacker, owner, 'war');
+    setRelation(s, attacker, owner, 'war', attacker, true);
     s.diplomacy.declaredWar[attacker][owner] = s.turn;
     changeAttitude(s, owner, attacker, -60);
     for (const o of s.players) if (o.alive && o.id !== attacker) changeAttitude(s, o.id, attacker, -10);
     report(s, owner, `${pa.name} has broken the peace and attacked you!`);
   } else if (r === 'neutral' && kind === 'settlement') {
     changeGlory(s, attacker, -SHAME.treachery);
-    setRelation(s, attacker, owner, 'war');
+    setRelation(s, attacker, owner, 'war', attacker, true);
     s.diplomacy.declaredWar[attacker][owner] = s.turn;
     changeAttitude(s, owner, attacker, -45);
     report(s, owner, `${pa.name} has attacked you without warning. It is war!`);
   } else if (r === 'neutral') {
-    changeGlory(s, attacker, -SHAME.ambush);
+    if (RULES.ambushShame) changeGlory(s, attacker, -SHAME.ambush);
     changeAttitude(s, owner, attacker, -25);
   } else {
     changeAttitude(s, owner, attacker, -5);
@@ -148,7 +161,7 @@ export function lowerTrade(s: GameState, from: number, to: number): string | nul
   const d = s.diplomacy;
   if (d.trade[from][to] <= 0) return 'There is no trade to lower.';
   d.trade[from][to] = d.trade[to][from] = d.trade[from][to] - 1;
-  changeGlory(s, from, -SHAME.lessTrade);
+  if (RULES.tradeFine) cutTrade(s, from, 1); else changeGlory(s, from, -SHAME.lessTrade);
   changeAttitude(s, to, from, -8);
   report(s, to, `${s.players[from].name} has cut down the trade with you.`);
   return null;

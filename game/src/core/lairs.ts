@@ -27,6 +27,8 @@ export const LAIRS: Record<LairKind, LairDef> = {
   barrow:   { name: 'Barrow',      title: 'the barrow-wights', terrain: ['hills', 'tundra', 'grass'], guards: [['draugr', 4, 6]], grows: ['draugr', 12], gold: [75, 175], treasure: 0.6, weight: 3 },
   trollDen: { name: 'Troll den',   title: 'the troll den', terrain: ['hills', 'mountains', 'forest'], guards: [['troll', 3, 3], ['wolf', 1, 3]], grows: ['troll', 9], gold: [100, 200], treasure: 0.4, weight: 2 },
   wyrm:     { name: 'Wyrm’s lair', title: 'the wyrm', terrain: ['mountains', 'hills'], guards: [['wyrm', 1, 1], ['drake', 1, 2]], grows: ['drake', 4], gold: [375, 625], treasure: 1, weight: 0.7 },
+  // They never settle anywhere (no terrain is theirs).
+  raiders:  { name: 'Sea raiders', title: 'the raiders', terrain: [], guards: [], grows: ['swordsman', 0], gold: [0, 0], treasure: 0, weight: 0 },
 };
 
 /** Treasures found in lairs (artefacts and charms). */
@@ -186,6 +188,7 @@ const LORE: Record<LairKind, { names: string[]; woes: string[] }> = {
       'It ate a whole ship’s crew who went to steal from its hoard, and it still wears their rings on its claws.',
     ],
   },
+  raiders: { names: ['the raiders from over the sea'], woes: ['Nobody knows what they call themselves. They did not stay to talk.'] },
 };
 
 const pickBy = <T>(list: T[], n: number) => list[Math.abs(n) % list.length];

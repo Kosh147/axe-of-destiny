@@ -4,7 +4,7 @@ import './mods/looks';
 import { MapView } from './render/MapView';
 import { Controller } from './ui/controller';
 import { sound } from './audio/sound';
-import { icon } from './ui/art';
+import { icon, type IconName } from './ui/icons';
 import { setFigureRenderer } from './ui/figureIcons';
 import { installTooltips } from './ui/tooltip';
 import { applyTheme } from './ui/ornaments';
@@ -25,7 +25,7 @@ async function boot() {
   const tab = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
   if (tab) tab.href = `data:image/svg+xml,${encodeURIComponent(iconSvg())}`;
   // Icons on the bar buttons.
-  const ICON_FOR: Record<string, string> = { gods: 'gods', diplomacy: 'diplomacy', recruit: 'recruit', realm: 'terrain', save: 'save', load: 'load', menu: 'menu', next: 'next', moveall: 'go', news: 'scroll', end: 'end' };
+  const ICON_FOR: Record<string, IconName> = { gods: 'gods', diplomacy: 'diplomacy', recruit: 'recruit', realm: 'map', save: 'save', load: 'load', menu: 'menu', next: 'next', moveall: 'moveall', news: 'news', end: 'end' };
   document.querySelectorAll<HTMLButtonElement>('button[data-action]').forEach((b) => {
     const name = ICON_FOR[b.dataset.action ?? ''];
     if (name) b.insertAdjacentHTML('afterbegin', icon(name));

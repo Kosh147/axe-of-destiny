@@ -107,6 +107,32 @@ export function buildRoad(s: GameState, player: number, fromId: number, toId: nu
   return null;
 }
 
+/** Cheapest way over land between two places (mountains are hard going), or null. */
+export function landRoute(s: GameState, a: Point, b: Point): Point[] | null {
+  const start = idx(s, a.x, a.y), goal = idx(s, b.x, b.y);
+  const dist = new Map<number, number>([[start, 0]]);
+  const prev = new Map<number, number>();
+  const open: [number, number][] = [[0, start]];
+  while (open.length) {
+    open.sort((p, q) => p[0] - q[0]);
+    const [d, cur] = open.shift()!;
+    if (cur === goal) break;
+    if (d > (dist.get(cur) ?? Infinity) || d > 30) continue;
+    const cx = cur % s.width, cy = Math.floor(cur / s.width);
+    for (const n of neighbors(s, cx, cy)) {
+      const ni = idx(s, n.x, n.y);
+      const t = s.terrain[ni];
+      if (t === 'ocean') continue;
+      const nd = d + (s.roads[ni] ? 0.2 : t === 'mountains' ? 3 : t === 'forest' || t === 'hills' ? 1.5 : 1);
+      if (nd < (dist.get(ni) ?? Infinity)) { dist.set(ni, nd); prev.set(ni, cur); open.push([nd, ni]); }
+    }
+  }
+  if (!prev.has(goal)) return null;
+  const out: Point[] = [];
+  for (let c = prev.get(goal)!; c !== start; c = prev.get(c)!) out.push({ x: c % s.width, y: Math.floor(c / s.width) });
+  return out;
+}
+
 // ─── Castles ───────────────────────────────────────────────────────────────
 // As in the original: a road first, then a small castle, then a medium, then a large one, one step a turn.
 // The bigger the castle, the bigger its garrison and the farther it rides out.
