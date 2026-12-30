@@ -153,6 +153,32 @@ const RIVERS: Poly[] = [
   [[37.0, 39.8], [34.5, 40.8], [35.9, 41.9]], // Halys
 ];
 
+/** What the rivers above are called, in the same order. */
+const RIVER_NAMES = ['The Rhine', 'The Danube', 'The Elbe', 'The Oder', 'The Vistula', 'The Western Dvina', 'The Dnieper', 'The Don', 'The Volkhov', 'The Northern Dvina', 'The Seine', 'The Loire', 'The Garonne',
+  'The Rhone', 'The Po', 'The Ebro', 'The Tagus', 'The Guadalquivir', 'The Douro', 'The Thames', 'The Severn', 'The Shannon', 'The Tiber', 'The Glomma', 'The Dalalven', 'The Kemi', 'The Neman', 'The Halys'];
+
+/** Seas, bays and straits: a line through the water, and how far from it the name may count tiles as its own. */
+const SEAS: Range[] = [
+  { line: [[1.5, 57.5], [4.5, 54.6]], w: 1.6, name: 'The North Sea' },
+  { line: [[-4.5, 49.4], [0.3, 50.3]], w: 0.8, name: 'The Channel' },
+  { line: [[-5.5, 44.7], [-2.5, 46.0]], w: 1.4, name: 'The Bay of Biscay' },
+  { line: [[-5.2, 54.2], [-5.4, 52.4]], w: 0.8, name: 'The Irish Sea' },
+  { line: [[8.0, 57.8], [10.6, 58.3]], w: 0.7, name: 'The Skagerrak' },
+  { line: [[11.3, 57.4], [11.8, 56.3]], w: 0.6, name: 'The Kattegat' },
+  { line: [[16.6, 55.4], [19.6, 57.0], [20.2, 58.8]], w: 1.1, name: 'The Baltic Sea' },
+  { line: [[18.4, 61.0], [20.2, 63.2], [23.0, 65.2]], w: 1.2, name: 'The Gulf of Bothnia' },
+  { line: [[23.8, 59.8], [28.6, 60.0]], w: 0.5, name: 'The Gulf of Finland' },
+  { line: [[35.6, 65.4], [40.5, 65.8]], w: 0.9, name: 'The White Sea' },
+  { line: [[29.8, 43.2], [38.5, 43.0]], w: 1.3, name: 'The Black Sea' },
+  { line: [[13.2, 44.6], [18.3, 41.4]], w: 0.8, name: 'The Adriatic' },
+  { line: [[24.6, 39.6], [25.4, 36.8]], w: 1.0, name: 'The Aegean' },
+  { line: [[10.6, 40.8], [13.6, 39.4]], w: 1.3, name: 'The Tyrrhenian Sea' },
+  { line: [[-6.4, 35.9], [-4.4, 36.1]], w: 0.5, name: 'The Pillars of Hercules' },
+  { line: [[26.6, 40.3], [29.4, 41.1]], w: 0.5, name: 'The Hellespont' },
+  { line: [[30.6, 60.8], [32.3, 60.9]], w: 0.8, name: 'Ladoga' },
+  { line: [[34.9, 61.3], [35.6, 62.4]], w: 0.8, name: 'Onega' },
+];
+
 // ─── Towns of the age ─────────────────────────────────────────────────────
 
 export interface EuropeTown {
@@ -277,7 +303,7 @@ function forestBias(lon: number, lat: number): number {
 const frozen = (lat: number, _lon: number, chance: number) => lat >= 68.5 || (lat >= 66 && chance < 0.6);
 
 /** The land itself, for a modification with a world of its own. */
-const WORLD = moddable('worldMap', { mainland: MAINLAND, islands: ISLANDS, waters: WATERS, ranges: RANGES, woods: WOODS, rivers: RIVERS, forest: forestBias, frozen });
+const WORLD = moddable('worldMap', { mainland: MAINLAND, islands: ISLANDS, waters: WATERS, ranges: RANGES, woods: WOODS, rivers: RIVERS, riverNames: RIVER_NAMES, seas: SEAS, forest: forestBias, frozen });
 
 /** The ranges and woods with a name that a tile of this world lies in, the nearest first. */
 export function namedLandsAt(x: number, y: number): { name: string; wood: boolean; hills: boolean }[] {
@@ -285,8 +311,28 @@ export function namedLandsAt(x: number, y: number): { name: string; wood: boolea
   const near = (list: Range[], wood: boolean) => list.filter((r) => r.name).map((r) => ({ name: r.name!, wood, hills: !!r.hillsOnly, d: distToLine(r.line, lon, lat) / r.w })).filter((r) => r.d < 1);
   return [...near(WORLD.ranges, false), ...near(WORLD.woods, true)].sort((a, b) => a.d - b.d);
 }
+/** The sea, bay or strait of the atlas that a tile belongs to. */
+export function namedSeaAt(x: number, y: number): string | null {
+  const lat = toLat(y + 0.5), lon = toLon(x + 0.5);
+  let best: string | null = null, least = 1;
+  for (const r of WORLD.seas) { const d = distToLine(r.line, lon, lat) / r.w; if (d < least) { least = d; best = r.name!; } }
+  return best;
+}
+/** Which of the atlas's rivers these tiles are the bed of, if any: its place in the list. */
+export function namedRiver(tiles: { x: number; y: number }[], taken: Set<number>): string | null {
+  const reach = 1.3 * (EUROPE.east - EUROPE.west) / EUROPE.width;
+  let best = -1, most = 0.6;
+  WORLD.rivers.forEach((line, k) => {
+    if (taken.has(k)) return;
+    const share = tiles.filter((q) => distToLine(line, toLon(q.x + 0.5), toLat(q.y + 0.5)) < reach).length / tiles.length;
+    if (share > most) { most = share; best = k; }
+  });
+  if (best < 0 || !WORLD.riverNames[best]) return null;
+  taken.add(best);
+  return WORLD.riverNames[best];
+}
 /** Every such name, for checking translations. */
-export const namedLands = (): string[] => [...WORLD.ranges, ...WORLD.woods].flatMap((r) => (r.name ? [r.name] : []));
+export const namedLands = (): string[] => [...WORLD.ranges, ...WORLD.woods, ...WORLD.seas].flatMap((r) => (r.name ? [r.name] : [])).concat(WORLD.riverNames);
 
 export interface EuropeMap {
   terrain: TerrainId[];

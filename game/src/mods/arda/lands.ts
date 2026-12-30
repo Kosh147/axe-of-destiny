@@ -39,6 +39,8 @@ export const ARDA_LANDS: LandList = {
 
 /** The names on the map of the Midrealm. */
 export const MIDREALM: Record<string, string> = {
+  'The Andurin': 'Андурин', 'The Barleywine': 'Ячменная', 'The Greywater': 'Серая Вода', 'The Iron River': 'Железная Река', 'The Eldwash': 'Эльдвош', 'The Swift River': 'Быстрая', 'The Red Stream': 'Красный Поток', 'The Moon River': 'Лунная Река', 'The Silverbell': 'Серебряный Колокольчик', 'The South River': 'Южная Река',
+  'The Sea of Rhûl': 'Море Рул', 'Lake Evenmere': 'Озеро Вечернее', 'The Long Water': 'Долгая Вода', 'Núrlen': 'Нурлен', 'The Bay of Swans': 'Лебединый Залив', 'The Moon Gulf': 'Лунный Залив', 'The Frozen Bay': 'Замёрзший Залив', 'The Sundering Water': 'Разделяющая Вода',
   'The Cloud Mountains': 'Облачные Горы', 'The Witch’s Range': 'Ведьмин Хребет', 'The Drake Mountains': 'Драконьи Горы', 'The Hills of Iron': 'Железные Холмы', 'The Blue Peaks': 'Голубые Вершины', 'The Lower Blue Peaks': 'Нижние Голубые Вершины',
   'The White Horns': 'Белые Рога', 'The Ash Mountains': 'Пепельные Горы', 'The Shadow Wall': 'Стена Тени', 'The Black Wall': 'Чёрная Стена', 'The Northern Downs': 'Северные Увалы', 'The Windy Hills': 'Ветреные Холмы',
   'The Maze of Stone': 'Каменный Лабиринт', 'The Hill-men’s Country': 'Край Горцев', 'The Dark Hills': 'Тёмные Холмы', 'Murkwood': 'Мглистый Лес', 'The Wood of the Tree-herds': 'Лес Пастухов Деревьев', 'The Golden Wood': 'Золотой Лес',

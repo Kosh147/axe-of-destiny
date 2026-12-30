@@ -86,6 +86,26 @@ const RANGES: Range[] = [
   { line: [[-6.15, 55.05], [-6.0, 54.88]], w: 0.12, hillsOnly: true, name: 'The Glens of Antrim' },
 ];
 
+const RIVER_NAMES = ['The Thames', 'The Severn', 'The Trent', 'The Ouse', 'The Great Ouse', 'The Tyne', 'The Tweed', 'The Forth', 'The Tay', 'The Clyde', 'The Spey', 'The Ness', 'The Dee', 'The Shannon', 'The Boyne', 'The Barrow', 'The Bann'];
+
+const SEAS: Range[] = [
+  { line: [[-5.4, 54.3], [-4.0, 53.7]], w: 0.5, name: 'The Irish Sea' },
+  { line: [[0.2, 56.2], [1.2, 54.4]], w: 0.8, name: 'The North Sea' },
+  { line: [[-3.6, 50.0], [0.2, 50.45]], w: 0.35, name: 'The Narrow Sea' },
+  { line: [[-4.6, 51.35], [-3.2, 51.35]], w: 0.18, name: 'The Severn Sea' },
+  { line: [[-4.8, 52.3], [-4.4, 52.7]], w: 0.3, name: 'Cardigan Bay' },
+  { line: [[-6.1, 58.3], [-5.7, 57.7]], w: 0.3, name: 'The Minch' },
+  { line: [[-3.9, 57.75], [-2.9, 57.9]], w: 0.25, name: 'The Moray Firth' },
+  { line: [[-3.0, 56.1], [-2.2, 56.15]], w: 0.18, name: 'The Firth of Forth' },
+  { line: [[-3.6, 58.7], [-2.7, 58.7]], w: 0.14, name: 'The Pentland Firth' },
+  { line: [[-3.6, 54.75], [-3.3, 54.9]], w: 0.2, name: 'The Solway Firth' },
+  { line: [[-5.5, 55.2], [-5.7, 54.7]], w: 0.25, name: 'The Straits of Moyle' },
+  { line: [[-6.0, 52.2], [-5.6, 51.7]], w: 0.4, name: 'The Sound of Saints' },
+  { line: [[0.2, 52.95], [0.4, 53.05]], w: 0.2, name: 'The Wash' },
+  { line: [[-9.7, 53.15], [-9.1, 53.2]], w: 0.15, name: 'Galway Bay' },
+  { line: [[-6.45, 54.55], [-6.4, 54.7]], w: 0.25, name: 'Lough Neagh' },
+];
+
 const WOODS: Range[] = [
   { line: [[-0.8, 51.1], [0.8, 51.1]], w: 0.18, name: 'The Weald' },
   { line: [[-2.0, 52.4], [-1.6, 52.4]], w: 0.32, name: 'Arden' },
@@ -115,7 +135,7 @@ const RIVERS: Poly[] = [
 ];
 
 export const WORLD = {
-  ...LAND, ranges: RANGES, woods: WOODS, rivers: RIVERS,
+  ...LAND, ranges: RANGES, woods: WOODS, rivers: RIVERS, riverNames: RIVER_NAMES, seas: SEAS,
   forest: (o: number, a: number): number => {
     if (within(o, a, -0.8, 0.8, 50.95, 51.25)) return 0.8; // The Weald
     if (within(o, a, -2.2, -1.4, 52.1, 52.7)) return 0.65; // Arden

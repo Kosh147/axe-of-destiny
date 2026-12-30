@@ -874,24 +874,21 @@ export class MapView {
     this.fog.draw(s, this.viewer, explored, vis);
   }
 
+  /** A way over the map: a dot on every tile, a cross at the end. */
+  private drawWay(g: Graphics, way: { x: number; y: number; color: number }[], dot: number, cross: number, alpha: number): void {
+    way.forEach((p, i) => {
+      const cx = p.x * TILE + TILE / 2, cy = p.y * TILE + TILE / 2, color = p.color;
+      if (i === way.length - 1) g.moveTo(cx - cross, cy - cross).lineTo(cx + cross, cy + cross).moveTo(cx + cross, cy - cross).lineTo(cx - cross, cy + cross).stroke({ width: cross * 0.43, color, alpha });
+      else g.circle(cx, cy, dot).fill({ color, alpha }).stroke({ width: 1, color: 0x000000, alpha: 0.5 * alpha });
+    });
+  }
+
   private drawOverlay(s: GameState, v: ViewState): void {
     const g = this.overlayG;
     g.clear();
     if (v.hover) g.rect(v.hover.x * TILE + 1, v.hover.y * TILE + 1, TILE - 2, TILE - 2).stroke({ width: 1.5, color: 0xffffff, alpha: 0.4 });
-    for (const r of v.routes ?? []) {
-      const c = (p: Point) => [p.x * TILE + TILE / 2, p.y * TILE + TILE / 2] as const;
-      const trace = () => {
-        for (let i = 1; i < r.length; i++) {
-          const [x0, y0] = c(r[i - 1]), [x1, y1] = c(r[i]);
-          // Dashes: the middle of each step only, so the route reads as an order, not a road.
-          g.moveTo(x0 + (x1 - x0) * 0.25, y0 + (y1 - y0) * 0.25).lineTo(x0 + (x1 - x0) * 0.75, y0 + (y1 - y0) * 0.75);
-        }
-        const [ex, ey] = c(r[r.length - 1]);
-        g.moveTo(ex - 6, ey - 6).lineTo(ex + 6, ey + 6).moveTo(ex + 6, ey - 6).lineTo(ex - 6, ey + 6);
-      };
-      trace(); g.stroke({ width: 5, color: 0x1a1208, alpha: 0.55, cap: 'round' });
-      trace(); g.stroke({ width: 2.5, color: 0xffd34d, alpha: 0.9, cap: 'round' });
-    }
+    // Orders of the groups that are not selected: the same dots as for the one that is, small and yellow.
+    for (const r of v.routes ?? []) this.drawWay(g, r.slice(1).map((p) => ({ ...p, color: 0xffd34d })), 2.6, 5, 0.85);
     // Where the god sends the viewer: a flag with a letter on it.
     const mark = s.players[v.viewer].quest.mark;
     if (mark) {
@@ -901,17 +898,7 @@ export class MapView {
       g.poly([cx, cy - 20, cx + 17, cy - 20, cx + 17, cy - 9, cx, cy - 9]).fill(0xf4e6c0).stroke({ width: 1.2, color: 0x2a1a0c });
       g.moveTo(cx, cy - 20).lineTo(cx + 8.5, cy - 13.5).lineTo(cx + 17, cy - 20).stroke({ width: 1.2, color: 0xa8321e });
     }
-    if (v.path?.length) {
-      v.path.forEach((p, i) => {
-        const cx = p.x * TILE + TILE / 2, cy = p.y * TILE + TILE / 2;
-        const color = p.reach ? 0x7ee07e : 0xe86a5a;
-        if (i === v.path!.length - 1) {
-          g.moveTo(cx - 7, cy - 7).lineTo(cx + 7, cy + 7).moveTo(cx + 7, cy - 7).lineTo(cx - 7, cy + 7).stroke({ width: 3, color });
-        } else {
-          g.circle(cx, cy, 4).fill(color).stroke({ width: 1, color: 0x000000, alpha: 0.5 });
-        }
-      });
-    }
+    if (v.path?.length) this.drawWay(g, v.path.map((p) => ({ ...p, color: p.reach ? 0x7ee07e : 0xe86a5a })), 4, 7, 1);
     const sg = this.selectG;
     sg.clear();
     const a = s.armies.find((o) => o.id === v.selectedArmyId);

@@ -54,6 +54,17 @@ export const WORLD = {
     { line: at([[26, 20.5], [26.4, 23]]), w: wide(1.8), name: 'The Wood That Walks' },
     { line: at([[35, 18], [39.5, 18]]), w: wide(2.3), name: 'The Trolls’ Wood' },
   ],
+  riverNames: ['The Andurin', 'The Barleywine', 'The Greywater', 'The Iron River', 'The Eldwash', 'The Swift River', 'The Red Stream', 'The Moon River', 'The Silverbell', 'The South River'],
+  seas: [
+    { line: at([[83, 29], [90, 29]]), w: wide(3), name: 'The Sea of Rhûl' },
+    { line: at([[18, 12.5], [21, 12.5]]), w: wide(1.8), name: 'Lake Evenmere' },
+    { line: at([[68.5, 15.5], [68.5, 18.5]]), w: wide(1.5), name: 'The Long Water' },
+    { line: at([[80, 51.5], [85, 51.5]]), w: wide(2.2), name: 'Núrlen' },
+    { line: at([[37, 57], [46, 60]]), w: wide(3), name: 'The Bay of Swans' },
+    { line: at([[4, 21.2], [9.5, 21.2]]), w: wide(1.6), name: 'The Moon Gulf' },
+    { line: at([[22, 4], [29, 2]]), w: wide(2.4), name: 'The Frozen Bay' },
+    { line: at([[4, 40], [16, 50]]), w: wide(4), name: 'The Sundering Water' },
+  ],
   rivers: [
     at([[48, 7], [49, 14], [49.5, 22], [50, 29], [55, 34], [61, 38], [64, 43], [64, 48], [61, 53], [57, 57]]), // Andurin
     at([[21, 14], [24, 18], [23, 24], [21, 30], [20, 34]]), // Brandywine

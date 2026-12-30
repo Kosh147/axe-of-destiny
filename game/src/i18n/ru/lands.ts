@@ -1,7 +1,7 @@
 // The wild lands: names, tales and the pages of the book. Keys are the English texts of content/lands.ts.
 
 import '../../content/lands';
-import type { LAND_OPENINGS, LAND_QUIET, LAND_RUMOURS, LAND_TALES, LANDS } from '../../content/lands';
+import type { LAND_OPENINGS, LAND_QUIET, LAND_RUMOURS, LAND_TALES, LANDS, WATERS } from '../../content/lands';
 import { tableOf } from '../../core/mods';
 
 type ByKind<T> = Record<keyof typeof LANDS, T>;
@@ -86,8 +86,19 @@ const OPENINGS: ByKind<string[]> = {
 const RUMOURS = ['Пастух без овец показывает посохом: дальше кто-то ждёт.', 'Впереди дым, тонкая ниточка, там, где не должно быть никакого дома.', 'Разведчики вернулись и говорят только, что вам лучше взглянуть самим.', 'Кто-то пометил камни мелом. Все знаки указывают в одну сторону.'];
 const QUIET = ['Никто не шелохнётся. Такая тишина обычно подслушивает.', 'На эту ночь есть огонь, хлеб и некого бояться.', 'Один из воинов вырезает своё имя на первом же подходящем месте и делает в нём ошибку.'];
 
+const WATER_NAMES: Record<keyof typeof WATERS, string[]> = {
+  river: ['Серебряная Нить', 'Старая Странница', 'Ворчунья', 'Река Перевозчика', 'Молочница', 'Девять Излучин', 'Засоня', 'Петляющая Сестрица', 'Мельничиха', 'Невестина Лента', 'Студёная Матушка', 'Выдрин Ручей', 'Говорунья', 'Лососья Дорога', 'Потерянный Башмак', 'Медовая'],
+  bay: ['Залив Сломанных Вёсел', 'Селёдочный Залив', 'Залив Утонувшего Колокола', 'Чаша Великана', 'Залив Доброго Утра', 'Тюлений Залив', 'Вдовья Гавань', 'Залив Потерянных Якорей', 'Янтарный Залив', 'Тихая Вода', 'Залив Небылиц', 'Залив Китовой Кости', 'Лунное Зеркало', 'Залив Чинильщика Сетей'],
+  strait: ['Игольное Ушко', 'Тесный Привет', 'Торопливый Пролив', 'Китова Глотка', 'Замочная Скважина', 'Крикливый Пролив', 'Пролив Двух Ветров', 'Кошкин Прыжок'],
+  lake: ['Русалкина Чаша', 'Ничьё Озеро', 'Спящий Глаз', 'Небесная Лужа', 'Щучье Царство', 'Бездонное'],
+};
+
 /** Names from the atlas of Europe. */
 const ATLAS: Record<string, string> = {
+  'The Rhine': 'Рейн', 'The Danube': 'Дунай', 'The Elbe': 'Эльба', 'The Oder': 'Одер', 'The Vistula': 'Висла', 'The Western Dvina': 'Западная Двина', 'The Dnieper': 'Днепр', 'The Don': 'Дон', 'The Volkhov': 'Волхов', 'The Northern Dvina': 'Северная Двина', 'The Seine': 'Сена', 'The Loire': 'Луара', 'The Garonne': 'Гаронна',
+  'The Rhone': 'Рона', 'The Po': 'По', 'The Ebro': 'Эбро', 'The Tagus': 'Тахо', 'The Guadalquivir': 'Гвадалквивир', 'The Douro': 'Дуэро', 'The Thames': 'Темза', 'The Severn': 'Северн', 'The Shannon': 'Шаннон', 'The Tiber': 'Тибр', 'The Glomma': 'Гломма', 'The Dalalven': 'Далэльвен', 'The Kemi': 'Кеми', 'The Neman': 'Неман', 'The Halys': 'Галис',
+  'The North Sea': 'Северное море', 'The Channel': 'Ла-Манш', 'The Bay of Biscay': 'Бискайский залив', 'The Irish Sea': 'Ирландское море', 'The Skagerrak': 'Скагеррак', 'The Kattegat': 'Каттегат', 'The Baltic Sea': 'Балтийское море', 'The Gulf of Bothnia': 'Ботнический залив', 'The Gulf of Finland': 'Финский залив',
+  'The White Sea': 'Белое море', 'The Black Sea': 'Чёрное море', 'The Adriatic': 'Адриатика', 'The Aegean': 'Эгейское море', 'The Tyrrhenian Sea': 'Тирренское море', 'The Pillars of Hercules': 'Геркулесовы Столпы', 'The Hellespont': 'Геллеспонт', 'Ladoga': 'Ладога', 'Onega': 'Онега',
   'The Keel': 'Киль', 'The Alps': 'Альпы', 'The Pyrenees': 'Пиренеи', 'The Cantabrian Hills': 'Кантабрийские холмы', 'The Hills of Castile': 'Кастильские холмы', 'The Snowy Range': 'Снежный хребет',
   'The Apennines': 'Апеннины', 'The Carpathians': 'Карпаты', 'The Dinaric Mountains': 'Динарские горы', 'The Haemus': 'Гем', 'The Caucasus': 'Кавказ', 'The Taurus': 'Тавр', 'The Highlands': 'Шотландское нагорье',
   'The Pennines': 'Пеннины', 'The Hills of Gwynedd': 'Холмы Гвинеда', 'The Auvergne Hills': 'Овернские холмы', 'The Ore Hills': 'Рудные холмы', 'The Atlas': 'Атлас',
@@ -104,5 +115,6 @@ export const landEntries = (): Record<string, string> => {
   return Object.fromEntries([
     ...match(flat(tableOf<typeof LANDS>('lands')), flat(NAMES)), ...match(flat(tableOf<typeof LAND_TALES>('landTales')), flat(TALES)),
     ...match(flat(tableOf<typeof LAND_OPENINGS>('landOpenings')), flat(OPENINGS)), ...match(tableOf<typeof LAND_RUMOURS>('landRumours'), RUMOURS),
+    ...match(flat(tableOf<typeof WATERS>('waters')), flat(WATER_NAMES)),
     ...match(tableOf<typeof LAND_QUIET>('landQuiet'), QUIET), ...Object.entries(ATLAS)]);
 };
