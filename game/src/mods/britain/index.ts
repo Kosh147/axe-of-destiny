@@ -4,6 +4,8 @@
 //
 // The Paths keep the ids they have in the rules: aesir (Britons), vanir (Gaels), jotnar (Picts), dvergar (Saxons).
 
+import { landTable } from '../lands';
+import { BRITAIN_LANDS } from './lands';
 import type { Mod } from '../../core/mods';
 import type { PathId, UnitType } from '../../core/types';
 import { SHEET, TOWNS, WORLD } from './map';
@@ -35,6 +37,7 @@ export const BRITAIN: Mod = {
       'May, when the cows are milked three times a day', 'June, when the sea is gentle, before midsummer', 'July, when the sea is gentle, after midsummer', 'August, the month of weeds',
       'September, the holy month', 'October, when winter begins with the full moon', 'November, the month of blood, when the cattle are slaughtered', 'December, before Yule',
     ],
+    lands: landTable(BRITAIN_LANDS),
     placeBeginnings: Object.keys(texts.PLACE_BEGINNINGS),
     placeEndings: Object.keys(texts.PLACE_ENDINGS),
     monasteries: Object.keys(texts.ABBEYS),

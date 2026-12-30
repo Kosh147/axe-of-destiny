@@ -467,6 +467,7 @@ export function checkQuest(s: GameState, player: number): QuestDef | null {
   freshStart(p);
   p.quest.completed.push(q.id);
   p.quest.justCompleted.push(q.id);
+  if (p.kind === 'human' && extendedRules(s)) (p.book ??= []).push({ turn: s.turn, k: 'quest', id: q.id });
   p.glory += gloryFor(q);
   const giver = godHome(q.god, q.path);
   for (const r of q.rewards) grant(s, player, r, giver);

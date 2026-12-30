@@ -1,6 +1,7 @@
 // Meetings on the way: spiders in the woods, giants in the mountains, a kraken in the deep, and all kinds of
 // travellers (content/meetings.ts). Extended only. Nothing springs out of thin air: they stand on the map, where a
-// band that comes near can see them, and can be sought or walked round. From beasts on land the army may slip away,
+// band that comes near can see them, and can be sought or walked round. They keep to the wild lands (core/regions.ts):
+// a band that sets foot in a new one is told of somebody farther in, and nobody waits among ploughed fields. From beasts on land the army may slip away,
 // at the price of the rest of its march; from a kraken there is nowhere to go.
 
 import { autoResolve, battleResult, createBattle, type Battle, type BattleResult, type Side } from './battle';
@@ -10,6 +11,7 @@ import { report } from './news';
 import { dropItemsOfDead, pickUpItems, raiseFallen, unitStats } from './items';
 import { hoardTreasure, lairName } from './lairs';
 import { extendedRules } from './quests';
+import { regionAt, regionsOf, wildness, type Region } from './regions';
 import { rand } from './rng';
 import { victoryDraws } from './volunteers';
 import type { Army, Difficulty, GameState, Sight, TerrainId, Unit, UnitType } from './types';
@@ -55,13 +57,13 @@ const apart = (a: { x: number; y: number }, b: { x: number; y: number }) => Math
 
 export const sightAt = (s: GameState, x: number, y: number): Sight | undefined => s.sights?.find((q) => q.x === x && q.y === y);
 
-/** Can someone be waiting here? */
+/** Can someone be waiting here? On land only in the wild: in the mountains, in woods, among hills and on the moors. */
 function wildAt(s: GameState, x: number, y: number): boolean {
   if (x < 0 || y < 0 || x >= s.width || y >= s.height) return false;
-  const here = { x, y };
-  return !lairAt(s, x, y) && !castleAt(s, x, y) && !s.settlements.some((t) => apart(t, here) < 2) && !s.armies.some((a) => apart(a, here) < 2)
+  const here = { x, y }, t = s.terrain[idx(s, x, y)];
+  return t !== 'grass' && !lairAt(s, x, y) && !castleAt(s, x, y) && !s.armies.some((a) => apart(a, here) < 2)
     && !(s.sights ?? []).some((q) => apart(q, here) < 4) && !(s.fireMountain && apart(s.fireMountain, here) < 2)
-    && (s.terrain[idx(s, x, y)] !== 'ocean' || isOpenWater(s, x, y));
+    && (t === 'ocean' ? isOpenWater(s, x, y) && !s.settlements.some((o) => apart(o, here) < 2) : wildness(s, x, y) > 0);
 }
 
 function appear(s: GameState, x: number, y: number): Sight | null {
@@ -81,13 +83,14 @@ function appear(s: GameState, x: number, y: number): Sight | null {
 export function travellersMove(s: GameState): void {
   // The original game had no such meetings, so Classic has none.
   if (!extendedRules(s)) return;
-  s.sights = (s.sights ?? []).filter((q) => q.until > s.turn && !settlementAt(s, q.x, q.y) && !castleAt(s, q.x, q.y));
+  // Where people have come to live, they do not stay.
+  s.sights = (s.sights ?? []).filter((q) => q.until > s.turn && (s.terrain[idx(s, q.x, q.y)] === 'ocean' || wildness(s, q.x, q.y) > 0));
   for (const p of s.players) {
     if (!p.alive) continue;
     const out = s.armies.filter((a) => a.owner === p.id && !a.sky && a.units.length > 1 && !settlementAt(s, a.x, a.y));
     for (const a of out) {
       const sea = s.terrain[idx(s, a.x, a.y)] === 'ocean';
-      if (rand(s) >= (sea ? 0.05 : 0.3) || s.sights.some((q) => apart(q, a) <= 5)) continue;
+      if (rand(s) >= (sea ? 0.05 : regionAt(s, a.x, a.y) ? 0.35 : 0.2) || s.sights.some((q) => apart(q, a) <= 5)) continue;
       // Ahead of them, if it is known where they are going.
       const d = a.dest ? { x: Math.sign(a.dest.x - a.x) * 2, y: Math.sign(a.dest.y - a.y) * 2 } : { x: 0, y: 0 };
       for (let k = 0; k < 12; k++) {
@@ -99,12 +102,50 @@ export function travellersMove(s: GameState): void {
       }
     }
   }
-  // Others are about their own business somewhere in the world.
-  if (s.sights.length < s.width * s.height / 160) for (let k = 0; k < 6; k++) {
-    const x = between(s, [0, s.width - 1]), y = between(s, [0, s.height - 1]);
-    if (s.terrain[idx(s, x, y)] !== 'ocean' && wildAt(s, x, y)) { appear(s, x, y); break; }
+  // Others are about their own business, somewhere in the named lands.
+  const lands = regionsOf(s);
+  if (lands.length && s.sights.length < lands.length * 0.6) for (let k = 0; k < 6; k++) {
+    const r = lands[Math.floor(rand(s) * lands.length)], i = r.tiles[Math.floor(rand(s) * r.tiles.length)], x = i % s.width, y = Math.floor(i / s.width);
+    if (wildAt(s, x, y)) { appear(s, x, y); break; }
   }
 }
+
+// ─── New lands ─────────────────────────────────────────────────────────────
+
+/** A named land that a band has just set foot in for the first time, and who is said to wait there. */
+export interface Found { region: Region; sight?: Sight }
+
+/** Is there someone deeper in when a new land is found? */
+const WAITS = 0.7;
+
+/** A player's band has taken a step: has it come into a land of which nothing has been written yet? */
+export function enterLand(s: GameState, a: Army): Found | null {
+  const p = s.players[a.owner];
+  if (!extendedRules(s) || p.kind !== 'human') return null;
+  const region = regionAt(s, a.x, a.y);
+  if (!region || p.lands?.includes(region.id) || wildness(s, a.x, a.y) <= 0) return null;
+  (p.lands ??= []).push(region.id);
+  (p.book ??= []).push({ turn: s.turn, k: 'land', id: region.id });
+  // From the first height one sees the country around.
+  for (const t of disc(s, a.x, a.y, 3)) p.explored[idx(s, t.x, t.y)] = 1;
+  const found: Found = { region };
+  // Someone is there already, or turns up: a few steps farther in, the wilder the better.
+  const near = (q: { x: number; y: number }) => apart(q, a) >= 2 && apart(q, a) <= 7;
+  const tiles = region.tiles.map((i) => ({ x: i % s.width, y: Math.floor(i / s.width) })).filter(near);
+  found.sight = s.sights?.find((q) => near(q) && regionAt(s, q.x, q.y) === region);
+  if (!found.sight && rand(s) < WAITS) {
+    const at = tiles.filter((q) => wildAt(s, q.x, q.y)).map((q) => ({ ...q, w: Math.min(4, wildness(s, q.x, q.y)) + rand(s) * 2 })).sort((m, n) => n.w - m.w)[0];
+    if (at) found.sight = appear(s, at.x, at.y) ?? undefined;
+  }
+  if (found.sight) for (const t of disc(s, found.sight.x, found.sight.y, 1)) p.explored[idx(s, t.x, t.y)] = 1;
+  return found;
+}
+
+/** Something for the player's book. */
+const write = (s: GameState, a: Army, page: { k: 'meeting'; id: string; option: number; outcome: number } | { k: 'beast'; id: string; won: boolean }): void => {
+  const p = s.players[a.owner], land = regionAt(s, a.x, a.y)?.id;
+  if (p.kind === 'human') (p.book ??= []).push({ turn: s.turn, ...page, ...(land === undefined ? {} : { land }) });
+};
 
 /** The army has just stepped onto its tile: is someone waiting there? They will not be there a second time. */
 export function meetAt(s: GameState, a: Army): Sight | null {
@@ -142,6 +183,7 @@ export function finishEncounter(s: GameState, armyId: number, kind: EncounterKin
   const a = armyById(s, armyId);
   if (!a) return lost;
   const def = ENCOUNTERS[kind], p = s.players[a.owner];
+  write(s, a, { k: 'beast', id: kind, won: r.attackerWon });
   const say = (msg: string) => report(s, a.owner, msg, a);
   dropItemsOfDead(s, new Set(a.units.map((u) => u.id).filter((id) => !r.survivors.has(id))), a.x, a.y);
   const fallen = a.units.filter((u) => !r.survivors.has(u.id));
@@ -196,6 +238,7 @@ export function answerMeeting(s: GameState, armyId: number, meeting: string, opt
   let roll = rand(s) * o.outcomes.reduce((n, r) => n + (r.weight ?? 1), 0);
   const out = o.outcomes.find((r) => (roll -= r.weight ?? 1) < 0) ?? o.outcomes[o.outcomes.length - 1];
   const f = out.effects ?? {};
+  write(s, a, { k: 'meeting', id: meeting, option, outcome: o.outcomes.indexOf(out) });
   const changes = [...(cost ? [`−${cost} gold`] : []), ...befall(s, a, f)];
   report(s, a.owner, `On the way: ${MEETINGS[meeting].title}${changes.length ? ` (${changes.join('; ')})` : ''}.`, a);
   return { text: out.text, changes, fight: f.fight };

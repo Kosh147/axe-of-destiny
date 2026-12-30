@@ -13,7 +13,7 @@ import { BUILDINGS, build, buildCastle, buildRoad, cannotBuild, cannotBuildCastl
 import { answerDeal, dealIdea, dealScore, sendDeal } from './deals';
 import { answerProposal, aiAccepts, declareWar, demandTribute, propose, relation, strength, tradeLevel, tributeOf } from './diplomacy';
 import { idx, neighbors } from './grid';
-import { takeFromHall, unitStats } from './items';
+import { bearers, itemsOf, takeFromHall, unitStats } from './items';
 import { reachOf, type PathStep, type Reach } from './path';
 import { activeQuest, activeTask, objectiveOf, availableQuests, chooseQuest, giveDaughter, makeOffering, optionalQuest, progress } from './quests';
 import type { BattleResult } from './battle';
@@ -451,7 +451,7 @@ function savings(s: GameState, me: number, base: number): number {
 
 // ─── Armies ────────────────────────────────────────────────────────────────
 
-interface Plan { path: PathStep[]; goal: 'attack' | 'storm' | 'gather' | 'colonize' | 'explore' | 'home' | 'castle' }
+interface Plan { path: PathStep[]; goal: 'attack' | 'storm' | 'gather' | 'colonize' | 'explore' | 'home' | 'castle' | 'fetch' }
 
 /** One decision for one army. Returns false when the army is finished for the turn. */
 function* armyStep(s: GameState, me: number, id: number, c: Campaign): Generator<AiBeat, boolean, BattleResult | undefined> {
@@ -659,6 +659,16 @@ function choosePlan(s: GameState, me: number, a: Army, c: Campaign): Plan | null
     if (!ex[idx(s, l.x, l.y)]) continue;
     const value = l.gold + (l.treasure ? (o?.type === 'artefacts' ? 300 : 100) : 0) + (stat === 'lairsCleared' ? 250 : stat === 'battlesWon' ? 60 : 0) + (l.roams && nearTown(l, 7) ? 130 : 0);
     weigh(l.x, l.y, value, care * (stat === 'lairsCleared' ? 1 : 1.15));
+  }
+  // Treasures lying where a hero fell, or in an emptied den: for a band with someone who can bear them.
+  const hands = bearers(a);
+  if (hands.length) for (const it of s.items) {
+    if (it.holder !== null || !ex[idx(s, it.x, it.y)] || (it.x === a.x && it.y === a.y) || townAt(s, it.x, it.y) || hostileAt(s, me, it.x, it.y)) continue;
+    const cost = costTo(it);
+    if (!isFinite(cost) || c.sent.has(idx(s, it.x, it.y)) || !hands.some((h) => !itemsOf(s, h).some((q) => q.slot === it.slot))) continue;
+    const value = (it.artefact ? (o?.type === 'artefacts' ? 450 : 260) : 120) + 12 * ((it.melee ?? 0) + (it.missile ?? 0) + (it.hp ?? 0) + (it.strikes ?? 0) * 2) + (it.power ? 40 : 0) + (it.charges ?? 0) * 8;
+    // Within a month's march nothing else is so easily won.
+    list.push({ x: it.x, y: it.y, score: (value * (cost <= maxMoves(a) ? 1.5 : 1)) / (6 + cost), goal: 'fetch' });
   }
   // Castles: a bounty, and an end to their sallies.
   for (const k of s.castles) {

@@ -287,6 +287,14 @@ export interface Mind {
   wantShip?: boolean;
 }
 
+/** A page of the player's book. Only what is needed to tell it again: the words stand in the content files. */
+export type Page = { turn: number } & (
+  | { k: 'land'; id: number }
+  | { k: 'meeting'; id: string; option: number; outcome: number; land?: number }
+  | { k: 'beast'; id: string; won: boolean; land?: number }
+  | { k: 'quest'; id: string }
+);
+
 export interface Player {
   id: number;
   name: string;
@@ -315,6 +323,10 @@ export interface Player {
   glory: number;
   /** The news of the last months, newest first, to be read again. Kept for people only. */
   news?: { turn: number; lines: string[] }[];
+  /** Extended, for people only: the named lands their bands have set foot in (core/regions.ts). */
+  lands?: number[];
+  /** Extended, for people only: the pages of their book, oldest first. */
+  book?: Page[];
   /** Extended: the event that waits for an answer, when the last one came, and the last few, so that none returns too soon. */
   event?: PendingEvent;
   eventAt?: number;

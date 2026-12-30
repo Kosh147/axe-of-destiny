@@ -5,6 +5,8 @@
 // The four Paths keep the ids they have in the rules: aesir (men), vanir (the forest folk),
 // jotnar (Nav, the dead) and dvergar (the Chud under the mountains).
 
+import { landTable } from '../lands';
+import { SLAVIC_LANDS } from './lands';
 import type { EuropeTown } from '../../core/europe';
 import type { Mod } from '../../core/mods';
 import { SLAVIC_HOMES, slavicQuests } from './quests';
@@ -55,6 +57,7 @@ export const SLAVIC: Mod = {
       'September, when the stags roar', 'October, the fall of the leaves',
       'November, when the mud freezes into clods', 'December, the month of cold',
     ],
+    lands: landTable(SLAVIC_LANDS),
     placeBeginnings: Object.keys(texts.PLACE_BEGINNINGS),
     placeEndings: Object.keys(texts.PLACE_ENDINGS),
     monasteries: ['Ohrid', 'Preslav', 'Zobor', 'Nin', 'Sazava', 'Korsun', 'Athos', 'Rila', 'Mesembria', 'Patleina', 'Bachkovo', 'Studion'],

@@ -9,7 +9,7 @@ import { idx, neighbors } from './grid';
 import { CASTLE_ARMS, CASTLE_BOUNTY, castleName, castleWall, repairGarrisons, seizeCastle } from './building';
 import { sallies, type SallyBeat } from './castles';
 import { captureShip, joinShips, seizeShipsAt } from './ships';
-import { meetAt, travellersMove, type EncounterKind } from './encounters';
+import { enterLand, meetAt, travellersMove, type EncounterKind, type Found } from './encounters';
 import { rollEvent } from './events';
 import { linkedTowns, linkGain } from './links';
 import { gainVolunteers, victoryDraws } from './volunteers';
@@ -42,7 +42,8 @@ export const recruitableFor = (s: GameState, player: number): UnitType[] =>
 
 // ─── Movement ──────────────────────────────────────────────────────────────
 
-export type MoveResult =
+/** What a march came to. `found`: the named lands that were set foot in for the first time. */
+export type MoveResult = { found?: Found[] } & (
   | { kind: 'moved'; steps: number; armyId: number; arrived: boolean }
   /** A sea serpent rose beside the ship in open water: it must be fought (see sea.ts). */
   | { kind: 'serpent'; steps: number; armyId: number }
@@ -50,10 +51,15 @@ export type MoveResult =
   | { kind: 'encounter'; steps: number; armyId: number; foe: EncounterKind }
   /** Someone stands on the way and has something to say (see content/meetings.ts). */
   | { kind: 'meeting'; steps: number; armyId: number; meeting: string }
-  | { kind: 'attack'; steps: number; armyId: number; x: number; y: number };
+  | { kind: 'attack'; steps: number; armyId: number; x: number; y: number });
 
 /** Walk along a path as far as movement points allow. Stops before a hostile tile and reports it. */
 export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveResult {
+  const found: Found[] = [], r = march(s, armyId, path, found);
+  return found.length ? { ...r, found } : r;
+}
+
+function march(s: GameState, armyId: number, path: PathStep[], found: Found[]): MoveResult {
   const a = armyById(s, armyId);
   if (!a || !path.length) return { kind: 'moved', steps: 0, armyId, arrived: false };
   const goal = path[path.length - 1];
@@ -91,6 +97,8 @@ export function moveArmy(s: GameState, armyId: number, path: PathStep[]): MoveRe
     spendMoves(a, cost);
     steps++;
     reveal(s, a.owner);
+    const land = enterLand(s, a);
+    if (land) found.push(land);
     seizeCastle(s, a);
     seizeShipsAt(s, a);
     if (a.ship && isOpenWater(s, a.x, a.y)) {

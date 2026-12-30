@@ -2,7 +2,7 @@
 // latitude. The sheet is taller than it is wide, so that a tile is as long as it is broad: some thirteen kilometres.
 // Towns stand where they stood, under names of the time where these are known.
 
-import type { EuropeTown } from '../../core/europe';
+import type { EuropeTown, Range } from '../../core/europe';
 import type { PathId } from '../../core/types';
 
 type Poly = [number, number][];
@@ -62,28 +62,36 @@ const LAND = {
   ] as Poly[],
 };
 
-const RANGES: { line: Poly; w: number; hillsOnly?: boolean }[] = [
-  { line: [[-5.0, 56.72], [-4.1, 56.85], [-3.4, 57.05]], w: 0.34 }, // The Grampians
-  { line: [[-5.3, 57.1], [-5.2, 57.7], [-4.8, 58.3]], w: 0.3 }, // The north-western Highlands
-  { line: [[-4.95, 56.3], [-4.3, 56.42]], w: 0.22 },
-  { line: [[-4.6, 55.2], [-3.0, 55.45]], w: 0.24, hillsOnly: true }, // The Southern Uplands
-  { line: [[-2.6, 55.3], [-2.1, 55.45]], w: 0.18, hillsOnly: true }, // The Cheviots
-  { line: [[-3.25, 54.45], [-2.95, 54.55]], w: 0.22 }, // The Lakes
-  { line: [[-2.4, 54.8], [-2.15, 54.2], [-1.9, 53.35]], w: 0.24, hillsOnly: true }, // The Pennines
-  { line: [[-4.0, 53.08], [-3.7, 52.75]], w: 0.28 }, // Snowdonia
-  { line: [[-3.7, 52.7], [-3.5, 51.9]], w: 0.28, hillsOnly: true }, // The Cambrian mountains
-  { line: [[-4.05, 50.6], [-3.9, 50.68]], w: 0.18, hillsOnly: true }, // Dartmoor
-  { line: [[-3.7, 51.14], [-3.4, 51.14]], w: 0.1, hillsOnly: true }, // Exmoor
-  { line: [[-1.2, 54.4], [-0.8, 54.38]], w: 0.15, hillsOnly: true }, // The moors above Whitby
-  { line: [[-1.0, 50.95], [0.0, 50.88]], w: 0.08, hillsOnly: true }, // The South Downs
-  { line: [[-2.2, 51.6], [-1.7, 52.0]], w: 0.1, hillsOnly: true }, // The Cotswolds
-  { line: [[-9.95, 51.97], [-9.4, 51.95]], w: 0.2 }, // Kerry
-  { line: [[-6.38, 53.15], [-6.4, 52.85]], w: 0.18 }, // Wicklow
-  { line: [[-9.8, 53.52], [-9.55, 53.75]], w: 0.2 }, // Connemara
-  { line: [[-8.1, 54.92], [-7.9, 55.05]], w: 0.2 }, // Donegal
-  { line: [[-6.1, 54.18], [-5.95, 54.2]], w: 0.14 }, // The Mournes
-  { line: [[-8.2, 52.38], [-7.7, 52.36]], w: 0.14, hillsOnly: true }, // The Galtees
-  { line: [[-6.15, 55.05], [-6.0, 54.88]], w: 0.12, hillsOnly: true }, // Antrim
+const RANGES: Range[] = [
+  { line: [[-5.0, 56.72], [-4.1, 56.85], [-3.4, 57.05]], w: 0.34, name: 'The Grampians' },
+  { line: [[-5.3, 57.1], [-5.2, 57.7], [-4.8, 58.3]], w: 0.3, name: 'The Wild Highlands' },
+  { line: [[-4.95, 56.3], [-4.3, 56.42]], w: 0.22, name: 'The Hills of Argyll' },
+  { line: [[-4.6, 55.2], [-3.0, 55.45]], w: 0.24, hillsOnly: true, name: 'The Southern Uplands' },
+  { line: [[-2.6, 55.3], [-2.1, 55.45]], w: 0.18, hillsOnly: true, name: 'The Cheviots' },
+  { line: [[-3.25, 54.45], [-2.95, 54.55]], w: 0.22, name: 'The Fells' },
+  { line: [[-2.4, 54.8], [-2.15, 54.2], [-1.9, 53.35]], w: 0.24, hillsOnly: true, name: 'The Pennines' },
+  { line: [[-4.0, 53.08], [-3.7, 52.75]], w: 0.28, name: 'Eryri' },
+  { line: [[-3.7, 52.7], [-3.5, 51.9]], w: 0.28, hillsOnly: true, name: 'The Cambrian Mountains' },
+  { line: [[-4.05, 50.6], [-3.9, 50.68]], w: 0.18, hillsOnly: true, name: 'Dartmoor' },
+  { line: [[-3.7, 51.14], [-3.4, 51.14]], w: 0.1, hillsOnly: true, name: 'Exmoor' },
+  { line: [[-1.2, 54.4], [-0.8, 54.38]], w: 0.15, hillsOnly: true, name: 'The Whitby Moors' },
+  { line: [[-1.0, 50.95], [0.0, 50.88]], w: 0.08, hillsOnly: true, name: 'The South Downs' },
+  { line: [[-2.2, 51.6], [-1.7, 52.0]], w: 0.1, hillsOnly: true, name: 'The Cotswolds' },
+  { line: [[-9.95, 51.97], [-9.4, 51.95]], w: 0.2, name: 'The Reeks of Kerry' },
+  { line: [[-6.38, 53.15], [-6.4, 52.85]], w: 0.18, name: 'The Wicklow Mountains' },
+  { line: [[-9.8, 53.52], [-9.55, 53.75]], w: 0.2, name: 'The Twelve Bens' },
+  { line: [[-8.1, 54.92], [-7.9, 55.05]], w: 0.2, name: 'The Blue Stacks' },
+  { line: [[-6.1, 54.18], [-5.95, 54.2]], w: 0.14, name: 'The Mournes' },
+  { line: [[-8.2, 52.38], [-7.7, 52.36]], w: 0.14, hillsOnly: true, name: 'The Galtees' },
+  { line: [[-6.15, 55.05], [-6.0, 54.88]], w: 0.12, hillsOnly: true, name: 'The Glens of Antrim' },
+];
+
+const WOODS: Range[] = [
+  { line: [[-0.8, 51.1], [0.8, 51.1]], w: 0.18, name: 'The Weald' },
+  { line: [[-2.0, 52.4], [-1.6, 52.4]], w: 0.32, name: 'Arden' },
+  { line: [[-1.2, 53.05], [-1.1, 53.45]], w: 0.3, name: 'Sherwood' },
+  { line: [[-2.6, 51.75], [-2.5, 51.9]], w: 0.18, name: 'The Forest of Dean' },
+  { line: [[-4.8, 56.6], [-3.4, 57.3]], w: 0.4, name: 'The Wood of Caledon' },
 ];
 
 const RIVERS: Poly[] = [
@@ -107,7 +115,7 @@ const RIVERS: Poly[] = [
 ];
 
 export const WORLD = {
-  ...LAND, ranges: RANGES, rivers: RIVERS,
+  ...LAND, ranges: RANGES, woods: WOODS, rivers: RIVERS,
   forest: (o: number, a: number): number => {
     if (within(o, a, -0.8, 0.8, 50.95, 51.25)) return 0.8; // The Weald
     if (within(o, a, -2.2, -1.4, 52.1, 52.7)) return 0.65; // Arden
