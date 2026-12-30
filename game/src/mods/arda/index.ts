@@ -3,6 +3,8 @@
 //
 // The Paths keep the ids they have in the rules: aesir (Men), vanir (Elves), jotnar (the Shadow), dvergar (Dwarves).
 
+import { landTable } from '../lands';
+import { ARDA_LANDS } from './lands';
 import type { Mod } from '../../core/mods';
 import type { PathId, UnitType } from '../../core/types';
 import { MOUNTAIN, TOWNS, WORLD } from './map';
@@ -37,6 +39,7 @@ export const ARDA_MOD: Mod = {
       'May, when the orchards stand white', 'June, when the sun hardly sets', 'July, when the hay is brought in', 'August, when the fields turn gold',
       'September, the month of full barns', 'October, when the leaves turn in the Golden Wood', 'November, when the first ice skins the ponds', 'December, the month of the longest night',
     ],
+    lands: landTable(ARDA_LANDS),
     placeBeginnings: Object.keys(texts.PLACE_BEGINNINGS),
     placeEndings: Object.keys(texts.PLACE_ENDINGS),
     monasteries: Object.keys(texts.ABBEYS),

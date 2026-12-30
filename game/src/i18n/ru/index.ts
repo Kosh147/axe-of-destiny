@@ -3,6 +3,7 @@
 import { RU_TASKS } from './tasks';
 import { RU_EVENTS } from './events';
 import { RU_MEETINGS } from './meetings';
+import { landEntries } from './lands';
 import { FLAVOUR } from './flavour';
 import { questEntries } from './quests';
 import { RULES } from './rules';
@@ -13,7 +14,7 @@ import { ardaRussian } from '../../mods/arda/ru';
 import { britainRussian } from '../../mods/britain/ru';
 import { slavicRussian } from '../../mods/slavic/ru';
 
-export const RU: Record<string, string> = { ...RU_EVENTS, ...RU_TASKS, ...RU_MEETINGS, ...FLAVOUR, ...questEntries(), ...unitEntries(), ...aboutEntries(), ...RULES, ...UI };
+export const RU: Record<string, string> = { ...RU_EVENTS, ...RU_TASKS, ...RU_MEETINGS, ...landEntries(), ...FLAVOUR, ...questEntries(), ...unitEntries(), ...aboutEntries(), ...RULES, ...UI };
 
 /** What each modification says otherwise. */
 export const MOD_RU: Record<string, Record<string, string>> = { slavic: slavicRussian(), arda: ardaRussian(), britain: britainRussian() };

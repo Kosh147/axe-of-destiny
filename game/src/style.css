@@ -789,3 +789,22 @@ button[data-action="end"].ready {
 .ucard.shipcard:not(.picked) .shippic { opacity: 0.55; }
 .ucard.shipcard:not(.picked) { border-style: dashed; }
 .rcard .hireword { display: block; font-size: 11px; opacity: 0.75; margin-top: 2px; }
+
+/* ─── The book: pages for new lands, and all of them bound together ─────── */
+svg.landpic { display: block; box-sizing: border-box; width: calc(100% - 8px); height: 150px; margin: 4px; border: 2px solid #8a6a3e; outline: 1px solid #c9a457; }
+.chapter { text-align: center; margin: 10px 0 2px; color: #8a5a0a; font-variant: small-caps; letter-spacing: 2px; font-size: 14px; }
+#modal h2.land { text-align: center; }
+#modal .chapter + h2 { margin-top: 0; }
+#modal p.tale { font-size: 1.08em; line-height: 1.55; text-wrap: pretty; }
+#modal .book p.tale:not(.legend)::first-letter { float: left; font-size: 3em; line-height: 0.82; padding: 4px 7px 0 0; color: #7a1a12; }
+#modal .book p.legend { clear: left; margin-top: 0; }
+#modal .book p.rumour { font-style: italic; text-wrap: pretty; }
+.book { max-width: 560px; margin: 0 auto; }
+.book .leaf h3 { margin: 16px 0 0; }
+.book .leaf p { margin: 6px 0; line-height: 1.5; }
+.book .leaf > .when { display: block; }
+.book .leaf > .tale + .when { text-align: right; }
+.book .choice-made { color: #6a1a10; }
+.book .quiet { text-align: center; font-style: italic; margin: 18px 0 6px; }
+.book .leaves { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 8px; }
+.book .leaves button { font-size: 20px; line-height: 1; padding: 4px 16px 7px; }

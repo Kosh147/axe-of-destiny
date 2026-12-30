@@ -1031,4 +1031,11 @@ export const UI: Record<string, string> = {
   'As many as this land can feed': 'Столько прокормит эта земля',
   'lies here': 'лежит здесь',
   'Left lying where the bearer fell, for another hero to take up:': 'Осталось лежать там, где пал владелец, и ждёт другого героя:',
+
+  // ─── The book ───
+  'Book': 'Книга', 'Chapter {n}': 'Глава {n}', 'How it began': 'С чего всё началось', 'The book of {name}': 'Книга вождя: {name}', 'Onward': 'В путь',
+  'Page {n} of {m}': 'Страница {n} из {m}', 'Turn back': 'Назад', 'Turn the page': 'Перевернуть страницу',
+  'The next page is still empty.': 'Следующая страница ещё пуста.', 'And they went on.': 'И они пошли дальше.',
+  'There was a fight, and it is your warriors who tell of it.': 'Был бой, и рассказывают о нём ваши воины.', 'There was a fight, and it is not told at length.': 'Был бой, и подробностей о нём не рассказывают.',
+  'And so it was done.': 'Так оно и было сделано.',
 };

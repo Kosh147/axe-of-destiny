@@ -1,5 +1,7 @@
 // The Russian of the Tale of Arna: only what differs from the Northern saga (see slavic/ru.ts).
 
+import { landRussian } from '../lands';
+import { ARDA_LANDS, MIDREALM } from './lands';
 import '../../content/quests';
 import type { QuestDef } from '../../content/quests';
 import { tableOf } from '../../core/mods';
@@ -73,6 +75,7 @@ const TALE: Record<string, string> = {
 
 export function ardaRussian(): Record<string, string> {
   const d: Record<string, string> = {
+    ...landRussian(ARDA_LANDS), ...MIDREALM,
     ...Object.fromEntries(Object.entries(PLACE_BEGINNINGS).flatMap(([a, x]) => Object.entries(PLACE_ENDINGS).map(([b, y]) => [a + b, x + y]))),
     ...ABBEYS, ...TOWNS_RU, ...GODS, ...EPITHETS, ...GIFTS, ...Object.fromEntries(PAIRS), ...ENCOUNTERS_RU, ...TALE,
     ...unitEntries('arda', {

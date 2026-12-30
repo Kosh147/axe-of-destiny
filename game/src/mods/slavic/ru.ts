@@ -1,6 +1,8 @@
 // The Russian of the Slavic tale: only what differs from the Northern saga. Keys are the English texts, both
 // the tale's own and those of the screens that it says in other words.
 
+import { landRussian } from '../lands';
+import { SLAVIC_LANDS } from './lands';
 import '../../content/quests';
 import type { QuestDef } from '../../content/quests';
 import { tableOf } from '../../core/mods';
@@ -221,6 +223,7 @@ const PLACES: Record<string, string> = {
 
 export function slavicRussian(): Record<string, string> {
   const d: Record<string, string> = {
+    ...landRussian(SLAVIC_LANDS),
     ...PLACES, ...GODS, ...EPITHETS, ...GIFTS, ...TALE,
     ...unitEntries('slavic', {
       hero: ['богатырь', 'богатыря', 'богатырей', 'богатыри'],

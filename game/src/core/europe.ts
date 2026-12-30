@@ -87,25 +87,36 @@ const WATERS: Poly[] = [
 
 // ─── Ranges: [lon, lat] lines with a half-width in degrees ─────────────────
 
-const RANGES: { line: Poly; w: number; hillsOnly?: boolean }[] = [
-  { line: [[7, 58.8], [8, 60.5], [9, 61.8], [12, 63.5], [14, 65.5], [16.5, 67.5], [19, 68.8], [21, 69.4]], w: 1.2 },
-  { line: [[5.8, 44.0], [7, 45.8], [9, 46.4], [11, 46.8], [13, 46.8], [15.5, 47.3]], w: 0.9 },
-  { line: [[-1.8, 43.0], [0.5, 42.7], [3.0, 42.5]], w: 0.6 },
-  { line: [[-7, 43.0], [-4, 43.0]], w: 0.5, hillsOnly: true },
-  { line: [[-4.5, 40.5], [-2, 40.8]], w: 0.5, hillsOnly: true },
-  { line: [[-4, 37.1], [-2.5, 37.1]], w: 0.4 },
-  { line: [[9.0, 44.4], [11, 44], [13, 42.6], [15, 41], [16, 39.3]], w: 0.5 },
-  { line: [[17.5, 48.5], [20, 49.4], [23, 49], [25, 47.8], [26, 46], [24.5, 45.5], [22.5, 45.4]], w: 0.8 },
-  { line: [[15, 45], [17.5, 43.5], [20, 42], [21, 40.5], [22, 39.5]], w: 0.6 },
-  { line: [[22.5, 43.3], [26.5, 42.7]], w: 0.45 },
-  { line: [[37.5, 44.5], [40, 43.6], [42.5, 43]], w: 0.8 },
-  { line: [[30, 37.2], [33, 37.0], [36, 37.6], [40, 38.2]], w: 0.7 },
-  { line: [[-5.5, 56.5], [-4, 57.3], [-3.5, 58.0]], w: 0.6, hillsOnly: true },
-  { line: [[-2.2, 53.5], [-2.3, 54.7]], w: 0.35, hillsOnly: true },
-  { line: [[-3.9, 51.9], [-3.6, 53.0]], w: 0.4, hillsOnly: true },
-  { line: [[2.5, 45.3], [3.5, 44.6]], w: 0.6, hillsOnly: true },
-  { line: [[12.5, 50.3], [16, 50.5]], w: 0.5, hillsOnly: true },
-  { line: [[-5, 34.6], [3, 35.1]], w: 0.5, hillsOnly: true },
+export interface Range { line: Poly; w: number; hillsOnly?: boolean; name?: string }
+const RANGES: Range[] = [
+  { line: [[7, 58.8], [8, 60.5], [9, 61.8], [12, 63.5], [14, 65.5], [16.5, 67.5], [19, 68.8], [21, 69.4]], w: 1.2, name: 'The Keel' },
+  { line: [[5.8, 44.0], [7, 45.8], [9, 46.4], [11, 46.8], [13, 46.8], [15.5, 47.3]], w: 0.9, name: 'The Alps' },
+  { line: [[-1.8, 43.0], [0.5, 42.7], [3.0, 42.5]], w: 0.6, name: 'The Pyrenees' },
+  { line: [[-7, 43.0], [-4, 43.0]], w: 0.5, hillsOnly: true, name: 'The Cantabrian Hills' },
+  { line: [[-4.5, 40.5], [-2, 40.8]], w: 0.5, hillsOnly: true, name: 'The Hills of Castile' },
+  { line: [[-4, 37.1], [-2.5, 37.1]], w: 0.4, name: 'The Snowy Range' },
+  { line: [[9.0, 44.4], [11, 44], [13, 42.6], [15, 41], [16, 39.3]], w: 0.5, name: 'The Apennines' },
+  { line: [[17.5, 48.5], [20, 49.4], [23, 49], [25, 47.8], [26, 46], [24.5, 45.5], [22.5, 45.4]], w: 0.8, name: 'The Carpathians' },
+  { line: [[15, 45], [17.5, 43.5], [20, 42], [21, 40.5], [22, 39.5]], w: 0.6, name: 'The Dinaric Mountains' },
+  { line: [[22.5, 43.3], [26.5, 42.7]], w: 0.45, name: 'The Haemus' },
+  { line: [[37.5, 44.5], [40, 43.6], [42.5, 43]], w: 0.8, name: 'The Caucasus' },
+  { line: [[30, 37.2], [33, 37.0], [36, 37.6], [40, 38.2]], w: 0.7, name: 'The Taurus' },
+  { line: [[-5.5, 56.5], [-4, 57.3], [-3.5, 58.0]], w: 0.6, hillsOnly: true, name: 'The Highlands' },
+  { line: [[-2.2, 53.5], [-2.3, 54.7]], w: 0.35, hillsOnly: true, name: 'The Pennines' },
+  { line: [[-3.9, 51.9], [-3.6, 53.0]], w: 0.4, hillsOnly: true, name: 'The Hills of Gwynedd' },
+  { line: [[2.5, 45.3], [3.5, 44.6]], w: 0.6, hillsOnly: true, name: 'The Auvergne Hills' },
+  { line: [[12.5, 50.3], [16, 50.5]], w: 0.5, hillsOnly: true, name: 'The Ore Hills' },
+  { line: [[-5, 34.6], [3, 35.1]], w: 0.5, hillsOnly: true, name: 'The Atlas' },
+];
+
+/** Woods that were known by name: a line through them, and how far they reach from it. */
+const WOODS: Range[] = [
+  { line: [[8.2, 48.0], [8.4, 48.9]], w: 1.1, name: 'The Black Forest' },
+  { line: [[10, 51], [13, 51.6]], w: 1.3, name: 'The Hercynian Wood' },
+  { line: [[13.2, 57.2], [15.4, 57.4]], w: 1.1, name: 'Tiveden' },
+  { line: [[22.6, 53], [25, 53.4]], w: 1.4, name: 'The Old Wood of Bialowieza' },
+  { line: [[31, 57.5], [36, 57]], w: 1.6, name: 'Okovsky Forest' },
+  { line: [[4.8, 49.9], [6.2, 50.2]], w: 0.9, name: 'The Ardennes' },
 ];
 
 // ─── Rivers, source to mouth ──────────────────────────────────────────────
@@ -266,7 +277,16 @@ function forestBias(lon: number, lat: number): number {
 const frozen = (lat: number, _lon: number, chance: number) => lat >= 68.5 || (lat >= 66 && chance < 0.6);
 
 /** The land itself, for a modification with a world of its own. */
-const WORLD = moddable('worldMap', { mainland: MAINLAND, islands: ISLANDS, waters: WATERS, ranges: RANGES, rivers: RIVERS, forest: forestBias, frozen });
+const WORLD = moddable('worldMap', { mainland: MAINLAND, islands: ISLANDS, waters: WATERS, ranges: RANGES, woods: WOODS, rivers: RIVERS, forest: forestBias, frozen });
+
+/** The ranges and woods with a name that a tile of this world lies in, the nearest first. */
+export function namedLandsAt(x: number, y: number): { name: string; wood: boolean; hills: boolean }[] {
+  const lat = toLat(y + 0.5), lon = toLon(x + 0.5);
+  const near = (list: Range[], wood: boolean) => list.filter((r) => r.name).map((r) => ({ name: r.name!, wood, hills: !!r.hillsOnly, d: distToLine(r.line, lon, lat) / r.w })).filter((r) => r.d < 1);
+  return [...near(WORLD.ranges, false), ...near(WORLD.woods, true)].sort((a, b) => a.d - b.d);
+}
+/** Every such name, for checking translations. */
+export const namedLands = (): string[] => [...WORLD.ranges, ...WORLD.woods].flatMap((r) => (r.name ? [r.name] : []));
 
 export interface EuropeMap {
   terrain: TerrainId[];

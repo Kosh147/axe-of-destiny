@@ -127,7 +127,7 @@ export const MEETINGS: Record<string, MeetingDef> = moddable('meetings', {
     text: 'Steam rises among the rocks. The water is warm and clear as glass, and at the bottom lie coins of kings of whom nobody has heard.',
     options: [
       { label: 'Bathe', hint: 'rest for the wounded', outcomes: [{ text: 'Old wounds close, and old quarrels too. It takes until evening to get everybody out.', effects: { heal: true, slow: 'half' } }] },
-      { label: 'Throw in some silver', cost: 30, hint: 'luck', outcomes: [
+      { label: 'Throw some silver into the lake', cost: 30, hint: 'luck', outcomes: [
         { weight: 2, text: 'The ripples run outwards, and then, slowly, back again.', effects: { glory: 3, heal: true } },
         { weight: 1, text: 'Something in the water considers it, and pushes something else up onto the stones.', effects: { treasure: true } }] },
       { label: 'Gather the coins', hint: 'gold, at the price of glory', outcomes: [{ weight: 2, text: 'By the time the last one is out, the water has gone cold.', effects: { gold: 110, glory: -5 } }, { weight: 1, text: 'The spring is somebody’s bath. He is as tall as a pine, and he has only a towel on.', effects: { fight: 'giant' } }] },
@@ -175,6 +175,75 @@ export const MEETINGS: Record<string, MeetingDef> = moddable('meetings', {
         { weight: 2, text: 'The bear climbs out. It has been thinking all this time about whom to begin with.', effects: { glory: 2, fight: 'bear' } }] },
       { label: 'Shoot it from above', hint: 'gold', outcomes: [{ text: 'It is not much of a hunt, but the skin does not say so.', effects: { gold: 50 } }] },
       { label: 'Leave it a ham', hint: 'nothing', outcomes: [{ text: 'It eats, looking at you all the while. You have the feeling that this was not the end of it.' }] },
+    ],
+  },
+  // ─── Out of the fairy tales ───
+  door: {
+    title: 'A door in the rock', sign: 'There is a door in the bare rock', scene: 'lair', terrain: ['mountains', 'hills'],
+    text: 'A door stands in the bare rock, with a knocker in the shape of a nose. “Do not pull it,” says the nose. “People always pull it.”',
+    options: [
+      { label: 'Ask politely to be let in', hint: 'a treasure, or nothing', outcomes: [
+        { weight: 2, text: '“Well,” says the nose, “that is new.” The door opens just far enough for a hand, and something is put into it.', effects: { treasure: true } },
+        { weight: 3, text: '“Thank you for asking,” says the nose. “No.”' }] },
+      { label: 'Pull the nose', hint: 'gold, or wounds', outcomes: [{ text: 'It sneezes gold, for quite some time.', effects: { gold: 110 } }, { text: 'It bites.', effects: { hurt: 3 } }] },
+      { label: 'Wipe your boots and go on', hint: 'a little glory', outcomes: [{ text: '“Somebody brought you up properly,” says the door behind you.', effects: { glory: 1 } }] },
+    ],
+  },
+  fox: {
+    title: 'A fox with advice', sign: 'A fox sits on a stump, as if by appointment', scene: 'envoy', terrain: ['forest', 'hills', 'tundra'],
+    text: '“I sell advice,” says the fox, “three pieces for one cheese, or for silver. The first is free: never pay a fox in advance.”',
+    options: [
+      { label: 'Pay for the other two', cost: 40, hint: 'the way to a den, or a lesson', outcomes: [
+        { weight: 3, text: '“Second: there is a den, and here is the way to it. Third: do not tell them who sent you.”', effects: { den: true } },
+        { weight: 1, text: '“Second,” calls the fox, already a good way off, “see the first.”' }] },
+      { label: 'Send the hero after the fox', hero: true, hint: 'a treasure, or a long night', outcomes: [
+        { weight: 2, text: 'The chase goes nine times round the wood. In the end the fox drops what it was carrying, out of respect.', effects: { treasure: true, slow: 'all' } },
+        { weight: 2, text: 'Nine times round the wood, and then the tracks lead up a tree and stop there.', effects: { slow: 'all' } }] },
+      { label: 'Say that you have no cheese', hint: 'nothing', outcomes: [{ text: '“They all say that,” says the fox, and makes a note of it.' }] },
+    ],
+  },
+  spinners: {
+    title: 'Three at one wheel', sign: 'A spinning wheel hums among the stones', scene: 'quest', terrain: ['mountains', 'hills', 'tundra', 'forest'],
+    text: 'Three old women sit at one spinning wheel. One has a broad foot, one a broad thumb and one a broad lip. It is not wool that they are spinning.',
+    options: [
+      { label: 'Ask to see your own thread', hint: 'glory, or a fright', outcomes: [
+        { weight: 2, text: 'It is longer than you had feared, and there is a knot in it. “That is today,” they say.', effects: { glory: 4 } },
+        { weight: 1, text: '“This one?” asks the third, and for a moment she has the scissors in her hand. For the rest of the day everybody walks very carefully.', effects: { slow: 'half' } }] },
+      { label: 'Let the hero hold the yarn', hero: true, hint: 'rest for the wounded', outcomes: [{ text: 'By evening your hero’s arms are asleep, and every wound in the band has been sewn up so neatly that the warriors show them round.', effects: { heal: true, slow: 'half', glory: 1 } }] },
+      { label: 'Pay for a better thread', cost: 60, hint: 'glory', outcomes: [{ text: 'They bite the silver, and tie something into your thread. You will hear what it was when it is sung about.', effects: { glory: 5 } }] },
+    ],
+  },
+  giantChild: {
+    title: 'A child as tall as a pine', sign: 'Something very large is crying', scene: 'lament', terrain: ['mountains', 'tundra', 'hills'],
+    text: 'A giant’s child sits in the valley and cries, and the brook is rising. It has lost its doll. The doll, as far as can be made out, was a bear.',
+    options: [
+      { label: 'Help to look for it', hint: 'gold, and the rest of the march', outcomes: [{ text: 'The doll is found in a cave, and is not pleased about it. The child claps its hands, which brings down a small avalanche, and empties its pockets for you.', effects: { gold: 120, glory: 2, slow: 'all' } }] },
+      { label: 'Make a doll out of a helmet', hint: 'a little glory', outcomes: [{ text: 'The helmet is called Buttercup now, and has been given a bed of moss.', effects: { glory: 3 } }] },
+      { label: 'Tiptoe away', hint: 'nothing, or a fight', outcomes: [
+        { weight: 3, text: 'The crying stops behind you, and you stop too. Then it begins again, and you go on.' },
+        { weight: 1, text: '“And what have you done to my little one?” asks the mountain behind you.', effects: { fight: 'giant' } }] },
+    ],
+  },
+  bell: {
+    title: 'The bell under the water', sign: 'A bell is ringing, and there is no tower', scene: 'peace', terrain: ['hills', 'forest', 'tundra', 'mountains'],
+    text: 'At the bottom of the lake lies a village, roofs and all, and its bell rings for supper. Somebody down there is waving to you.',
+    options: [
+      { label: 'Send the hero down to supper', hero: true, hint: 'a treasure, or a long night', outcomes: [
+        { weight: 3, text: 'The soup was cold, says your hero, and the people were charming. They would not let a guest go home with empty hands.', effects: { treasure: true, slow: 'half' } },
+        { weight: 2, text: 'Your hero was gone for as long as it takes to eat a bowl of soup. Up here it was the rest of the month.', effects: { glory: 2, slow: 'all' } }] },
+      { label: 'Wave back', hint: 'a little glory', outcomes: [{ text: 'The whole village comes out to wave. For a moment you have the feeling that it is you who are under water.', effects: { glory: 2 } }] },
+      { label: 'Throw some silver into the lake', cost: 30, hint: 'a warrior', outcomes: [{ text: 'A wet young man climbs out, salutes, and says that he has been sent up with the change.', effects: { join: ['swordsman', 1] } }] },
+    ],
+  },
+  boots: {
+    title: 'Boots in a hurry', sign: 'A pair of boots stands on the path', scene: 'settle', terrain: ['forest', 'hills', 'tundra', 'mountains'],
+    text: 'A pair of boots stands on the path, toes to the north, and taps. There is nobody in them.',
+    options: [
+      { label: 'Let somebody try them on', hint: 'knowledge, or a slower march', outcomes: [
+        { weight: 3, text: 'He is back before the others have finished laughing. He has seen seven leagues of country, and lost his hat in it.', effects: { land: 9 } },
+        { weight: 1, text: 'They set off north with him, and it takes until evening to catch up.', effects: { slow: 'half' } }] },
+      { label: 'Sell them to the first merchant', hint: 'gold', outcomes: [{ text: 'He pays at once, and puts them on. You can hear him asking them to stop for quite a long time.', effects: { gold: 80 } }] },
+      { label: 'Turn them to the south', hint: 'nothing', outcomes: [{ text: 'They think about it. Then they stroll off to the south, like somebody who has all the time in the world.' }] },
     ],
   },
 });

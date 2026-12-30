@@ -99,3 +99,7 @@ The ids of the four Paths (`aesir`, `vanir`, `jotnar`, `dvergar`) and of the war
 - *Late or doubtful*: Dzevana is first named by Długosz in the fifteenth century; Viy is known from Gogol; Belun, the Polevik's looks and Shubin come from nineteenth-century collectors and miners' tales. The four peoples as enemies, their halls and their wars are this game's own.
 
 The month names are those of old Russian calendars. The tale begins in 862, the year under which the Primary Chronicle tells of the calling of Rurik. The names round the gods' stones are in Glagolitic letters, a loose transliteration like the runes of the saga. The paintings are listed in `docs/paintings/README.md` and `docs/scenes/README.md`.
+
+## Wild lands
+
+`lands` holds names with their tales for each kind of land (`mountains`, `forest`, `hills`, `moor`); a modification replaces the lists (see `mods/*/lands.ts`, where the Russian stands beside the English). `landTales`, `landOpenings`, `landRumours` and `landQuiet` are texts for any land. A world map gives names by `name` on its `ranges`, and by `woods`.

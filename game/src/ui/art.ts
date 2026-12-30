@@ -161,6 +161,7 @@ const ICONS: Record<string, string> = {
   takeship: `<path ${T} d="M2 14 Q12 21 22 14 L20 13 Q12 17 4 13Z"/><path d="M2 14 Q12 21 22 14 L20 13 Q12 17 4 13Z"/><path d="M12 11 V3 M8.5 6.5 L12 3 L15.5 6.5"/><path ${L} d="M2 21 Q5 19 8 21 T14 21 T20 21"/>`,
   leaveship: `<path ${T} d="M2 14 Q12 21 22 14 L20 13 Q12 17 4 13Z"/><path d="M2 14 Q12 21 22 14 L20 13 Q12 17 4 13Z"/><path d="M12 2 V10 M8.5 6.5 L12 10 L15.5 6.5 M2 22 H22"/><circle ${S} cx="8" cy="20" r="1.3"/><circle ${S} cx="16" cy="20" r="1.3"/>`,
   crown: `<path ${T} d="M3 18 L5 7 L10 12 L12 5 L14 12 L19 7 L21 18Z"/><path d="M3 18 L5 7 L10 12 L12 5 L14 12 L19 7 L21 18Z M3 21 H21"/><circle ${S} cx="12" cy="15" r="1.3"/><circle ${S} cx="7.5" cy="15.5" r="1"/><circle ${S} cx="16.5" cy="15.5" r="1"/>`,
+  book: `<path ${T} d="M12 6 Q8 3 3 4 V19 Q8 18 12 21 Q16 18 21 19 V4 Q16 3 12 6Z"/><path d="M12 6 Q8 3 3 4 V19 Q8 18 12 21 Q16 18 21 19 V4 Q16 3 12 6Z M12 6 V21"/><path ${L} d="M6 8 H9.5 M6 11 H9.5 M6 14 H9.5 M14.5 8 H18 M14.5 11 H18 M14.5 14 H18"/>`,
   scroll: `<path ${T} d="M6 4 H18 V18 Q18 21 15 21 H6 Q3 21 3 18 V16 H6Z"/><path d="M6 4 H18 V18 Q18 21 15 21 H6 Q3 21 3 18 V16 H6Z M18 4 Q21 4 21 7 H18 M6 4 Q4 4 4 6"/><path ${L} d="M9 8 H15 M9 11 H15 M9 14 H13"/>`,
   sound: `<path ${T} d="M4 9 H8 L13 5 V19 L8 15 H4Z"/><path d="M4 9 H8 L13 5 V19 L8 15 H4Z M16 9 Q18 12 16 15 M18 6 Q22 12 18 18"/>`,
   wait: `<circle ${T} cx="12" cy="12" r="9"/><path d="M12 7 V12 L15 14"/><path ${L} d="M12 3.5 V5 M12 19 V20.5 M3.5 12 H5 M19 12 H20.5"/><circle ${S} cx="12" cy="12" r="1.2"/>`,

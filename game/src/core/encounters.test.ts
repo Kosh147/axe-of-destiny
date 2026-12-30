@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { incomeOf, endTurn, gloryDraw, moveArmy } from './actions';
 import { castleSallies } from './castles';
 import { MEETINGS } from '../content/meetings';
-import { answerMeeting, canSlipAway, encounterFoes, ENCOUNTERS, meetAt, settleMeeting, travellersMove, settleEncounter, slipAway, type EncounterKind } from './encounters';
+import { answerMeeting, canSlipAway, enterLand, encounterFoes, ENCOUNTERS, meetAt, settleMeeting, travellersMove, settleEncounter, slipAway, type EncounterKind } from './encounters';
+import { regionAt, regionsOf, wildness } from './regions';
 import { unitStats } from './items';
 import { newGame } from './newGame';
 import { militiaCap, militiaTypeFor } from './settlement';
@@ -39,7 +40,9 @@ describe('meetings in the wild', () => {
       for (const q of s.sights) {
         const t = s.terrain[q.y * s.width + q.x];
         expect(q.beast ? ENCOUNTERS[q.beast].terrain : MEETINGS[q.meeting!].terrain).toContain(t);
-        expect(s.settlements.some((st) => Math.max(Math.abs(st.x - q.x), Math.abs(st.y - q.y)) < 2)).toBe(false);
+        // Never on the plains, never where people live.
+        expect(t).not.toBe('grass');
+        if (t !== 'ocean') expect(wildness(s, q.x, q.y)).toBeGreaterThan(0);
       }
     }
     expect(near).toBeGreaterThan(6);
@@ -52,6 +55,31 @@ describe('meetings in the wild', () => {
     s.sights = [{ id: 1, x: a.x, y: a.y, meeting: 'stag', until: s.turn }];
     travellersMove(s);
     expect(s.sights.some((q) => q.id === 1)).toBe(false);
+  });
+
+  it('wait in a new land, whose page is written once', () => {
+    let met = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const s = game('extended', seed), wilds = (id: number) => regionsOf(s)[id].tiles.map((i) => ({ x: i % s.width, y: Math.floor(i / s.width) })).filter((q) => wildness(s, q.x, q.y) > 0);
+      const r = regionsOf(s).find((q) => q.kind === 'forest' && wilds(q.id).length > 12)!, to = wilds(r.id)[3];
+      const a = band(s, to.x, to.y, ['hero', 'swordsman']);
+      s.sights = [];
+      const first = enterLand(s, a);
+      expect(first?.region.name).toBe(r.name);
+      expect(s.players[0].book).toEqual([{ turn: s.turn, k: 'land', id: r.id }]);
+      expect(enterLand(s, a)).toBeNull();
+      const q = first!.sight;
+      if (!q) continue;
+      met++;
+      expect(regionAt(s, q.x, q.y)).toBe(r);
+      expect(s.players[0].explored[q.y * s.width + q.x]).toBe(1);
+      // The computer's bands write no books.
+      s.players[1].kind = 'ai';
+      expect(enterLand(s, band(s, to.x, to.y, ['hero'], 1))).toBeNull();
+    }
+    expect(met).toBeGreaterThan(4);
+    const s = game('core'), i = regionsOf(s)[0].tiles[0];
+    expect(enterLand(s, band(s, i % s.width, Math.floor(i / s.width), ['hero']))).toBeNull();
   });
 
   it('stop a band that walks into them, with orders to go on', () => {

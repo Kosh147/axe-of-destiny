@@ -108,6 +108,25 @@ describe('rivals worth the name', () => {
   });
 });
 
+describe('treasures on the ground', () => {
+  it('are fetched by a band with someone who can bear them', () => {
+    let took = 0;
+    for (const seed of [11, 12, 13, 14]) {
+      const s = game(0, seed), hall = s.settlements.find((t) => t.id === s.players[0].capitalId)!;
+      const free = (x: number, y: number) => ['grass', 'hills', 'forest'].includes(s.terrain[idx(s, x, y)]) && !s.lairs.some((l) => l.x === x && l.y === y) && !s.settlements.some((t) => Math.max(Math.abs(t.x - x), Math.abs(t.y - y)) < 2);
+      const spots = [...Array(s.terrain.length).keys()].map((i) => ({ x: i % s.width, y: Math.floor(i / s.width) })).filter((q) => free(q.x, q.y));
+      const near = spots.map((q) => ({ ...q, d: Math.max(Math.abs(q.x - hall.x), Math.abs(q.y - hall.y)) })).filter((q) => q.d >= 3).sort((a, b) => a.d - b.d)[0];
+      const hero = makeUnit(s, 'hero');
+      s.armies = [{ id: 9001, owner: 0, x: hall.x, y: hall.y, units: [hero, ...Array.from({ length: 6 }, () => makeUnit(s, 'swordsman'))], ship: false, moves: 6 }];
+      s.players[0].explored.fill(1);
+      s.items = [{ id: 9002, name: 'Lost sword', slot: 'weapon', melee: 2, artefact: true, holder: null, x: near.x, y: near.y }];
+      for (let k = 0; k < 6 && s.items[0].holder === null; k++) { playAiTurn(s); do endTurn(s); while (s.current !== 0 && !s.over); }
+      if (s.items[0].holder !== null) took++;
+    }
+    expect(took).toBeGreaterThanOrEqual(3);
+  }, 60000);
+});
+
 describe('diplomacy', () => {
   it('attacking a neutral chieftain’s settlement means war and costs glory', () => {
     const s = game(4);

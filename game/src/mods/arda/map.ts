@@ -32,19 +32,27 @@ export const WORLD = {
     at([[78, 50], [84, 49], [87, 51], [84, 53.4], [79, 53]]), // Núrlen
   ],
   ranges: [
-    { line: at([[42, 6], [43, 14], [42.5, 22], [42, 29], [41, 36]]), w: wide(2.4) }, // The Cloud Mountains
-    { line: at([[37, 5], [42, 5]]), w: wide(1.6) }, // Angmor
-    { line: at([[48, 5], [56, 6], [64, 5]]), w: wide(1.8) }, // The Grey Mountains
-    { line: at([[76, 10], [83, 11]]), w: wide(1.6) }, // The Iron Hills
-    { line: at([[7, 9], [9, 17]]), w: wide(1.8) }, { line: at([[8, 26], [8, 31]]), w: wide(1.8) }, // The Blue Mountains, and the gulf between
-    { line: at([[33, 48], [40, 47], [48, 47], [57, 47.5]]), w: wide(2) }, // The White Mountains
-    { line: at([[70, 38.5], [78, 38], [89, 38.5]]), w: wide(1.7) }, // Ered Lithur
-    { line: at([[68, 40], [68.4, 44.4]]), w: wide(1.6) }, { line: at([[68.6, 47.6], [70, 53], [76, 56], [86, 57]]), w: wide(1.7) }, // Ephel Dúrath, with the pass of Morhul
-    { line: at([[25, 16], [31, 15]]), w: wide(1.6), hillsOnly: true }, // The North Downs
-    { line: at([[33, 17], [33, 20]]), w: wide(1.3), hillsOnly: true }, // The Weather Hills
-    { line: at([[60, 38], [64, 36]]), w: wide(2), hillsOnly: true }, // The Emyn Mural
-    { line: at([[36, 34], [38, 38]]), w: wide(1.8), hillsOnly: true }, // Dunmark
-    { line: at([[56, 18], [60, 18]]), w: wide(1.3), hillsOnly: true }, // The Mountains of Murkwood
+    { line: at([[42, 6], [43, 14], [42.5, 22], [42, 29], [41, 36]]), w: wide(2.4), name: 'The Cloud Mountains' },
+    { line: at([[37, 5], [42, 5]]), w: wide(1.6), name: 'The Witch’s Range' },
+    { line: at([[48, 5], [56, 6], [64, 5]]), w: wide(1.8), name: 'The Drake Mountains' },
+    { line: at([[76, 10], [83, 11]]), w: wide(1.6), name: 'The Hills of Iron' },
+    { line: at([[7, 9], [9, 17]]), w: wide(1.8), name: 'The Blue Peaks' }, { line: at([[8, 26], [8, 31]]), w: wide(1.8), name: 'The Lower Blue Peaks' },
+    { line: at([[33, 48], [40, 47], [48, 47], [57, 47.5]]), w: wide(2), name: 'The White Horns' },
+    { line: at([[70, 38.5], [78, 38], [89, 38.5]]), w: wide(1.7), name: 'The Ash Mountains' },
+    { line: at([[68, 40], [68.4, 44.4]]), w: wide(1.6), name: 'The Shadow Wall' }, { line: at([[68.6, 47.6], [70, 53], [76, 56], [86, 57]]), w: wide(1.7), name: 'The Black Wall' },
+    { line: at([[25, 16], [31, 15]]), w: wide(1.6), hillsOnly: true, name: 'The Northern Downs' },
+    { line: at([[33, 17], [33, 20]]), w: wide(1.3), hillsOnly: true, name: 'The Windy Hills' },
+    { line: at([[60, 38], [64, 36]]), w: wide(2), hillsOnly: true, name: 'The Maze of Stone' },
+    { line: at([[36, 34], [38, 38]]), w: wide(1.8), hillsOnly: true, name: 'The Hill-men’s Country' },
+    { line: at([[56, 18], [60, 18]]), w: wide(1.3), hillsOnly: true, name: 'The Dark Hills' },
+  ],
+  woods: [
+    { line: at([[58, 11], [58, 29]]), w: wide(5.5), name: 'Murkwood' },
+    { line: at([[45, 34], [46, 37]]), w: wide(3), name: 'The Wood of the Tree-herds' },
+    { line: at([[46.5, 27], [47.5, 30.5]]), w: wide(2.2), name: 'The Golden Wood' },
+    { line: at([[66, 44], [66.5, 53]]), w: wide(2.4), name: 'The Moonlit Woods' },
+    { line: at([[26, 20.5], [26.4, 23]]), w: wide(1.8), name: 'The Wood That Walks' },
+    { line: at([[35, 18], [39.5, 18]]), w: wide(2.3), name: 'The Trolls’ Wood' },
   ],
   rivers: [
     at([[48, 7], [49, 14], [49.5, 22], [50, 29], [55, 34], [61, 38], [64, 43], [64, 48], [61, 53], [57, 57]]), // Andurin

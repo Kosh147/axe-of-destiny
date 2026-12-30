@@ -46,7 +46,10 @@ import {
 import { beachedAt, leaveShip, shipWorth, takeShip } from '../core/ships';
 import { dateOf, monthOf } from '../core/calendar';
 import { MEETINGS } from '../content/meetings';
-import { answerMeeting, barred, canSlipAway, sightAt, encounterFoes, ENCOUNTERS, finishEncounter, prepareEncounter, settleEncounter, slipAway, type EncounterKind, type EncounterOutcome } from '../core/encounters';
+import { LAND_QUIET, LAND_RUMOURS } from '../content/lands';
+import { regionAt, wildness, type Region } from '../core/regions';
+import { bookHtml, chapters, landHead } from './bookView';
+import { answerMeeting, barred, canSlipAway, sightAt, encounterFoes, type Found, ENCOUNTERS, finishEncounter, prepareEncounter, settleEncounter, slipAway, type EncounterKind, type EncounterOutcome } from '../core/encounters';
 import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
 import { answerEvent, eventGold, eventText } from '../core/events';
@@ -167,7 +170,7 @@ const KEY_DIRS: Record<string, Point> = {
   '7': { x: -1, y: -1 }, '9': { x: 1, y: -1 }, '1': { x: -1, y: 1 }, '3': { x: 1, y: 1 },
 };
 
-type RealmTab = 'map' | 'towns' | 'armies' | 'items' | 'news';
+type RealmTab = 'map' | 'towns' | 'armies' | 'items' | 'news' | 'book';
 /** How many months of news are kept to be read again. */
 const NEWS_MONTHS = 12;
 
@@ -703,6 +706,7 @@ export class Controller {
       case 'g': return this.showGods();
       case 'd': return this.showDiplomacy();
       case 'l': return this.showRealm();
+      case 'b': if (extendedRules(this.game)) { this.leaf = Infinity; this.showRealm('book'); } return;
       case 'e': return this.showLatest();
       case 'x': if (this.selected) this.showMagic(this.selected.id); return;
       case 'm':
@@ -743,12 +747,14 @@ export class Controller {
       const moved = armyById(s, r.armyId);
       sound.play(moved && s.terrain[idx(s, moved.x, moved.y)] === 'ocean' ? 'sail' : 'march');
     }
-    // Whatever waits at the end of the march waits until it has been walked.
-    if (r.kind === 'attack') return void this.afterMarch(r.armyId, () => this.confirmAttack(r.armyId, r.x, r.y));
-    if (r.kind === 'serpent') return void this.afterMarch(r.armyId, () => void this.fightSerpent(r.armyId));
-    if (r.kind === 'encounter') return void this.afterMarch(r.armyId, () => this.showEncounter(r.armyId, r.foe));
-    if (r.kind === 'meeting') return void this.afterMarch(r.armyId, () => this.showMeeting(r.armyId, r.meeting));
-    if (r.steps > 0 && this.atSite(r.armyId)) return void this.afterMarch(r.armyId, () => this.askColony(r.armyId));
+    // Whatever waits at the end of the march waits until it has been walked, and new lands have been read about.
+    const then = (what: () => void) => void this.afterMarch(r.armyId, () => this.readLands(r.found, what));
+    if (r.kind === 'attack') return then(() => this.confirmAttack(r.armyId, r.x, r.y));
+    if (r.kind === 'serpent') return then(() => void this.fightSerpent(r.armyId));
+    if (r.kind === 'encounter') return then(() => this.showEncounter(r.armyId, r.foe));
+    if (r.kind === 'meeting') return then(() => this.showMeeting(r.armyId, r.meeting));
+    if (r.steps > 0 && this.atSite(r.armyId)) return then(() => this.askColony(r.armyId));
+    if (r.found) return then(() => { this.previewDest(); this.letGo(); this.render(); });
     if (r.steps === 0 && this.reboard()) this.toast('Not enough movement left this turn.');
     else if (r.steps === 0) {
       const after = armyById(s, r.armyId);
@@ -774,7 +780,8 @@ export class Controller {
   /** Every group with marching orders goes on. Whoever meets something on the way stops the rest until it is settled. */
   private moveAll(): void {
     const s = this.game, tried = new Set<number>();
-    let gone = 0, sea = false;
+    let gone = 0, sea = false, walker = 0;
+    const found: Found[] = [];
     const sel = this.selected;
     if (sel && !sel.dest && this.pending && !this.picked.size) sel.dest = { ...this.pending.target };
     this.unpick();
@@ -785,6 +792,7 @@ export class Controller {
       const path = findPath(s, a, a.dest!.x, a.dest!.y)!, start = { x: a.x, y: a.y };
       this.skipped.delete(a.id);
       const r = moveArmy(s, a.id, path);
+      if (r.found) { found.push(...r.found); walker = r.armyId; }
       if (r.steps > 0) {
         gone++;
         this.view.hintMove(a.id, [start, ...path.slice(0, r.steps)]);
@@ -800,19 +808,20 @@ export class Controller {
       const at = armyById(s, r.armyId);
       if (at) this.focusOn(at.x, at.y);
       if (this.marchable().some((o) => !tried.has(o.id))) this.toast('The others wait for this to be settled: then press Move all again.');
-      return void this.afterMarch(r.armyId, () => {
+      return void this.afterMarch(r.armyId, () => this.readLands(found, () => {
         if (r.kind === 'attack') this.confirmAttack(r.armyId, r.x, r.y);
         else if (r.kind === 'serpent') void this.fightSerpent(r.armyId);
         else if (r.kind === 'encounter') this.showEncounter(r.armyId, r.foe);
         else if (r.kind === 'meeting') this.showMeeting(r.armyId, r.meeting);
         else this.askColony(r.armyId);
-      });
+      }));
     }
     if (gone) sound.play(sea ? 'sail' : 'march');
     this.toast(!gone ? 'No group has marching orders it can follow this month.' : gone === 1 ? 'One group marches on.' : `${gone} groups march on.`);
     this.previewDest();
     this.letGo();
     this.render();
+    if (found.length) void this.afterMarch(walker, () => this.readLands(found, () => this.render()));
   }
 
   /** Does the group stand on an empty site that it could settle? */
@@ -1706,11 +1715,11 @@ export class Controller {
     const i = idx(s, x, y);
     if (!this.me.explored[i]) { el.textContent = `(${x}, ${y}) Unexplored`; return; }
     const t = s.terrain[i];
-    const st = settlementAt(s, x, y);
+    const st = settlementAt(s, x, y), land = st ? null : regionAt(s, x, y);
     const a = this.selected;
     const cost = a ? stepCost(s, a, x, y) : TERRAIN[t].cost;
     const river = s.rivers[i] && t !== 'ocean' ? (isGreatRiver(s, i) ? ' · great river (longships)' : ' · stream') : '';
-    el.textContent = `(${x}, ${y}) ${TERRAIN[t].name}${river}${st ? ` · ${st.name}` : ''}${a && isFinite(cost) ? ` · move cost ${cost}` : ''}`;
+    el.textContent = `(${x}, ${y}) ${TERRAIN[t].name}${river}${st ? ` · ${st.name}` : ''}${land ? ` · ${land.name}` : ''}${a && isFinite(cost) ? ` · move cost ${cost}` : ''}`;
   }
 
   // ─── Dialogs ───────────────────────────────────────────────────────────
@@ -2203,7 +2212,7 @@ export class Controller {
     const auto = () => { this.closeModal(); this.encounterOver(armyId, kind, settleEncounter(s, armyId, kind, foes, true)!); return false; };
     sound.play('horn');
     this.modal(`
-      <h2>${def.name}!</h2>
+      ${this.landLine(a)}<h2>${def.name}!</h2>
       ${dividerSvg()}
       <p>${esc(def.text)}</p>
       <div class="versus">
@@ -2219,15 +2228,40 @@ export class Controller {
     ]);
   }
 
+  /** A page of the book for every land that was set foot in for the first time; then on with what is in hand. */
+  private readLands(found: Found[] | undefined, then: () => void): void {
+    const next = found?.[0], s = this.game;
+    if (!next) return then();
+    const p = this.me, r: Region = next.region, q = next.sight;
+    // Lands found on the same march have had their pages written already.
+    const chapter = chapters(p).findIndex((c) => c[0]?.k === 'land' && c[0].id === r.id);
+    const words = q ? LAND_RUMOURS : LAND_QUIET;
+    sound.play('quest');
+    this.modal(`<div class="book page">${landHead(s, r, chapter)}
+      <p class="rumour"><span>${esc(words[r.id % words.length])}</span>${q ? ` <button type="button" class="link place" data-look="${q.x}:${q.y}">${esc(q.beast ? ENCOUNTERS[q.beast].name : MEETINGS[q.meeting!].sign)}</button>` : ''}</p></div>`,
+    [{ label: 'Onward', cls: 'primary', cancel: true, onClick: () => { this.closeModal(); this.readLands(found!.slice(1), then); return false; } }])
+      .querySelector<HTMLElement>('[data-look]')?.addEventListener('click', () => { this.closeModal(); this.readLands(found!.slice(1), then); if (!this.modalOpen) this.focusOn(q!.x, q!.y); });
+  }
+
+  /** The named land a place lies in, if it is out in the wild and known. */
+  private landOf(p: Point): Region | null {
+    return this.me.explored[idx(this.game, p.x, p.y)] ? regionAt(this.game, p.x, p.y) : null;
+  }
+  private landLine(p: Point): string {
+    const r = this.landOf(p);
+    return r ? `<div class="chapter">${esc(r.name)}</div>` : '';
+  }
+
   /** Someone waits on the way with a story: what will the band do? */
   private showMeeting(armyId: number, id: string): void {
     const s = this.game, a = armyById(s, armyId), def = MEETINGS[id];
     if (!a || !def) return;
     const picture = eventScene(def.scene, hex(this.me.color));
     sound.play('horn');
-    const box = this.modal(`${picture}
+    const land = this.landLine(a);
+    const box = this.modal(`${picture}${land}
       <h2>${esc(def.title)}</h2>
-      <p>${esc(def.text)}</p>
+      <p class="tale">${esc(def.text)}</p>
       ${this.figureRow(a.units, this.me.color)}
       <div class="choices event">${def.options.map((o, i) => {
         const why = barred(s, a, o);
@@ -2241,7 +2275,7 @@ export class Controller {
       this.letGo();
       this.render();
       const kind = out.fight;
-      this.modal(`${picture}<h2>${esc(def.title)}</h2><p>${esc(out.text)}</p>
+      this.modal(`${picture}${land}<h2>${esc(def.title)}</h2><p class="tale">${esc(out.text)}</p>
         ${out.changes.length ? `<ul class="changes">${out.changes.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}`,
       [{ label: kind ? 'To arms!' : 'Close', cls: 'primary', onClick: () => { if (!kind) return; this.showEncounter(armyId, kind, true); return false; } }]);
     }));
@@ -2898,17 +2932,23 @@ export class Controller {
   }
 
   private realmTab: RealmTab = 'map';
+  /** The page the book lies open at; past the end is the last one. */
+  private leaf = Infinity;
 
   private showRealm(tab: RealmTab = this.realmTab): void {
     if (!this.s) return;
     this.realmTab = tab;
-    const TABS: [RealmTab, string, string][] = [['map', 'terrain', 'World'], ['towns', 'hut', 'Settlements'], ['armies', 'army', 'Armies'], ['items', 'gem', 'Treasures'], ['news', 'scroll', 'News']];
+    const TABS: [RealmTab, string, string][] = [['map', 'terrain', 'World'], ['towns', 'hut', 'Settlements'], ['armies', 'army', 'Armies'], ['items', 'gem', 'Treasures'], ['news', 'scroll', 'News'],
+      ...(extendedRules(this.s) ? [['book', 'book', 'Book'] as [RealmTab, string, string]] : [])];
+    if (!TABS.some(([id]) => id === tab)) return this.showRealm('map');
     const body = { map: () => '<canvas id="world-map"></canvas><p class="small muted">Squares are settlements, rings are armies and black marks are lairs. Click the map to go there.</p>',
-      towns: () => this.townList(), armies: () => this.armyList(), items: () => this.itemList(), news: () => this.newsList() }[tab]();
+      towns: () => this.townList(), armies: () => this.armyList(), items: () => this.itemList(), news: () => this.newsList(),
+      book: () => bookHtml(this.game, this.me, this.leaf, (turn) => this.dateText(turn), hex(this.me.color)) }[tab]();
     const box = this.modal(`<h2>The realm of ${esc(this.me.name)}</h2>
       <div class="tabs realm-tabs">${TABS.map(([id, ic, name]) => `<button data-realm="${id}" class="${id === tab ? 'primary' : ''}">${icon(ic)}${name}</button>`).join('')}</div>
       <div class="realm">${body}</div>`, [{ label: 'Close', cls: 'primary' }]);
-    box.querySelectorAll<HTMLElement>('[data-realm]').forEach((b) => b.addEventListener('click', () => this.showRealm(b.dataset.realm as RealmTab)));
+    box.querySelectorAll<HTMLElement>('[data-realm]').forEach((b) => b.addEventListener('click', () => { this.leaf = Infinity; this.showRealm(b.dataset.realm as RealmTab); }));
+    box.querySelectorAll<HTMLElement>('[data-leaf]').forEach((b) => b.addEventListener('click', () => { this.leaf = Number(b.dataset.leaf); sound.play('click'); this.showRealm('book'); box.scrollTop = 0; }));
     this.bindPlaces(box);
     const canvas = box.querySelector<HTMLCanvasElement>('#world-map');
     this.bigMap = canvas && new WorldMap(canvas, (x, y, done) => { this.view.centerOn(x, y); if (done) { this.closeModal(); this.render(); this.focusOn(x, y); } });
@@ -2928,7 +2968,8 @@ export class Controller {
   private whereIs(p: Point): string {
     const s = this.game, known = s.settlements.filter((t) => this.me.explored[idx(s, t.x, t.y)]);
     const d = (t: Settlement) => Math.hypot(t.x - p.x, t.y - p.y);
-    const t = known.sort((a, b) => d(a) - d(b))[0];
+    const t = known.sort((a, b) => d(a) - d(b))[0], land = wildness(s, p.x, p.y) > 0 && this.landOf(p);
+    if (land) return esc(translate(land.name));
     return esc(!t ? translate('In the wild') : t.x === p.x && t.y === p.y ? translate(t.name) : translate(`Near ${t.name}`));
   }
 

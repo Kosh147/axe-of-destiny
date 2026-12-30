@@ -42,6 +42,7 @@ It is a fan project inspired by *Hammer of the Gods* (1994), with its own code, 
 
 - buildings for your settlements (palisade, stone walls, high walls, market, mead-hall, muster yard) and gates that must be battered down;
 - armour and a few traits: some warriors are better in the open, some at walls, some against arrows;
+- named mountains, woods and moors, each with a tale of its own, and a book that tells your game again;
 - meetings in the wild, monsters that leave their dens, and events that ask for a decision;
 - odder tasks from the gods: riddles, errands, feasts, gifts, months of peace, an empty purse, a hero who must win alone.
 

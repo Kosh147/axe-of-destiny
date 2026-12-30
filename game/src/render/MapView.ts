@@ -15,6 +15,7 @@ import type { GameState, Lair, Point, ShipMagic } from '../core/types';
 import { visibleSet } from '../core/world';
 import { Baked, levelFor, Stamps, type Box } from './baked';
 import { FogArt } from './fogArt';
+import { LandNames } from './landNames';
 import { drawRoads, layRoads, type RoadNet } from './roads';
 import { drawTerrainArt, seaCanvas, type Ground } from './terrainArt';
 import { drawBlazes, scorchMark, type Blaze } from './fire';
@@ -90,6 +91,7 @@ export class MapView {
   private blazes: Blaze[] = [];
   private burning = false;
   private siteLabels = new Container();
+  private landNames = new LandNames();
   private armyG = new Graphics();
   private armyLabels = new Container();
   private armyLayer = new Container();
@@ -121,7 +123,7 @@ export class MapView {
       autoDensity: true,
     });
     parent.appendChild(this.app.canvas);
-    this.world.addChild(this.seaSprite, this.landArt, this.waveG, this.lifeG, this.roadG, this.siteG, this.life.root, this.fireG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
+    this.world.addChild(this.seaSprite, this.landArt, this.waveG, this.lifeG, this.roadG, this.siteG, this.life.root, this.landNames.root, this.fireG, this.siteLabels, this.armyG, this.armyLayer, this.armyLabels, this.fog.root, this.overlayG, this.selectG);
     this.app.stage.addChild(this.world);
     this.bindInput(this.app.canvas);
     // Frames are drawn when there is something to show, not whenever the screen could take one.
@@ -322,6 +324,8 @@ export class MapView {
     const explored = s.players[v.viewer].explored;
     this.drawRoads(s, explored);
     this.life.refresh(s, explored);
+    this.landNames.refresh(s, v.viewer);
+    this.landNames.zoom(this.world.scale.x);
     this.drawSettlements(s, explored);
     this.drawFeatures(s, explored, vis);
     this.drawArmies(s, v, vis);
@@ -980,6 +984,7 @@ export class MapView {
     const next = Math.max(0.35, Math.min(2.5, old * by));
     const k = next / old;
     this.world.scale.set(next);
+    this.landNames.zoom(next);
     this.zoomedAt = performance.now();
     this.placeWorld(mx - (mx - this.world.x) * k, my - (my - this.world.y) * k);
   }
