@@ -27,7 +27,24 @@ export const DIFFICULTIES: Record<Difficulty, DifficultyDef> = {
   mythic: { name: 'Mythic', blurb: 'Every hall a fortress, every rival a wolf, serpents in the deep.', militia: 1.6, aiIncome: 0.55, aiCaution: 0.95, aiWarFrom: 8, aiBold: 1.7, storm: 0.1, quest: 1 },
 };
 
-export const difficultyOf = (s: GameState): DifficultyDef => DIFFICULTIES[s.settings.difficulty ?? 'normal'];
+/** What a player may set for themselves, and between what bounds. */
+export const TUNABLE = {
+  militia: { name: 'Strength of the towns', min: 0.4, max: 2, step: 0.1 },
+  aiIncome: { name: 'Riches of the rivals', min: -0.5, max: 1, step: 0.05 },
+  aiBold: { name: 'Boldness of the rivals', min: 0.2, max: 2, step: 0.1 },
+  storm: { name: 'Storms and serpents', min: 0, max: 0.2, step: 0.01 },
+  quest: { name: 'Demands of the gods', min: 0.4, max: 1.5, step: 0.1 },
+} as const;
+export type Tuning = Partial<Record<keyof typeof TUNABLE, number>>;
+
+const tuned = new WeakMap<object, DifficultyDef>();
+export function difficultyOf(s: GameState): DifficultyDef {
+  const base = DIFFICULTIES[s.settings.difficulty ?? 'normal'], t = s.settings.tuning;
+  if (!t) return base;
+  let d = tuned.get(t);
+  if (!d) tuned.set(t, d = { ...base, ...t });
+  return d;
+}
 
 // What a modification may change (see core/mods.ts).
 moddable('difficulties', DIFFICULTIES);

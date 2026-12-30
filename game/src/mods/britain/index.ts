@@ -7,6 +7,7 @@
 import { landTable } from '../lands';
 import { BRITAIN_LANDS } from './lands';
 import type { Mod } from '../../core/mods';
+import { heroNamesOf } from '../heroNames';
 import type { PathId, UnitType } from '../../core/types';
 import { SHEET, TOWNS, WORLD } from './map';
 import { BRITAIN_HOMES, britainQuests } from './quests';
@@ -19,6 +20,8 @@ export const BRITAIN: Mod = {
   name: 'The Matter of Britain',
   blurb: 'The British Isles in the year 600: Britons, Gaels, Picts and Anglo-Saxons, with Arthur asleep under the hill, the Sídhe within it, and the Hag of Winter on top.',
   tables: {
+    rules: { special: 'rome' },
+    heroNames: heroNamesOf('britain'),
     worldSheet: SHEET,
     worldMap: WORLD,
     europeTowns: () => TOWNS,

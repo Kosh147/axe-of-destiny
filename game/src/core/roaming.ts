@@ -35,6 +35,7 @@ export const ROAMING: Record<LairKind, RoamDef> = {
   barrow: { name: 'The walking dead', omen: 'A grave stands open ({name}). The dead are walking towards {place}, and they do not rest at night.', pace: 2, from: 16, reach: 10, band: 4 },
   trollDen: { name: 'Trolls on the march', omen: 'Trolls have left their cave ({name}) with empty sacks. They are making for {place}.', pace: 2, from: 24, reach: 12, band: 3 },
   wyrm: { name: 'A wyrm abroad', omen: 'The wyrm has woken ({name}). Smoke drifts over the hills towards {place}.', pace: 3, from: 60, reach: 14, band: 1 },
+  raiders: { name: 'Raiders from the sea', omen: 'Strange sails ({name}) have been seen near {place}.', pace: 2, from: Infinity, reach: 8, band: 12 },
 };
 
 const CHANCE: Record<Difficulty, number> = { easy: 0.05, normal: 0.1, hard: 0.15, mythic: 0.2 };
@@ -97,10 +98,18 @@ function setOut(s: GameState, l: Lair, goal?: Settlement): void {
   if (st.owner !== null) report(s, st.owner, def.omen.replace('{name}', lairName(l)).replace('{place}', st.name), l);
 }
 
+/** Back at home, or tired of the road. Raiders have no home here: they are gone, and so is what they took. */
+function settle(s: GameState, l: Lair): void {
+  if (l.kind === 'raiders') s.lairs = s.lairs.filter((o) => o !== l);
+  else delete l.roams;
+}
+
 function walk(s: GameState, l: Lair): void {
   const r = l.roams!, st = r.goal === null ? undefined : settlementById(s, r.goal);
+  // Raiders do not stay long.
+  if (l.kind === 'raiders' && ((r.goal === null && far(l, r.home) <= 1) || s.turn - r.since > 7)) return settle(s, l);
   if (s.turn - r.since > PATIENCE || (r.goal !== null && !(st && st.pop > 0))) {
-    if (r.goal === null || s.turn - r.since > PATIENCE) { delete l.roams; return; }
+    if (r.goal === null || s.turn - r.since > PATIENCE) return settle(s, l);
     r.goal = null;
   }
   const to = r.goal === null ? r.home : st!;
@@ -115,7 +124,7 @@ function walk(s: GameState, l: Lair): void {
   const d = steps(s, to.x, to.y, 24);
   for (let k = 0; k < ROAMING[l.kind].pace; k++) {
     if (r.goal !== null && far(l, to) === 1) return plunder(s, l, st!);
-    if (r.goal === null && l.x === r.home.x && l.y === r.home.y) { delete l.roams; return; }
+    if (r.goal === null && l.x === r.home.x && l.y === r.home.y) return settle(s, l);
     // Whoever is in the way and looks weak is dinner.
     const prey = [...neighbors(s, l.x, l.y)].flatMap((n) => (settlementAt(s, n.x, n.y) || castleAt(s, n.x, n.y) || s.terrain[idx(s, n.x, n.y)] === 'ocean' ? [] : armiesAt(s, n.x, n.y)))
       .find((a) => !a.sky && a.units.length && might(s, l.units) > might(s, armiesAt(s, a.x, a.y).flatMap((o) => o.units)) * 1.3);
@@ -127,7 +136,7 @@ function walk(s: GameState, l: Lair): void {
     if (!next || !isFinite(here)) return;
     l.x = next.x; l.y = next.y;
   }
-  if (r.goal === null && l.x === r.home.x && l.y === r.home.y) delete l.roams;
+  if (r.goal === null && l.x === r.home.x && l.y === r.home.y) settle(s, l);
 }
 
 const keep = (units: Unit[], b: ReturnType<typeof resolveBattle>) => units.filter((u) => b.survivors.has(u.id)).map((u) => woundedBy(u, b));
@@ -151,16 +160,19 @@ function spoils(s: GameState, l: Lair, owner: number, at: { x: number; y: number
   return l.gold;
 }
 
+const who = (l: Lair) => (l.kind === 'raiders' ? 'Raiders from the sea' : `Monsters (${lairName(l)})`);
+const foe = (l: Lair) => (l.kind === 'raiders' ? 'the raiders from the sea' : `the monsters (${lairName(l)})`);
+
 function fallUpon(s: GameState, l: Lair, x: number, y: number): void {
-  const owner = armiesAt(s, x, y)[0].owner, name = lairName(l);
+  const owner = armiesAt(s, x, y)[0].owner;
   const { won } = fight(s, l, armiesAt(s, x, y).flatMap((a) => a.units), x, y, 0);
-  if (won) report(s, owner, `Monsters (${name}) fell upon your army in the open and destroyed it.`, { x, y });
-  else if (!l.units.length) report(s, owner, `Monsters (${name}) fell upon your army, and your warriors killed every one of them: +${spoils(s, l, owner, { x, y })} gold from their hoard.`, { x, y });
-  else { report(s, owner, `Monsters (${name}) fell upon your army and were driven off.`, { x, y }); l.roams!.goal = null; }
+  if (won) report(s, owner, `${who(l)} fell upon your army in the open and destroyed it.`, { x, y });
+  else if (!l.units.length) report(s, owner, `${who(l)} fell upon your army, and your warriors killed every one of them: +${spoils(s, l, owner, { x, y })} gold from their hoard.`, { x, y });
+  else { report(s, owner, `${who(l)} fell upon your army and were driven off.`, { x, y }); l.roams!.goal = null; }
 }
 
 function plunder(s: GameState, l: Lair, st: Settlement): void {
-  const name = lairName(l), owner = st.owner;
+  const owner = st.owner;
   const guests = armiesAt(s, st.x, st.y);
   const { b, won } = fight(s, l, [...st.militia, ...guests.flatMap((a) => a.units)], st.x, st.y, wallFactor(st));
   st.militia = keep(st.militia, b);
@@ -170,12 +182,12 @@ function plunder(s: GameState, l: Lair, st: Settlement): void {
     st.pop = Math.max(1, st.pop - dead);
     l.gold += loot;
     l.roams!.goal = null;
-    if (owner !== null) report(s, owner, `Monsters (${name}) broke into ${st.name}: ${dead} families are dead and ${loot} gold is gone. Whoever finds their den will find it there.`, st);
+    if (owner !== null) report(s, owner, `${who(l)} broke into ${st.name}: ${dead} families are dead and ${loot} gold is gone. ${l.kind === 'raiders' ? 'They are on their way back to their ships with it.' : 'Whoever finds their den will find it there.'}`, st);
   } else if (!l.units.length) {
-    if (owner !== null) report(s, owner, `${st.name} stood fast against the monsters (${name}) and killed them all: +${spoils(s, l, owner, st)} gold from their hoard.`, st);
+    if (owner !== null) report(s, owner, `${st.name} stood fast against ${foe(l)} and killed them all: +${spoils(s, l, owner, st)} gold from their hoard.`, st);
   } else {
     l.roams!.goal = null;
-    if (owner !== null) report(s, owner, `${st.name} stood fast against the monsters (${name}), and they slunk away.`, st);
+    if (owner !== null) report(s, owner, `${st.name} stood fast against ${foe(l)}, and they slunk away.`, st);
   }
 }
 

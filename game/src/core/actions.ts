@@ -20,13 +20,16 @@ import { openSeaPeril, storm, stormproof } from './sea';
 import { yearOf } from './calendar';
 import { changeGlory, FAIR_FIGHT, ranAway } from './glory';
 import { report } from './news';
-import { onAttack, tradeSources, yearlyDiplomacy } from './diplomacy';
+import { onAttack, TRADE_FINE, tradeSources, yearlyDiplomacy } from './diplomacy';
 import { lairName, wildReturns } from './lairs';
 import { dropItemsOfDead, groupPower, pickUpItems, raiseFallen, realmPower } from './items';
 import { difficultyOf } from '../data/difficulty';
 import { checkQuest, extendedRules } from './quests';
 import type { PathStep } from './path';
 import { rand } from './rng';
+import { afterBattle, companies, pathfinder, swornReturns } from './heroes';
+import { talesGoOn } from './chains';
+import { darkMarch, denFell, nobodyBorn, specialMonth, specialTurn, takeTribute, taxFactor, townFell } from './special';
 import { economy, keepOf, militiaTypeFor, monasteryGuard, sharePaid, SIZE_NAMES, sizeOf, wallFactor , wayHome } from './settlement';
 import type { Army, Castle, GameState, Lair, Player, Settlement, Unit, UnitType } from './types';
 import {
@@ -34,6 +37,7 @@ import {
   armiesAt, armyById, besieged, castleAt, hostileAt, isHostileSettlement, lairAt, makeUnit, maxMoves, newId, reveal, settlementAt, settlementById, stepCost, visibleSet,
 } from './world';
 import { GROWTH_POWER, INCOME_POWER } from '../data/powers';
+import { RULES } from '../data/rules';
 import { isHero, ARMY_MAX, ownKind, RECRUITABLE, SHIP_COST, UNITS, nameOf } from '../data/units';
 import { moddable } from './mods';
 
@@ -97,6 +101,7 @@ function march(s: GameState, armyId: number, path: PathStep[], found: Found[]): 
     spendMoves(a, cost);
     steps++;
     reveal(s, a.owner);
+    takeTribute(s, a, a.units.some((u) => isHero(u.type)));
     const land = enterLand(s, a);
     if (land) found.push(land);
     seizeCastle(s, a);
@@ -363,8 +368,9 @@ export function attack(s: GameState, armyId: number, x: number, y: number): Atta
 
 /** Apply a finished battle's outcome to the world. */
 export function finishAttack(s: GameState, armyId: number, x: number, y: number, battle: BattleResult): AttackOutcome {
-  const p = s.players[armyById(s, armyId)!.owner], before = p.glory;
+  const a = armyById(s, armyId)!, p = s.players[a.owner], before = p.glory, sides = companies(a, defendersAt(s, a.owner, x, y).armies);
   const out = reckonAttack(s, armyId, x, y, battle);
+  afterBattle(s, sides, battle, { x, y }, out);
   out.glory = p.glory - before;
   return out;
 }
@@ -506,6 +512,7 @@ function clearLair(s: GameState, a: Army, lair: Lair): void {
   s.lairs = s.lairs.filter((l) => l !== lair);
   p.gold += lair.gold;
   p.stats.lairsCleared++;
+  denFell(s, a.owner);
   // Those who stop a band on the march are thanked for it.
   if (lair.roams) changeGlory(s, a.owner, 2);
   if (lair.treasure) s.items.push({ ...lair.treasure, id: newId(s), holder: null, x: lair.x, y: lair.y });
@@ -608,6 +615,7 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
     }
   }
   if (st.pop <= 0 && st.owner !== a.owner) st.owner = null;
+  if ((choice === 'settle' || choice === 'burn') && prevOwner !== a.owner) townFell(s, a.owner, prevOwner);
   // Classic: the townsfolk who hid from the fight take up arms again at once, so a second attack meets some of them.
   if (!extendedRules(s) && st.pop > 0 && choice !== 'burn' && choice !== 'settle')
     musterMilitia(s, st, Math.ceil(economy(s, st).militiaCap / (choice === 'raid' ? 3 : 4)));
@@ -680,7 +688,7 @@ export function canColonizeHere(s: GameState, a: Army): boolean {
 export function taxOf(s: GameState, t: Settlement, linked?: Set<number>): number {
   const own = economy(s, t).income;
   if (t.owner === null) return own;
-  return Math.round((own + linkGain(s, t, own, linked ?? linkedTowns(s, t.owner))) * (realmPower(s, t.owner, 'income') ? INCOME_POWER : 1));
+  return Math.round((own + linkGain(s, t, own, linked ?? linkedTowns(s, t.owner))) * (realmPower(s, t.owner, 'income') ? INCOME_POWER : 1) * taxFactor(s, t));
 }
 
 /** What `player` may expect at the start of next month: taxes place by place, the richest first, and trade. */
@@ -702,7 +710,7 @@ export function incomeOf(s: GameState, player: number) {
  * and never heroes or wizards. */
 export const HIRE_PRICE = 2, HIRE_MOST = 4;
 export const hiredNow = (s: GameState, player: number): number => { const h = s.players[player].hired; return h?.turn === s.turn ? h.n : 0; };
-export const forHire = (t: UnitType): boolean => !isHero(t) && t !== 'wizard';
+export const forHire = (t: UnitType): boolean => RULES.hire && !isHero(t) && t !== 'wizard';
 /** What the next one of these costs, and whether it is a hired sword. */
 export const priceOf = (s: GameState, player: number, type: UnitType): { cost: number; hired: boolean } => {
   const hired = forHire(type) && (s.players[player].volunteers[type] ?? 0) <= 0;
@@ -784,7 +792,7 @@ function growSettlement(s: GameState, st: Settlement): void {
   if (st.pop <= 0) return;
   const e = economy(s, st);
   const before = sizeOf(st.pop);
-  if (st.pop < e.popCap) {
+  if (st.pop < e.popCap && !nobodyBorn(s, st)) {
     // Families have children and newcomers settle: faster while there is room, slower near the limit.
     const room = 1 - st.pop / e.popCap;
     const born = st.pop * 0.045 * room + rand(s) * 0.9;
@@ -828,6 +836,13 @@ export function startTurn(s: GameState, player: number): void {
   // The wounds of last turn's battles have closed.
   for (const a of s.armies) if (a.owner === player) healUnits(a.units);
   mendPlaces(s, player);
+  // Classic: those who cut down the trade must find other buyers first.
+  if (p.tradeCut) {
+    const lost = Math.round(income * TRADE_FINE[Math.min(3, p.tradeCut)]);
+    income -= lost;
+    delete p.tradeCut;
+    if (lost) report(s, player, `Your people look for new buyers in place of those you turned away: −${lost} gold this month.`);
+  }
   if (p.kind === 'ai') income = Math.round(income * (1 + difficultyOf(s).aiIncome));
   p.gold += income;
   if (income) report(s, player, `Taxes from your settlements: +${income} gold.`);
@@ -849,10 +864,14 @@ export function startTurn(s: GameState, player: number): void {
     report(s, player, `A ${son ? 'son' : 'daughter'} is born to your house.`);
   }
   for (const a of s.armies) if (a.owner === player) {
-    refreshMoves(a, groupPower(s, a.units, 'swift'));
+    refreshMoves(a, groupPower(s, a.units, 'swift'), darkMarch(s, a) + pathfinder(a));
+    takeTribute(s, a, a.units.some((u) => isHero(u.type)));
     pickUpItems(s, a);
   }
   seaHazards(s, player);
+  specialTurn(s, player);
+  swornReturns(s, player);
+  talesGoOn(s, player);
   rollEvent(s, player);
   reveal(s, player);
 }
@@ -916,6 +935,7 @@ export function* endingTurn(s: GameState): Generator<SallyBeat, void, BattleResu
       wildReturns(s);
       travellersMove(s);
       monstersRoam(s);
+      specialMonth(s);
       repairGarrisons(s, null);
       mendPlaces(s, null);
       // Neutral settlements grow every month.

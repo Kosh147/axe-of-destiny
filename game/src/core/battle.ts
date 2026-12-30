@@ -21,6 +21,7 @@ import { rand } from './rng';
 import type { GameState, LairKind, SpellKind, TerrainId, Unit, UnitType } from './types';
 import { newId } from './world';
 import { isMapSpell, SPELLS } from '../data/spells';
+import { RULES } from '../data/rules';
 import { UNITS, type Trait } from '../data/units';
 
 export { BH, BW };
@@ -61,6 +62,8 @@ export interface Battle {
   gated: boolean;
   /** Classic rules: in melee the attacker swings first and the defender hits back once, as in the original. */
   classic?: boolean;
+  /** Classic: a warrior beside a foe may not step up to another one. */
+  zones?: boolean;
   /** Shots the attackers have loosed at defenders on or behind the wall. */
   pelted: number;
   /** Classic: rows where defenders who marched out climbed over their own wall. The ladder stays, and from
@@ -206,10 +209,10 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
   const gateMax = o.wall >= 0.4 ? 12 : o.wall >= 0.3 ? 9 : 5;
   const b: Battle = {
     terrain: o.terrain, wall: o.wall, wallX: o.wall > 0 ? 8 : null,
-    gates, gateHp: gates.map((_, i) => Math.min(gateMax, o.gateHp?.[i] ?? gateMax)), gateMax, sally: false, gated, classic: o.gates === false, pelted: 0,
+    gates, gateHp: gates.map((_, i) => Math.min(gateMax, o.gateHp?.[i] ?? gateMax)), gateMax, sally: false, gated, classic: o.gates === false, ...(RULES.zones && { zones: true }), pelted: 0,
     ...field, ...(o.inside && { inside: o.inside }), ...(o.inside === 'den' && o.den && { den: o.den }), units, reserves,
     round: 1, side: 1, activeId: null, humanSide: o.humanSide, over: false, winner: null,
-    mobile: o.mobile ?? attackers.map((u) => u.id), retreat: [false, false],
+    mobile: (o.mobile ?? attackers.map((u) => u.id)).filter((id) => RULES.defendersRun || attackers.some((u) => u.id === id)), retreat: [false, false],
   };
   checkEnd(b);
   if (!b.over) advance(b);
@@ -264,11 +267,18 @@ const overSea = (b: Battle, x: number) => !!b.planks && x > RAIL && x < BW - 1 -
 const cutsWall = (b: Battle, x: number, y: number, nx: number, ny: number) =>
   y !== ny && ((b.wallX !== null && (x === b.wallX || nx === b.wallX)) || overSea(b, x) || overSea(b, nx));
 
+/** Would this step take a warrior who has a foe beside him up to another one? */
+function pinned(b: Battle, u: BUnit, x: number, y: number): boolean {
+  if (!b.zones) return false;
+  const foes = fighters(b, u.side === 0 ? 1 : 0);
+  return foes.some((f) => dist(f, u) === 1) && foes.some((f) => dist(f, u) > 1 && dist(f, { x, y }) === 1);
+}
+
 export function legalMoves(b: Battle, u: BUnit): { x: number; y: number }[] {
   const out = [];
   for (let dy = -1; dy <= 1; dy++)
     for (let dx = -1; dx <= 1; dx++)
-      if ((dx || dy) && isFree(b, u.x + dx, u.y + dy) && !wallBlocks(b, u.side, u.x + dx, u.y + dy, u) && !cutsWall(b, u.x, u.y, u.x + dx, u.y + dy))
+      if ((dx || dy) && isFree(b, u.x + dx, u.y + dy) && !wallBlocks(b, u.side, u.x + dx, u.y + dy, u) && !cutsWall(b, u.x, u.y, u.x + dx, u.y + dy) && !pinned(b, u, u.x + dx, u.y + dy))
         out.push({ x: u.x + dx, y: u.y + dy });
   return out;
 }
@@ -472,7 +482,7 @@ function melee(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): 
 
 function shoot(b: Battle, s: GameState, a: BUnit, t: BUnit, ev: BattleEvent[]): void {
   ev.push({ t: 'shoot', id: a.id, target: t.id });
-  let p = 0.3 + (a.st.missile + above(b, a, t)) * 0.08;
+  let p = RULES.aim[0] + (a.st.missile + above(b, a, t)) * RULES.aim[1];
   if (inCover(b, t) && dist(a, t) > 1 && !UNITS[a.type].magic) p *= 1 - COVER;
   // Walls turn arrows, not sorcery.
   if (b.wallX !== null && a.x < b.wallX && t.x >= b.wallX && !UNITS[a.type].magic) p *= 1 - b.wall;

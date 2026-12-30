@@ -19,6 +19,8 @@ export interface UnitDef {
   regen?: number;
   /** Terrains this unit crosses as if they were grassland. */
   fastIn?: TerrainId[];
+  /** What a tile of this land costs this warrior, if not what it costs others. */
+  pace?: Partial<Record<TerrainId, number>>;
   militia?: boolean;
   /** Flies over land and sea on the map (never in battle). */
   flies?: boolean;

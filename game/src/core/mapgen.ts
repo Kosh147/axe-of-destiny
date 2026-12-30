@@ -8,6 +8,9 @@ export interface MapGenOptions {
   height: number;
   /** Fraction of the map that is ocean. */
   ocean: number;
+  /** Parts of the land that are forest (of what is not high or cold) and high ground. Unset: as the noise has it. */
+  forest?: number;
+  hills?: number;
   /** Cold pole at the top (north) of the map. */
   coldNorth: boolean;
 }
@@ -65,8 +68,9 @@ export function generateMap(r: Rng, o: MapGenOptions): GeneratedMap {
 
   const seaLevel = quantile(elev, o.ocean);
   const landElev = elev.filter((e) => e > seaLevel);
-  const hillLevel = quantile(landElev, 0.78);
-  const mountainLevel = quantile(landElev, 0.92);
+  const hillLevel = quantile(landElev, 1 - (o.hills ?? 0.22));
+  const mountainLevel = quantile(landElev, o.hills === undefined ? 0.92 : 1 - o.hills * 0.36);
+  const damp = o.forest === undefined ? 0.55 : quantile(elev.flatMap((e, i) => (e > seaLevel ? [moistN(i % w, Math.floor(i / w))] : [])), 1 - o.forest);
 
   const terrain: TerrainId[] = elev.map((e, i) => {
     if (e <= seaLevel) return 'ocean';
@@ -76,7 +80,7 @@ export function generateMap(r: Rng, o: MapGenOptions): GeneratedMap {
     const lat = o.coldNorth ? y / h : 1 - y / h;
     const cold = lat + (tempN(x, y) - 0.5) * 0.3;
     if (cold < 0.2) return 'tundra';
-    if (moistN(x, y) > 0.55) return 'forest';
+    if (moistN(x, y) > damp) return 'forest';
     return 'grass';
   });
 

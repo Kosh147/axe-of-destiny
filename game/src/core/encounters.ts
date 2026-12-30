@@ -17,6 +17,9 @@ import { victoryDraws } from './volunteers';
 import type { Army, Difficulty, GameState, Sight, TerrainId, Unit, UnitType } from './types';
 import { armyById, castleAt, exhaust, healUnits, isOpenWater, lairAt, makeUnit, maxMoves, newId, settlementAt, spendMoves, woundedBy } from './world';
 import { ARMY_MAX, HERO_OF_PATH, UNITS, nameOf } from '../data/units';
+import { CHAIN_STEPS, tellingOf } from '../content/chains';
+import { endTale, tellOn } from './chains';
+import { heroesWon, heroName, riseHero, standsOut } from './heroes';
 import { MEETINGS, type MeetingEffects, type MeetingOption } from '../content/meetings';
 import { changeGlory } from './glory';
 import { disc } from './grid';
@@ -84,7 +87,7 @@ export function travellersMove(s: GameState): void {
   // The original game had no such meetings, so Classic has none.
   if (!extendedRules(s)) return;
   // Where people have come to live, they do not stay.
-  s.sights = (s.sights ?? []).filter((q) => q.until > s.turn && (s.terrain[idx(s, q.x, q.y)] === 'ocean' || wildness(s, q.x, q.y) > 0));
+  s.sights = (s.sights ?? []).filter((q) => q.until > s.turn && (q.for !== undefined || s.terrain[idx(s, q.x, q.y)] === 'ocean' || wildness(s, q.x, q.y) > 0));
   for (const p of s.players) {
     if (!p.alive) continue;
     const out = s.armies.filter((a) => a.owner === p.id && !a.sky && a.units.length > 1 && !settlementAt(s, a.x, a.y));
@@ -97,7 +100,7 @@ export function travellersMove(s: GameState): void {
         const x = a.x + d.x + between(s, [-3, 3]), y = a.y + d.y + between(s, [-3, 3]);
         if (!wildAt(s, x, y) || (s.terrain[idx(s, x, y)] === 'ocean') !== sea) continue;
         const q = appear(s, x, y);
-        if (q && p.kind === 'human') report(s, p.id, `Your warriors have seen something on their way: ${q.beast ? ENCOUNTERS[q.beast].name : MEETINGS[q.meeting!].sign}.`, q);
+        if (q && p.kind === 'human') report(s, p.id, `Your warriors have seen something on their way: ${q.beast ? ENCOUNTERS[q.beast].name : tellingOf(q.meeting!)!.sign}.`, q);
         break;
       }
     }
@@ -150,7 +153,7 @@ const write = (s: GameState, a: Army, page: { k: 'meeting'; id: string; option: 
 /** The army has just stepped onto its tile: is someone waiting there? They will not be there a second time. */
 export function meetAt(s: GameState, a: Army): Sight | null {
   const q = sightAt(s, a.x, a.y);
-  if (!q || a.sky || (!a.ship && a.units.every((u) => UNITS[u.type].flies))) return null;
+  if (!q || a.sky || (q.for !== undefined && q.for !== a.owner) || (!a.ship && a.units.every((u) => UNITS[u.type].flies))) return null;
   s.sights = s.sights!.filter((o) => o !== q);
   return q;
 }
@@ -176,7 +179,7 @@ export function prepareEncounter(s: GameState, armyId: number, foes: Unit[], hum
   return createBattle(s, a.units, foes, { terrain, wall: 0, humanSide, gates: extendedRules(s), mobile: terrain === 'ocean' ? [] : a.units.map((u) => u.id) });
 }
 
-export interface EncounterOutcome { won: boolean; gold: number; treasure: string | null }
+export interface EncounterOutcome { won: boolean; gold: number; treasure: string | null; /** Somebody in the band has shown what is in him: the meeting 'stoodOut' follows. */ stoodOut?: true }
 
 export function finishEncounter(s: GameState, armyId: number, kind: EncounterKind, r: BattleResult): EncounterOutcome {
   const lost: EncounterOutcome = { won: false, gold: 0, treasure: null };
@@ -200,13 +203,15 @@ export function finishEncounter(s: GameState, armyId: number, kind: EncounterKin
   if (kind !== 'kraken') raiseFallen(s, a, fallen);
   const gold = between(s, def.gold);
   p.gold += gold;
+  heroesWon(s, a.owner, a.units, a);
   const treasure = rand(s) < def.treasure ? hoardTreasure(() => rand(s)) : null;
   if (treasure) {
     s.items.push({ ...treasure, id: newId(s), holder: null, x: a.x, y: a.y });
     pickUpItems(s, a);
   }
   say(`${def.name}: your warriors won, and took ${gold} gold${treasure ? ` and ${treasure.name}` : ''}.`);
-  return { won: true, gold, treasure: treasure?.name ?? null };
+  const hard = fallen.length > 0 || a.units.filter((u) => u.wounds).length * 2 >= a.units.length;
+  return { won: true, gold, treasure: treasure?.name ?? null, ...(kind !== 'kraken' && standsOut(s, a, hard) && { stoodOut: true as const }) };
 }
 
 /** The meeting settled without a screen. Computer chieftains fight only where they expect to win. */
@@ -216,7 +221,9 @@ export function settleEncounter(s: GameState, armyId: number, kind: EncounterKin
   if (!force && canSlipAway(kind) && might(a.units) < might(foes) * 1.2) { slipAway(s, armyId); return null; }
   const b = prepareEncounter(s, armyId, foes, null);
   autoResolve(b, s);
-  return finishEncounter(s, armyId, kind, battleResult(b));
+  const out = finishEncounter(s, armyId, kind, battleResult(b));
+  if (out.stoodOut && s.players[a.owner].kind === 'ai') settleMeeting(s, armyId, 'stoodOut');
+  return out;
 }
 
 // ─── Travellers and other tales ────────────────────────────────────────────
@@ -231,8 +238,8 @@ export interface MeetingOutcomeTold { text: string; changes: string[]; fight?: E
 
 /** Carry out the choice. Null if it is not open to them. */
 export function answerMeeting(s: GameState, armyId: number, meeting: string, option: number): MeetingOutcomeTold | null {
-  const a = armyById(s, armyId), o = MEETINGS[meeting]?.options[option];
-  if (!a || !o || barred(s, a, o)) return null;
+  const a = armyById(s, armyId), def = tellingOf(meeting), o = def?.options[option];
+  if (!a || !def || !o || barred(s, a, o)) return null;
   const p = s.players[a.owner], cost = o.cost ?? 0;
   p.gold -= cost;
   let roll = rand(s) * o.outcomes.reduce((n, r) => n + (r.weight ?? 1), 0);
@@ -240,13 +247,17 @@ export function answerMeeting(s: GameState, armyId: number, meeting: string, opt
   const f = out.effects ?? {};
   write(s, a, { k: 'meeting', id: meeting, option, outcome: o.outcomes.indexOf(out) });
   const changes = [...(cost ? [`−${cost} gold`] : []), ...befall(s, a, f)];
-  report(s, a.owner, `On the way: ${MEETINGS[meeting].title}${changes.length ? ` (${changes.join('; ')})` : ''}.`, a);
+  if (CHAIN_STEPS[meeting]) {
+    if (out.next && tellOn(s, a.owner, out.next, a)) changes.push('The tale goes on: the place is marked on your map');
+    else { endTale(s, a.owner); changes.push('Here the tale ends'); }
+  }
+  report(s, a.owner, `On the way: ${def.title}${changes.length ? ` (${changes.join('; ')})` : ''}.`, a);
   return { text: out.text, changes, fight: f.fight };
 }
 
 function befall(s: GameState, a: Army, f: MeetingEffects): string[] {
   const p = s.players[a.owner], said: string[] = [];
-  if (f.gold) { p.gold += f.gold; said.push(`+${f.gold} gold`); }
+  if (f.gold) { const n = Math.max(f.gold, -p.gold); p.gold += n; said.push(n < 0 ? `−${-n} gold` : `+${n} gold`); }
   if (f.glory) { const d = changeGlory(s, p.id, f.glory); if (d) said.push(`glory ${d > 0 ? '+' : '−'}${Math.abs(d)}`); }
   if (f.heal && a.units.some((u) => u.wounds)) { healUnits(a.units); said.push('All wounds are healed'); }
   if (f.hurt) {
@@ -260,6 +271,7 @@ function befall(s: GameState, a: Army, f: MeetingEffects): string[] {
     if (n > room) p.volunteers[type] = (p.volunteers[type] ?? 0) + n - room;
     said.push(room === n ? `They march with you now: ${who}` : `Waiting in your hall: ${who}`);
   }
+  if (f.rise) { const u = riseHero(s, a); said.push(u ? `A new hero leads your warriors: ${heroName(u)}` : 'There is no common warrior here who could rise'); }
   if (f.treasure) {
     const it = hoardTreasure(() => rand(s));
     s.items.push({ ...it, id: newId(s), holder: null, x: a.x, y: a.y });
@@ -279,14 +291,14 @@ function befall(s: GameState, a: Army, f: MeetingEffects): string[] {
 }
 
 /** What a computer chieftain thinks of a turn of events, in gold. */
-const worth = (a: Army, f: MeetingEffects = {}): number => (f.gold ?? 0) + (f.glory ?? 0) * 9 + (f.treasure ? 130 : 0) + (f.join ? f.join[1] * 50 : 0)
+const worth = (a: Army, f: MeetingEffects = {}): number => (f.gold ?? 0) + (f.glory ?? 0) * 9 + (f.treasure ? 130 : 0) + (f.rise ? 90 : 0) + (f.join ? f.join[1] * 50 : 0)
   + (f.heal ? a.units.reduce((n, u) => n + (u.wounds ?? 0), 0) * 8 : 0) - (f.hurt ?? 0) * 12 + (f.land ?? 0) * 3 + (f.den ? 20 : 0)
   - (f.slow ? 20 : 0) - (f.fight ? 60 : 0);
 
 /** A computer chieftain's band makes up its mind. Returns whether it can go on. */
 export function settleMeeting(s: GameState, armyId: number, meeting: string): boolean {
   const a = armyById(s, armyId)!, p = s.players[a.owner];
-  const scores = MEETINGS[meeting].options.map((o) => (barred(s, a, o) || (o.cost ?? 0) > p.gold * 0.4 ? -Infinity
+  const scores = tellingOf(meeting)!.options.map((o) => (barred(s, a, o) || (o.cost ?? 0) > p.gold * 0.4 ? -Infinity
     : o.outcomes.reduce((n, r) => n + worth(a, r.effects) * (r.weight ?? 1), 0) / o.outcomes.reduce((n, r) => n + (r.weight ?? 1), 0) - (o.cost ?? 0)));
   const out = answerMeeting(s, armyId, meeting, scores.indexOf(Math.max(...scores)));
   if (out?.fight) settleEncounter(s, armyId, out.fight);

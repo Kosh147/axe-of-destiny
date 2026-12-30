@@ -7,7 +7,7 @@
 // Making a modification active writes its changes into those tables, in place, so that the rules, the
 // screens and the drawings all see them without knowing that modifications exist. Before anything is
 // written the tables are put back exactly as they were, so nothing of one game is ever left in another.
-// Classic and the Northern saga are the tables as they stand in the source: no modification at all.
+// The Northern saga is the tables as they stand in the source: no modification at all. Classic has one of its own, hidden.
 // docs/MODS.md tells how to make one.
 
 import type { GameSettings } from './types';
@@ -22,6 +22,8 @@ export interface Mod {
   blurb: string;
   /** Whose world it is, if it is somebody's: shown in the chooser. */
   notice?: string;
+  /** Not a game to choose: Classic is played by it. */
+  hidden?: true;
   /**
    * What it changes, by table name. An object is merged into the table; a list or a plain value takes its
    * place; a function is given a copy of the original and returns the whole new table.
@@ -105,7 +107,8 @@ export function tableOf<T>(name: string, mod = BASE): T {
   return (change === undefined ? base : typeof change === 'function' ? copy(change(base)) : merge(base, change)) as T;
 }
 
-export const allMods = (): Mod[] => [...mods.values()];
+/** The games one can choose. */
+export const allMods = (): Mod[] => [...mods.values()].filter((m) => !m.hidden);
 export const modById = (id: string): Mod | undefined => mods.get(id);
 export const activeMod = (): string => active;
 /** Names of all tables, for the tests and for whoever writes a modification. */
@@ -120,5 +123,7 @@ export function useMod(id: string): void {
   for (const fn of listeners) fn(id);
 }
 
-/** Which game the settings ask for. Classic is never modified. */
-export const modOf = (s: Pick<GameSettings, 'rules' | 'mod'>): string => (s.rules === 'core' ? BASE : s.mod ?? BASE);
+/** What a Classic game is played by since 0.45. Older ones name nothing, and go on by the tables as they stand in the source. */
+export const CLASSIC_ID = 'classic';
+/** Which game the settings ask for. Classic is never modified by the other games. */
+export const modOf = (s: Pick<GameSettings, 'rules' | 'mod'>): string => (s.rules === 'core' ? (s.mod === CLASSIC_ID ? CLASSIC_ID : BASE) : s.mod ?? BASE);

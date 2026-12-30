@@ -15,7 +15,8 @@ import { nameOf, UNITS } from '../data/units';
 import { UNIT_ABOUT } from '../data/unitAbout';
 import { traitChips } from './traits';
 import { BattleView } from '../render/BattleView';
-import { icon } from './art';
+import { icon } from './icons';
+import { itemPic } from './itemArt';
 import { figureImg } from './figureIcons';
 import type { Race } from '../render/figures';
 import { tip } from './tooltip';
@@ -325,7 +326,7 @@ export class BattleScreen {
         ${inCover(this.b, u) ? `<span class="chip good" ${tip(`In cover|Arrows from afar hit ${COVER * 100}% less often; witch-fire does not care`)}>${icon('shield', 'mi')}<b>−${COVER * 100}%</b></span>` : ''}
         ${isBound(this.b, u) ? `<span class="chip bad" ${tip('Rooted to the spot|It can neither act nor strike back until it is hurt or the magic fades')}>${icon('hourglass', 'mi')}</span>` : ''}
         ${u.st.strikes ? `<span class="chip gold" ${tip('Extra strikes in melee')}>+${u.st.strikes}</span>` : ''}
-        ${items.map((it) => `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}`)}>★</span>`).join('')}
+        ${items.map((it) => `<span class="chip gold" ${tip(`${it.name}|${describeItem(it)}`)}>${itemPic(it)}</span>`).join('')}
       </div>
       <div class="hpbar"><span style="width:${hpPct}%"></span></div></div></div>`;
   }
@@ -366,18 +367,18 @@ export class BattleScreen {
     const btns = $('b-buttons');
     if (!u || b.over) {
       btns.innerHTML = b.over ? '' : `${b.humanSide === null && this.mySide !== null ? `<button class="ibtn primary" data-b="manual" ${tip('Auto is on (A)|Click to take command again at your next warrior')}>${icon('auto')}</button>` : ''}
-        ${this.mySide !== null && b.humanSide !== null && canRetreat(b, this.mySide) ? `<button class="ibtn" data-b="retreat" ${tip('Retreat|Your army’s warriors make for your edge of the field and leave it alive|They are kept for the next battle')}>${icon('flag')}</button>` : ''}
+        ${this.mySide !== null && b.humanSide !== null && canRetreat(b, this.mySide) ? `<button class="ibtn" data-b="retreat" ${tip('Retreat|Your army’s warriors make for your edge of the field and leave it alive|They are kept for the next battle')}>${icon('retreat')}</button>` : ''}
         <button class="ibtn" data-b="fast" ${tip('Faster|Speed up the fighting')}>${icon('next')}</button>
-        <button class="ibtn" data-b="skip" ${tip('Skip|Settle the battle at once')}>${icon('end')}</button>`;
+        <button class="ibtn" data-b="skip" ${tip('Skip|Settle the battle at once')}>${icon('skip')}</button>`;
     } else {
       const charms = charmsOf(this.s, u);
       btns.innerHTML = `
         ${this.spellItem !== null ? `<span class="chip gold">Choose a target · ${isTouch() ? 'tap elsewhere to cancel' : 'Esc to cancel'}</span>` : ''}
         <span class="help" ${tip('Orders|Green square: move|Red ring: strike|Gold ring: shoot|Orange: batter the gate|Archers shoot over walls|Click another warrior to command it')}>${icon('help')}</span>
         <button class="ibtn" data-b="wait" ${tip('Wait (Space)')}>${icon('wait')}</button>
-        ${canFlee(b, u) ? `<button class="ibtn" data-b="flee" ${tip('Flee (F)|This warrior leaves the field and survives')}>${icon('boot')}</button>` : ''}
-        ${canRetreat(b, u.side) ? `<button class="ibtn" data-b="retreat" ${tip('Retreat|Your army’s warriors make for your edge of the field and leave it alive|They are kept for the next battle|Townsfolk stay to fight')}>${icon('flag')}</button>` : ''}
-        ${charms.map((c) => `<button data-b="spell" data-item="${c.id}" class="${this.spellItem === c.id ? 'primary' : ''}" ${tip(`${SPELLS[c.spell!].name}|${SPELLS[c.spell!].text}|${c.charges} charges left`)}>${icon('blessing')}${c.charges}</button>`).join('')}
+        ${canFlee(b, u) ? `<button class="ibtn" data-b="flee" ${tip('Flee (F)|This warrior leaves the field and survives')}>${icon('flee')}</button>` : ''}
+        ${canRetreat(b, u.side) ? `<button class="ibtn" data-b="retreat" ${tip('Retreat|Your army’s warriors make for your edge of the field and leave it alive|They are kept for the next battle|Townsfolk stay to fight')}>${icon('retreat')}</button>` : ''}
+        ${charms.map((c) => `<button data-b="spell" data-item="${c.id}" class="${this.spellItem === c.id ? 'primary' : ''}" ${tip(`${SPELLS[c.spell!].name}|${SPELLS[c.spell!].text}|${c.charges} charges left`)}>${itemPic(c)}${c.charges}</button>`).join('')}
         <button class="ibtn" data-b="auto" ${tip('Auto (A)|Let the AI command your side|Click again to take command back')}>${icon('auto')}</button>`;
     }
     btns.querySelectorAll<HTMLButtonElement>('[data-b]').forEach((el) => el.addEventListener('click', () => {

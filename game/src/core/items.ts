@@ -20,6 +20,8 @@ export interface UnitStats {
 export function unitStats(s: GameState, u: Unit): UnitStats {
   const d = UNITS[u.type];
   const st: UnitStats = { melee: d.melee, missile: d.missile, hp: d.hp, strikes: 0 };
+  if (u.traits?.includes('strong')) st.melee++;
+  if (u.traits?.includes('tough')) st.hp += 2;
   for (const it of s.items) {
     if (it.holder !== u.id) continue;
     st.melee += it.melee ?? 0;

@@ -42,8 +42,8 @@ const LORE_RU: Record<keyof typeof LORE, { blurb: string; motto: string; lore: s
 const TALE: Record<string, string> = {
   // ─── The game and its peoples ───
   'Slavic tale': 'Славянская быль',
-  'Perun and Veles, Baba Yaga and Koschei: the gods, spirits and bogatyrs of the Slavs. The rules are those of the Northern saga.':
-    'Перун и Велес, Баба-яга и Кощей: боги, духи и богатыри славян. Правила те же, что в Северной саге.',
+  'Perun and Veles, Baba Yaga and Koschei: the gods, spirits and bogatyrs of the Slavs, with boats on the rivers and tribute gathered in the snow.':
+    'Перун и Велес, Баба-яга и Кощей: боги, духи и богатыри славян, ладьи на реках и дань по первому снегу.',
   'Polyane': 'Поляне', 'gen:Polyane': 'полян', 'Lesoviki': 'Лесовики', 'gen:Lesoviki': 'лесовиков', 'Forest Folk': 'Лесовики', 'gen:Forest Folk': 'лесовиков',
   'Navi': 'Навь', 'gen:Navi': 'Нави', 'Chud': 'Чудь', 'gen:Chud': 'чуди',
   'Path of Men': 'Путь людей', 'Path of the Forest': 'Путь леса', 'Path of the Dead': 'Путь мёртвых', 'Path of the Mountain': 'Путь горы',

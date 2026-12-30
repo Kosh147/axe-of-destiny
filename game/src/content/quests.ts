@@ -59,6 +59,15 @@ export interface QuestDef {
 
 /** The last quest of every Path asks the same. */
 const DOMINION: Objective = { type: 'dominion', share: [2, 3] };
+/** The other way to the end, and every Path has its own: so much of what its people prize, held for `HOLD` months in a
+ * row. (These are the last tasks of the original game.) `count` is the least that is asked: see `wayCount` in core/quests.ts. */
+export const FINAL_WAYS: Record<PathId, Objective> = moddable('finalWays', {
+  aesir: { type: 'artefacts', count: 14 },
+  vanir: { type: 'population', count: 400 },
+  jotnar: { type: 'warriors', count: 70 },
+  dvergar: { type: 'gold', count: 6000 },
+});
+export const HOLD = 3;
 /** A rival brought low: his seat, or enough of his greater settlements. */
 const BRING_LOW: Objective = { type: 'stat', stat: 'capitalsTaken', count: 1, or: { stat: 'rivalTowns', count: 4, families: 25 } };
 

@@ -2,7 +2,7 @@
 
 import { TRAITS, UNITS } from '../data/units';
 import type { UnitType } from '../core/types';
-import { icon } from './art';
+import { icon } from './icons';
 import { tip } from './tooltip';
 
 const armourLine = (n: number) => `Armour ${n}: arrows hurt ${n * 10}% less often, and blows less often too`;

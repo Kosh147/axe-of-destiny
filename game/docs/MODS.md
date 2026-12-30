@@ -20,13 +20,15 @@ A change is one of these:
 
 What is worked out from the tables (such as the index of quests) is rebuilt in `onModChange`. Something that cannot be changed yet needs one line: wrap its table in `moddable`.
 
+A modification with `hidden: true` is not offered in the list of games. Classic is one: every new Classic game is played by it (`src/mods/classic`).
+
 ## Tables
 
 | Kind | Tables |
 |---|---|
-| Rules | `units`, `recruitable`, `heroOfPath`, `shipCost`, `armyMax`, `spells`, `powers` (what lasting magic does), `buildings`, `difficulties`, `terrain`, `victoryChoices`, `encounterChance`, `unitHome` (whose gods send a warrior), `kinNames` (what one people calls a common warrior), `unitAbout` (a line about each warrior), `fireMountain` (a burning mountain on the map, as a landmark) |
-| World | `paths`, `chieftains`, `startYear`, `months`, `monthNotes`, `mapSizes`, `monasteries`, `placeBeginnings`, `placeEndings`, `europeTowns`, `worldMap` (lands, waters, ranges, rivers and climate of the world that is the same in every game), `worldSheet` (its size in tiles, and the degrees it spans), `lairs`, `lairLore`, `hoard`, `wyrmHoard`, `encounters`, `roaming`, `events` |
-| Gods and tales | `quests`, `homes`, `people`, `pathLore`, `sayings`, `tempers` (how each computer chieftain behaves), `rivalWords` (what they say), `score` and `titles` (what a saga is worth) |
+| Rules | `units`, `recruitable`, `heroOfPath`, `shipCost`, `armyMax`, `spells`, `powers` (what lasting magic does), `buildings`, `difficulties`, `terrain`, `victoryChoices`, `encounterChance`, `unitHome` (whose gods send a warrior), `kinNames` (what one people calls a common warrior), `unitAbout` (a line about each warrior), `fireMountain` (a burning mountain on the map, as a landmark), `rules` (what Classic and Extended do differently, and `special`, the one rule each world has for itself) |
+| World | `paths`, `chieftains`, `startYear`, `months`, `monthNotes`, `mapSizes`, `monasteries`, `placeBeginnings`, `placeEndings`, `europeTowns`, `worldMap` (lands, waters, ranges, rivers and climate of the world that is the same in every game), `worldSheet` (its size in tiles, and the degrees it spans), `lairs`, `lairLore`, `hoard`, `wyrmHoard`, `encounters`, `roaming`, `events`, `meetings`, `chains` and `chainSteps` (tales in parts) |
+| Gods and tales | `quests`, `finalWays` (the other way to do the last task), `heroNames`, `heroTraits`, `guide`, `idleThreats`, `homes`, `people`, `pathLore`, `sayings`, `tempers` (how each computer chieftain behaves), `rivalWords` (what they say), `score` and `titles` (what a saga is worth) |
 | Jokes | `barks`, `barksByRace`, `barksByType`, `epitaphs`, `heroFates`, `beheaded`, `victoryQuips`, `defeatQuips`, `raidQuips`, `sackQuips`, `burnQuips`, `settleQuips`, `advice`, `noRoute`, `noMoves`, `riddles`, `errandNews`, `nags`, `gossip` |
 | Wording | `wording`: whole phrases of the screens, and words replaced everywhere, in each language |
 | Figures | `figures` (a painter for each kind of warrior), `helmets`, `looks`, `races`, `horses`, `ship`, `townStyles` (how each people builds), `devices` (the sign on its heroes' banners), `passings`, `passingSounds`, `endings` |
@@ -102,4 +104,4 @@ The month names are those of old Russian calendars. The tale begins in 862, the 
 
 ## Wild lands
 
-`lands` holds names with their tales for each kind of land (`mountains`, `forest`, `hills`, `moor`); a modification replaces the lists (see `mods/*/lands.ts`, where the Russian stands beside the English). `landTales`, `landOpenings`, `landRumours` and `landQuiet` are texts for any land. A world map gives names by `name` on its `ranges`, and by `woods`. `waters` names the rivers, bays, straits and lakes of random worlds; a world map has `riverNames` (in the order of `rivers`) and `seas`.
+`lands` holds names with their tales for each kind of land (`mountains`, `forest`, `hills`, `moor`); a modification replaces the lists (see `mods/*/lands.ts`, where the Russian stands beside the English). `landTales`, `landOpenings`, `landRumours` and `landQuiet` are texts for any land. A world map gives names by `name` on its `ranges`, and by `woods`. `waters` names the rivers, bays, straits and lakes of random worlds; a world map has `riverNames` (in the order of `rivers`) and `seas`. A new treasure needs a picture under its name in `itemArt` (`ui/itemArt.ts`); without one it gets the plain picture of its kind.

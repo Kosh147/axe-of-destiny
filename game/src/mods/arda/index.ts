@@ -6,6 +6,7 @@
 import { landTable } from '../lands';
 import { ARDA_LANDS } from './lands';
 import type { Mod } from '../../core/mods';
+import { heroNamesOf } from '../heroNames';
 import type { PathId, UnitType } from '../../core/types';
 import { MOUNTAIN, TOWNS, WORLD } from './map';
 import { ARDA_HOMES, ardaQuests } from './quests';
@@ -19,6 +20,8 @@ export const ARDA_MOD: Mod = {
   blurb: 'A world of high fantasy as its long age draws to an end: Gandor and Rohar, the Elves, Mardur and the Dwarves contend for the Midrealm, each under the eyes of its own Vaelar, heroes or Dark Lords.',
   notice: 'The Tale of Arna is a free tale in the spirit of classic fantasy. It is not affiliated with any author, estate, publisher or film.',
   tables: {
+    rules: { special: 'shadow' },
+    heroNames: heroNamesOf('arda'),
     fireMountain: {
       on: true, name: 'Orodrun', at: MOUNTAIN,
       text: 'Men call it Mount Dread. It smokes over the plain of Gorvoroth, and nothing grows where its ash falls.',

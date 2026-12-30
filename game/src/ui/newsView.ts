@@ -6,7 +6,8 @@ import { PATHS } from '../core/newGame';
 import { readReport } from '../core/news';
 import type { GameState, Player } from '../core/types';
 import { translate } from '../i18n/i18n';
-import { icon } from './art';
+import { icon, type IconName } from './icons';
+import { itemPic } from './itemArt';
 
 const esc = (v: unknown) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
@@ -19,13 +20,13 @@ export const named = (p: Player, own = ''): string =>
   `<span class="who" data-raw><span class="banner" style="background:${hex(p.color)}"></span><b>${esc(p.name)}</b>${own} <span class="fac">(${esc(translate(peopleOf(p)))})</span></span>`;
 
 /** What a line is about: its sign, and how early it is read. */
-const KINDS: [RegExp, string, number][] = [
+const KINDS: [RegExp, IconName, number][] = [
   [/declared war on|broken the peace|attacked you without warning|put your son to death/, 'flame', 0],
   [/we were defeated|we held|(seized|burned|sacked|raided|plundered) .+!$|capital has fallen|taken your castle|castle raided|fell upon your army|under siege|cut down\.|rode out against|broke into|got away from the field|ran from the field|^Monsters|stood fast/, 'sword', 1],
   [/ship|storm in the open sea|serpent/, 'ship', 2],
-  [/peace|treaty|tribute|trade with you|offer of|messenger|gift of|daughter in marriage|son home/, 'scroll', 3],
+  [/peace|treaty|tribute|trade with you|offer of|messenger|gift of|daughter in marriage|son home/, 'diplomacy', 3],
   [/is complete|won the favour|shows you the nearest|Monks have raised/, 'quest', 4],
-  [/lies with your army|lies in the hall|left on the field|and found/, 'gem', 4],
+  [/lies with your army|lies in the hall|left on the field|and found/, 'artefact', 4],
   [/worked? magic|sent by|at the word of/, 'magic', 2],
   [/waits in your hall|has come to|is born to|comes? to serve/, 'recruit', 6],
   [/(raided|sacked|burned|seized|plundered) |gone from the saga|declared war|made peace/, 'terrain', 7],
@@ -33,7 +34,7 @@ const KINDS: [RegExp, string, number][] = [
 ];
 const MONEY = /^(Taxes from your settlements|Trade with other chieftains|The keep of your warriors): ([+−]\d+) gold\.$/;
 
-const kindOf = (line: string) => KINDS.find(([re]) => re.test(line)) ?? [/./, 'scroll', 5] as const;
+const kindOf = (line: string) => KINDS.find(([re]) => re.test(line)) ?? [/./, 'news', 5] as const;
 
 /** The month's lines as a list. Buttons with `data-at` lead to places. */
 export function newsHtml(s: GameState, viewer: number, lines: string[]): string {
@@ -60,10 +61,11 @@ export function newsHtml(s: GameState, viewer: number, lines: string[]): string 
     const { text, at } = readReport(line), gold = MONEY.exec(text);
     if (gold) { money.push(`<span>${gold[1].startsWith('Taxes') ? 'Taxes' : gold[1].startsWith('Trade') ? 'Trade' : 'Warriors'}</span> <b>${gold[2]}</b>`); continue; }
     const [, sign, rank] = kindOf(text);
+    const it = s.items.find((i) => text.includes(i.name));
     let html = dress(translate(text));
     if (at && known(at) && !html.includes(`data-at="${at.x}:${at.y}"`))
       html += ` <button type="button" class="link place" data-at="${at.x}:${at.y}">${esc(translate('Show'))}</button>`;
-    rows.push({ rank, html: `<li data-raw>${icon(sign, 'mi')}<span>${html}</span></li>` });
+    rows.push({ rank, html: `<li data-raw>${it ? itemPic(it) : icon(sign, 'mi')}<span>${html}</span></li>` });
   }
   rows.sort((a, b) => a.rank - b.rank);
   if (money.length) rows.push({ rank: 99, html: `<li class="money">${icon('gold', 'mi')}<span>${money.join(' · ')}</span></li>` });

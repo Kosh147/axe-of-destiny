@@ -2,6 +2,7 @@ import { difficultyOf } from '../data/difficulty';
 import { area, idx } from './grid';
 import { tileHash } from './rng';
 import type { GameState, Settlement, UnitType } from './types';
+import { RULES } from '../data/rules';
 import { TERRAIN } from '../data/terrain';
 
 export const SIZE_NAMES = ['Empty site', 'Hamlet', 'Village', 'Township', 'Town', 'City'] as const;
@@ -27,20 +28,18 @@ export function yields(s: GameState, st: Settlement) {
     goods += t.goods;
     for (const b of blessings) if (b.terrain === id) b.yield === 'food' ? food++ : goods++;
   }
+  for (const b of blessings) if (b.terrain === 'river') b.yield === 'food' ? (food += river) : (goods += river);
   // Rivers water the fields: +1 food per river tile nearby, at most +3.
   food += Math.min(3, river);
   return { food, goods };
 }
-
-/** The part of a settlement's production that its owner takes each month, when the storehouse is full. */
-export const TAX_SHARE = 0.625;
 
 /** Places this near the capital pay a little more than their due; each tile farther costs a part of it on the way, down to the least. */
 export const NEAR = 5;
 const NEAR_SHARE = 1.15, STEP_SHARE = 0.065, FAR_LEAST = 0.15, ROAD_NEARER = 0.7;
 
 /** What part of its tax a settlement so many tiles from the capital sends to its lord. By road or river the way is a third shorter. */
-export const sharePaid = (tiles: number, joined = false): number =>
+export const sharePaid = (tiles: number, joined = false): number => !RULES.wayTax ? 1 :
   Math.max(FAR_LEAST, NEAR_SHARE - Math.max(0, tiles * (joined ? ROAD_NEARER : 1) - NEAR) * STEP_SHARE);
 
 /** The way from a settlement to its lord's capital, in tiles. */
@@ -51,7 +50,7 @@ export function wayHome(s: GameState, st: Settlement): number {
 
 /** So many warriors live on their own land and booty; each one beyond them eats at the chieftain's table. */
 export const FREE_WARRIORS = 20, KEEP = 2;
-export const keepOf = (s: GameState, player: number): number =>
+export const keepOf = (s: GameState, player: number): number => !RULES.keep ? 0 :
   KEEP * Math.max(0, s.armies.reduce((n, a) => n + (a.owner === player ? a.units.length : 0), 0) - FREE_WARRIORS);
 
 export interface Economy {
@@ -73,7 +72,7 @@ export function economy(s: GameState, st: Settlement): Economy {
   // Monasteries gather tithes and gifts far beyond what their few monks produce.
   const holy = !!st.monastery;
   const production = y.goods * size * (holy ? 2 : 1);
-  const storeCap = Math.max(1, production * (holy ? 9 : 6));
+  const storeCap = Math.max(1, production * (holy ? RULES.store * 1.5 : RULES.store));
   const fullness = Math.min(1, st.treasury / storeCap);
   return {
     size,
@@ -81,7 +80,7 @@ export function economy(s: GameState, st: Settlement): Economy {
     goods: y.goods,
     production,
     storeCap,
-    income: Math.round(production * TAX_SHARE * fullness * (st.built?.includes('market') ? 1.3 : 1)),
+    income: Math.round(production * RULES.taxShare * fullness * (st.built?.includes('market') ? 1.3 : 1)),
     // Land feeds only so many: most places become townships or towns; only rich land and trade make cities.
     popCap: holy ? 14 : Math.max(8, Math.round(y.food * 3.4)) + (st.built?.includes('market') ? 20 : 0),
     militiaCap: holy ? monasteryGuard(st.peace).length : Math.round(militiaCap(size) * difficultyOf(s).militia) + (st.built?.includes('meadHall') && size > 0 ? 3 : 0) + (st.built?.includes('highWalls') && size > 0 ? 3 : 0),
