@@ -1,12 +1,13 @@
 // The pictures on the event windows: pen drawings made for the 1899 Norwegian edition of Snorri's
 // Sagas of the Kings, all in the public domain, printed here in one style (docs/scenes/README.md).
 
+import type { LadyScene } from '../content/ladies';
 import { moddable } from '../core/mods';
 
 export type SceneKind =
   | 'raid' | 'sack' | 'burn' | 'settle'
   | 'victory' | 'defeat' | 'slain' | 'lair' | 'serpent' | 'drowned'
-  | 'quest' | 'war' | 'peace' | 'envoy' | 'triumph' | 'lament';
+  | 'quest' | 'war' | 'peace' | 'envoy' | 'triumph' | 'lament' | LadyScene;
 
 const files = import.meta.glob<string>('../assets/scenes/*.webp', { query: '?url', import: 'default', eager: true });
 

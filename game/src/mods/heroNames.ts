@@ -29,9 +29,37 @@ const NAMES: Record<'norse' | 'slavic' | 'arda' | 'britain', Names> = {
     dvergar: 'Edwin Эдвин Oswald Освальд Wulfric Вульфрик Beorn Беорн Leofric Леофрик Penda Пенда Cerdic Кердик Offa Оффа Godric Годрик Hengist Хенгист',
   },
 };
+const WOMEN: typeof NAMES = {
+  norse: {
+    aesir: 'Hervor Хервёр Sigrun Сигрун Thyra Тюра Gudrun Гудрун Alfhild Альвхильд Ragna Рагна Lagertha Лагерта Astrid Астрид',
+    vanir: 'Ljosa Льоса Alfdis Альвдис Eira Эйра Silfa Сильва Liljan Лильян Sunniva Суннива Alvild Альвильд Freydis Фрейдис',
+    jotnar: 'Gridr Грид Jarnsaxa Ярнсакса Hyndla Хюндла Bestla Бестла Gjalp Гьяльп Mardoll Мардёлль Fenja Фенья Menja Менья',
+    dvergar: 'Dalla Далла Steinunn Стейнунн Gulla Гулла Bergdis Бергдис Hamra Хамра Oddny Оддню Dagmar Дагмар Tofa Това',
+  },
+  slavic: {
+    aesir: 'Nastasya Настасья Marya Марья Olga Ольга Predslava Предслава Zlata Злата Miroslava Мирослава Vseslava Всеслава Yarina Ярина',
+    vanir: 'Berezka Берёзка Verba Верба Kalina Калина Lesya Леся Ivitsa Ивица Rosa Роса Malina Малина Osinka Осинка',
+    jotnar: 'Vyuga Вьюга Nochka Ночка Polynya Полынья Zima Зима Marena Марена Tuga Туга Yaga Яга Mgla Мгла',
+    dvergar: 'Yashma Яшма Biryuza Бирюза Iskra Искра Slyuda Слюда Agata Агата Yantarka Янтарка Medyanka Медянка Izumruda Изумруда',
+  },
+  arda: {
+    aesir: 'Eldwyn Эльдвин Morgwen Моргвен Theodis Теодис Halwyn Хальвин Ioreva Иорева Berewyn Беревин Aldith Альдит Gilwen Гильвен',
+    vanir: 'Aerlinn Аэрлинн Nimlis Нимлис Celevien Келевьен Ithilwen Итильвен Laurelas Лаурелас Merilin Мерилин Talariel Талариэль Silwen Сильвен',
+    jotnar: 'Morwath Морват Zirphel Зирфель Azruna Азруна Uldis Ульдис Nazra Назра Shareth Шарет Vashna Вашна Gimzara Гимзара',
+    dvergar: 'Frais Фраис Hildrun Хильдрун Dorla Дорла Brynja Брюнья Kolla Колла Nyrna Нюрна Thrais Траис Gerda Герда',
+  },
+  britain: {
+    aesir: 'Enid Энид Gwenllian Гвенллиан Branwen Бранвен Nest Нест Angharad Ангхарад Lunete Лунета Morfydd Морвит Isolde Изольда',
+    vanir: 'Aoife Ифа Deirdre Дейрдре Grainne Грайне Niamh Ниав Liadan Лиадан Emer Эмер Fidelma Фидельма Saoirse Сирша',
+    jotnar: 'Drusticc Друстик Eithni Этни Derile Дериле Bethoc Бетох Muirgel Муиргел Uoret Уорет Finella Финелла Brigh Бриг',
+    dvergar: 'Edith Эдит Hild Хильд Cyneburg Кинебург Wulfrun Вульврун Godgifu Годгиву Mildred Милдред Aethelflaed Этельфлед Osthryth Острит',
+  },
+};
 /** The names of one game, by people. */
-export const heroNamesOf = (game: keyof typeof NAMES): Record<PathId, string[]> =>
-  Object.fromEntries(Object.entries(NAMES[game]).map(([p, l]) => [p, l.split(' ').filter((_, i) => i % 2 === 0)])) as Record<PathId, string[]>;
+const listed = (names: Names): Record<PathId, string[]> =>
+  Object.fromEntries(Object.entries(names).map(([p, l]) => [p, l.split(' ').filter((_, i) => i % 2 === 0)])) as Record<PathId, string[]>;
+export const heroNamesOf = (game: keyof typeof NAMES): Record<PathId, string[]> => listed(NAMES[game]);
+export const heroWomenOf = (game: keyof typeof NAMES): Record<PathId, string[]> => listed(WOMEN[game]);
 /** English to Russian, for all the games. */
 export const heroNamesRussian = (): Record<string, string> =>
-  Object.fromEntries(Object.values(NAMES).flatMap((g) => Object.values(g)).flatMap((l) => { const w = l.split(' '); return w.flatMap((x, i) => (i % 2 ? [] : [[x, w[i + 1]]])); }));
+  Object.fromEntries([...Object.values(NAMES), ...Object.values(WOMEN)].flatMap((g) => Object.values(g)).flatMap((l) => { const w = l.split(' '); return w.flatMap((x, i) => (i % 2 ? [] : [[x, w[i + 1]]])); }));

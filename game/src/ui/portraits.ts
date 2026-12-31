@@ -239,6 +239,9 @@ function backHair(p: Spec, hair: string): string {
   return '';
 }
 
+/** A woman neither old nor of the giants: drawn with a finer face. */
+const fair = (p: Spec): boolean => !!p.f && !p.old && p.race !== 'giant' && p.skin !== 'stone';
+
 function face(p: Spec, skin: string, hairCol: string): string {
   const race = p.race ?? 'man';
   let out = '';
@@ -257,6 +260,7 @@ function face(p: Spec, skin: string, hairCol: string): string {
   if (race === 'giant') out += `<path d="M42 60 Q43 46 60 46 Q77 46 78 60 L81 80 Q78 94 60 96 Q42 94 39 80Z" fill="${skin}" ${ln()}/>`;
   else if (race === 'elf') out += `<path d="M43.5 66 Q43 48 60 47.5 Q77 48 76.5 66 Q76 84 60 93 Q44 84 43.5 66Z" fill="${skin}" ${ln()}/>`;
   else if (race === 'dwarf') out += `<ellipse cx="60" cy="71" rx="18.5" ry="19.5" fill="${skin}" ${ln()}/>`;
+  else if (fair(p)) out += `<path d="M43.6 66 Q43 48.5 60 48 Q77 48.5 76.4 66 Q75.6 80 66.5 87.6 Q60 92.6 53.5 87.6 Q44.4 80 43.6 66Z" fill="${skin}" ${ln()}/>`;
   else out += `<ellipse cx="60" cy="70" rx="17" ry="21" fill="${skin}" ${ln()}/>`;
   if (p.extra === 'halfdead')
     out += `<path d="M60 47 Q78 47 79 62 L81 80 Q78 94 60 96Z" fill="#4a5662" opacity="0.9"/><path d="M63 64 Q66 68 63 72 M64 80 L70 82" stroke="#cfd6dc" stroke-width="0.8" fill="none"/>`;
@@ -270,6 +274,12 @@ function face(p: Spec, skin: string, hairCol: string): string {
       eye += `<circle cx="${x}" cy="70" r="2.1" fill="${iris}"/><circle cx="${x}" cy="70" r="1" fill="${pupil}"/><circle cx="${x + 0.8}" cy="69.2" r="0.55" fill="#fff"/>`;
       // A heavy upper lid gives the stare of a carved god.
       eye += `<path d="M${x - 4.8} 70.2 Q${x} 65.4 ${x + 4.8} 69.8" fill="none" stroke="${INK}" stroke-width="1.5" stroke-linecap="round"/>`;
+      if (fair(p)) {
+        // Long lashes, and a breath of colour on the lid.
+        const o = x < 60 ? -1 : 1;
+        eye += `<path d="M${x - 4.6} 68.6 Q${x} 63.2 ${x + 4.6} 68.4 Q${x} 65.2 ${x - 4.6} 68.6Z" fill="${p.robe ?? '#7a5a6a'}" opacity="0.45"/>
+          <path d="M${x + o * 4.6} 69.8 l${o * 2.6} -2 M${x + o * 3.2} 67.9 l${o * 1.9} -2.2 M${x + o * 1.2} 67 l${o * 0.9} -2.2" stroke="${INK}" stroke-width="0.9" stroke-linecap="round"/>`;
+      }
       if (p.eye === 'glow') eye += `<circle cx="${x}" cy="70" r="3.5" fill="#ffb030" opacity="0.35"/>`;
       // Elves' eyes tilt up at the outer corners; giants' and dwarves' sit small and deep.
       if (race === 'elf') eye = `<g transform="rotate(${x < 60 ? 13 : -13} ${x} 70)">${eye}</g>`;
@@ -281,7 +291,10 @@ function face(p: Spec, skin: string, hairCol: string): string {
       out += `<ellipse cx="53" cy="70" rx="5.5" ry="4.5" fill="${INK}"/><path d="M42 62 L78 66" stroke="${INK}" stroke-width="1.4"/>`;
   }
   const brow = p.old ? HAIR.white : INK;
-  if (race === 'elf') {
+  if (fair(p)) {
+    out += `<path d="M46.6 63.6 Q52 58.8 57.4 62.2 M62.6 62.2 Q68 58.8 73.4 63.6" fill="none" stroke="${hairCol}" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M46.6 63.6 Q52 58.8 57.4 62.2 M62.6 62.2 Q68 58.8 73.4 63.6" fill="none" stroke="${INK}" stroke-width="0.7" opacity="0.7" stroke-linecap="round"/>`;
+  } else if (race === 'elf') {
     out += `<path d="M45.5 61 Q52 61.6 58 64.6 M62 64.6 Q68 61.6 74.5 61" fill="none" stroke="${brow}" stroke-width="1.3" stroke-linecap="round"/>`;
   } else if (race === 'giant') {
     // A jutting brow ridge, scowling.
@@ -298,6 +311,7 @@ function face(p: Spec, skin: string, hairCol: string): string {
   }
   // Noses: fine for elves, great and crooked for giants, a round red knob for dwarves.
   if (race === 'giant') out += `<path d="M58 68 Q52.5 79 55.5 82.5 Q60 85 65.5 81.5 Q66 76 62 68Z" fill="${skin}" ${ln(1)}/><path d="M57 81.5 Q58.5 80.5 59.5 82 M61.5 82 Q62.5 80.5 64 81.5" fill="none" stroke="${INK}" stroke-width="0.8"/>`;
+  else if (fair(p)) out += `<path d="M59.4 76.6 Q60.4 78.2 61.8 77" fill="none" stroke="${INK}" stroke-width="0.8" stroke-linecap="round"/>`;
   else if (race === 'dwarf') out += `<path d="M58 69 Q55.5 77 56.5 80 L63.5 80 Q64.5 77 62 69Z" fill="${skin}" ${ln(0.9)}/><circle cx="60" cy="80.5" r="4.4" fill="#d98a72" ${ln(0.9)}/><circle cx="58.6" cy="79.2" r="1.1" fill="#fff" opacity="0.45"/>`;
   else if (race === 'elf') out += `<path d="M60 70 Q59 77 60.4 78.4 Q61.6 78.7 62.4 78" fill="none" stroke="${INK}" stroke-width="0.8" stroke-linecap="round"/>`;
   else out += `<path d="M60 70 Q58.4 77 60.4 78.6 Q62 79 63 78" fill="none" stroke="${INK}" stroke-width="0.9" stroke-linecap="round"/>`;
@@ -309,6 +323,12 @@ function face(p: Spec, skin: string, hairCol: string): string {
     out += `<path d="M52 88 Q60 90.5 68 88" fill="none" stroke="#5a2a22" stroke-width="1.4" stroke-linecap="round"/>
       <path d="M53 89 L54.6 ${89 - h} L56.6 89.4Z M63.4 89.4 L65.4 ${89 - h} L67 89Z" fill="#f4ecd8" ${ln(0.7)}/>
       <path d="M68 73 L73 79 M70 72.5 L71 74" stroke="#6a2a2a" stroke-width="0.9" opacity="0.7"/>`;
+  } else if (fair(p)) {
+    // Full lips, and warmth in the cheeks.
+    const pale = p.skin === 'pale' || p.skin === 'frost', lips = pale ? '#a84a62' : '#c2444a';
+    out += `<ellipse cx="49.4" cy="77.6" rx="4" ry="2.6" fill="#e0685a" opacity="${pale ? 0.18 : 0.3}"/><ellipse cx="70.6" cy="77.6" rx="4" ry="2.6" fill="#e0685a" opacity="${pale ? 0.18 : 0.3}"/>
+      <path d="M55.4 82.6 Q58 80.6 60 81.8 Q62 80.6 64.6 82.6 Q60 87.4 55.4 82.6Z" fill="${lips}" ${ln(0.5)}/><path d="M55.4 82.6 Q60 83.8 64.6 82.6" fill="none" stroke="${INK}" stroke-width="0.6" opacity="0.7"/>
+      <path d="M58.6 85 Q60 85.6 61.4 85" stroke="#fff" stroke-width="0.7" opacity="0.5" fill="none"/>`;
   } else {
     out += `<path d="M56 84.5 Q60 ${p.f ? 87 : 86} 64 84.5" fill="none" stroke="${p.f ? '#b03a3a' : '#7a3a2a'}" stroke-width="${p.f ? 1.6 : 1.1}" stroke-linecap="round"/>`;
   }
@@ -327,6 +347,15 @@ function frontHair(p: Spec, hair: string): string {
   if (p.head === 'hood' || p.head === 'veil' || p.head === 'hat' || p.head === 'helm' || p.head === 'wing' || p.head === 'cap') {
     // Only a little hair shows under the headgear.
     return `<path d="M43 64 Q44 56 50 54 M77 64 Q76 56 70 54" fill="none" stroke="${hair}" stroke-width="3.5" stroke-linecap="round"/>`;
+  }
+  if (fair(p)) {
+    // Parted in the middle, with waves falling past the cheeks and light on the strands.
+    const loose = p.style === 'long' || p.style === 'wild';
+    const side = (d: 1 | -1) => { const X = (n: number) => 60 + d * n; return loose
+      ? `<path d="M60 47 Q${X(-16)} 45 ${X(-19)} 64 Q${X(-23)} 78 ${X(-18)} 90 Q${X(-24)} 102 ${X(-19)} 118 Q${X(-13)} 108 ${X(-15)} 97 Q${X(-11)} 86 ${X(-16)} 74 Q${X(-15)} 59 60 53Z" fill="${hair}" ${ln(1)}/>
+        <path d="M${X(-4)} 49 Q${X(-16)} 51 ${X(-17.6)} 66 Q${X(-21)} 79 ${X(-16.6)} 90 Q${X(-20)} 101 ${X(-18)} 110 M${X(-9)} 51 Q${X(-15)} 56 ${X(-16)} 66" fill="none" stroke="#fff" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>`
+      : `<path d="M60 47 Q${X(-17)} 45 ${X(-18.4)} 68 Q${X(-14)} 58 60 53Z" fill="${hair}" ${ln(1)}/><path d="M${X(-4)} 49 Q${X(-14)} 51 ${X(-16.4)} 61" fill="none" stroke="#fff" stroke-width="0.9" opacity="0.35" stroke-linecap="round"/>`; };
+    return side(1) + side(-1);
   }
   return `<path d="M43 68 Q41 46 60 45 Q79 46 77 68 Q73 56 64 55 Q60 59 54 55 Q46 57 43 68Z" fill="${hair}" ${ln(1.1)}/>`;
 }

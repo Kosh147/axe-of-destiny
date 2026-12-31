@@ -38,11 +38,11 @@ import {
 } from './world';
 import { GROWTH_POWER, INCOME_POWER } from '../data/powers';
 import { RULES } from '../data/rules';
-import { isHero, ARMY_MAX, ownKind, RECRUITABLE, SHIP_COST, UNITS, nameOf } from '../data/units';
+import { isHero, LADIES, ARMY_MAX, ownKind, RECRUITABLE, SHIP_COST, UNITS, nameOf } from '../data/units';
 import { moddable } from './mods';
 
 export const recruitableFor = (s: GameState, player: number): UnitType[] =>
-  [...RECRUITABLE.map((t) => ownKind(s.players[player].path, t)), ...s.players[player].unlocked.filter((t) => !RECRUITABLE.includes(t))];
+  [...RECRUITABLE.map((t) => ownKind(s.players[player].path, t)), ...((s.settings.rules ?? 'extended') === 'extended' ? LADIES : []), ...s.players[player].unlocked.filter((t) => !RECRUITABLE.includes(t))];
 
 // ─── Movement ──────────────────────────────────────────────────────────────
 
@@ -710,7 +710,7 @@ export function incomeOf(s: GameState, player: number) {
  * and never heroes or wizards. */
 export const HIRE_PRICE = 2, HIRE_MOST = 4;
 export const hiredNow = (s: GameState, player: number): number => { const h = s.players[player].hired; return h?.turn === s.turn ? h.n : 0; };
-export const forHire = (t: UnitType): boolean => RULES.hire && !isHero(t) && t !== 'wizard';
+export const forHire = (t: UnitType): boolean => RULES.hire && !isHero(t) && t !== 'wizard' && t !== 'healer';
 /** What the next one of these costs, and whether it is a hired sword. */
 export const priceOf = (s: GameState, player: number, type: UnitType): { cost: number; hired: boolean } => {
   const hired = forHire(type) && (s.players[player].volunteers[type] ?? 0) <= 0;

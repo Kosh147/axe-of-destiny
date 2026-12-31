@@ -10,6 +10,7 @@ export type TerrainId = 'ocean' | 'grass' | 'tundra' | 'forest' | 'hills' | 'mou
 export type PathId = 'aesir' | 'vanir' | 'jotnar' | 'dvergar';
 export type UnitType =
   | 'hero' | 'elfLord' | 'jotun' | 'thane' | 'swordsman' | 'archer' | 'wizard'
+  | 'maiden' | 'healer'
   | 'berserker' | 'elfArcher' | 'troll' | 'dwarf'
   | 'drake' | 'skeleton' | 'ogre' | 'fireGiant' | 'frostGiant' | 'valkyrie' | 'boarRider' | 'stoneGuard' | 'seaWizard' | 'windWizard' | 'fireWizard' | 'necromancer'
   | 'farmer' | 'monk' | 'slinger' | 'housecarl' | 'knight'
@@ -33,6 +34,8 @@ export interface Unit {
   moves?: number;
   /** Hit points lost in battle and not yet healed: they heal at the start of the owner's next turn. */
   wounds?: number;
+  /** Extended: a woman, where the kind of warrior does not say so itself (data/units.ts, `isLady`). */
+  lady?: true;
   /** Extended, heroes only (core/heroes.ts): a name of his own if it is not the usual one, battles won, what he has learnt, and what he may learn now. */
   name?: string;
   wins?: number;
@@ -354,7 +357,7 @@ export interface Player {
   /** Extended (core/heroes.ts): the turn on which a common warrior last rose to lead; and the rival's hero who was left for
    * dead, returns in the month `back` as `unit`, and will not forget it. An owner of −1: that feud is over. */
   roseAt?: number;
-  sworn?: { name: string; owner: number; back: number; unit?: number };
+  sworn?: { name: string; owner: number; back: number; unit?: number; lady?: true };
   /** Extended, for people only: the tale in hand and where it goes on, those already told, and when the last one ended (core/chains.ts). */
   tale?: { step: string; x: number; y: number };
   tales?: string[];

@@ -6,7 +6,7 @@
 import { landTable } from '../lands';
 import { ARDA_LANDS } from './lands';
 import type { Mod } from '../../core/mods';
-import { heroNamesOf } from '../heroNames';
+import { heroNamesOf, heroWomenOf } from '../heroNames';
 import type { PathId, UnitType } from '../../core/types';
 import { MOUNTAIN, TOWNS, WORLD } from './map';
 import { ARDA_HOMES, ardaQuests } from './quests';
@@ -22,6 +22,7 @@ export const ARDA_MOD: Mod = {
   tables: {
     rules: { special: 'shadow' },
     heroNames: heroNamesOf('arda'),
+    heroWomen: heroWomenOf('arda'),
     fireMountain: {
       on: true, name: 'Orodrun', at: MOUNTAIN,
       text: 'Men call it Mount Dread. It smokes over the plain of Gorvoroth, and nothing grows where its ash falls.',
@@ -54,6 +55,7 @@ export const ARDA_MOD: Mod = {
       elfLord: { name: 'Elven-lord', plural: 'Elven-lords', short: 'Elf' },
       jotun: { name: 'Black Númendorean', plural: 'Black Númendoreans', short: 'Num' },
       thane: { name: 'Dwarf Lord', plural: 'Dwarf Lords', short: 'Lrd' },
+      healer: { name: 'Healer', plural: 'Healers', short: 'Hea' },
       berserker: { name: 'Ranger', plural: 'Rangers', short: 'Rgr' },
       elfArcher: { name: 'Galathrim Archer', plural: 'Galathrim Archers', short: 'Gal' },
       troll: { name: 'Cave-troll', plural: 'Cave-trolls' },

@@ -32,7 +32,7 @@ export const drawOf = (s: GameState, player: number): number => {
 function oneComes(s: GameState, player: number): UnitType {
   const p = s.players[player];
   // Elf archers are the finest bowmen there are, and there are not many of them.
-  const odds: [UnitType, number][] = [['swordsman', 5], ['archer', 3], ...p.unlocked.filter((t) => common(t)).map((t): [UnitType, number] => [t, t === 'elfArcher' ? 2 : 3])];
+  const odds: [UnitType, number][] = [['swordsman', 5], ['archer', 3], ...((s.settings.rules ?? 'extended') === 'extended' ? [['maiden', 2], ['healer', p.volunteers.healer ? 0 : 1]] as [UnitType, number][] : []), ...p.unlocked.filter((t) => common(t)).map((t): [UnitType, number] => [t, t === 'elfArcher' ? 2 : 3])];
   let roll = rand(s) * odds.reduce((n, [, w]) => n + w, 0);
   const type = (odds.find(([, w]) => (roll -= w) < 0) ?? odds[0])[0];
   p.volunteers[type] = (p.volunteers[type] ?? 0) + 1;

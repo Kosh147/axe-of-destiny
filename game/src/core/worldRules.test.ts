@@ -1,17 +1,17 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { CHAIN_STEPS, CHAINS } from '../content/chains';
-import { HERO_NAMES } from '../content/heroes';
+import { HERO_NAMES, HERO_WOMEN } from '../content/heroes';
 import { FINAL_WAYS, HOLD, QUESTS } from '../content/quests';
 import { RULES } from '../data/rules';
-import { isHero, UNITS } from '../data/units';
+import { isHero, isLady, UNITS } from '../data/units';
 import '../mods';
-import { attack, endTurn, forHire, incomeOf } from './actions';
-import { createBattle, legalMoves } from './battle';
+import { attack, endTurn, forHire, incomeOf, recruitableFor } from './actions';
+import { act, autoResolve, createBattle, legalMoves } from './battle';
 import { talesGoOn, tellOn } from './chains';
 import { answerMeeting, finishEncounter, meetAt } from './encounters';
 import { beginGuide, guideNow } from './guide';
 import { idx } from './grid';
-import { heroesWon, heroName, learn, riseHero, swornReturns } from './heroes';
+import { heroesWon, heroName, learn, riseHero, stoodOutTale, swornReturns } from './heroes';
 import { BASE, useMod } from './mods';
 import { unitStats } from './items';
 import { newGame } from './newGame';
@@ -209,7 +209,9 @@ describe('the last task', () => {
 
 describe('heroes who grow', () => {
   it('learn something after three victories and after eight', () => {
-    const s = game(null), a = band(s, 5, 5, ['hero', 'swordsman']), u = a.units[0], name = heroName(u);
+    const s = game(null), a = band(s, 5, 5, ['hero', 'swordsman']), u = a.units[0];
+    delete u.lady;
+    const name = heroName(u);
     expect(HERO_NAMES.aesir).toContain(name);
     for (let k = 0; k < 2; k++) heroesWon(s, 0, a.units, a);
     expect(u.grows).toBeUndefined();
@@ -340,5 +342,39 @@ describe('the guided start', () => {
     p.quest.completed.push('x');
     expect(guideNow(s, 0)).toBeUndefined();
     expect(p.guide).toBeUndefined();
+  });
+});
+
+describe('women of the sagas', () => {
+  it('serve in Extended and stay out of Classic', () => {
+    const e = game(null), c = game(null, {}, 5, 'core');
+    expect(recruitableFor(e, 0)).toEqual(expect.arrayContaining(['maiden', 'healer']));
+    expect(recruitableFor(c, 0)).not.toContain('maiden');
+    const born = (s: GameState) => Array.from({ length: 200 }, () => makeUnit(s, 'hero')).filter(isLady).length;
+    expect(born(c)).toBe(0);
+    expect(born(e)).toBeGreaterThan(50);
+    expect(born(e)).toBeLessThan(110);
+  });
+  it('have names of their own, and rise under them', () => {
+    const s = game(null), a = band(s, 5, 5, ['maiden']);
+    expect(stoodOutTale(a)).toBe('stoodOutHer');
+    const u = riseHero(s, a)!;
+    expect(isLady(u)).toBe(true);
+    expect(HERO_WOMEN.aesir).toContain(heroName(u));
+    expect(stoodOutTale(band(s, 5, 5, ['swordsman']))).toBe('stoodOut');
+  });
+  it('close the worst wound near them after a round, one point at a time', () => {
+    const s = game(null), us = band(s, 5, 5, ['swordsman', 'healer']), foe = band(s, 6, 5, ['swordsman'], 1);
+    us.units[0].wounds = 2;
+    const b = createBattle(s, us.units, foe.units, { terrain: 'grass', wall: 0, humanSide: 0 });
+    const [hurt, healer, enemy] = b.units;
+    Object.assign(hurt, { x: 0, y: 0 }); Object.assign(healer, { x: 0, y: 1 });
+    const hp = hurt.hp;
+    for (const u of b.units) u.state = 'done';
+    enemy.state = 'ready'; b.side = 1; b.activeId = enemy.id;
+    act(b, s, { kind: 'wait' });
+    expect(hurt.hp).toBe(hp + 1);
+    autoResolve(b, s);
+    expect(b.over).toBeTruthy();
   });
 });

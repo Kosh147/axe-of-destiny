@@ -120,8 +120,21 @@ const LOOKS: Record<Race, Look> = moddable('looks', {
   dwarf: { skin: 0xd9a582, wx: 1.22, hy: 0.84, beardLong: true },
 });
 
-export function warrior(g: Graphics, r: number, dir: number, color: number, k: Kit, race: Race = 'man'): void {
-  const look = LOOKS[race];
+/** Set while a woman is drawn, so that the painters of every game serve for both. */
+let LADY = false;
+/** Headgear that leaves a face and hair to be seen; the closed helms of heroes give way to a circlet. */
+const OPEN = new Set<Helmet>(['hood', 'none', 'circlet', 'antlers', 'winged', 'leaf', 'star', 'wreath', 'wizhat', 'kerchief', 'pointhood']);
+/** A beard gone white says nothing about her hair. */
+const white = (c: number) => (c >> 16) + ((c >> 8) & 255) + (c & 255) > 570;
+/** What a woman wears in the place of this. */
+const herKit = (k: Kit): Kit => ({
+  ...k, beard: undefined, longHair: true, hair: k.hair ?? (k.beard !== undefined && !white(k.beard) ? k.beard : 0xa8582a), bulk: (k.bulk ?? 1) * 0.88,
+  helmet: !k.helmet || !OPEN.has(k.helmet) ? 'circlet' : k.helmet,
+});
+
+export function warrior(g: Graphics, r: number, dir: number, color: number, kit: Kit, race: Race = 'man'): void {
+  const lady = LADY, k = lady ? herKit(kit) : kit;
+  const look = lady ? { ...LOOKS[race], tusks: false, beardLong: false } : LOOKS[race];
   const u = r / 18; // design units: the figure was drawn for r = 18
   // Bodies a little slimmer than broad: 0.84 of the old width (the figures read as squat otherwise).
   const b = (k.bulk ?? 1) * look.wx * 0.84;
@@ -131,7 +144,7 @@ export function warrior(g: Graphics, r: number, dir: number, color: number, k: K
   const poly = (pts: [number, number][]) => pts.flatMap(([x, y]) => P(x, y));
   const ink = (w = 1) => ({ width: w * u, color: INK, alpha: 0.85, join: 'round' as const });
   const skin = k.skin ?? look.skin;
-  const beard = look.noBeard ? undefined : k.beard ?? (race === 'giant' ? look.hair : undefined);
+  const beard = look.noBeard || lady ? undefined : k.beard ?? (race === 'giant' ? look.hair : undefined);
   const hair = k.hair ?? look.hair ?? beard ?? 0x6b4a2b;
   const trim = k.trim ?? shade(k.tunic, 0.55);
 
@@ -199,6 +212,11 @@ export function warrior(g: Graphics, r: number, dir: number, color: number, k: K
   // Toe caps catch the light; laces across the shoes.
   g.moveTo(...P(4.4, 15)).lineTo(...P(6.6, 15.8)).stroke({ width: 0.5 * u, color: 0xffffff, alpha: 0.3 });
   g.moveTo(...P(-5.4, 15.2)).lineTo(...P(-2, 15.2)).stroke({ width: 0.5 * u, color: shade(LEATHER, 0.5), alpha: 0.6 });
+  if (lady) {
+    // A skirt to the calf, slit for walking, with a stitched hem.
+    g.poly(poly([[-7.6 * b, 5], [7.6 * b, 5], [9.4 * b, 13.6], [2.6 * b, 14.2], [1.2 * b, 9], [-0.6 * b, 14.4], [-9.8 * b, 13.6]])).fill(shade(k.tunic, -0.12)).stroke(ink(0.8));
+    g.moveTo(...P(-9.6 * b, 12.9)).lineTo(...P(-0.4 * b, 13.6)).moveTo(...P(2.7 * b, 13.4)).lineTo(...P(9.2 * b, 12.9)).stroke({ width: 1 * u, color: trim });
+  }
   }
 
   // Body: mail skirt, then the tunic, lit from the front.
@@ -337,7 +355,23 @@ export function warrior(g: Graphics, r: number, dir: number, color: number, k: K
   if (look.tusks) {
     g.poly(poly([[3.8, -6.4], [4.6, -9.4], [5.2, -6.2]])).fill(CREAM).stroke(ink(0.5));
   }
+  if (lady) {
+    // Lashes, a warm cheek and red lips.
+    g.moveTo(...P(2, -10.9)).quadraticCurveTo(...P(3.4, -12), ...P(5, -11.2)).stroke({ width: 0.8 * u, color: INK, cap: 'round' });
+    g.circle(...P(1.8, -8.2), 1.2 * u).fill({ color: 0xe0705a, alpha: 0.35 });
+    g.ellipse(...P(4.3, -7), 1.1 * u, 0.6 * u).fill(0xc03a3a);
+    if (k.helmet === 'circlet' || k.helmet === 'kerchief' || k.helmet === 'wreath') {
+      // Hair combed back from the brow.
+      g.poly(poly(smooth([[-5.4, -7.6], [-5.6, -12.4], [-2, -15.6], [2.4, -15.6], [5.6, -12.6], [2.6, -12.8], [-1, -11.6], [-2.6, -7.4]]))).fill(hair).stroke(ink(0.7));
+      g.moveTo(...P(-4.4, -9)).quadraticCurveTo(...P(-3.8, -13), ...P(1.6, -14.6)).stroke({ width: 0.6 * u, color: shade(hair, 0.35), alpha: 0.8 });
+    }
+  }
   helmet(g, P, poly, ink, u, k, color, race);
+  if (lady && !k.quiver) {
+    // A plait over the shoulder.
+    for (const [x, y] of [[-5.2, -6.2], [-5.9, -4], [-6.2, -1.7], [-6, 0.6]]) g.ellipse(...P(x, y), 1.5 * u, 1.7 * u).fill(hair).stroke(ink(0.5));
+    g.circle(...P(-5.8, 2.2), 0.9 * u).fill(GOLD).stroke(ink(0.4));
+  }
 
   if (look.ears === 'elf') {
     // The long pointed ear, over hair, hood or helm.
@@ -500,6 +534,12 @@ function helmet(g: Graphics, P: PFn, poly: PolyFn, ink: InkFn, u: number, k: Kit
       g.star(...P(0.8, -16.4), 5, 1.4 * u, 0.6 * u).fill(GOLD);
       break;
     }
+    case 'kerchief':
+      // A linen kerchief with an embroidered edge, tied at the nape.
+      g.poly(poly(smooth([[-6.4, -6.4], [-6.6, -12.4], [-2.4, -16.4], [2.8, -16], [5.4, -13], [1.4, -13.6], [-2.4, -11.6], [-3.6, -7]]))).fill(CREAM).stroke(ink(0.8));
+      g.moveTo(...P(5, -13)).quadraticCurveTo(...P(0.6, -14.2), ...P(-2.8, -11.4)).stroke({ width: 0.9 * u, color });
+      g.poly(poly([[-6, -7], [-9.6, -4.6], [-8, -3], [-5, -5.4]])).fill(CREAM).stroke(ink(0.6));
+      break;
     case 'cap':
       g.poly(poly([[-5.8, -10.2], [-4.4, -14.8], [3, -15.6], [6.4, -11.8], [6.8, -10.2]])).fill(0x8a6a3a).stroke(ink(0.8));
       g.moveTo(...P(-5.8, -10.4)).lineTo(...P(6.8, -10.4)).stroke({ width: 1.2 * u, color: 0x5e4a2a });
@@ -1101,12 +1141,14 @@ function device(g: Graphics, kind: Device, P: PFn, u: number, c: number): void {
 }
 
 /** Draw the figure for `type` in side colour `color`, centred on (x, y), as one of `race`. */
-export function drawFigure(g: Graphics, type: UnitType, color: number, r: number, dir: number, x = 0, y = 0, race: Race = 'man'): void {
+export function drawFigure(g: Graphics, type: UnitType, color: number, r: number, dir: number, x = 0, y = 0, race: Race = 'man', lady = false): void {
+  LADY = lady;
   g.save();
   g.translateTransform(x, y);
   if (UNITS[type]?.hero) heroBanner(g, r, dir, color, race);
   figure(g, type, color, r, dir, race);
   g.restore();
+  LADY = false;
 }
 
 function figure(g: Graphics, type: UnitType, color: number, r: number, dir: number, race: Race): void {
@@ -1125,6 +1167,8 @@ function figure(g: Graphics, type: UnitType, color: number, r: number, dir: numb
     case 'thane': return warrior(g, r, dir, color, { helmet: 'crown', tunic, shield: true, weapon: 'hammer', beard: 0xd8d2c6, bulk: 1.15, mail: true, cloak, trim: GOLD, mantle: 'fur', mantleColor: 0x6a4a30 }, 'dwarf');
     case 'wizard': return warrior(g, r, dir, color, { helmet: 'wizhat', tunic: shade(color, -0.15), weapon: 'staff', beard: race === 'elf' ? undefined : 0xe8e4da, robe: true, trim: GOLD }, race);
     case 'swordsman': return warrior(g, r, dir, color, { helmet: helm, tunic, shield: true, weapon: race === 'dwarf' ? 'axe' : 'sword', beard: 0x8a5a2b, mail: true, scabbard: race !== 'dwarf' }, race);
+    case 'maiden': LADY = true; return warrior(g, r, dir, color, { helmet: 'circlet', tunic, shield: true, weapon: race === 'dwarf' ? 'axe' : race === 'giant' ? 'spear' : 'sword', mail: true, plate: 0xc3cad2, scabbard: race !== 'dwarf' && race !== 'giant', cloak, trim: GOLD, hair: { man: 0xd9a441, elf: 0xf0dc9c, giant: 0x6a3a2a, dwarf: 0xb5522a }[race] }, race);
+    case 'healer': LADY = true; return warrior(g, r, dir, color, { helmet: 'kerchief', tunic: mix(color, 0xefe6d2, 0.45), robe: true, weapon: 'staff', cloak, trim: color, hair: { man: 0x7a4a28, elf: 0xe8dcb0, giant: 0x4a4038, dwarf: 0xa8582a }[race] }, race);
     case 'archer': return warrior(g, r, dir, color, { helmet: hood, tunic, weapon: 'bow', quiver: true, jerkin: true, mantle: race === 'giant' ? 'fur' : 'cape', mantleColor: race === 'giant' ? 0x6e5c44 : undefined, beard: race === 'man' ? 0x9a6a3a : undefined }, race);
     case 'berserker': return warrior(g, r, dir, color, { helmet: 'bear', tunic: shade(color, -0.2), weapon: 'axe', twin: true, beard: 0xc0392b, bulk: 1.15, bare: true, mantle: 'fur', mantleColor: 0x5b3b22 }, race === 'elf' ? 'man' : race);
     case 'elfArcher': return warrior(g, r, dir, color, { helmet: 'winged', tunic, weapon: 'elfbow', aiming: true, quiver: true, longHair: true, hair: 0xf4ecce, cloak: 0x3f7a3c, mantle: 'leaves', mantleColor: 0x4f8f45, trim: GOLD }, 'elf');

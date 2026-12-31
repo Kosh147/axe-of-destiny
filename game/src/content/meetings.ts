@@ -6,6 +6,7 @@ import type { EncounterKind } from '../core/encounters';
 import { moddable } from '../core/mods';
 import type { TerrainId, UnitType } from '../core/types';
 import type { EventDef } from './events';
+import { LADY_MEETINGS } from './ladies';
 
 export interface MeetingEffects {
   gold?: number;
@@ -254,7 +255,7 @@ export const MEETINGS: Record<string, MeetingDef> = moddable('meetings', {
     options: [
       { label: 'Send the best of your common warriors', hint: 'somebody may rise, or be hurt', outcomes: [
         { weight: 3, text: 'It is over so quickly that he asks for it to be shown to him again. Then he hands over his axe and his place in the songs, and walks home, whistling. The others make room at the fire for the one who won.', effects: { rise: true } },
-        { weight: 2, text: 'Your warrior lands on his back in the water, nineteen times. “Not bad,” says the champion, and helps him up. “Come again when you have practised.”', effects: { hurt: 1, glory: 1, slow: 'half' } }] },
+        { weight: 2, text: 'Your warrior lands in the water, back first, nineteen times. “Not bad,” says the champion, and holds out a hand. “Come again when you have practised.”', effects: { hurt: 1, glory: 1, slow: 'half' } }] },
       { label: 'Send the hero, whatever he says', hero: true, hint: 'glory, and wounds', outcomes: [{ text: '“Twenty,” sighs the champion, and is mistaken.', effects: { glory: 5, hurt: 2 } }] },
       { label: 'Wade across farther down', hint: 'a slower march', outcomes: [{ text: 'He watches you with his boots dry. “Many do that,” he calls.', effects: { slow: 'half' } }] },
     ],
@@ -268,6 +269,7 @@ export const MEETINGS: Record<string, MeetingDef> = moddable('meetings', {
       { label: 'Give him silver and a seat by the fire', cost: 30, hint: 'glory', outcomes: [{ text: 'He is glad that it has ended like this. He buys a cow with it, and calls it after you.', effects: { glory: 4 } }] },
     ],
   },
+  ...LADY_MEETINGS,
 });
 
 /** Every text of the meetings, for checking translations. */

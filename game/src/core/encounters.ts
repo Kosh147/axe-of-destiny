@@ -19,7 +19,7 @@ import { armyById, castleAt, exhaust, healUnits, isOpenWater, lairAt, makeUnit, 
 import { ARMY_MAX, HERO_OF_PATH, UNITS, nameOf } from '../data/units';
 import { CHAIN_STEPS, tellingOf } from '../content/chains';
 import { endTale, tellOn } from './chains';
-import { heroesWon, heroName, riseHero, standsOut } from './heroes';
+import { heroesWon, heroName, riseHero, standsOut, stoodOutTale } from './heroes';
 import { MEETINGS, type MeetingEffects, type MeetingOption } from '../content/meetings';
 import { changeGlory } from './glory';
 import { disc } from './grid';
@@ -222,7 +222,7 @@ export function settleEncounter(s: GameState, armyId: number, kind: EncounterKin
   const b = prepareEncounter(s, armyId, foes, null);
   autoResolve(b, s);
   const out = finishEncounter(s, armyId, kind, battleResult(b));
-  if (out.stoodOut && s.players[a.owner].kind === 'ai') settleMeeting(s, armyId, 'stoodOut');
+  if (out.stoodOut && s.players[a.owner].kind === 'ai') settleMeeting(s, armyId, stoodOutTale(a));
   return out;
 }
 

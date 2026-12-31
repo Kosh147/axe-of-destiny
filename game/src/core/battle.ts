@@ -39,6 +39,7 @@ export interface BUnit {
   st: UnitStats;
   range: number;
   state: 'ready' | 'done' | 'dead' | 'fled';
+  lady?: true;
   /** Rooted to the spot by magic up to and including this round, or until it is hurt. */
   bound?: number;
   /** Called up for this battle only. */
@@ -173,7 +174,7 @@ export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[],
   const mk = (u: Unit, side: Side, x: number, y: number): BUnit => {
     const st = unitStats(s, u);
     // Wounds from an earlier battle this turn have not healed yet.
-    return { id: u.id, type: u.type, side, x, y, hp: Math.max(1, st.hp - (u.wounds ?? 0)), st, range: UNITS[u.type].range, state: 'ready' };
+    return { id: u.id, type: u.type, side, x, y, hp: Math.max(1, st.hp - (u.wounds ?? 0)), st, range: UNITS[u.type].range, state: 'ready', ...(u.lady && { lady: u.lady }) };
   };
   const ranged = (u: Unit) => UNITS[u.type].missile > 0;
   const field: Field = o.ships
@@ -392,6 +393,11 @@ function advance(b: Battle, events: BattleEvent[] = []): void {
       const regen = UNITS[u.type].regen ?? 0;
       if (regen && u.hp < u.st.hp) { u.hp = Math.min(u.st.hp, u.hp + regen); events.push({ t: 'heal', id: u.id }); }
       u.state = 'ready';
+    }
+    // Those who know healing see to the worst wound near them.
+    for (const h of fighters(b)) if (has(b, h, 'mends')) {
+      const t = fighters(b, h.side).filter((u) => u.hp < u.st.hp && dist(h, u) <= 2).sort((p, q) => (q.st.hp - q.hp) - (p.st.hp - p.hp))[0];
+      if (t) { t.hp++; events.push({ t: 'heal', id: t.id }); }
     }
     // A mending rune heals everyone on its side a little, every other round.
     if (b.round % 2 === 0) for (const side of [0, 1] as Side[]) {

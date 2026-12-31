@@ -9,7 +9,7 @@ import { landTable } from '../lands';
 import { SLAVIC_LANDS } from './lands';
 import type { EuropeTown } from '../../core/europe';
 import type { Mod } from '../../core/mods';
-import { heroNamesOf } from '../heroNames';
+import { heroNamesOf, heroWomenOf } from '../heroNames';
 import { SLAVIC_HOMES, slavicQuests } from './quests';
 import * as texts from './texts';
 
@@ -43,6 +43,7 @@ export const SLAVIC: Mod = {
   tables: {
     rules: { special: 'tribute' },
     heroNames: heroNamesOf('slavic'),
+    heroWomen: heroWomenOf('slavic'),
     paths: [
       { id: 'aesir', name: 'Polyane', title: 'Path of Men', color: 0xc8382e },
       { id: 'vanir', name: 'Lesoviki', title: 'Path of the Forest', color: 0x2fa35c },
@@ -73,6 +74,8 @@ export const SLAVIC: Mod = {
       jotun: { name: 'Deathless Knight', plural: 'Deathless Knights', short: 'Dth' },
       thane: { name: 'Chud Master', plural: 'Chud Masters', short: 'Mst' },
       wizard: { name: 'Volkhv', plural: 'Volkhvy', short: 'Vol' },
+      maiden: { name: 'Polenitsa', plural: 'Polenitsy', short: 'Pol' },
+      healer: { name: 'Herb-wife', plural: 'Herb-wives', short: 'Hea' },
       berserker: { name: 'Werewolf', plural: 'Werewolves', short: 'Wwf' },
       elfArcher: { name: 'Vila Archer', plural: 'Vila Archers', short: 'Vil' },
       troll: { name: 'Upyr', plural: 'Upyrs', short: 'Upr' },
