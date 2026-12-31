@@ -7,7 +7,7 @@
 import { landTable } from '../lands';
 import { BRITAIN_LANDS } from './lands';
 import type { Mod } from '../../core/mods';
-import { heroNamesOf } from '../heroNames';
+import { heroNamesOf, heroWomenOf } from '../heroNames';
 import type { PathId, UnitType } from '../../core/types';
 import { SHEET, TOWNS, WORLD } from './map';
 import { BRITAIN_HOMES, britainQuests } from './quests';
@@ -22,6 +22,7 @@ export const BRITAIN: Mod = {
   tables: {
     rules: { special: 'rome' },
     heroNames: heroNamesOf('britain'),
+    heroWomen: heroWomenOf('britain'),
     worldSheet: SHEET,
     worldMap: WORLD,
     europeTowns: () => TOWNS,
@@ -53,6 +54,8 @@ export const BRITAIN: Mod = {
       jotun: { name: 'Mormaer', plural: 'Mormaers', short: 'Mor', kin: undefined },
       thane: { name: 'Thegn', plural: 'Thegns', short: 'Thg' },
       wizard: { name: 'Druid', plural: 'Druids', short: 'Dru' },
+      maiden: { name: 'Spear-maiden', plural: 'Spear-maidens', short: 'Spm' },
+      healer: { name: 'Herb-wife', plural: 'Herb-wives', short: 'Hea' },
       berserker: { name: 'Torc-bearer', plural: 'Torc-bearers', short: 'Trc' },
       elfArcher: { name: 'Sídhe Archer', plural: 'Sídhe Archers', short: 'Sdh' },
       troll: { name: 'Urisk', plural: 'Urisks', short: 'Uri' },

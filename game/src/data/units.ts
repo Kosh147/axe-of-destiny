@@ -38,7 +38,7 @@ export interface UnitDef {
   traits?: Trait[];
 }
 
-export type Trait = 'shield' | 'field' | 'walls' | 'bowman' | 'ward';
+export type Trait = 'shield' | 'field' | 'walls' | 'bowman' | 'ward' | 'mends';
 /** Extended rules: few and plain, so that they can be kept in mind. */
 export const TRAITS: Record<Trait, { name: string; text: string }> = {
   shield: { name: 'Hard to shoot', text: 'Arrows hurt a quarter less often' },
@@ -46,6 +46,7 @@ export const TRAITS: Record<Trait, { name: string; text: string }> = {
   walls: { name: 'Stormer', text: '+1 melee at walls and inside a place' },
   bowman: { name: 'Bowman', text: 'Strikes two blows hand to hand, not three' },
   ward: { name: 'Knows magic', text: 'Witch-fire and spells fail against them half the time' },
+  mends: { name: 'Healer', text: 'After every round, 1 hit point back for the worst hurt comrade within two steps' },
 };
 
 export const UNITS: Record<UnitType, UnitDef> = {
@@ -56,6 +57,9 @@ export const UNITS: Record<UnitType, UnitDef> = {
   thane:     { name: 'Dwarf Thane', plural: 'Dwarf Thanes', short: 'Thn', melee: 7, missile: 0, range: 0, hp: 7, move: 11, cost: 155, carriesMagic: true, hero: true, fastIn: ['hills', 'mountains'], armour: 2, traits: ['walls'] },
   swordsman: { name: 'Swordsman', plural: 'Swordsmen',    short: 'Swd',  melee: 4, missile: 0, range: 0, hp: 3, move: 10, cost: 60, colonist: true, armour: 1, traits: ['shield'] },
   archer:    { name: 'Archer', plural: 'Archers',       short: 'Arc',  melee: 2, missile: 4, range: 4, hp: 2, move: 10, cost: 80, colonist: true, traits: ['bowman'] },
+  // Extended only: women who come to the hall of their own will.
+  maiden:    { name: 'Shieldmaiden', plural: 'Shieldmaidens', short: 'Shm', melee: 4, missile: 0, range: 0, hp: 3, move: 12, cost: 75, colonist: true, armour: 1, traits: ['shield', 'field'] },
+  healer:    { name: 'Wise Woman', plural: 'Wise Women', short: 'Wis', melee: 1, missile: 2, range: 4, hp: 3, move: 11, cost: 110, magic: true, traits: ['mends', 'ward'] },
   wizard:    { name: 'Wizard', plural: 'Wizards',       short: 'Wiz',  melee: 1, missile: 5, range: 5, hp: 3, move: 10, cost: 140, magic: true, carriesMagic: true, traits: ['ward'] },
   berserker: { name: 'Berserker', plural: 'Berserkers',    short: 'Ber',  melee: 7, missile: 0, range: 0, hp: 4, move: 10, cost: 95, traits: ['field'] },
   elfArcher: { name: 'Elf Archer', plural: 'Elf Archers',   short: 'Elf',  melee: 2, missile: 5, range: 4, hp: 2, move: 12, cost: 130, fastIn: ['forest'], traits: ['bowman'] },
@@ -107,6 +111,12 @@ export const RECRUITABLE: UnitType[] = ['swordsman', 'archer', 'hero'];
 
 /** The hero of each Path's people. */
 export const HERO_OF_PATH: Record<PathId, UnitType> = { aesir: 'hero', vanir: 'elfLord', jotnar: 'jotun', dvergar: 'thane' };
+/** Extended: women who may be hired beside the others. */
+export const LADIES: UnitType[] = ['maiden', 'healer'];
+const ALWAYS = new Set<UnitType>([...LADIES, 'valkyrie']), SOMETIMES = new Set<UnitType>([...Object.values(HERO_OF_PATH), 'archer', 'elfArcher', 'wizard']);
+/** Two in five of the heroes, bowmen and wizards of Extended are women; it goes by their number, so that no die is rolled. */
+export const bornLady = (t: UnitType, id: number): boolean => SOMETIMES.has(t) && (Math.imul(id, 2654435761) >>> 0) % 5 < 2;
+export const isLady = (u: { type: UnitType; lady?: true }): boolean => !!u.lady || ALWAYS.has(u.type);
 export const isHero = (t: UnitType) => !!UNITS[t].hero;
 /** Who leads a band: heroes first, then those who carry magic, then the mightiest. */
 export const rankOf = (t: UnitType): number => { const u = UNITS[t]; return (u.hero ? 100 : u.carriesMagic ? 50 : 0) + Math.max(u.melee, u.missile) + u.hp; };

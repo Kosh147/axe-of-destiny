@@ -2,8 +2,8 @@
 // (content/heroes.ts), and the chieftain chooses what. Now and then a common warrior stands out so far that the others
 // follow him. And one hero of a rival's, left for dead on some field, may come back and ask after whoever left him there.
 
-import { GROWS_AT, HERO_NAMES, HERO_TRAITS } from '../content/heroes';
-import { HERO_OF_PATH, isHero, rankOf } from '../data/units';
+import { GROWS_AT, HERO_NAMES, HERO_TRAITS, HERO_WOMEN } from '../content/heroes';
+import { HERO_OF_PATH, isHero, isLady, rankOf } from '../data/units';
 import type { AttackOutcome } from './actions';
 import type { BattleResult } from './battle';
 import { changeGlory } from './glory';
@@ -17,7 +17,7 @@ const extended = (s: GameState) => (s.settings.rules ?? 'extended') === 'extende
 /** The name of a hero, always the same for the same one: "Ulf", and with a deed behind him "Ulf Hard-hand". */
 export function heroName(u: Unit): string {
   const path = (Object.keys(HERO_OF_PATH) as (keyof typeof HERO_OF_PATH)[]).find((p) => HERO_OF_PATH[p] === u.type) ?? 'aesir';
-  const list = HERO_NAMES[path], name = u.name ?? list[(u.id * 7) % list.length], last = u.traits?.[u.traits.length - 1];
+  const list = (isLady(u) ? HERO_WOMEN : HERO_NAMES)[path], name = u.name ?? list[(u.id * 7) % list.length], last = u.traits?.[u.traits.length - 1];
   return last ? `${name} ${HERO_TRAITS[last].by}` : name;
 }
 
@@ -60,10 +60,16 @@ export function heroesWon(s: GameState, owner: number, units: Unit[], at: { x: n
 /** Does the band have someone who knows a shorter way? */
 export const pathfinder = (a: Army): number => (a.units.some((u) => u.traits?.includes('path')) ? 1 : 0);
 
+/** Who would rise, if somebody did. */
+const rising = (a: Army): Unit | undefined => a.units.filter((o) => !isHero(o.type)).sort((p, q) => rankOf(q.type) - rankOf(p.type))[0];
+/** The meeting in which it is told (content/meetings.ts). */
+export const stoodOutTale = (a: Army): string => { const u = rising(a); return u && isLady(u) ? 'stoodOutHer' : 'stoodOut'; };
+
 /** One of the common warriors becomes the hero of his people. Returns the new hero, or null if there is nobody. */
 export function riseHero(s: GameState, a: Army): Unit | null {
-  const u = a.units.filter((o) => !isHero(o.type)).sort((p, q) => rankOf(q.type) - rankOf(p.type))[0];
+  const u = rising(a);
   if (!u) return null;
+  if (isLady(u)) u.lady = true;
   const type = HERO_OF_PATH[s.players[a.owner].path];
   Object.assign(u, { type, hp: makeUnit(s, type).hp });
   delete u.wounds;
@@ -114,8 +120,9 @@ export function afterBattle(s: GameState, sides: Company[], r: BattleResult, at:
       if (sworn && (sworn.owner >= 0 || s.turn < sworn.back)) continue;
       const u = dead[0];
       if (!u || won || rand(s) >= 0.6) continue;
-      p.sworn = { name: heroName(u), owner: side.owner, back: s.turn + 5 + Math.floor(rand(s) * 5) };
-      report(s, foe, `${p.sworn.name} fell among the last of them. When your people came to bury the dead, there was one too few.`, at);
+      p.sworn = { ...(isLady(u) && { lady: true as const }), name: heroName(u), owner: side.owner, back: s.turn + 5 + Math.floor(rand(s) * 5) };
+      report(s, foe, isLady(u) ? `${p.sworn.name} was struck down among the last of them. When your people came to bury the dead, she was not there.`
+        : `${p.sworn.name} fell among the last of them. When your people came to bury the dead, there was one too few.`, at);
     }
   }
 }
@@ -132,11 +139,13 @@ export function swornReturns(s: GameState, player: number): void {
   const lord = s.players[w.owner], home = settlementById(s, lord.capitalId);
   if (!lord.alive || !home) { delete p.sworn; return; }
   if (s.turn < w.back) return;
-  const u: Unit = { ...makeUnit(s, HERO_OF_PATH[lord.path]), name: w.name, wins: GROWS_AT[1], traits: ['strong', 'tough'] };
+  const { lady: _, ...body } = makeUnit(s, HERO_OF_PATH[lord.path]);
+  const u: Unit = { ...body, ...(w.lady && { lady: w.lady }), name: w.name, wins: GROWS_AT[1], traits: ['strong', 'tough'] };
   // The added name of the first life stays part of the name: the new one is what the scar earned.
   u.name = w.name.split(' ')[0];
   w.name = heroName(u);
   w.unit = u.id;
   s.armies.push({ id: u.id + 1e6, owner: w.owner, x: home.x, y: home.y, units: [u], ship: false, moves: 0 });
-  report(s, player, `${w.name}, whom you left for dead, is alive. He serves ${lord.name}, has a new scar, and asks every traveller where you are. Whoever ends this feud wins ${BOUNTY} gold.`);
+  report(s, player, w.lady ? `${w.name}, whom you left for dead, is alive. She serves ${lord.name}, has a new scar, and asks every traveller where you are. Whoever ends this feud wins ${BOUNTY} gold.`
+    : `${w.name}, whom you left for dead, is alive. He serves ${lord.name}, has a new scar, and asks every traveller where you are. Whoever ends this feud wins ${BOUNTY} gold.`);
 }

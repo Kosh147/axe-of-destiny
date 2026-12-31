@@ -1,6 +1,6 @@
 // Warriors and monsters in Russian, with the forms the sentences need:
 // [one, of one / two to four (genitive singular), five or more (genitive plural), many (nominative plural)].
-// Every unit here but the valkyrie is a masculine living being, so its accusative is its genitive.
+// Every unit here but the women (HER) is a masculine living being, so its accusative is its genitive.
 
 import '../../data/units';
 import type { UnitDef } from '../../data/units';
@@ -18,6 +18,8 @@ const FORMS: Record<UnitType, Forms> = {
   thane: ['тан гномов', 'тана гномов', 'танов гномов', 'таны гномов'],
   swordsman: ['мечник', 'мечника', 'мечников', 'мечники'],
   archer: ['лучник', 'лучника', 'лучников', 'лучники'],
+  maiden: ['дева щита', 'девы щита', 'дев щита', 'девы щита'],
+  healer: ['ведунья', 'ведуньи', 'ведуний', 'ведуньи'],
   wizard: ['колдун', 'колдуна', 'колдунов', 'колдуны'],
   berserker: ['берсерк', 'берсерка', 'берсерков', 'берсерки'],
   elfArcher: ['альв-лучник', 'альва-лучника', 'альвов-лучников', 'альвы-лучники'],
@@ -56,6 +58,11 @@ const SHORT: Partial<Record<UnitType, string>> = {
 
 /** Names from KIN_NAMES (data/units.ts), with the forms of the Russian ones. */
 const KIN = [['Axeman', 'Axemen', 'секирщик', 'секирщика', 'секирщиков', 'секирщики']];
+
+/** Feminine names, and what they become as the object of a sentence. */
+const HER: Record<string, string> = {
+  'валькирия': 'валькирию', 'дева щита': 'деву щита', 'ведунья': 'ведунью', 'знахарка': 'знахарку', 'целительница': 'целительницу', 'поленица': 'поленицу', 'копейщица': 'копейщицу',
+};
 
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -96,10 +103,11 @@ export function unitEntries(mod?: string, own: Partial<Record<UnitType, Forms>> 
       [`${plural} will not serve you yet.`]: `${cap(pl)} пока не пойдут к вам на службу.`, [`No ${low} volunteers are waiting.`]: `Нет добровольцев: ${pl}.`,
     });
   }
-  // The one woman among them has forms of her own.
-  if (own.valkyrie?.[0] === 'валькирия') Object.assign(d, {
-    'your valkyrie': 'ваша валькирия', 'acc:your valkyrie': 'вашу валькирию', 'acc:their valkyrie': 'их валькирию', 'acc:valkyrie': 'валькирию',
-  });
+  // The women have forms of their own.
+  for (const type of ['valkyrie', 'maiden', 'healer'] as const) {
+    const one = own[type]?.[0], acc = one && HER[one], low = UNITS[type].name.toLowerCase();
+    if (acc) Object.assign(d, { [`your ${low}`]: `ваша ${one}`, [`acc:your ${low}`]: `вашу ${acc}`, [`acc:their ${low}`]: `их ${acc}`, [`acc:${low}`]: acc });
+  }
   return d;
 }
 
@@ -110,6 +118,8 @@ const ABOUT_RU: Record<UnitType, string> = {
   thane: 'Герой, которому холмы и горы как дом, и мало какой удар его берёт.',
   swordsman: 'Опора любого отряда: недорог, стоек и хорошо прикрывает лучников.',
   archer: 'Стреляет из-за чужих спин. В свалку его лучше не пускать.',
+  maiden: 'Легче на ногу, чем мечник, и лучше всего в чистом поле.',
+  healer: 'Затягивает раны тем, кто бьётся рядом. Держите её у них за спиной.',
   wizard: 'Мечет колдовской огонь и через своих, и через стены, но падает от первого хорошего удара.',
   berserker: 'Бьёт очень сильно, а одет почти ни во что. Доведите его до врага побыстрее.',
   elfArcher: 'Лучший лук, какой можно купить за золото, и быстр в лесу.',

@@ -3,13 +3,14 @@ import { RIVER_DIRS } from './mapgen';
 import type { Assault, Army, GameState, SailMode, Settlement, Unit, UnitType } from './types';
 import { PORTAGE_COST, RIVER_FORD_COST, ROAD_COST, TERRAIN, UNEXPLORED_COST } from '../data/terrain';
 import { RULES } from '../data/rules';
-import { ARMY_MAX, UNITS } from '../data/units';
+import { ARMY_MAX, UNITS, bornLady } from '../data/units';
 import { isWinter } from './season';
 
 export const newId = (s: GameState) => s.nextId++;
 
 export function makeUnit(s: GameState, type: UnitType): Unit {
-  return { id: newId(s), type, hp: UNITS[type].hp };
+  const id = newId(s);
+  return { id, type, hp: UNITS[type].hp, ...((s.settings.rules ?? 'extended') === 'extended' && bornLady(type, id) && { lady: true as const }) };
 }
 
 export const settlementAt = (s: GameState, x: number, y: number) =>

@@ -4,6 +4,7 @@
 
 import { moddable } from '../core/mods';
 import type { UnitType } from '../core/types';
+import { LADY_EVENTS, type LadyScene } from './ladies';
 
 export interface Effects {
   /** Gold won, before it is scaled to the size of the realm. What an option costs is `cost`. */
@@ -31,7 +32,7 @@ export interface Option { label: string; hint: string; cost?: number; outcomes: 
 export interface EventDef {
   title: string;
   text: string;
-  scene: 'raid' | 'burn' | 'settle' | 'lair' | 'drowned' | 'envoy' | 'peace' | 'lament' | 'quest';
+  scene: 'raid' | 'burn' | 'settle' | 'lair' | 'drowned' | 'envoy' | 'peace' | 'lament' | 'quest' | LadyScene;
   needs?: { coast?: true; rival?: true; daughter?: true; den?: true; pop?: number };
   options: Option[];
 }
@@ -204,6 +205,7 @@ export const EVENTS: Record<string, EventDef> = moddable('events', {
       { label: "Send back a hen", cost: 10, hint: "goodwill", outcomes: [{ weight: 3, text: "The hen arrives dry, combed and with a ribbon. {rival} laughs until the benches shake, and keeps it.", effects: { goodwill: 20 } }, { weight: 1, text: "The hen arrives. It is not understood.", effects: { goodwill: -3 } }] },
     ],
   },
+  ...LADY_EVENTS,
 });
 
 /** Every text of the events, for checking translations. */

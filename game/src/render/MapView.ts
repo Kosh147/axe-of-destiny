@@ -24,7 +24,7 @@ import { drawBlazes, scorchMark, type Blaze } from './fire';
 import { drawTown, TOWNS_OF } from './townArt';
 import { MapLife } from './mapLife';
 import { drawFigure, drawLongship, RACE_OF_PATH } from './figures';
-import { seniorOf } from '../data/units';
+import { isLady, seniorOf } from '../data/units';
 
 export const TILE = 40;
 
@@ -736,8 +736,8 @@ export class MapView {
         // A couple of the war band tramp along behind the leader.
         const band = a.units.filter((u) => u !== lead);
         const followers = [band.find((u) => u.type !== lead?.type) ?? band[0], band.length > 3 ? band[band.length - 1] : undefined].filter((u): u is NonNullable<typeof u> => !!u);
-        followers.forEach((o, i) => drawFigure(f, o.type, shade(tired ? shade(color, -0.4) : color, -0.15), 8, 1, -8 - i * 5, -4 - i * 2.5, race));
-        if (lead) drawFigure(f, lead.type, tired ? shade(color, -0.4) : color, 11, 1, 0, -2, race);
+        followers.forEach((o, i) => drawFigure(f, o.type, shade(tired ? shade(color, -0.4) : color, -0.15), 8, 1, -8 - i * 5, -4 - i * 2.5, race, isLady(o)));
+        if (lead) drawFigure(f, lead.type, tired ? shade(color, -0.4) : color, 11, 1, 0, -2, race, isLady(lead));
       }
       // Who is in the group: one tiny figure per kind of warrior, on a little banner.
       const kinds = [...new Set(a.units.map((u) => u.type))].slice(0, 5);

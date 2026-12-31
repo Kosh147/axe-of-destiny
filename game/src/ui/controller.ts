@@ -53,7 +53,7 @@ import { cannotRestore, FORT_COST, inShadow, isShadowLord, onRiver, owesTribute,
 import { isWinter, riversOpen, specialOf } from '../core/season';
 import { dateOf, monthOf } from '../core/calendar';
 import { tellingOf } from '../content/chains';
-import { growing, heroName, learn } from '../core/heroes';
+import { growing, heroName, learn, stoodOutTale } from '../core/heroes';
 import { HERO_TRAITS } from '../content/heroes';
 import { beginGuide, guideNow } from '../core/guide';
 import { stillOwing } from '../core/special';
@@ -98,7 +98,7 @@ import {
   armiesAt, armyById, besieged, awaitsOrders, canStillMove, exhaust, castleAt, unitMoves, hostileAt, isGreatRiver, lairAt, maxMoves, settlementAt, settlementById, stepCost, visibleSet,
 } from '../core/world';
 import { TERRAIN } from '../data/terrain';
-import { isHero, ARMY_MAX, nameOf, SHIP_COST, UNITS } from '../data/units';
+import { isHero, isLady, ARMY_MAX, nameOf, SHIP_COST, UNITS } from '../data/units';
 import { cloud } from '../cloud/cloud';
 import type { Choice } from '../cloud/sync';
 import { scoreOf } from '../core/score';
@@ -903,7 +903,7 @@ export class Controller {
     if (picked.length === 1) return done(picked[0].id);
     if (new Set(able.map((u) => u.type)).size <= 1 && !able.some((u) => itemsOf(this.game, u).length)) return done(able[0]?.id);
     const box = this.modal(`<h2>Who will settle?</h2><p class="muted">The colonist becomes 3 families and leaves the army.</p>
-      <div class="ucards pickable">${able.map((u) => `<button class="ucard" data-col="${u.id}" ${tip(`${nameOf(u.type, this.me.path)}${itemsOf(this.game, u).map((it) => `|★ ${it.name}`).join('')}`)}>${figureImg(u.type, this.me.color, 'fig', this.raceOf(this.me.color))}<b class="small">${nameOf(u.type, this.me.path)}</b></button>`).join('')}</div>`,
+      <div class="ucards pickable">${able.map((u) => `<button class="ucard" data-col="${u.id}" ${tip(`${nameOf(u.type, this.me.path)}${itemsOf(this.game, u).map((it) => `|★ ${it.name}`).join('')}`)}>${figureImg(u.type, this.me.color, 'fig', this.raceOf(this.me.color), isLady(u))}<b class="small">${nameOf(u.type, this.me.path)}</b></button>`).join('')}</div>`,
     [{ label: 'Cancel', onClick: () => { if (onCancel) { onCancel(); return false; } } }]);
     box.querySelectorAll<HTMLButtonElement>('[data-col]').forEach((b) => b.addEventListener('click', () => { this.closeModal(); done(Number(b.dataset.col)); }));
   }
@@ -1308,9 +1308,9 @@ export class Controller {
       const items = itemsOf(s, u);
       const up = (base: number, v: number) => (v > base ? ' up' : '');
       const left = army ? unitMoves(u, army) : null;
-      const deeds = extendedRules(s) && isHero(u.type) ? `|${heroName(u)}${u.wins ? ` · battles won: ${u.wins}` : ''}${(u.traits ?? []).map((k) => `|${HERO_TRAITS[k].name}: ${HERO_TRAITS[k].text}`).join('')}${s.players.some((p) => p.sworn?.unit === u.id) ? '|He has sworn to find whoever left him for dead' : ''}` : '';
+      const deeds = extendedRules(s) && isHero(u.type) ? `|${heroName(u)}${u.wins ? ` · battles won: ${u.wins}` : ''}${(u.traits ?? []).map((k) => `|${HERO_TRAITS[k].name}: ${HERO_TRAITS[k].text}`).join('')}${s.players.some((p) => p.sworn?.unit === u.id) ? isLady(u) ? '|She has sworn to find whoever left her for dead' : '|He has sworn to find whoever left him for dead' : ''}` : '';
       const tipText = `${this.unitTip(u.type, `Melee ${st.melee} · Missile ${st.missile || '–'} · HP ${st.hp} · Move ${d.move || '–'}`, this.pathOf(color))}${deeds}${left !== null ? `|Movement left this month: ${left} of ${d.move}` : ''}${u.wounds ? `|Wounded: ${Math.max(1, st.hp - u.wounds)} of ${st.hp} HP; heals at the start of your next turn` : ''}${items.map((it) => `|★ ${it.name}: ${describeItem(it)}`).join('')}`;
-      return `<div class="ucard${items.length ? ' magic' : ''}${pickable && this.picked.has(u.id) ? ' picked' : ''}" ${pickable ? `data-uid="${u.id}"` : ''} ${tip(pickable ? `${tipText}|Click to choose; chosen warriors move or split off as a group` : tipText)}>${figureImg(u.type, color, 'fig', this.raceOf(color))}
+      return `<div class="ucard${items.length ? ' magic' : ''}${pickable && this.picked.has(u.id) ? ' picked' : ''}" ${pickable ? `data-uid="${u.id}"` : ''} ${tip(pickable ? `${tipText}|Click to choose; chosen warriors move or split off as a group` : tipText)}>${figureImg(u.type, color, 'fig', this.raceOf(color), isLady(u))}
         <div class="ustats"><span class="${up(d.melee, st.melee)}">${icon('sword', 'mi')}${st.melee}</span>${st.missile ? `<span class="${up(d.missile, st.missile)}">${icon('bow', 'mi')}${st.missile}</span>` : ''}${u.wounds ? `<span class="hurt">${icon('heart', 'mi')}${Math.max(1, st.hp - u.wounds)}/${st.hp}</span>` : `<span class="${up(d.hp, st.hp)}">${icon('heart', 'mi')}${st.hp}</span>`}</div>
         ${left !== null ? `<div class="umoves${left <= 0 ? ' spent' : ''}">${icon('boot', 'mi')}${left}/${d.move}</div>` : ''}
         ${u.traits?.length || u.grows ? `<span class="deeds${u.grows ? ' new' : ''}">${'★'.repeat(u.traits?.length ?? 0)}${u.grows ? '!' : ''}</span>` : ''}
@@ -1365,7 +1365,7 @@ export class Controller {
     };
     const heroRow = (h: Unit) => `
       <div class="gear-hero">
-        <div class="gh-fig">${figureImg(h.type, this.me.color, 'fig', this.raceOf(this.me.color))}<b>${nameOf(h.type, this.me.path)}${heroes.filter((o) => o.type === h.type).length > 1 ? ` ${heroes.filter((o) => o.type === h.type).indexOf(h) + 1}` : ''}</b>
+        <div class="gh-fig">${figureImg(h.type, this.me.color, 'fig', this.raceOf(this.me.color), isLady(h))}<b>${nameOf(h.type, this.me.path)}${heroes.filter((o) => o.type === h.type).length > 1 ? ` ${heroes.filter((o) => o.type === h.type).indexOf(h) + 1}` : ''}</b>
           <span class="small muted">${icon('sword', 'mi')}${unitStats(s, h).melee} ${unitStats(s, h).missile ? `${icon('bow', 'mi')}${unitStats(s, h).missile} ` : ''}${icon('heart', 'mi')}${unitStats(s, h).hp}</span></div>
         <div class="slots">${SLOTS.map(([slot, ic, label]) => {
           const it = itemsOf(s, h).find((o) => o.slot === slot);
@@ -1958,6 +1958,7 @@ export class Controller {
         <p class="muted">The title screens and the opening films show old paintings, also in the public domain.</p>
         <ul data-raw>${Object.values(PAINTINGS).map((q) => `<li><i>${esc(q.title)}</i>${q.year ? `, ${q.year}` : ''} — ${esc(q.by)}</li>`).join('')}</ul>
         <p class="muted">The event pictures of the Slavic tale were engraved for the game from paintings by Vasnetsov and Aivazovsky.</p>
+        <p class="muted">The pictures of ladies were engraved for the game from paintings by Leighton, Waterhouse, Collier, Vasnetsov and Vrubel.</p>
         <p class="muted">The event pictures of the Tale of Arna were engraved for the game from paintings by Cole, Martin, Friedrich and Wright of Derby.</p>
         <p data-raw>Halfdan Egedius · Christian Krohg · Gerhard Munthe · Erik Werenskiold · Wilhelm Wetlesen</p>
       </details>`,
@@ -2401,7 +2402,7 @@ export class Controller {
       <h2>${out.won ? 'Victory!' : 'Defeat'}</h2>
       <p>${out.won ? `The way is clear, and your warriors carry off ${out.gold} gold.` : left ? 'Your warriors were driven back.' : 'None of them came home.'}</p>
       ${out.treasure ? `<p class="treasure mid">${itemPic({ name: out.treasure, slot: 'charm' }, 'ipic big')}<b>${esc(out.treasure)}</b></p>` : ''}`,
-    [{ label: 'Close', cls: 'primary', onClick: () => { if (!out.stoodOut || !armyById(s, armyId)) return; this.showMeeting(armyId, 'stoodOut'); return false; } }]);
+    [{ label: 'Close', cls: 'primary', onClick: () => { if (!out.stoodOut || !armyById(s, armyId)) return; this.showMeeting(armyId, stoodOutTale(armyById(s, armyId)!)); return false; } }]);
   }
 
   /** A hero has learnt something: what? */
@@ -2410,17 +2411,17 @@ export class Controller {
     if (!now) { if (!then || then()) this.closeModal(); return; }
     const u = now.unit;
     sound.play('quest');
-    const box = this.modal(`<div class="growth">${figureImg(u.type, this.me.color, 'fig xl', RACE_OF_PATH[this.me.path])}</div>
+    const box = this.modal(`<div class="growth">${figureImg(u.type, this.me.color, 'fig xl', RACE_OF_PATH[this.me.path], isLady(u))}</div>
       <h2>${esc(heroName(u))}</h2>
       <p class="muted">${esc(nameOf(u.type, this.me.path))} · ${`Battles won: ${u.wins ?? 0}`}</p>
-      <p class="tale">Whoever has come through so much is no longer the one who set out. What has he brought back?</p>
+      <p class="tale">${isLady(u) ? 'Whoever has come through so much is no longer the one who set out. What has she brought back?' : 'Whoever has come through so much is no longer the one who set out. What has he brought back?'}</p>
       <div class="choices event">${u.grows!.map((k) => `<button class="choice" data-trait="${k}"><b>${HERO_TRAITS[k].name}</b><span class="muted small">${HERO_TRAITS[k].text}</span></button>`).join('')}</div>`, []);
     box.querySelectorAll<HTMLButtonElement>('[data-trait]').forEach((b) => b.addEventListener('click', () => {
       learn(s, u, b.dataset.trait as HeroTrait);
       this.render();
       if (then) return this.showGrowth(undefined, then);
       this.closeModal();
-      this.toast(`From now on they call him ${heroName(u)}.`);
+      this.toast(isLady(u) ? `From now on they call her ${heroName(u)}.` : `From now on they call him ${heroName(u)}.`);
     }));
   }
 

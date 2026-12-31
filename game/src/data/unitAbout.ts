@@ -10,6 +10,8 @@ export const UNIT_ABOUT: Record<UnitType, string> = {
   thane: 'A hero at home in hills and mountains, whom few blows can hurt.',
   swordsman: 'The backbone of any group: cheap, steady, and good cover for the bowmen behind.',
   archer: 'Shoots from behind the others. Keep him out of the scuffle.',
+  maiden: 'Lighter on her feet than a swordsman, and at her best in the open field.',
+  healer: 'Closes the wounds of those who fight near her. Keep her behind them.',
   wizard: 'Throws witch-fire over friends and walls alike, but falls to the first good blow.',
   berserker: 'Strikes very hard and wears next to nothing. Get him to the foe quickly.',
   elfArcher: 'The best bow that gold can hire, and quick in the forest.',

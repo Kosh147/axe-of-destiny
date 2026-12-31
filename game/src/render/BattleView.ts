@@ -10,7 +10,7 @@ import { drawFigure, type Race } from './figures';
 import { drawLie, drawObstacles } from './fieldArt';
 import { drawInside, drips, furnish, roofed } from './insideArt';
 import { drawBoarding } from './shipDeck';
-import { UNITS } from '../data/units';
+import { isLady, UNITS } from '../data/units';
 import { ELBOWROOM, HEADROOM, PASSING_OF, passing } from './passings';
 import { sound } from '../audio/sound';
 import { prefs } from '../ui/prefs';
@@ -470,7 +470,7 @@ export class BattleView {
   }
 
   /** Something left on the ground: a fallen warrior's shield and weapon, or a spent arrow. */
-  private decal(kind: 'fallen' | 'arrow', x: number, y: number, color = 0x888888, who?: { type: UnitType; side: 0 | 1 }, headless = false): Graphics | null {
+  private decal(kind: 'fallen' | 'arrow', x: number, y: number, color = 0x888888, who?: { type: UnitType; side: 0 | 1; lady?: true }, headless = false): Graphics | null {
     const g = this.decals, c = this.cell;
     const a = Math.random() * Math.PI * 2;
     if (kind === 'fallen') {
@@ -480,7 +480,7 @@ export class BattleView {
       if (who) {
         const fall = who.side === 1 ? 1 : -1;
         const body = new Graphics();
-        drawFigure(body, who.type, shade(color, -0.45), c * 0.36 * 1.05, who.side === 0 ? 1 : -1, 0, -c * 0.26, this.races[who.side]);
+        drawFigure(body, who.type, shade(color, -0.45), c * 0.36 * 1.05, who.side === 0 ? 1 : -1, 0, -c * 0.26, this.races[who.side], isLady(who));
         if (headless) {
           // Where the head was: a stump and a spreading pool.
           const hy = -c * 0.26 - c * 0.36 * 1.05 * 0.62;
@@ -626,7 +626,7 @@ export class BattleView {
     t.body.ellipse(0, r * 0.78, r * 0.95, r * 0.32).fill({ color: 0x000000, alpha: 0.3 });
     if (active) t.body.ellipse(0, r * 0.72, r * 1.08, r * 0.42).stroke({ width: 3, color: 0xffd34d });
     t.body.ellipse(0, r * 0.72, r * 0.9, r * 0.3).stroke({ width: 2.5, color: done ? shade(color, -0.4) : color });
-    drawFigure(t.body, u.type, done ? shade(color, -0.35) : color, r * 1.2, dir, 0, -r * 0.12, this.races[u.side]);
+    drawFigure(t.body, u.type, done ? shade(color, -0.35) : color, r * 1.2, dir, 0, -r * 0.12, this.races[u.side], isLady(u));
     t.body.alpha = done ? 0.75 : 1;
     // Rooted to the spot: ice about the feet.
     if (this.battle && isBound(this.battle, u)) for (const k of [-0.9, -0.5, 0, 0.5, 0.9])
@@ -934,7 +934,7 @@ export class BattleView {
       this.bloodDecal(hx + vx, land - this.cell * 0.2, 6);
       await this.tween(260, (k) => { const e2 = k * k; tok.body.rotation = fall * e2 * 1.45; tok.root.y = y0 + e2 * this.cell * 0.12; });
       this.dust(tok.root.x, tok.root.y + this.cell * 0.2, 5);
-      remains.push(this.decal('fallen', z.x, z.y, this.colors[u.side], { type: u.type, side: u.side }, true)!);
+      remains.push(this.decal('fallen', z.x, z.y, this.colors[u.side], { type: u.type, side: u.side, lady: u.lady }, true)!);
       await this.tween(140, (k) => { tok.root.alpha = 1 - k; });
     } else {
       // Topple backwards, or spin round and crumple, or be thrown back by a heavy blow.
@@ -949,7 +949,7 @@ export class BattleView {
       }
       if (gore) this.bloodDecal(tok.root.x, tok.root.y, 8);
       this.dust(tok.root.x, tok.root.y + this.cell * 0.2, 4);
-      remains.push(this.decal('fallen', tok.root.x, z.y, this.colors[u.side], { type: u.type, side: u.side })!);
+      remains.push(this.decal('fallen', tok.root.x, z.y, this.colors[u.side], { type: u.type, side: u.side, lady: u.lady })!);
       await this.tween(160, (k) => { tok.root.alpha = 1 - k; });
     }
     // A hero does not simply lie there: their gods, or worse, come for them.
@@ -957,7 +957,7 @@ export class BattleView {
     if (fate) {
       const spirit = new Graphics();
       const r = this.cell * 0.36 * 1.2 / (this.cell / 40);
-      drawFigure(spirit, u.type, this.colors[u.side], r, u.side === 0 ? 1 : -1, 0, -r * 0.9, this.races[u.side]);
+      drawFigure(spirit, u.type, this.colors[u.side], r, u.side === 0 ? 1 : -1, 0, -r * 0.9, this.races[u.side], isLady(u));
       const y = z.y + this.cell * 0.22;
       await this.makeRoom(z.x, y);
       await passing(fate, {
@@ -1273,7 +1273,7 @@ export class BattleView {
         case 'die':
           sound.play(u && WILD.has(u.type) ? 'beast' : 'death');
           if (tok && u) await this.die(tok, u);
-          else if (u) { const z = this.center(u.x, u.y); this.decal('fallen', z.x, z.y, this.colors[u.side], { type: u.type, side: u.side }); }
+          else if (u) { const z = this.center(u.x, u.y); this.decal('fallen', z.x, z.y, this.colors[u.side], { type: u.type, side: u.side, lady: u.lady }); }
           break;
         case 'flee':
           if (tok && u && sometimes(0.6)) this.say(tok, u, 'flee', true);

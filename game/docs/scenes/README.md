@@ -65,3 +65,22 @@ Made by `engrave.py` as well, from the paintings listed in `docs/paintings/READM
 | excalibur | A quest fulfilled | Duncan, The Taking of Excalibur |
 | tantallon | Lost at sea, a storm | Nasmyth, A View of Tantallon Castle |
 | stonehenge | The tale won | Constable, Stonehenge |
+
+## Ladies
+
+Made by `engrave.py` as well, for the events and meetings of `src/content/ladies.ts` in every Extended game. All of the paintings are in the public domain; the scans are from Wikimedia Commons.
+
+| Picture | Event | Painting |
+|---|---|---|
+| accolade | She held the gate; a woman who stood out | Leighton, The Accolade: [Accolade by Edmund Blair Leighton.jpg](https://commons.wikimedia.org/wiki/File:Accolade_by_Edmund_Blair_Leighton.jpg) |
+| standard | A banner for the wall | Leighton, Stitching the Standard: [Leighton-Stitching the Standard.jpg](https://commons.wikimedia.org/wiki/File:Leighton-Stitching_the_Standard.jpg) |
+| godspeed | A ribbon for the road | Leighton, God Speed: [Leighton-God Speed!.jpg](https://commons.wikimedia.org/wiki/File:Leighton-God_Speed%21.jpg) |
+| shadow | She drew his shadow; the lady of the bridge | Leighton, The Shadow: [Edmund Blair Leighton - The Shadow.jpg](https://commons.wikimedia.org/wiki/File:Edmund_Blair_Leighton_-_The_Shadow.jpg) |
+| harper | The end of the song | Leighton, The End of the Song: [Edmund Blair Leighton - The End of the Song (1902).jpg](https://commons.wikimedia.org/wiki/File:Edmund_Blair_Leighton_-_The_End_of_the_Song_%281902%29.jpg) |
+| maying | The queen of the May; somebody rides by | Collier, Queen Guinevere’s Maying: [John Collier Queen Guinevre's Maying.jpg](https://commons.wikimedia.org/wiki/File:John_Collier_Queen_Guinevre%27s_Maying.jpg) |
+| crystal | The lady with the glass | Waterhouse, The Crystal Ball: [John William Waterhouse - The Crystal Ball.JPG](https://commons.wikimedia.org/wiki/File:John_William_Waterhouse_-_The_Crystal_Ball.JPG) |
+| loom | She weaves what she sees | Waterhouse, I Am Half-Sick of Shadows: [John William Waterhouse - I am half-sick of shadows, said the lady of shalott.JPG](https://commons.wikimedia.org/wiki/File:John_William_Waterhouse_-_I_am_half-sick_of_shadows%2C_said_the_lady_of_shalott.JPG) |
+| boat | A boat without oars | Waterhouse, The Lady of Shalott: [John William Waterhouse The Lady of Shalott.jpg](https://commons.wikimedia.org/wiki/File:John_William_Waterhouse_The_Lady_of_Shalott.jpg) |
+| snowmaid | A girl in the snow | Vasnetsov, The Snow Maiden: [Vasnetsov Snegurochka.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_Snegurochka.jpg) |
+| pool | She sits by the pool | Vasnetsov, Alyonushka: [Vasnetsov Alenushka.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_Alenushka.jpg) |
+| swan | The swan looks back | Vrubel, The Swan Princess: [Tsarevna-Lebed by Mikhail Vrubel (brightened).jpg](https://commons.wikimedia.org/wiki/File:Tsarevna-Lebed_by_Mikhail_Vrubel_%28brightened%29.jpg) |

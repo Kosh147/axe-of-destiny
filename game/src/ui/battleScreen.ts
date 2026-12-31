@@ -11,7 +11,7 @@ import { describeItem, itemsOf } from '../core/items';
 import type { GameState, PathId } from '../core/types';
 import { SPELLS } from '../data/spells';
 import { TERRAIN } from '../data/terrain';
-import { nameOf, UNITS } from '../data/units';
+import { isLady, nameOf, UNITS } from '../data/units';
 import { UNIT_ABOUT } from '../data/unitAbout';
 import { traitChips } from './traits';
 import { BattleView } from '../render/BattleView';
@@ -314,7 +314,7 @@ export class BattleScreen {
     const items = itemsOf(this.s, { id: u.id, type: u.type, hp: u.hp });
     const color = u.side === 0 ? this.info.attackerColor : this.info.defenderColor;
     const hpPct = Math.round((u.hp / u.st.hp) * 100);
-    return `<div class="bunit">${figureImg(u.type, color, 'fig lg', (u.side === 0 ? this.info.attackerRace : this.info.defenderRace) ?? 'man')}<div>
+    return `<div class="bunit">${figureImg(u.type, color, 'fig lg', (u.side === 0 ? this.info.attackerRace : this.info.defenderRace) ?? 'man', isLady(u))}<div>
       <div ${tip(`${nameOf(u.type, this.pathOf(u))}|${UNIT_ABOUT[u.type]}`)}><b>${nameOf(u.type, this.pathOf(u))}</b> <span class="muted small">${u.side === 0 ? esc(this.info.attackerName) : esc(this.info.defenderName)}</span></div>
       <div class="chips">
         <span class="chip" ${tip('Melee|Strength in close combat')}>${icon('sword', 'mi')}<b>${u.st.melee}</b></span>
