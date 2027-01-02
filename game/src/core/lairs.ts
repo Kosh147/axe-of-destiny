@@ -123,10 +123,26 @@ export function newLair(s: GameState): Lair | null {
   return null;
 }
 
+/** Extended: so many months after the last visit the emptied chambers of a den are lived in again (core/dens.ts). */
+const FORGETS = 6;
+
+/** The chart of its chambers no longer holds. What was lying about in them is part of the hoard now. */
+export function unchart(l: Lair): void {
+  for (const r of l.rooms ?? []) l.gold += r.purse ?? 0;
+  delete l.rooms;
+}
+
+function refill(s: GameState, l: Lair): void {
+  unchart(l);
+  const least = LAIRS[l.kind].guards.reduce((n, [, lo]) => n + lo, 0);
+  while (l.units.length < least) { l.units.unshift(makeUnit(s, LAIRS[l.kind].grows[0])); l.gold += 15; }
+}
+
 /** The months that pass make a den stronger, and its hoard larger. */
 const GROWTH = 0.05;
 function densGrow(s: GameState): void {
   for (const l of s.lairs) {
+    if (l.rooms && !l.roams && s.turn - (l.seen ?? s.turn) >= FORGETS) refill(s, l);
     if (l.roams || rand(s) >= GROWTH) continue;
     const [type, most] = LAIRS[l.kind].grows;
     if (l.units.length >= most) continue;

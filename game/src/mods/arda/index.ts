@@ -88,6 +88,7 @@ export const ARDA_MOD: Mod = {
     },
     pathLore: texts.LORE,
     lairs: { barrow: { name: 'Barrow', title: 'the wights of the barrow' }, wyrm: { name: 'Dragon’s lair', title: 'the dragon' } },
+    denMasters: { barrow: { name: 'The king under the barrow' }, wyrm: { name: 'The old dragon' } },
     lairLore: texts.lairLore,
     hoard: (base: { name: string }[]) => base.map((it, i) => ({ ...it, name: texts.HOARD[i][0] })),
     wyrmHoard: (base: { name: string }[]) => base.map((it, i) => ({ ...it, name: texts.DRAGON_HOARD[i][0] })),

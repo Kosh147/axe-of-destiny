@@ -26,7 +26,7 @@ const KINDS: [RegExp, IconName, number][] = [
   [/ship|storm in the open sea|serpent/, 'ship', 2],
   [/peace|treaty|tribute|trade with you|offer of|messenger|gift of|daughter in marriage|son home/, 'diplomacy', 3],
   [/is complete|won the favour|shows you the nearest|Monks have raised/, 'quest', 4],
-  [/lies with your army|lies in the hall|left on the field|and found/, 'artefact', 4],
+  [/^Something old has|, from the hall of|^The set is complete|lies with your army|lies in the hall|left on the field|and found/, 'artefact', 4],
   [/worked? magic|sent by|at the word of/, 'magic', 2],
   [/waits in your hall|has come to|is born to|comes? to serve/, 'recruit', 6],
   [/(raided|sacked|burned|seized|plundered) |gone from the saga|declared war|made peace/, 'terrain', 7],

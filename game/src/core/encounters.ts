@@ -255,7 +255,7 @@ export function answerMeeting(s: GameState, armyId: number, meeting: string, opt
   return { text: out.text, changes, fight: f.fight };
 }
 
-function befall(s: GameState, a: Army, f: MeetingEffects): string[] {
+export function befall(s: GameState, a: Army, f: MeetingEffects): string[] {
   const p = s.players[a.owner], said: string[] = [];
   if (f.gold) { const n = Math.max(f.gold, -p.gold); p.gold += n; said.push(n < 0 ? `−${-n} gold` : `+${n} gold`); }
   if (f.glory) { const d = changeGlory(s, p.id, f.glory); if (d) said.push(`glory ${d > 0 ? '+' : '−'}${Math.abs(d)}`); }
@@ -291,7 +291,7 @@ function befall(s: GameState, a: Army, f: MeetingEffects): string[] {
 }
 
 /** What a computer chieftain thinks of a turn of events, in gold. */
-const worth = (a: Army, f: MeetingEffects = {}): number => (f.gold ?? 0) + (f.glory ?? 0) * 9 + (f.treasure ? 130 : 0) + (f.rise ? 90 : 0) + (f.join ? f.join[1] * 50 : 0)
+export const worth = (a: Army, f: MeetingEffects = {}): number => (f.gold ?? 0) + (f.glory ?? 0) * 9 + (f.treasure ? 130 : 0) + (f.rise ? 90 : 0) + (f.join ? f.join[1] * 50 : 0)
   + (f.heal ? a.units.reduce((n, u) => n + (u.wounds ?? 0), 0) * 8 : 0) - (f.hurt ?? 0) * 12 + (f.land ?? 0) * 3 + (f.den ? 20 : 0)
   - (f.slow ? 20 : 0) - (f.fight ? 60 : 0);
 

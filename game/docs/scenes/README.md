@@ -84,3 +84,13 @@ Made by `engrave.py` as well, for the events and meetings of `src/content/ladies
 | snowmaid | A girl in the snow | Vasnetsov, The Snow Maiden: [Vasnetsov Snegurochka.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_Snegurochka.jpg) |
 | pool | She sits by the pool | Vasnetsov, Alyonushka: [Vasnetsov Alenushka.jpg](https://commons.wikimedia.org/wiki/File:Vasnetsov_Alenushka.jpg) |
 | swan | The swan looks back | Vrubel, The Swan Princess: [Tsarevna-Lebed by Mikhail Vrubel (brightened).jpg](https://commons.wikimedia.org/wiki/File:Tsarevna-Lebed_by_Mikhail_Vrubel_%28brightened%29.jpg) |
+
+## Dens
+
+Made by `engrave.py` as well, for the chambers of dens (`src/core/dens.ts`) in every Extended game. All in the public domain; the scans are from Wikimedia Commons.
+
+| Picture | Where | Painting |
+|---|---|---|
+| den | The mouth of a den, and odd things in it | Courbet, The Grotto of Sarrazine: [Gustave Courbet (French - Grotto of Sarrazine near Nans-sous-Sainte-Anne - Google Art Project.jpg](https://commons.wikimedia.org/wiki/File:Gustave_Courbet_%28French_-_Grotto_of_Sarrazine_near_Nans-sous-Sainte-Anne_-_Google_Art_Project.jpg) |
+| spring | Water, warmth and old altars | De Momper, Landscape with a Grotto: [Joos de Momper - Paysage avec grotte.jpg](https://commons.wikimedia.org/wiki/File:Joos_de_Momper_-_Paysage_avec_grotte.jpg) |
+| captive | Those who wait to be found | Wolf, The Wolfshöhle near Welschenrohr: [Caspar Wolf - Wolfshöhle bei Welschenrohr im Kanton Solothurn.jpg](https://commons.wikimedia.org/wiki/File:Caspar_Wolf_-_Wolfsh%C3%B6hle_bei_Welschenrohr_im_Kanton_Solothurn.jpg) |

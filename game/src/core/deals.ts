@@ -8,6 +8,8 @@ import {
 } from './diplomacy';
 import { changeGlory, standingOf } from './glory';
 import { unequipItem } from './items';
+import { ofSet, passRelic, relicsOf, relicWorth } from './relics';
+import { RELICS } from '../content/relics';
 import { economy } from './settlement';
 import type { Deal, GameState, Item, Term, Threat } from './types';
 import { newId, settlementAt, settlementById } from './world';
@@ -48,6 +50,7 @@ function termProblem(s: GameState, giver: number, taker: number, t: Term): strin
     case 'gold': return t.n > 0 && t.n <= g.gold ? null : `${who} does not have that much gold.`;
     case 'item': return itemsOwned(s, giver).some((it) => it.id === t.id) ? hall(s, taker) ? null : `${s.players[taker].name} has no hall to receive it.` : `${who} no longer has that treasure.`;
     case 'anyItem': return leastOf(s, giver) ? hall(s, taker) ? null : `${s.players[taker].name} has no hall to receive it.` : `${who} has no magic to give.`;
+    case 'relic': return relicsOf(s, giver).includes(t.id) ? null : `${who} no longer has that treasure.`;
     case 'map': return newLand(s, giver, taker, t.part) ? null : `${who} knows no land that ${s.players[taker].name} has not seen.`;
     case 'daughter': return g.daughters > 0 ? null : `${who} has no unwed daughter.`;
     case 'war': {
@@ -96,6 +99,7 @@ function worth(s: GameState, ai: number, other: number, t: Term, gives: boolean)
     case 'gold': return t.n;
     case 'item': { const it = s.items.find((x) => x.id === t.id); return it ? itemWorth(it) * (gives ? 1.6 : 1) : 0; }
     case 'anyItem': { const it = leastOf(s, from); return it ? itemWorth(it) * (gives ? 1.6 : 0.8) : 0; }
+    case 'relic': return relicWorth(s, ai, t.id, gives);
     case 'map': { const n = newLand(s, from, gives ? other : ai, t.part); return gives ? 15 + Math.min(200, n * 0.3) : Math.min(150, n * 0.2); }
     case 'daughter': return gives ? 90 : 50 + s.players[from].gold * 0.1;
     case 'war': {
@@ -156,6 +160,7 @@ function hand(s: GameState, from: number, to: number, t: Term): void {
       tell(s, to, `${it.name}, from ${f.name}, now lies in the hall of ${h.name}.`);
       break;
     }
+    case 'relic': passRelic(s, from, to, t.id); break;
     case 'map':
       f.explored.forEach((v, i) => { if (v && inPart(s, i, t.part)) r.explored[i] = 1; });
       tell(s, to, t.part === undefined ? `The maps of ${f.name} are yours: you now know every land they have seen.` : `A map from ${f.name} is yours: you now know what they have seen of ${MAP_PARTS[t.part]}.`);
@@ -261,6 +266,14 @@ export function sendLetter(s: GameState, from: number, to: number, words: string
 export function dealIdea(s: GameState, ai: number, human: number): Deal | null {
   const me = s.players[ai];
   if (relation(s, ai, human) === 'war' || attitude(s, ai, human) < -10) return null;
+  // Old things that lie alone in one hall and have their like in the other: one for one, or for gold.
+  const alone = (a: number, b: number) => relicsOf(s, a).find((id) => { const set = RELICS[id].set; return ofSet(relicsOf(s, a), set) < 2 && ofSet(relicsOf(s, b), set) > 0; });
+  const mine = alone(ai, human), yours = alone(human, ai);
+  if (mine) {
+    if (yours && RELICS[mine].set !== RELICS[yours].set) return { give: [{ t: 'relic', id: mine }], want: [{ t: 'relic', id: yours }], both: [] };
+    const n = Math.ceil((relicWorth(s, ai, mine, true) * 1.2) / 10) * 10;
+    if (s.players[human].gold >= n) return { give: [{ t: 'relic', id: mine }], want: [{ t: 'gold', n }], both: [] };
+  }
   const foe = s.players.find((o) => o.alive && o.id !== ai && o.id !== human && relation(s, ai, o.id) === 'war' && relation(s, human, o.id) === 'neutral');
   if (foe && me.gold >= 120) return { give: [{ t: 'gold', n: Math.floor(Math.min(200, me.gold * 0.4) / 10) * 10 }], want: [{ t: 'war', on: foe.id }], both: [] };
   if (newLand(s, ai, human) > 60 && newLand(s, human, ai) > 60) return { give: [{ t: 'map' }], want: [{ t: 'map' }], both: [] };

@@ -21,7 +21,7 @@ import { yearOf } from './calendar';
 import { changeGlory, FAIR_FIGHT, ranAway } from './glory';
 import { report } from './news';
 import { onAttack, TRADE_FINE, tradeSources, yearlyDiplomacy } from './diplomacy';
-import { lairName, wildReturns } from './lairs';
+import { lairName, unchart, wildReturns } from './lairs';
 import { dropItemsOfDead, groupPower, pickUpItems, raiseFallen, realmPower } from './items';
 import { difficultyOf } from '../data/difficulty';
 import { checkQuest, extendedRules } from './quests';
@@ -29,6 +29,8 @@ import type { PathStep } from './path';
 import { rand } from './rng';
 import { afterBattle, companies, pathfinder, swornReturns } from './heroes';
 import { talesGoOn } from './chains';
+import { endVisits } from './dens';
+import { denLoot, FIND, recruitPrice, relicMonth, relicsTaken, relicTax, seekRelic } from './relics';
 import { darkMarch, denFell, nobodyBorn, specialMonth, specialTurn, takeTribute, taxFactor, townFell } from './special';
 import { economy, keepOf, militiaTypeFor, monasteryGuard, sharePaid, SIZE_NAMES, sizeOf, wallFactor , wayHome } from './settlement';
 import type { Army, Castle, GameState, Lair, Player, Settlement, Unit, UnitType } from './types';
@@ -507,16 +509,19 @@ export function withdraw(s: GameState, da: Army): void {
 }
 
 /** The lair is emptied: its gold goes to the victor and its treasure lies on the ground. */
-function clearLair(s: GameState, a: Army, lair: Lair): void {
+export function clearLair(s: GameState, a: Army, lair: Lair): void {
   const p = s.players[a.owner];
+  unchart(lair);
   s.lairs = s.lairs.filter((l) => l !== lair);
-  p.gold += lair.gold;
+  const gold = denLoot(s, a.owner, lair.gold);
+  p.gold += gold;
   p.stats.lairsCleared++;
   denFell(s, a.owner);
   // Those who stop a band on the march are thanked for it.
   if (lair.roams) changeGlory(s, a.owner, 2);
   if (lair.treasure) s.items.push({ ...lair.treasure, id: newId(s), holder: null, x: lair.x, y: lair.y });
-  report(s, a.owner, `Your warriors cleared ${lairName(lair)} and carried off ${lair.gold} gold${lair.treasure ? `, and found ${lair.treasure.name}` : ''}.`, lair);
+  report(s, a.owner, `Your warriors cleared ${lairName(lair)} and carried off ${gold} gold${lair.treasure ? `, and found ${lair.treasure.name}` : ''}.`, lair);
+  if (!lair.roams) seekRelic(s, a.owner, lair.kind === 'wyrm' ? FIND.wyrm : FIND.den, lair);
 }
 
 // ─── Victory at a settlement ───────────────────────────────────────────────
@@ -625,12 +630,13 @@ export function applyVictory(s: GameState, armyId: number, settlementId: number,
   if (choice === 'burn') p.stats.burns++;
   if (choice === 'sack' || choice === 'plunder') p.stats.sacks++;
   if (choice === 'settle' && st.owner === a.owner) p.stats.colonies++;
-  if (wasCapital && choice !== 'raid') { p.stats.capitalsTaken++; (p.quest.seats ??= []).push(prevOwner!); }
+  if (wasCapital && choice !== 'raid') { relicsTaken(s, a.owner, prevOwner!, st); p.stats.capitalsTaken++; (p.quest.seats ??= []).push(prevOwner!); }
   if (prevOwner != null && prevOwner !== a.owner && choice !== 'raid') {
     p.stats.rivalTowns = (p.stats.rivalTowns ?? 0) + 1;
     strike(p, { id: st.id, pop: pop0 });
   }
   if (holy) {
+    if (!p.quest.struck?.some((k) => k.holy && k.id === st.id)) seekRelic(s, a.owner, FIND.monks, st);
     // The same house plundered again earns no new song, unless it is the last one left.
     const again = p.quest.struck?.some((k) => k.holy && k.id === st.id) && s.settlements.some((t) => t.monastery && !p.quest.struck!.some((k) => k.holy && k.id === t.id));
     if (!again) p.stats.monasteries = (p.stats.monasteries ?? 0) + 1;
@@ -688,7 +694,7 @@ export function canColonizeHere(s: GameState, a: Army): boolean {
 export function taxOf(s: GameState, t: Settlement, linked?: Set<number>): number {
   const own = economy(s, t).income;
   if (t.owner === null) return own;
-  return Math.round((own + linkGain(s, t, own, linked ?? linkedTowns(s, t.owner))) * (realmPower(s, t.owner, 'income') ? INCOME_POWER : 1) * taxFactor(s, t));
+  return Math.round((own + linkGain(s, t, own, linked ?? linkedTowns(s, t.owner))) * (realmPower(s, t.owner, 'income') ? INCOME_POWER : 1) * taxFactor(s, t) * relicTax(s, t.owner));
 }
 
 /** What `player` may expect at the start of next month: taxes place by place, the richest first, and trade. */
@@ -714,7 +720,7 @@ export const forHire = (t: UnitType): boolean => RULES.hire && !isHero(t) && t !
 /** What the next one of these costs, and whether it is a hired sword. */
 export const priceOf = (s: GameState, player: number, type: UnitType): { cost: number; hired: boolean } => {
   const hired = forHire(type) && (s.players[player].volunteers[type] ?? 0) <= 0;
-  return { cost: UNITS[type].cost * (hired ? HIRE_PRICE : 1), hired };
+  return { cost: recruitPrice(s, player, UNITS[type].cost * (hired ? HIRE_PRICE : 1)), hired };
 };
 
 export function recruit(s: GameState, player: number, type: UnitType): string | null {
@@ -870,6 +876,7 @@ export function startTurn(s: GameState, player: number): void {
   }
   seaHazards(s, player);
   specialTurn(s, player);
+  relicMonth(s, player);
   swornReturns(s, player);
   talesGoOn(s, player);
   rollEvent(s, player);
@@ -918,6 +925,7 @@ export function* endingTurn(s: GameState): Generator<SallyBeat, void, BattleResu
   if (s.over) return;
   backAboard(s, s.current);
   // Quests are judged at the end of the turn in which they are fulfilled.
+  endVisits(s, s.current);
   if (s.players[s.current].alive) checkQuest(s, s.current);
   if (s.over) return;
   // Garrisons of nearby castles ride out against the armies and villages of whoever has just moved.

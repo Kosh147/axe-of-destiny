@@ -279,6 +279,7 @@ export const UI: Record<string, string> = {
   'There is no room on the field.': 'На поле нет места.',
   '{a} is rooted to the spot.': '{a} не может сдвинуться с места.',
   '{a} comes down out of the sky.': '{a} спускается с неба.',
+  '{a} comes out of the dark.': '{a} выходит из темноты.',
   'Rooted to the spot': 'Прикован к месту',
   'It can neither act nor strike back until it is hurt or the magic fades': 'Не может ни действовать, ни отвечать на удары, пока его не ранят или чары не спадут',
   'bound!': 'скован!',

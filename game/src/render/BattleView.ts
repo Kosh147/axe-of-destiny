@@ -1261,7 +1261,7 @@ export class BattleView {
           const nt = this.makeToken(u);
           this.drawToken(nt, u, false, false);
           const y1 = nt.root.y;
-          await this.tween(480, (k) => { nt.root.y = y1 - this.cell * 3 * (1 - k); nt.root.alpha = Math.min(1, k * 2); }, easeOut);
+          await this.tween(480, (k) => { if (!e.dark) nt.root.y = y1 - this.cell * 3 * (1 - k); nt.root.alpha = Math.min(1, k * 2); }, easeOut);
           nt.root.y = y1;
           sound.play('hit');
           this.burst(nt.root.x, y1 + this.cell * 0.25, 0xd8c8a0, 14);

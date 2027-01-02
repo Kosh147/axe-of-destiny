@@ -7,7 +7,7 @@ import { moddable } from '../core/mods';
 export type SceneKind =
   | 'raid' | 'sack' | 'burn' | 'settle'
   | 'victory' | 'defeat' | 'slain' | 'lair' | 'serpent' | 'drowned'
-  | 'quest' | 'war' | 'peace' | 'envoy' | 'triumph' | 'lament' | LadyScene;
+  | 'quest' | 'war' | 'peace' | 'envoy' | 'triumph' | 'lament' | 'den' | 'captive' | 'spring' | LadyScene;
 
 const files = import.meta.glob<string>('../assets/scenes/*.webp', { query: '?url', import: 'default', eager: true });
 

@@ -33,12 +33,12 @@ import {
 } from '../core/actions';
 import { BattleScreen } from './battleScreen';
 import { DIFFICULTIES, TUNABLE, type Tuning } from '../data/difficulty';
-import type { HeroTrait } from '../core/types';
+import type { Lair, HeroTrait } from '../core/types';
 import { RULES, SPECIAL_ABOUT, type SpecialRule } from '../data/rules';
 import { IDLE_THREATS } from '../content/threats';
 import type { Difficulty, Rules } from '../core/types';
 import { aiTurn, warMood, type AiBeat } from '../core/ai';
-import type { BattleResult } from '../core/battle';
+import { autoResolve, battleResult, type BattleResult } from '../core/battle';
 import { gloryFor, SHAME, shameOf, standingOf } from '../core/glory';
 import { RIVAL_WORDS, TEMPERS } from '../content/rivals';
 import { prepareSally, type SallyBeat } from '../core/castles';
@@ -60,10 +60,18 @@ import { stillOwing } from '../core/special';
 import { LAND_QUIET, LAND_RUMOURS } from '../content/lands';
 import { regionAt, wildness, type Region } from '../core/regions';
 import { waterAt } from '../core/waters';
+import { answerRelic, OFFERED, ofSet, relicsOf, SOLD, type RelicChoice } from '../core/relics';
+import { RELIC_SETS, RELICS } from '../content/relics';
+import { museum, show as toMuseum } from '../save/museum';
+import { museumHtml, museumLink, relicCard, relicNote, relicPic, shelves, wholeSet } from './relicView';
 import { bookHtml, chapters, landHead } from './bookView';
 import { answerMeeting, barred, canSlipAway, sightAt, encounterFoes, type Found, ENCOUNTERS, finishEncounter, prepareEncounter, settleEncounter, slipAway, type EncounterKind, type EncounterOutcome } from '../core/encounters';
 import { finishSerpentBattle, prepareSerpentBattle, serpentsFor } from '../core/sea';
 import { directionFrom, LAIRS, lairName, lairWoe } from '../core/lairs';
+import { answerRoom, answerTale, barredHere, chart, closedDen, danger, denAt, enterDen, finishRoom, foesIn, isDen, leaveDen, openRooms, prepareRoom, roomTale, sendIn, signOf, sleeps, takeHoard, taleHere, visiting, type DenStory, type RoomFought, type RoomTold } from '../core/dens';
+import { DEN_MASTERS, WYRM_GOLD } from '../content/dens';
+import { denMap } from './denView';
+import { CHAIN_STEPS } from '../content/chains';
 import { answerEvent, eventGold, eventText } from '../core/events';
 import { FIRE_MOUNTAIN } from '../core/fireMountain';
 import { ROAMING } from '../core/roaming';
@@ -159,7 +167,7 @@ const CHOICE_ICON: Record<VictoryChoice, IconName> = { raid: 'gold', sack: 'ches
 const BUTTON_ICONS: Record<string, IconName> = {
   'Cancel': 'cross', 'Close': 'cross', 'Auto-resolve': 'auto', 'Fight!': 'sword', 'Enter the settlement': 'hut',
   'Accept': 'done', 'Refuse': 'cross', 'Begin the saga': 'ship', 'Raise the sail': 'ship', 'Take my turn': 'next',
-  'Settle here': 'settle', 'Not now': 'cross', 'Main menu': 'menu', 'Import file…': 'load', 'Hall of fame': 'glory',
+  'Send them in': 'auto', 'Go in': 'flame', 'Come out': 'retreat', 'Back': 'cancel', 'Settle here': 'settle', 'Not now': 'cross', 'Main menu': 'menu', 'Import file…': 'load', 'Hall of fame': 'glory',
 };
 
 /** A small icon-and-value chip with a hover tip. */
@@ -265,7 +273,7 @@ export class Controller {
   private bindPhone(): void {
     // Phones close pages they do not show, without a word: keep the month's work.
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState !== 'hidden' || !this.s || this.s.over || this.modalOpen || this.marching || this.battleScreen.running) return;
+      if (document.visibilityState !== 'hidden' || !this.s || this.s.over || (this.modalOpen && !visiting(this.s, this.s.current)) || this.marching || this.battleScreen.running) return;
       autosave(this.s).then(() => cloud.changed(true)).catch((err) => console.warn('Autosave failed', err));
     });
     // Turned round: what was being looked at stays in view.
@@ -367,7 +375,9 @@ export class Controller {
     sound.setMood('map', this.me.path, this.seasonCue());
     if (this.me.quest.justCompleted.length) sound.play('quest');
     else sound.play('turn');
+    const den = visiting(s, s.current);
     if (announce && humansAlive > 1) this.showHandoff();
+    else if (den) this.showDenInside(den); // saved with a band still under the ground
     else this.showReports();
     // Now and then a skald has a word of advice for the new year.
     if (sometimes(0.35)) window.setTimeout(() => { if (!this.modalOpen) this.toast(pick(SAYINGS)); }, 900);
@@ -1574,6 +1584,7 @@ export class Controller {
         <div class="muted small">${esc(lair.roams ? ROAMING[lair.kind].name : LAIRS[lair.kind].name)}</div>
         <p class="lore">${esc(lairWoe(lair))}</p>
         <div class="chips">${chip('chest', lair.treasure ? 'gold & more' : 'gold', `Hoard|Defeat the monsters to take it|${lair.roams ? 'They are abroad, and take what they find. Stopping them brings glory' : extendedRules(s) ? 'Now and then hunger drives them out of their lair' : 'Monsters never leave their lairs'}`, 'gold')}</div></div></div>
+        ${isDen(s, lair) && lair.seen !== undefined ? `<p class="small muted">${closedDen(s, lair) ? 'Everything in there is awake this month.' : lair.rooms ? 'Some of its chambers have been emptied.' : 'Somebody has been in there before.'}</p>` : ''}
         ${visible ? this.figureRow(lair.units, 0x7a2a22) : '<span class="muted small">Not in sight</span>'}`;
       else if (ruinAt(s, p.x, p.y)) html += `<div class="ph"><div class="ph-t"><h3>Old fort</h3>
         <p class="lore">The legions built it in a month and held it for three hundred years. The roof has gone, but the ditch is still straight.</p>
@@ -1869,7 +1880,10 @@ export class Controller {
           <button data-t="continue">${icon('hourglass')}Continue (autosave)</button>
           <button data-t="load">${icon('load')}Load game</button>
           <button data-t="import">${icon('scroll')}Import save file…</button>
-          <button data-t="hall">${icon('glory')}Hall of fame</button>
+          <div class="pair">
+            <button data-t="hall">${icon('glory')}Hall of fame</button>
+            <button data-t="museum">${icon('artefact')}Museum</button>
+          </div>
           ${cloud.on ? `<button data-t="cloud">${icon('cloud')}<span>Cloud saves</span><small class="${cloud.user ? '' : 'hidden'}">on</small></button>` : ''}
           <div class="pair">
             <button data-t="help">${icon('help')}How to play</button>
@@ -1906,6 +1920,7 @@ export class Controller {
     on('load', () => void this.showSaves('load'));
     on('import', () => $<HTMLInputElement>('import-file').click());
     on('hall', () => this.showHall());
+    on('museum', () => this.showMuseum());
     on('cloud', () => this.showCloud());
     on('help', () => this.showHelp());
     on('sound', () => this.showSoundSettings());
@@ -1922,6 +1937,7 @@ export class Controller {
         ${part('go', 'March', isTouch() ? 'Tap an army, then tap a tile to see the way, and tap it again to go. Press and hold anything to read about it.' : 'Click an army, then click a tile to see the way, and click it again to go. Arrow keys take single steps. Point at anything to read about it.')}
         ${part('sword', 'Fight', 'Walk into an enemy to attack. Move your warriors yourself, or let the battle resolve itself. No more than eight fight in a group, and strong places are held line behind line.')}
         ${part('gold', 'Gold', 'Settlements pay taxes every month; raids and monster dens pay at once. Roads and trade treaties bring more. From your fifth settlement on, and with more than twenty warriors, a part of it stays on the way.')}
+        ${this.s && extendedRules(this.s) ? part('flame', 'Dens', 'One group at a time goes into a den, chamber by chamber, and that takes the rest of its month. Its wounds stay with it, and what it finds is yours only when it comes out. The master sits at the bottom with the best of the hoard; you may turn back before you reach him. If nobody comes out, their gear lies there for your next group.') : ''}
         ${part('recruit', 'Warriors', 'Volunteers gather in your capital. More families and more glory bring more of them.')}
         ${part('settle', 'Land', 'A swordsman or an archer can settle at an empty rune stone, or in a place you have taken.')}
         ${part('ship', 'Ships', 'Buy a longship in the capital. Keep near the shore: far out there are storms, and worse.')}
@@ -1959,6 +1975,7 @@ export class Controller {
         <ul data-raw>${Object.values(PAINTINGS).map((q) => `<li><i>${esc(q.title)}</i>${q.year ? `, ${q.year}` : ''} — ${esc(q.by)}</li>`).join('')}</ul>
         <p class="muted">The event pictures of the Slavic tale were engraved for the game from paintings by Vasnetsov and Aivazovsky.</p>
         <p class="muted">The pictures of ladies were engraved for the game from paintings by Leighton, Waterhouse, Collier, Vasnetsov and Vrubel.</p>
+        <p class="muted">The relics were redrawn for the game from photographs of the Cleveland Museum of Art (CC0).</p>
         <p class="muted">The event pictures of the Tale of Arna were engraved for the game from paintings by Cole, Martin, Friedrich and Wright of Derby.</p>
         <p data-raw>Halfdan Egedius · Christian Krohg · Gerhard Munthe · Erik Werenskiold · Wilhelm Wetlesen</p>
       </details>`,
@@ -2176,10 +2193,12 @@ export class Controller {
     s.reports[s.current] = [];
     if (msgs.length) this.me.news = [{ turn: s.turn, lines: msgs }, ...(this.me.news ?? [])].slice(0, NEWS_MONTHS);
     this.later = null;
+    for (const id of this.me.relics ?? []) toMuseum(id);
     const next = () => {
       // Messengers waiting for an answer come first.
       if (s.diplomacy.proposals.some((x) => x.to === s.current)) { this.showProposal(); return false; }
       const p = this.me;
+      if (p.finds?.length) { this.showRelic(next); return false; }
       if (p.event && EVENTS[p.event.id]) { this.showEvent(); return false; }
       if (growing(s, p.id).length) { this.showGrowth(undefined, next); return false; }
       // Phase 2 of a turn: pick a quest if none is active.
@@ -2229,6 +2248,8 @@ export class Controller {
     const s = this.game;
     const a = armyById(s, armyId);
     if (!a) return;
+    const den = denAt(s, x, y);
+    if (den) return this.showDen(armyId, den);
     const d = defendersAt(s, a.owner, x, y);
     const target = targetNameAt(s, a.owner, x, y);
     const wall = d.wall;
@@ -2266,6 +2287,155 @@ export class Controller {
       { label: 'Auto-resolve', onClick: () => { this.resolveAttack(armyId, x, y); return false; } },
       { label: 'Fight!', cls: 'primary', onClick: () => { void this.fight(armyId, x, y); return false; } },
     ]);
+  }
+
+  // ─── Dens (core/dens.ts) ───
+
+  private denTitle = (l: Lair) => esc(capFirst(lairName(l)));
+
+  /** Before the mouth of a den: who goes in, and how? */
+  private showDen(armyId: number, l: Lair): void {
+    const s = this.game, a = armyById(s, armyId)!, shut = closedDen(s, l);
+    const back = () => { a.dest = undefined; this.reboard(); this.render(); };
+    if (shut) { this.modal(`<h2>${this.denTitle(l)}</h2><p>${esc(shut)}</p>`, [{ label: 'Close', cls: 'primary', onClick: back }]); return; }
+    chart(s, l, a.owner);
+    const LOOKS = ['Your warriors should manage.', 'It will cost blood.', 'Few would come back from the bottom of it. But nobody has to go to the bottom.'];
+    const sent = activeQuest(this.me), quest = l.rooms!.some((r) => r.k === 'quest'), lost = l.rooms!.some((r) => r.purse || r.gear?.length);
+    sound.play('horn');
+    this.modal(`${eventScene('den', hex(this.me.color))}<div class="chapter">${esc(LAIRS[l.kind].name)}</div><h2>${this.denTitle(l)}</h2>
+      <p class="tale">${esc(lairWoe(l))}</p>
+      ${this.figureRow(a.units, this.me.color)}
+      <p class="small"><b>${LOOKS[danger(s, l, a)]}</b></p>
+      ${quest && sent ? `<p class="small">${icon('quest', 'mi')} <span>What ${esc(sent.god)} asked for lies in here.</span></p>` : ''}
+      ${this.me.tale?.den && this.me.tale.x === l.x && this.me.tale.y === l.y ? `<p class="small">${icon('book', 'mi')} <span>A tale goes on in here.</span></p>` : ''}
+      ${lost ? `<p class="small">${icon('chest', 'mi')} <span>Things lie in here that belonged to others.</span></p>` : ''}
+      <p class="muted small">Only this group goes in, and it takes the rest of the month. After every chamber it may come out with what it carries.</p>`,
+    [
+      { label: 'Cancel', onClick: back },
+      { label: 'Send them in', onClick: () => { const story = sendIn(s, armyId, l); if (story) this.denStory(armyId, l, story); return false; } },
+      { label: 'Go in', cls: 'primary', onClick: () => { if (enterDen(s, armyId, l)) { this.render(); this.showDenInside(l); } return false; } },
+    ]);
+  }
+
+  /** The chart of the den, and where one can go from here. */
+  private showDenInside(l: Lair): void {
+    const s = this.game, v = l.visit, a = v && armyById(s, v.army);
+    if (!v || !a) return this.closeModal();
+    const rooms = l.rooms!, open = openRooms(rooms), hurt = a.units.reduce((n, u) => n + (u.wounds ?? 0), 0);
+    const box = this.modal(`<h2>${this.denTitle(l)}</h2>${denMap(l)}
+      <div class="den-state">${this.figureRow(a.units, this.me.color)}<div class="chips">
+        ${chip('gold', `${v.gold}`, 'Carried|It is yours when they come out. If nobody does, it lies here for whoever goes in next', 'gold')}
+        ${hurt ? chip('heart', `${hurt}`, 'Wounds|Nothing heals down here, unless something heals it', 'bad') : ''}
+        ${v.bless ? chip(v.bless === 'strong' ? 'sword' : 'shield', '+1', v.bless === 'strong' ? 'Until they come out, every blow is harder (+1 melee)' : 'Until they come out, every warrior is tougher (+1 hp)') : ''}
+        ${l.kind === 'wyrm' ? chip(sleeps(l) ? 'sound' : 'flame', sleeps(l) ? 'asleep' : 'awake', sleeps(l) ? 'It sleeps|Fights, falling stones and much gold taken at once will wake it' : 'It is awake|Something has woken it', sleeps(l) ? '' : 'bad') : ''}
+      </div></div>
+      <div class="choices event den-ways">${open.map((i, n) => `<button class="choice ${rooms[i].k === 'master' ? 'deep' : ''}" data-go="${i}"><i data-raw>${n + 1}</i><b>${esc(signOf(l, i))}</b>${rooms[i].k === 'master' ? `<span class="muted small">Its master. When he falls, the others run with what is left in the other chambers</span>` : ''}</button>`).join('')}</div>`,
+    [{ label: 'Come out', onClick: () => { this.cameOut(l); return false; } }]);
+    const go = (i: number) => { sound.play('march'); this.enterChamber(l, i); };
+    box.querySelectorAll<HTMLElement>('[data-go]').forEach((b) => b.addEventListener('click', () => go(Number(b.dataset.go))));
+    box.querySelectorAll<SVGElement>('[data-room]').forEach((b) => b.addEventListener('click', () => go(Number(b.dataset.room))));
+  }
+
+  private cameOut(l: Lair, driven = false): void {
+    const s = this.game, name = this.denTitle(l), armyId = l.visit?.army, gold = leaveDen(s, l);
+    this.denDone(armyId);
+    if (gold) sound.play('coins');
+    this.modal(`<h2>${name}</h2><p>${driven ? 'Your warriors were driven out.' : 'They are out again, and blink in the daylight.'} ${gold ? `<span>They bring ${gold} gold.</span>` : ''}</p>
+      <p class="muted small">The chambers they have emptied stay empty for half a year.</p>`, [{ label: 'Close', cls: 'primary' }]);
+  }
+
+  private denDone(armyId?: number): void {
+    this.selectedArmyId = armyId !== undefined && armyById(this.game, armyId) ? armyId : null;
+    this.previewDest();
+    this.letGo();
+    this.render();
+  }
+
+  private enterChamber(l: Lair, i: number): void {
+    const s = this.game, r = l.rooms![i], a = armyById(s, l.visit!.army)!, back = { label: 'Back', onClick: () => { this.showDenInside(l); return false as const; } };
+    if (r.foes) {
+      const chief = r.k === 'master' ? DEN_MASTERS[l.kind] : null;
+      this.modal(`<h2>${esc(chief ? chief.name : signOf(l, i))}</h2>${dividerSvg()}
+        ${chief ? `<p class="tale">${esc(l.kind === 'wyrm' && !sleeps(l) ? 'It is awake, and it is looking at you.' : chief.trick)}</p>` : ''}
+        <div class="versus">
+          <div class="side">${shieldSvg(hex(this.me.color), this.me.path)}${this.figureRow(a.units, this.me.color)}</div>
+          <div class="vs">${icon('sword', 'ico big')}</div>
+          <div class="side">${this.figureRow(foesIn(l, r), 0x7a2a22)}</div>
+        </div>`,
+      [back,
+        { label: 'Auto-resolve', onClick: () => { const b = prepareRoom(s, l, i, null); autoResolve(b, s); this.chamberFought(l, finishRoom(s, l, i, battleResult(b))); return false; } },
+        { label: 'Fight!', cls: 'primary', onClick: () => { void this.fightChamber(l, i); return false; } }]);
+      return;
+    }
+    const title = esc(signOf(l, i));
+    if (r.tale && CHAIN_STEPS[r.tale] && !taleHere(s, l, r)) { r.done = true; return this.chamberTold(l, { title: '', text: 'The chamber is empty.', changes: [] }, title); }
+    const ask = (html: string, options: { label: string; hint: string; cost?: number; why?: string | null }[], pickOne: (k: number) => RoomTold | null) => {
+      const box = this.modal(`${html}${this.figureRow(a.units, this.me.color)}<div class="choices event den-room">${options.map((o, k) => `<button class="choice" data-option="${k}" ${o.why ? 'disabled' : ''}><b>${esc(o.label)}</b>${o.cost ? `<span class="gold">${icon('gold', 'mi')}<span>−${o.cost}</span></span>` : ''}<span class="muted small">${esc(o.why ?? o.hint)}</span></button>`).join('')}</div>`, [back]);
+      box.querySelectorAll<HTMLButtonElement>('[data-option]').forEach((b) => b.addEventListener('click', () => { const out = pickOne(Number(b.dataset.option)); if (out) this.chamberTold(l, out); }));
+    };
+    if (r.k === 'hoard' || r.k === 'quest') {
+      if (l.kind !== 'wyrm' || r.k === 'quest') return this.chamberTold(l, takeHoard(s, l, i), title);
+      return ask(`<h2>${esc(WYRM_GOLD.title)}</h2><p class="tale">${esc(WYRM_GOLD.text)}</p>`, [WYRM_GOLD.all, WYRM_GOLD.some], (k) => takeHoard(s, l, i, k === 0));
+    }
+    const step = CHAIN_STEPS[r.tale!], def = step ?? roomTale(r)!;
+    ask(`${eventScene(step ? step.scene : r.k === 'captive' ? 'captive' : r.k === 'spring' ? 'spring' : 'den', hex(this.me.color))}<h2>${esc(def.title)}</h2><p class="tale">${esc(def.text)}</p>`,
+      def.options.map((o) => ({ label: o.label, hint: o.hint, cost: o.cost, why: step ? barred(s, a, o as never) : barredHere(s, a, o as never) })), (k) => (step ? answerTale(s, l, i, k) : answerRoom(s, l, i, k)));
+  }
+
+  /** What came of it, and on. */
+  private chamberTold(l: Lair, out: RoomTold, title = ''): void {
+    sound.play(out.changes.some((c) => /^[+★]/.test(c)) ? 'coins' : 'turn');
+    this.render();
+    this.modal(`<h2>${out.title ? esc(out.title) : title}</h2>${out.text ? `<p class="tale">${esc(out.text)}</p>` : ''}${this.changeList(out.changes)}`,
+      [{ label: 'Onward', cls: 'primary', cancel: true, onClick: () => { this.showDenInside(l); return false; } }]);
+  }
+
+  private changeList = (list: string[]) => (list.length ? `<ul class="changes">${list.map((c) => `<li>${esc(c)}</li>`).join('')}</ul>` : '');
+
+  private async fightChamber(l: Lair, i: number): Promise<void> {
+    const s = this.game;
+    if (this.battleScreen.running) return;
+    const b = prepareRoom(s, l, i, 0);
+    this.closeModal();
+    this.modalOpen = true;
+    sound.setMood('battle', this.me.path, 'battle.monster');
+    const result = await this.battleScreen.run(s, b, { attackerName: this.me.name, attackerColor: this.me.color, defenderName: translate(l.rooms![i].k === 'master' ? DEN_MASTERS[l.kind].name : lairName(l)), defenderColor: 0x7a2a22, attackerRace: RACE_OF_PATH[this.me.path] });
+    this.modalOpen = false;
+    sound.setMood('map', this.me.path, this.seasonCue());
+    this.chamberFought(l, finishRoom(s, l, i, result));
+  }
+
+  private chamberFought(l: Lair, out: RoomFought): void {
+    const s = this.game, armyId = l.visit?.army ?? armiesAt(s, l.x, l.y).find((a) => a.owner === s.current)?.id, losses = `<div class="kv"><span>You lost</span><span>${summarize(out.battle.attackerLosses)}</span><span>They lost</span><span>${summarize(out.battle.defenderLosses)}</span></div>`;
+    sound.play(out.won ? 'victory' : 'defeat');
+    if (!out.alive) {
+      this.denDone();
+      this.modal(`${eventScene('slain', hex(this.me.color))}<h2>Defeat</h2><p>None of them came out again.</p>${losses}<p class="muted small">What they carried lies there still. Another group can fetch it, if it gets so far.</p>`, [{ label: 'Close', cls: 'primary' }]);
+    } else if (out.cleared) this.denCleared(armyId!, l, losses, out.changes, out.cleared);
+    else if (!out.won) this.cameOut(l, true);
+    else {
+      this.render();
+      this.modal(`<h2>The chamber is clear</h2>${losses}${this.changeList(out.changes)}`, [{ label: 'Onward', cls: 'primary', cancel: true, onClick: () => { this.showDenInside(l); return false; } }]);
+    }
+  }
+
+  private denCleared(armyId: number, l: Lair, html: string, changes: string[], c: { gold: number; relic?: boolean; tale?: string }): void {
+    this.denDone(armyId);
+    this.modal(`${eventScene('lair', hex(this.me.color))}<div class="chapter">${this.denTitle(l)}</div><h2>${esc(DEN_MASTERS[l.kind].name)}: slain</h2>${html}
+      ${this.changeList([...new Set([`+${c.gold} gold`, ...changes.filter((x) => !/^\+\d+ gold$/.test(x)), ...(c.relic ? ['Something old lies among it: you will look at it at home'] : [])])])}
+      <p class="muted small quip">${esc(pick(VICTORY_QUIPS))}</p>`,
+    [{ label: 'Close', cls: 'primary', onClick: () => { if (!c.tale || !armyById(this.game, armyId)) return; this.showMeeting(armyId, c.tale); return false; } }]);
+  }
+
+  /** How it went, told by those who were sent in alone. */
+  private denStory(armyId: number, l: Lair, story: DenStory): void {
+    const log = `<ol class="den-log">${story.steps.map((x) => `<li><b>${esc(x.title)}</b>${x.changes.length ? ` <span class="small">${x.changes.map((c) => `<span>${esc(c)}</span>`).join(' · ')}</span>` : ''}</li>`).join('')}</ol>`;
+    sound.play(story.end === 'dead' ? 'defeat' : story.end === 'cleared' ? 'victory' : 'coins');
+    if (story.end === 'cleared') return this.denCleared(armyId, l, log, [], story);
+    this.denDone(armyId);
+    const dead = story.end === 'dead';
+    this.modal(`<h2>${this.denTitle(l)}</h2>${log}<p>${dead ? 'None of them came out again.' : story.steps.length ? `They did not go to the bottom of it, and came back with ${story.gold} gold.` : 'They looked in, and thought better of it.'}</p>
+      ${dead ? '<p class="muted small">What they carried lies there still. Another group can fetch it, if it gets so far.</p>' : ''}`, [{ label: 'Close', cls: 'primary' }]);
   }
 
   /** A sea serpent rises beside the ship: fight it on the tactical screen, with nowhere to run. */
@@ -2850,6 +3020,43 @@ export class Controller {
     }).join('')}</ul></div>`;
   }
 
+  /** An old thing has been brought home: what is to become of it? */
+  private showRelic(next: () => boolean): void {
+    const s = this.game, p = this.me, id = p.finds![0], r = RELICS[id];
+    const go = () => { if (next()) this.closeModal(); };
+    if (!r) { answerRelic(s, p.id, 'sell'); return go(); }
+    toMuseum(id);
+    sound.play('coins');
+    const choice = (c: RelicChoice, name: string, hint: string) => `<button class="choice" data-relic-do="${c}"><b>${name}</b><span class="muted small">${hint}</span></button>`;
+    const box = this.modal(`<div class="chapter">An old thing has come to light</div>${relicCard(id)}<p>${esc(r.text)}</p>${relicNote(id)}
+      <div class="choices event">
+        ${choice('keep', 'Keep it in your hall', `<span>${esc(RELIC_SETS[r.set].name)}</span>: <span>it stands with its kind: ${ofSet(relicsOf(s, p.id), r.set) + 1} of 4</span>`)}
+        ${choice('offer', 'Offer it to the gods', `+${OFFERED} glory`)}
+        ${choice('sell', 'Sell it to a merchant', `+${SOLD} gold`)}</div>`, []);
+    box.querySelectorAll<HTMLButtonElement>('[data-relic-do]').forEach((b) => b.addEventListener('click', () => {
+      const set = answerRelic(s, p.id, b.dataset.relicDo as RelicChoice);
+      sound.play(b.dataset.relicDo === 'sell' ? 'coins' : 'turn');
+      this.render();
+      if (!set) return go();
+      this.modal(`<div class="chapter">The set is complete</div><h2>${esc(RELIC_SETS[set].name)}</h2>${wholeSet(set)}`,
+        [{ label: 'Close', cls: 'primary', onClick: () => { go(); return false; } }]);
+    }));
+  }
+
+  /** Every relic ever found in this browser. */
+  private showMuseum(id?: string): void {
+    const found = museum(), back = { opaque: !this.s || this.s.over };
+    if (id) {
+      this.modal(`${relicCard(id)}<p>${esc(RELICS[id].text)}</p>${relicNote(id)}<p class="small"><a href="${museumLink(id)}" target="_blank" rel="noopener">See it at the museum</a></p>`,
+        [{ label: 'Close', cls: 'primary', onClick: () => { this.showMuseum(); return false; } }], back);
+      return;
+    }
+    const box = this.modal(`<h2>Museum</h2><p class="small"><span>Found: ${found.length} of ${Object.keys(RELICS).length}</span></p>${museumHtml(found)}
+      <p class="small muted">All of these are real. They stand in the Cleveland Museum of Art, which gives its pictures to everybody, and they were redrawn for the game. Find them in Extended games, in monster dens and monasteries, and they will be shown here.</p>`,
+    [{ label: 'Close', cls: 'primary', onClick: () => { this.showTitle(); return false; } }], back);
+    box.querySelectorAll<HTMLElement>('[data-relic]').forEach((b) => b.addEventListener('click', () => this.showMuseum(b.dataset.relic)));
+  }
+
   /** Something has happened in your lands: what is to be done? */
   private showEvent(): void {
     const s = this.game, p = this.me, e = p.event;
@@ -2899,6 +3106,7 @@ export class Controller {
     const s = this.game;
     return `<ul class="terms">${terms.map((t) => {
       if (t.t === 'item') { const it = s.items.find((x) => x.id === t.id); return it ? `<li><span>${esc(it.name)}</span> <span class="small muted">${esc(describeItem(it))}</span></li>` : ''; }
+      if (t.t === 'relic') return `<li class="treasure">${relicPic(t.id, 'tiny')}<span><span>${esc(RELICS[t.id].name)}</span><br><span class="small muted">${esc(RELIC_SETS[RELICS[t.id].set].name)}</span></span></li>`;
       return `<li>${t.t === 'gold' ? `${t.n} gold` : t.t === 'anyItem' ? 'a treasure of the gods, of the giver’s choosing' : t.t === 'map' ? (t.part === undefined ? 'maps of the known lands' : `a map of ${MAP_PARTS[t.part]}`)
         : t.t === 'daughter' ? 'a daughter in marriage' : `war against ${esc(s.players[t.on].name)}`}</li>`;
     }).join('')}</ul>`;
@@ -2937,11 +3145,12 @@ export class Controller {
     const rel = relation(s, me.id, to), lvl = tradeLevel(s, me.id, to);
     const others = s.players.filter((o) => o.alive && o.id !== me.id && o.id !== to);
     const side = (k: 'give' | 'want', giver: GameState['players'][number], taker: GameState['players'][number]) => {
-      const land = newLand(s, giver.id, taker.id), items = itemsOwned(s, giver.id);
+      const land = newLand(s, giver.id, taker.id), items = itemsOwned(s, giver.id), old = relicsOf(s, giver.id);
       const row = (key: string, label: string, off = false) => `<label class="${off ? 'off' : ''}"><input type="checkbox" data-${k}="${key}" ${off ? 'disabled' : ''}/><span>${label}</span></label>`;
       return `<label><span>Gold</span><input type="number" data-${k}="gold" min="0" max="${giver.gold}" value="0" /></label>
         ${k === 'give' && items.length ? `<label><span>Treasure</span><select data-give="item"><option value="">—</option>${items.map((it) => `<option value="${it.id}">${esc(it.name)}</option>`).join('')}</select></label>` : ''}
         ${k === 'want' ? row('anyItem', 'A treasure of their choosing', !items.length) : ''}
+        ${old.length ? `<label><span>Relic</span><select data-${k}="relic"><option value="">—</option>${old.map((id) => `<option value="${id}">${esc(RELICS[id].name)}</option>`).join('')}</select></label>` : ''}
         ${land ? `<label><span>Maps</span><select data-${k}="map"><option value="">—</option><option value="all">all the known lands</option>${MAP_PARTS.map((w, i) => (newLand(s, giver.id, taker.id, i) ? `<option value="${i}">${w}</option>` : '')).join('')}</select></label>` : row('map', 'Maps of the known lands', true)}
         ${row('daughter', 'A daughter in marriage', !giver.daughters)}
         ${others.filter((o) => relation(s, giver.id, o.id) !== 'war').map((o) => row(`war:${o.id}`, `War against ${esc(o.name)}`)).join('')}`;
@@ -2977,6 +3186,7 @@ export class Controller {
         if (key === 'gold') { const n = Math.floor(Number(el.value)); if (n > 0) d[k].push({ t: 'gold', n }); return; }
         if (key === 'map') { if (el.value && el.value !== 'on') d[k].push(el.value === 'all' ? { t: 'map' } : { t: 'map', part: Number(el.value) }); return; }
         if (key === 'item') { if (el.value) d[k].push({ t: 'item', id: Number(el.value) }); return; }
+        if (key === 'relic') { if (el.value) d[k].push({ t: 'relic', id: el.value }); return; }
         if (!(el as HTMLInputElement).checked) return;
         if (key.startsWith('war:')) d[k].push({ t: 'war', on: Number(key.slice(4)) });
         else d[k].push({ t: key as 'anyItem' | 'daughter' });
@@ -3151,8 +3361,9 @@ export class Controller {
     for (const t of s.settlements) if (t.owner === s.current) for (const it of itemsOnTile(s, t.x, t.y)) row(it, `${t.x}:${t.y}`, `<span>In your hall</span><div class="small muted">${esc(t.name)}</div>`);
     for (const it of s.items) if (it.holder === null && this.me.explored[idx(s, it.x, it.y)] && settlementAt(s, it.x, it.y)?.owner !== s.current)
       row(it, `${it.x}:${it.y}`, `<span>Lies on the ground</span><div class="small muted">${this.whereIs(it)}</div>`);
-    if (!rows.length) return `<p class="muted">You own no treasures yet. The gods give them, and lairs hide them.</p>`;
-    return `<table class="realm-list"><thead><tr><th>Treasure</th><th>Kept by</th></tr></thead><tbody>${rows.sort((a, b) => a[0] - b[0]).map((r) => r[1]).join('')}</tbody></table>`;
+    const old = extendedRules(s) ? shelves(relicsOf(s, s.current)) : '';
+    if (!rows.length) return `<p class="muted">You own no treasures yet. The gods give them, and lairs hide them.</p>${old}`;
+    return `<table class="realm-list"><thead><tr><th>Treasure</th><th>Kept by</th></tr></thead><tbody>${rows.sort((a, b) => a[0] - b[0]).map((r) => r[1]).join('')}</tbody></table>${old}`;
   }
 
   private newsList(): string {
