@@ -56,6 +56,7 @@ const TALE: Record<string, string> = {
   'The Stoor Worm': 'Стурворм', 'The Isle That Swims': 'Плавучий остров', 'The Afanc': 'Аванк', 'Corryvreckan': 'Корриврекан', 'The Merrow': 'Мерроу', 'Ysbaddaden': 'Исбаддаден', 'Y Ddraig Goch': 'Красный Дракон', 'The Sacred Yew': 'Священный Тис',
   'The Cù Sìth': 'Ку Ши', 'The Fachan': 'Фахан', 'The Barge of the Queens': 'Ладья королев',
   // ─── Lairs and roaming bands ───
+  'The king of the barrow': 'Король кургана', 'The grandmother of the urisks': 'Бабка урисков', 'The old worm': 'Старый змей',
   'the kings of the barrow': 'короли кургана', 'Urisk den': 'Логово урисков', 'urisk den': 'логово урисков', 'the urisks': 'уриски', 'Worm’s hill': 'Змеиный холм', 'worm’s hill': 'змеиный холм', 'the worm': 'змей',
   'The dead on the road': 'Мертвецы на дорогах', 'Urisks on the march': 'Уриски в походе', 'A worm abroad': 'Змей на воле',
   'Hunger has driven the wolves out of their den ({name}). Their tracks lead towards {place}.': 'Голод выгнал волков из логова ({name}). Следы ведут к поселению {place}.',

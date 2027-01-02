@@ -2,7 +2,7 @@
   "name": "axe-of-destiny",
   "private": true,
   "license": "SEE LICENSE IN ../LICENSE",
-  "version": "0.48.0",
+  "version": "0.50.0",
   "type": "module",
   "scripts": {
     "dev": "vite",

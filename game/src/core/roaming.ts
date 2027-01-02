@@ -7,7 +7,7 @@ import { resolveBattle } from './combat';
 import { changeGlory } from './glory';
 import { idx, neighbors } from './grid';
 import { dropItemsOfDead, unitStats } from './items';
-import { directionFrom, lairName } from './lairs';
+import { directionFrom, lairName, unchart } from './lairs';
 import { moddable } from './mods';
 import { extendedRules } from './quests';
 import { rand } from './rng';
@@ -62,19 +62,22 @@ function steps(s: GameState, x: number, y: number, reach: number): Map<number, n
   return d;
 }
 
+/** Somebody’s tale goes on in this den (core/chains.ts): it stays where it is. */
+const inTale = (s: GameState, l: Lair) => s.players.some((p) => p.tale?.den && p.tale.x === l.x && p.tale.y === l.y);
+
 /** Once a month, after everyone has moved. */
 export function monstersRoam(s: GameState): void {
   if (!extendedRules(s)) return;
   for (const l of roamers(s)) walk(s, l);
   const most = 1 + Math.floor(s.lairs.length / 12);
   if (s.turn < 10 || roamers(s).length >= most || rand(s) >= CHANCE[s.settings.difficulty ?? 'normal']) return;
-  const ready = s.lairs.filter((l) => !l.roams && s.turn >= ROAMING[l.kind].from);
+  const ready = s.lairs.filter((l) => !l.roams && !inTale(s, l) && s.turn >= ROAMING[l.kind].from);
   if (ready.length) setOut(s, ready[Math.floor(rand(s) * ready.length)]);
 }
 
 /** The nearest den is woken by what has been done at `st`, and goes there. */
 export function rouse(s: GameState, st: Settlement): void {
-  const l = s.lairs.filter((o) => !o.roams && o.kind !== 'wyrm').sort((a, b) => far(a, st) - far(b, st)).find((o) => steps(s, st.x, st.y, 20).has(idx(s, o.x, o.y)));
+  const l = s.lairs.filter((o) => !o.roams && !inTale(s, o) && o.kind !== 'wyrm').sort((a, b) => far(a, st) - far(b, st)).find((o) => steps(s, st.x, st.y, 20).has(idx(s, o.x, o.y)));
   if (l) setOut(s, l, st);
 }
 
@@ -84,6 +87,7 @@ function setOut(s: GameState, l: Lair, goal?: Settlement): void {
   const goals = goal ? [goal] : s.settlements.filter((t) => t.pop > 0 && !t.monastery && way.has(idx(s, t.x, t.y)));
   if (!goals.length) return;
   const st = goals[Math.floor(rand(s) * goals.length)];
+  unchart(l);
   const stay = l.units.slice(def.band);
   if (stay.length > 1) {
     // The den itself stays where it is, with the best of its hoard.

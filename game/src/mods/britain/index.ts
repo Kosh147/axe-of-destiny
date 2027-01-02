@@ -93,6 +93,7 @@ export const BRITAIN: Mod = {
     },
     pathLore: texts.LORE,
     lairs: { barrow: { title: 'the kings of the barrow' }, trollDen: { name: 'Urisk den', title: 'the urisks' }, wyrm: { name: 'Worm’s hill', title: 'the worm' } },
+    denMasters: { barrow: { name: 'The king of the barrow' }, trollDen: { name: 'The grandmother of the urisks' }, wyrm: { name: 'The old worm' } },
     lairLore: texts.lairLore,
     hoard: (base: { name: string }[]) => base.map((it, i) => ({ ...it, name: texts.HOARD[i][0] })),
     wyrmHoard: (base: { name: string }[]) => base.map((it, i) => ({ ...it, name: texts.DRAGON_HOARD[i][0] })),

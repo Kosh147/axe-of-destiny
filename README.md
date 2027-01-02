@@ -43,9 +43,11 @@ It is a fan project inspired by *Hammer of the Gods* (1994), with its own code, 
 - buildings for your settlements (palisade, stone walls, high walls, market, mead-hall, muster yard) and gates that must be battered down;
 - armour and a few traits: some warriors are better in the open, some at walls, some against arrows;
 - named mountains, woods and moors, each with a tale of its own, and a book that tells your game again;
+- dens explored from within, chamber by chamber, with masters, captives, riddles and the gear of those who did not come out;
 - meetings in the wild, monsters that leave their dens, and events that ask for a decision;
 - heroes with names of their own who learn from their victories, common warriors who rise to lead, and enemies who come back for you;
 - shieldmaidens, healers and heroines, and meetings with ladies who are seldom what they seem;
+- relics drawn from real museum pieces, to collect in sets and barter for, and a museum that remembers them;
 - tales in several parts, where one choice leads to the next;
 - odder tasks from the gods: riddles, errands, feasts, gifts, months of peace, an empty purse, a hero who must win alone.
 

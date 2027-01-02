@@ -8,12 +8,15 @@ import { MEETINGS, type MeetingDef } from './meetings';
 export interface ChainStep extends MeetingDef {
   /** How far away the next place is. */
   far: 'near' | 'far';
+  /** It is not on the way, but in one of the chambers of a den (core/dens.ts). */
+  den?: true;
 }
 /** The tales, by the step each begins with, and what is heard of it at home. */
 export const CHAINS: Record<string, { first: string; heard: string }> = moddable('chains', {
   chest: { first: 'chest.net', heard: 'An old fisherman has pulled something out of his nets, and wants to be rid of it.' },
   stranger: { first: 'lost.road', heard: 'A man is walking in circles out there, and nobody knows whose he is.' },
   deer: { first: 'deer.wood', heard: 'Hunters have seen a white deer that leaves no tracks.' },
+  bell: { first: 'bell.tower', heard: 'In a village nearby the bell has fallen silent, and nobody there wants to say why.' },
 });
 
 const LAND = ['grass', 'forest', 'hills', 'tundra', 'mountains'] as const;
@@ -123,6 +126,49 @@ export const CHAIN_STEPS: Record<string, ChainStep> = moddable('chainSteps', {
         { weight: 1, text: '“That was very nice,” says the woman. “It makes a hundred in silver.” The badger holds out a paw.', effects: { gold: -100 } }] },
       { label: 'Plead guilty', hint: 'a debt to work off', outcomes: [{ text: 'You are sentenced to mend the fence round the wood. It is a long fence. At the end of it the old woman gives you supper, and one of her nephews.', effects: { slow: 'all', join: ['archer', 2] } }] },
       { label: 'Ask by what right they judge', hint: 'a fight', outcomes: [{ text: '“By this one,” says the badger, who is not a badger any more.', effects: { fight: 'bear', glory: 2 } }] },
+    ],
+  }),
+
+  // ── The bell with no tongue ──
+  'bell.tower': step({
+    title: 'The bell with no tongue', sign: 'A bell hangs still, though the wind blows', scene: 'settle', far: 'near',
+    text: 'Something came up out of the ground at night and took the clapper out of the bell. Only the clapper. “It left a note,” says the elder. “It says that some of us have to get up early.”',
+    options: [
+      { label: 'Promise to fetch it back', hint: 'the tale goes on, in a den', outcomes: [{ text: 'They show you the tracks. They lead to a hole that everybody knows about and that nobody had wanted to mention.', effects: { glory: 1 }, next: 'bell.tongue' }] },
+      { label: 'Buy the bell for its bronze', hint: 'gold, at the price of glory', outcomes: [{ text: 'They sell it gladly, and you sell it on for more. Since then the village gets up late, and is rather happier.', effects: { gold: 90, glory: -2 } }] },
+      { label: 'Recommend a wooden spoon', hint: 'the end of the tale', outcomes: [{ text: 'It makes a sound like a cow falling downstairs. But everybody gets up, and that is what matters.', effects: { glory: 2 } }] },
+    ],
+  }),
+  'bell.tongue': step({
+    title: 'The clapper', sign: 'Something is knocking, slowly and evenly', scene: 'lair', far: 'near', den: true,
+    text: 'It hangs from a strap, and somebody has been cracking nuts with it. When you take it in your hand it hums. From very far away, and from under the earth, something hums back.',
+    options: [
+      { label: 'Carry it home', hint: 'the tale goes on', outcomes: [{ text: 'You wrap it in a cloak, so that it keeps its opinions to itself.', next: 'bell.home' }] },
+      { label: 'Find out what is answering', hint: 'the tale goes on, in another den', outcomes: [{ text: 'You strike it once against the rock and listen. There is a second bell, and it is not hanging in any tower.', next: 'bell.sister' }] },
+    ],
+  }),
+  'bell.sister': step({
+    title: 'The second bell', sign: 'A deep hum comes out of the rock', scene: 'quest', far: 'far', den: true,
+    text: 'There it lies, full of old straw: somebody has been sleeping in it. It was cast on the same day as the first and stolen a hundred years ago, and all that time it has known exactly what hour it was.',
+    options: [
+      { label: 'Roll it out and take it along', hint: 'the tale goes on', outcomes: [{ text: 'It rings at every stone. So much for going out quietly, but then nothing dares to come near a thing that is so sure of itself.', effects: { glory: 3 }, next: 'bell.two' }] },
+      { label: 'Break it up and sell the bronze', hint: 'gold, at the price of glory', outcomes: [{ text: 'At the last blow it says one clear word. Nobody wants to be the first to say what it was.', effects: { gold: 230, glory: -5 } }] },
+    ],
+  }),
+  'bell.home': step({
+    title: 'It speaks again', sign: 'People stand in a tower and wait', scene: 'peace', far: 'near',
+    text: 'They hang up the clapper and ring. Every dog in the valley gives its views. The elder weeps, and the baker, who now has to get up at four again, weeps too.',
+    options: [
+      { label: 'Accept what they have collected', hint: 'gold, and glory', outcomes: [{ text: 'It is a good sum for a small place. At the bottom of the bag lies a handful of cracked nuts.', effects: { gold: 110, glory: 4 } }] },
+      { label: 'Ask for somebody who likes early mornings', hint: 'warriors', outcomes: [{ text: 'Two step forward. They have been awake for hours, they say, and it has always been the others who were late.', effects: { join: ['archer', 2], glory: 2 } }] },
+    ],
+  }),
+  'bell.two': step({
+    title: 'Two bells', sign: 'A second rope hangs in the tower', scene: 'peace', far: 'near',
+    text: 'When the two ring together for the first time in a hundred years, the whole valley comes out of its doors. Nobody is angry about the hour. An old woman says that now she remembers how the song went.',
+    options: [
+      { label: 'Ring it yourself', hint: 'great glory', outcomes: [{ text: 'You are lifted off the ground at the third pull, in front of everybody. They will tell of it, and they will tell it kindly.', effects: { glory: 14, heal: true } }] },
+      { label: 'Ask who kept the tower all these years', hint: 'somebody’s service', outcomes: [{ text: 'She has hands like an oak and has guarded an empty rope since she was nine. “Now it is not empty,” she says, “and I can go and see where the sound gets to.”', effects: { join: ['hero', 1], glory: 5 } }] },
     ],
   }),
 });

@@ -41,6 +41,8 @@ export interface Unit {
   wins?: number;
   traits?: HeroTrait[];
   grows?: HeroTrait[];
+  /** Extended: the master of a den of this kind (core/dens.ts): stronger, and with a trick of its own. */
+  chief?: LairKind;
 }
 /** What a hero may learn (content/heroes.ts). */
 export type HeroTrait = 'strong' | 'tough' | 'path' | 'famed' | 'lucky';
@@ -156,7 +158,34 @@ export interface Lair {
   treasure: Omit<Item, 'id' | 'holder' | 'x' | 'y'> | null;
   /** Its beasts are abroad (core/roaming.ts): where their den was, the settlement they make for (null: they go home), and since when. */
   roams?: { home: { x: number; y: number }; goal: number | null; since: number };
+  /** Extended (core/dens.ts): its chambers, once somebody has looked in; the turn of the last visit; the band inside now; its full strength is there. */
+  rooms?: DenRoom[];
+  seen?: number;
+  visit?: DenVisit;
+  manned?: true;
 }
+
+/** One chamber of a den. `gold` is part of the hoard; `purse` and `gear` belonged to those who did not come out. */
+export interface DenRoom {
+  k: 'guards' | 'hoard' | 'tale' | 'captive' | 'spring' | 'quest' | 'master';
+  /** How deep it lies, and its place among those equally deep. */
+  d: number;
+  row: number;
+  /** The chambers one can go on to from here, by their places in the list. */
+  to: number[];
+  /** Ids of those of the den's beasts that are here. */
+  foes?: number[];
+  gold?: number;
+  /** The den's treasure is kept here. */
+  prize?: true;
+  /** What is met here: a key of content/dens.ts, or the part of a tale (content/chains.ts). */
+  tale?: string;
+  done?: true;
+  purse?: number;
+  gear?: number[];
+}
+/** What the band inside has gathered and been through so far. */
+export interface DenVisit { army: number; owner: number; size: number; gold: number; slain: number; lost: number; noise: number; bless?: 'strong' | 'tough' }
 
 /** Someone or something that waits in the wild for whoever comes by (core/encounters.ts): a beast, or a tale from content/meetings.ts. */
 export interface Sight { id: number; x: number; y: number; beast?: EncounterKind; meeting?: string; until: number; /** A tale that waits for this chieftain only (core/chains.ts). */ for?: number }
@@ -251,6 +280,8 @@ export type Term =
   | { t: 'item'; id: number }
   /** A treasure of the giver's choosing. */
   | { t: 'anyItem' }
+  /** A relic, by its key (core/relics.ts). */
+  | { t: 'relic'; id: string }
   /** What the giver has seen: everything, or one quarter of the world (north-west, north-east, south-west, south-east). */
   | { t: 'map'; part?: number }
   | { t: 'daughter' }
@@ -359,9 +390,12 @@ export interface Player {
   roseAt?: number;
   sworn?: { name: string; owner: number; back: number; unit?: number; lady?: true };
   /** Extended, for people only: the tale in hand and where it goes on, those already told, and when the last one ended (core/chains.ts). */
-  tale?: { step: string; x: number; y: number };
+  tale?: { step: string; x: number; y: number; den?: true };
   tales?: string[];
   taleAt?: number;
+  /** Extended (core/relics.ts): the relics kept, and those that wait for a decision, by their keys in content/relics.ts. */
+  relics?: string[];
+  finds?: string[];
   /** The guided start: the step in hand, and what was counted when it began (core/guide.ts). */
   guide?: { step: number; from: number };
   /** Computer chieftains only. */
@@ -417,6 +451,8 @@ export interface GameState {
   castles: Castle[];
   /** Ships left on land, waiting for their owners' groups. */
   beached: BeachedShip[];
+  /** Relics offered or sold, which will not be found again. */
+  relicsGone?: string[];
   /** Those who wait on the way (Extended). */
   sights?: Sight[];
   lairs: Lair[];

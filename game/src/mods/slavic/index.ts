@@ -118,6 +118,11 @@ export const SLAVIC: Mod = {
       trollDen: { name: 'Upyrs’ graveyard', title: 'the upyrs' },
       wyrm: { name: 'Zmey’s lair', title: 'the zmey' },
     },
+    denMasters: {
+      barrow: { name: 'The prince of the kurgan' },
+      trollDen: { name: 'The eldest of the upyrs', trick: 'Near him, wounds close as fast as they are made.' },
+      wyrm: { name: 'The old zmey' },
+    },
     lairLore: texts.LAIRS,
     hoard: (base: { name: string }[]) => base.map((it, i) => ({ ...it, name: texts.HOARD[i] })),
     wyrmHoard: (base: { name: string }[]) => base.map((it, i) => ({ ...it, name: texts.ZMEY_HOARD[i] })),

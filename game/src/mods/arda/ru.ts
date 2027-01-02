@@ -65,6 +65,7 @@ const TALE: Record<string, string> = {
   'Nobody came back': 'Никто не вернулся', 'Good mushrooms': 'Хорошие грибы', 'Mind the spiders': 'Осторожно, пауки', 'Trolls at tea': 'Тролли пьют чай', 'No lamp burns here': 'Ни одной лампы', 'Turn round': 'Поверни назад',
   'Sea-worm': 'Морской червь', 'Aspidochelone': 'Аспидохелон', 'The Watcher': 'Страж', 'Wrath of Orsë': 'Гнев Орсэ', 'Uilen': 'Уилен', 'Telverion': 'Телверион', 'Vingelor': 'Вингелор',
   // ─── Lairs and roaming bands ───
+  'The king under the barrow': 'Король под курганом', 'The old dragon': 'Старый дракон',
   'the wights of the barrow': 'умертвия кургана', 'Dragon’s lair': 'Логово дракона', 'dragon’s lair': 'логово дракона', 'the dragon': 'дракон',
   'Wights abroad': 'Умертвия на дорогах', 'Trolls on the march': 'Тролли в походе', 'A dragon abroad': 'Дракон на воле',
   'Hunger has driven the wolves out of their den ({name}). Their tracks lead towards {place}.': 'Голод выгнал волков из логова ({name}). Следы ведут к поселению {place}.',

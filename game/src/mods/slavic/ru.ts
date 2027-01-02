@@ -91,6 +91,7 @@ const TALE: Record<string, string> = {
     'Ходите в набеги, торгуйте, стройте и договаривайтесь. Заслужите милость богов, дело за делом, и, быть может, вас назовут Избранником Богов.',
 
   // ─── Lairs, finds and meetings ───
+  'The prince of the kurgan': 'Князь кургана', 'The eldest of the upyrs': 'Старший из упырей', 'Near him, wounds close as fast as they are made.': 'Рядом с ним раны затягиваются так же быстро, как появляются.', 'The old zmey': 'Старый Змей',
   'Kurgan': 'Курган', 'kurgan': 'курган', 'the dead of the kurgan': 'мертвецы кургана',
   'Upyrs’ graveyard': 'Погост упырей', 'upyrs’ graveyard': 'погост упырей', 'the upyrs': 'упыри',
   'Zmey’s lair': 'Логово Змея', 'zmey’s lair': 'логово Змея', 'the zmey': 'змей',

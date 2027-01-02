@@ -10,6 +10,8 @@ import { QUESTS } from '../content/quests';
 import { SAYINGS } from '../content/sayings';
 import { PATH_LORE } from '../content/lore';
 import { allBarks, BEHEADED, BURN_QUIPS, DEFEAT_QUIPS, EPITAPHS, HERO_FATES, NO_MOVES, NO_ROUTE, RAID_QUIPS, SACK_QUIPS, SAYINGS as SKALD, SETTLE_QUIPS, VICTORY_QUIPS } from '../content/humor';
+import { relicTexts } from '../content/relics';
+import { denTexts } from '../content/dens';
 import { lairTexts } from '../core/lairs';
 import { encounterTexts } from '../core/encounters';
 import { roamingTexts } from '../core/roaming';
@@ -53,7 +55,7 @@ const allTexts = (): string[] => [
   ...QUESTS.flatMap((q) => q.rewards.flatMap((r) => (r.type === 'item' ? [r.item.name] : r.type === 'blessing' ? [r.blessing.name] : []))),
   ...SAYINGS, ...Object.values(PATH_LORE).flatMap((l) => [l.motto, l.lore, l.music]),
   ...allBarks(), ...EPITAPHS, ...Object.values(HERO_FATES), ...BEHEADED, ...VICTORY_QUIPS, ...DEFEAT_QUIPS, ...RAID_QUIPS, ...SACK_QUIPS, ...BURN_QUIPS,
-  ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(), ...encounterTexts(), ...roamingTexts(), ...eventTexts(), ...meetingTexts(), ...chainTexts(), ...heroTexts(), ...guideTexts(), ...IDLE_THREATS, ...MAP_PARTS, ...Object.values(TUNABLE).map((x) => x.name), ...Object.values(SPECIAL_ABOUT).flatMap((x) => [x.name, x.text]), ...Object.values(SPECIAL_NEWS), ...landTexts(), ...namedLands(), ...taskTexts(), ...Object.values(STANDS).flatMap((x) => [x.taken, x.next]), ...MONTHS, ...MONTH_NOTES,
+  ...SETTLE_QUIPS, ...SKALD, ...NO_ROUTE, ...NO_MOVES, ...lairTexts(), ...denTexts(), ...relicTexts(), ...encounterTexts(), ...roamingTexts(), ...eventTexts(), ...meetingTexts(), ...chainTexts(), ...heroTexts(), ...guideTexts(), ...IDLE_THREATS, ...MAP_PARTS, ...Object.values(TUNABLE).map((x) => x.name), ...Object.values(SPECIAL_ABOUT).flatMap((x) => [x.name, x.text]), ...Object.values(SPECIAL_NEWS), ...landTexts(), ...namedLands(), ...taskTexts(), ...Object.values(STANDS).flatMap((x) => [x.taken, x.next]), ...MONTHS, ...MONTH_NOTES,
   ...Object.values(UNITS).flatMap((u) => [u.name, u.plural]), ...Object.values(UNIT_ABOUT), ...Object.values(TRAITS).flatMap((x) => [x.name, x.text]), ...Object.values(CLASSIC_TASKS).map(describeObjective),
   ...Object.values(TERRAIN).map((x) => x.name),
   ...Object.values(BUILDINGS).flatMap((b) => [b.name, b.text]),

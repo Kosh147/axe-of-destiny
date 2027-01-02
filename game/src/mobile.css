@@ -521,3 +521,24 @@
   #modal:has(> .path-cards, > .dip-table) > .corner { grid-column: 1 / -1; grid-row: 1; justify-self: stretch; }
   #modal:has(> .path-cards, > .dip-table) > h2 { grid-row: 1; }
 }
+
+@media (pointer: coarse) {
+  .relic-card { height: 24dvh; }
+  .shelves { gap: 8px 10px; }
+  @media (orientation: portrait) { .shelves:not(.museum) { grid-template-columns: 1fr; } .museum .shelf-h b { font-size: 12.5px; } .museum .plank { grid-template-columns: 1fr 1fr; } }
+  @media (orientation: landscape) { .relic-card { height: 27dvh; margin: 0 0 2px; } #modal:has(.relic-card) .choices.event { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } #modal:has(.relic-card) p { margin: 4px 0; } }
+}
+
+@media (pointer: coarse) {
+  .den-ways .choice { min-height: 44px; }
+  .den-state .frow { margin: 0; }
+  #modal:has(> .den-map) { width: auto; }
+  @media (orientation: landscape) { #modal:has(> .den-log) > img.scene { max-height: none; } .den-log { columns: 2; margin: 2px 0; } .den-log li { margin: 1px 0; break-inside: avoid; } }
+  /* On its side: the chart on the left, the ways on beside it. */
+  @media (orientation: landscape) {
+    #modal:has(> .den-map) { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 2px 12px; align-content: start; }
+    #modal:has(> .den-map) > :is(h2, .buttons) { grid-column: 1 / -1; margin: 0; }
+    #modal > .den-map { grid-row: 2 / span 2; max-height: 62dvh; margin: 0; }
+    #modal:has(> .den-map) .den-ways { margin: 0; align-content: start; gap: 5px; }
+  }
+}

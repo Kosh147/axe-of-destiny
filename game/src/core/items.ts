@@ -1,4 +1,4 @@
-import type { Army, GameState, Item, PowerKind, Unit } from './types';
+import type { Army, GameState, Item, LairKind, PowerKind, Unit } from './types';
 import { rand } from './rng';
 import { makeUnit, settlementAt } from './world';
 import { SPELLS } from '../data/spells';
@@ -16,12 +16,16 @@ export interface UnitStats {
   mend?: boolean;
 }
 
+/** How much harder to kill the master of a den is than others of its kind. */
+const CHIEF_HP: Record<LairKind, number> = { wolves: 4, barrow: 4, trollDen: 4, wyrm: 3, raiders: 0 };
+
 /** Base stats plus anything the unit carries. */
 export function unitStats(s: GameState, u: Unit): UnitStats {
   const d = UNITS[u.type];
   const st: UnitStats = { melee: d.melee, missile: d.missile, hp: d.hp, strikes: 0 };
   if (u.traits?.includes('strong')) st.melee++;
   if (u.traits?.includes('tough')) st.hp += 2;
+  if (u.chief) { st.melee++; st.hp += CHIEF_HP[u.chief]; }
   for (const it of s.items) {
     if (it.holder !== u.id) continue;
     st.melee += it.melee ?? 0;

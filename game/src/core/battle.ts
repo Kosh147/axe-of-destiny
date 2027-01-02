@@ -44,6 +44,9 @@ export interface BUnit {
   bound?: number;
   /** Called up for this battle only. */
   summoned?: boolean;
+  /** The master of a den, and whether its trick has been played out. */
+  chief?: LairKind;
+  calls?: number;
 }
 
 export interface Battle {
@@ -112,7 +115,7 @@ export type BattleEvent =
   | { t: 'heal'; id: number }
   | { t: 'bound'; id: number }
   /** A creature called up for this battle has come down onto the field. */
-  | { t: 'arrive'; id: number }
+  | { t: 'arrive'; id: number; /** Out of the dark of a den, and not out of the sky. */ dark?: true }
   | { t: 'bash'; id: number; y: number }
   | { t: 'gate'; y: number; hp: number }
   | { t: 'breach'; y: number }
@@ -168,13 +171,22 @@ export interface BattleOptions {
   den?: LairKind;
   /** Gates battered in an earlier assault. */
   gateHp?: number[];
+  /** What a shrine in the den gave the attackers (core/dens.ts), and whether its master still sleeps. */
+  bless?: 'strong' | 'tough';
+  asleep?: boolean;
 }
+
+/** So many rounds a sleeping master does not stir, unless it is hurt. */
+const SLEEP = 2;
 
 export function createBattle(s: GameState, attackers: Unit[], defenders: Unit[], o: BattleOptions): Battle {
   const mk = (u: Unit, side: Side, x: number, y: number): BUnit => {
     const st = unitStats(s, u);
+    if (side === 0 && o.bless === 'strong') st.melee++;
+    if (side === 0 && o.bless === 'tough') st.hp++;
+    const asleep = o.asleep && u.chief && side === 1;
     // Wounds from an earlier battle this turn have not healed yet.
-    return { id: u.id, type: u.type, side, x, y, hp: Math.max(1, st.hp - (u.wounds ?? 0)), st, range: UNITS[u.type].range, state: 'ready', ...(u.lady && { lady: u.lady }) };
+    return { id: u.id, type: u.type, side, x, y, hp: Math.max(1, st.hp - (u.wounds ?? 0)), st, range: UNITS[u.type].range, state: asleep ? 'done' : 'ready', ...(asleep && { bound: SLEEP }), ...(u.lady && { lady: u.lady }), ...(u.chief && { chief: u.chief }) };
   };
   const ranged = (u: Unit) => UNITS[u.type].missile > 0;
   const field: Field = o.ships
@@ -527,11 +539,31 @@ function cast(b: Battle, s: GameState, a: BUnit, itemId: number, t: BUnit, ev: B
   }
 }
 
+/** What the masters of dens do at the end of a round: one calls its pack, one raises the dead, one closes wounds. (The fourth only breathes fire.) */
+function masters(b: Battle, s: GameState, ev: BattleEvent[]): void {
+  for (const u of fighters(b)) {
+    if (!u.chief || isBound(b, u)) continue;
+    const comes = (type: UnitType, at: { x: number; y: number } | null) => {
+      if (!at) return;
+      const d: Unit = { id: newId(s), type, hp: UNITS[type].hp };
+      b.units.push({ id: d.id, type, side: u.side, x: at.x, y: at.y, hp: d.hp, st: unitStats(s, d), range: UNITS[type].range, state: 'ready', summoned: true });
+      u.calls = (u.calls ?? 0) + 1;
+      ev.push({ t: 'arrive', id: d.id, dark: true });
+    };
+    if (u.chief === 'wolves' && (u.calls ?? 0) < 2 && b.round % 2 === 1) comes('wolf', landing(b, u));
+    if (u.chief === 'barrow' && !u.calls) {
+      const grave = b.units.find((o) => o.side === u.side && o.state === 'dead' && !o.summoned && isFree(b, o.x, o.y));
+      if (grave) comes(grave.type, grave);
+    }
+    if (u.chief === 'trollDen') for (const o of fighters(b, u.side)) if (o.hp < o.st.hp && dist(o, u) <= 2) { o.hp++; ev.push({ t: 'heal', id: o.id }); }
+  }
+}
+
 /** Perform an action for the active unit. Returns the events, or null if it is not allowed. */
 export function act(b: Battle, s: GameState, action: BattleAction): BattleEvent[] | null {
   const u = unitById(b, b.activeId);
   if (!u || b.over) return null;
-  const ev: BattleEvent[] = [];
+  const ev: BattleEvent[] = [], round = b.round;
   const target = 'target' in action ? unitById(b, action.target) : undefined;
   switch (action.kind) {
     case 'move':
@@ -579,6 +611,7 @@ export function act(b: Battle, s: GameState, action: BattleAction): BattleEvent[
   if (u.state === 'ready') u.state = 'done';
   checkEnd(b);
   if (!b.over) advance(b, ev);
+  if (!b.over && b.round > round) masters(b, s, ev);
   return ev;
 }
 

@@ -287,7 +287,7 @@ export class BattleScreen {
         }
         case 'spell': this.say(`${cap(this.name(e.id))} calls on ${SPELLS[e.spell].name}!`); break;
         case 'bound': this.say(`${cap(this.name(e.id))} is rooted to the spot.`); break;
-        case 'arrive': this.say(`${cap(this.name(e.id))} comes down out of the sky.`); break;
+        case 'arrive': this.say(e.dark ? `${cap(this.name(e.id))} comes out of the dark.` : `${cap(this.name(e.id))} comes down out of the sky.`); break;
         case 'die': {
           // A killing blow with a blade may take the head (full gore only; never for beasts).
           const u = unitById(this.b, e.id);

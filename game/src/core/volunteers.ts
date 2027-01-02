@@ -4,6 +4,7 @@
 import { report } from './news';
 import { HERO_OF_PATH, isHero, UNITS, nameOf } from '../data/units';
 import { gloryDraw } from './glory';
+import { guestComes } from './relics';
 import { rand } from './rng';
 import type { GameState, UnitType } from './types';
 
@@ -50,6 +51,7 @@ export function gainVolunteers(s: GameState, player: number): void {
   const p = s.players[player];
   const due = drawOf(s, player);
   for (let n = Math.floor(due) + (rand(s) < due % 1 ? 1 : 0); n > 0 && waiting(s, player) < hallRoom(s, player); n--) oneComes(s, player);
+  if (guestComes(s, player) && waiting(s, player) < hallRoom(s, player)) oneComes(s, player);
   // Fame and a wide realm do not make more wizards.
   if (p.unlocked.includes('wizard') && rand(s) < 0.1) p.volunteers.wizard = Math.min(2, (p.volunteers.wizard ?? 0) + 1);
 
